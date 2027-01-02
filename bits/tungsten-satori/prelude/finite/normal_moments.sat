@@ -9,7 +9,7 @@ import finite.crossing_tail
     (t : ∀ i < d, smq.tr k (M i) = a)
     (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = (a^2-1)*fp.unit i j+1)
     (x : ℕ → ℝ) (p : ∀ i < d, fbt.B k M x x i = 1)
-    (u : 0 < d) (b : 0 < a) (l : ((d:ℝ)-2)*((d:ℝ)-1) < 2*a^2) :
+    (u : 0 < d) (b : 0 < a) (l : ((d:ℝ)-2)*((d:ℝ)-1) < 2a²) :
     fci.onto d (fbt.B k M x) ∨ ∃ w, fhn.normal d (fbt.B k M x) w
   obtain ⟨r,e⟩ := fbt.moments k d M a _ t g (sqf.form d (fbt.rows k M x))
     (by intro i hi j hj; exact fbt.sum k d M s h x p i j hi hj)
@@ -17,7 +17,7 @@ import finite.crossing_tail
   apply fhn.partial k d (fbt.rows k M x)
   · rw [r]; exact mul_pos.real _ _ v b
   rw [r,e]
-  have y := mul_pos.real (d:ℝ) (2*a^2-((d:ℝ)-2)*((d:ℝ)-1)) v (by linarith)
+  have y := mul_pos.real (d:ℝ) (2a^2-((d:ℝ)-2)*((d:ℝ)-1)) v (by linarith)
   linarith
 
 + fhn.extract (k d n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (a : ℝ)
@@ -26,8 +26,8 @@ import finite.crossing_tail
     (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = (a^2-1)*fp.unit i j+1)
     (A : ℕ → ℕ → ℝ) (r : flr.detect k n A) (o : 0 < n)
     (p : ∀ i < n, ∀ j < d, smq.inner k (M j) (smq.dyad (A i)) = 1)
-    (u : 0 < d) (b : 0 < a) (l : ((d:ℝ)-2)*((d:ℝ)-1) < 2*a^2) :
-    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+    (u : 0 < d) (b : 0 < a) (l : ((d:ℝ)-2)*((d:ℝ)-1) < 2a²) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)² = 1
   have e : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1
     intro i hi j hj; rw [fbt.test,p i hi j hj]
   obtain ⟨w,v,q,f,c⟩ := fhn.factor k d n M s h A r e o u

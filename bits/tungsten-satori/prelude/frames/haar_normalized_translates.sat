@@ -40,7 +40,7 @@ prop_structure uhaar.normalized (n : ℕ) (H : Mat n n) (ρ : ℝ) (K : Mat n n 
 + bframe.ambient.normalize (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : Mat n n → ℂ) (Q : LaplacePair (Mat n n)) (h : bframe.model n d k a N p l K Q)
     (W : Mat n n) (g : bframe.ambient n d k N W K Q)
-    (size : n=d+(2*k+2)) (pos : 1≤N)
+    (size : n=d+(2k+2)) (pos : 1≤N)
     (ext : ∀ X Y, cmat.eq_on n X Y → K X=K Y)
     (sym : ∀ X, cmat.is_unitary n (bframe.metric d k N) X → K (cmat.inv n X)=complex.conj (K X))
     (high : ∀ X, cmat.is_unitary n (bframe.metric d k N) X → complex.abs (K X)≤1)

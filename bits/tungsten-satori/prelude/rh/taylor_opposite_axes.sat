@@ -7,7 +7,7 @@ import rh.taylor_opposite_levels
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
     (l : bz.linear C) (U V : σ → σ) (T : OrbitTriple α)
     (weights : bz.weights C.U 3 (yx.four T.down T.y T.up T.up))
-    (opp : (K.len (K.join T.down T.up))^2≤0)
+    (opp : (K.len (K.join T.down T.up))²≤0)
     (d : ℝ) (pd : 0<d) (axes : sz.split C U V T d) :
     tz.range M U ∧ tz.range M V
   have p : C.U T.down := weights 0 (by omega)

@@ -13,11 +13,11 @@ import rh.parabolic_fibre_unit
     P.X.contact i x g+P.B.inner g (P.X.constant y)≤P.X.contact i (P.U.join x y) g
   obtain ⟨u,b,_,mix,_⟩ := h
   have r : P.U.dist (P.U.join x y) x≤P.U.len y := by nlinarith [nf.near P.U u.1 x y,u.2.1 y]
-  have l : (P.U.len y)^2≤P.U.inner (P.U.join x y) y-P.U.inner x y
+  have l : (P.U.len y)²≤P.U.inner (P.U.join x y) y-P.U.inner x y
     linarith [u.1.2.1.2.2 x y y,rc.diag P.U u.1.1 u.1.2.1 y]
   have s : ∀ t : ℝ, 0≤t →
-      2*t*(P.X.contact i x g+P.B.inner g (P.X.constant y)-P.X.contact i (P.U.join x y) g)≤
-        (t*0)^2+(P.B.len g)^2
+      2t*(P.X.contact i x g+P.B.inner g (P.X.constant y)-P.X.contact i (P.U.join x y) g)≤
+        (t*0)^2+(P.B.len g)²
     intro t ht
     have v := mix i (P.U.join x y) x (P.X.constant (P.U.scale t y)) g
     rw [(c.1 _).2.2.2 i,(c.1 _).2.2.2 i,u.1.1.2.1 t ht,u.1.1.2.1 t ht,c.2 t ht] at v

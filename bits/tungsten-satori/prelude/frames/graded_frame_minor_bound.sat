@@ -11,15 +11,15 @@ import cm.cm_divided_character
   nlinarith [cast_nonneg.real k]
 
 + cuwa.product_radius.minor (n l : ℕ) (le : l≤n) (B : ℝ) (big : 2≤B) :
-    ((l:ℝ)*cuwa.product_radius B n)^l≤B^(6*n^3)
+    ((l:ℝ)*cuwa.product_radius B n)^l≤B^(6n³)
   have la : (l:ℝ)≤B^n := by linarith [(cast_le.real l n).mpr le,cuwa.power_rank n B big]
-  have small := pow_le_pow_right.real B n (n^2) (by linarith) (by nlinarith)
+  have small := pow_le_pow_right.real B n (n²) (by linarith) (by nlinarith)
   have pos : 0≤cuwa.product_radius B n
     unfold cuwa.product_radius; apply pow_nonneg.real; linarith
   have x := mul_le_mul_of_nonneg_right.real _ _ _ (le_trans.real _ _ _ la small) pos
   have t := pow_le_pow_left.real _ _ l (mul_nonneg.real _ _ (cast_nonneg.real l) pos) x
-  have e : (n^2+5*n^2)*n=6*n^3 := by ring
-  have bound := mul_le_mul_left.nat (n^2+5*n^2) _ _ le; rw [e] at bound
+  have e : (n²+5n²)*n=6n³ := by ring
+  have bound := mul_le_mul_left.nat (n²+5n²) _ _ le; rw [e] at bound
   unfold cuwa.product_radius at t ⊢
   rw [←pow_add.real,←pow_mul.real] at t
   exact le_trans.real _ _ _ t (pow_le_pow_right.real B _ _ (by linarith) bound)
@@ -27,7 +27,7 @@ import cm.cm_divided_character
 + csbe.bounded_matrix.minor (d N n p l : ℕ) (F : ctp.field_ok d N)
     (le : l≤p) (len : p≤n) (B : ℝ) (big : 2≤B) (Z : ℕ → ℕ → ℂ)
     (box : csbe.bounded_matrix d N p (cuwa.product_radius B n) Z) :
-    cnf_int (cm_field d N) (cmat.det l Z) ∧ cscb.small d N (B^(6*n^3)) (cmat.det l Z)
+    cnf_int (cm_field d N) (cmat.det l Z) ∧ cscb.small d N (B^(6n³)) (cmat.det l Z)
   have f := cm_field.subfield d N F.prime F.d4 F.N1_pos F.not_dvd
   constructor
   · apply csubring.det_bounded _ (cnf_int.subring _ f) l Z

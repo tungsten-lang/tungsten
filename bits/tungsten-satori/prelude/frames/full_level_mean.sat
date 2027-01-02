@@ -3,7 +3,7 @@
 import frames.positive_mean_difference
 import frames.poincare_fiber_bound
 
-+ amp.fixed_part.all_levels (n m x y : ℕ) (hy : y<n*m) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop) (s : ℕ)
++ amp.fixed_part.all_levels (n m x y : ℕ) (hy : y<nm) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop) (s : ℕ)
     (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
     (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (V : β → ℂ)
     (sum : ∀ u, cfam_sum (fun a => O (x/m) s (y/m) a ∧ C (y/m) (pull a u)) (fun a => W (pull a u) (y%m)) (V u)) :
@@ -31,7 +31,7 @@ import frames.poincare_fiber_bound
   · rw [if_pos h]; exact le_refl.real _
   rw [if_neg h,complex.abs_zero]; exact complex.abs_nonneg _
 
-+ amp.fixed_part.truncate (n m x y : ℕ) (hy : y<n*m) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop) (s : ℕ)
++ amp.fixed_part.truncate (n m x y : ℕ) (hy : y<nm) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop) (s : ℕ)
     (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
     (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (V : β → ℂ)
     (sum : ∀ u, cfam_sum (fun a => O (x/m) s (y/m) a ∧ C (y/m) (pull a u)) (fun a => W (pull a u) (y%m)) (V u))

@@ -17,7 +17,7 @@ import dyadic.three_action
       · intro h; obtain ⟨a,b⟩ := h; omega
   · intro x y p q; unfold lzr.face at q ⊢; rw [←p 1 (by decide),←p 0 (by decide),←p 2 (by decide),q]
 
-+ lzr.square (x y z : ℕ) (e : x+z = 2*y) :
++ lzr.square (x y z : ℕ) (e : x+z = 2y) :
     2*(y*y) ≤ x*x+z*z ∧ (2*(y*y) = x*x+z*z → x = y)
   by_cases a : x = y
   · have b : z = y := by omega

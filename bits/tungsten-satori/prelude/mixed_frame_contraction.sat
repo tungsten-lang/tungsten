@@ -6,9 +6,9 @@ import matching_multilinear
 -> mxf.cols (A : ℕ → ℕ → ℝ) (c : ℝ) (i t : ℕ) : ℝ := c*A t i
 -> mxf.block (n : ℕ) (A : ℕ → ℕ → ℝ) (c : ℝ) (i j : ℕ) : ℝ := c*sqf.form n A i j
 
-+ sqf.simple (k n : ℕ) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ sqf.simple (k n : ℕ) (y : 2n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (d e c x : ℝ) (p : sqf.frame k n A B d e)
-    (u : c*e = d+(n:ℝ)*e) (v : c*d ≠ 0) (q : c*d = 2*x) :
+    (u : ce = d+(n:ℝ)*e) (v : c*d ≠ 0) (q : c*d = 2x) :
     sfm.simple x x k n (mxf.block n A (-1)) (mxf.block n B 1)
       (mxf.cols A c) (mxf.cols A 1) (mxf.cols B 1) (mxf.cols B 1)
   intro i a j b l g m h
@@ -46,9 +46,9 @@ import matching_multilinear
     fop.form k n A a b*fop.form k n B u v+
       x*(finite_l2.dot k a u*finite_l2.dot k b v+finite_l2.dot k a v*finite_l2.dot k b u)
 
-+ mxf.contract (k n : ℕ) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ mxf.contract (k n : ℕ) (y : 2n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (d e c x : ℝ) (p : sqf.frame k n A B d e)
-    (g : c*e = d+(n:ℝ)*e) (h : c*d ≠ 0) (q : c*d = 2*x) : mxf.law k n A B c x
+    (g : ce = d+(n:ℝ)*e) (h : c*d ≠ 0) (q : c*d = 2x) : mxf.law k n A B c x
   intro a b u v
   have t := mmp.identity x x k n _ _ _ _ _ _ (sqf.simple k n y A B d e c x p g h q) a b u v
   have r : (∑ i < k, ∑ j < k, a i*b j*u j*v i) = finite_l2.dot k a v*finite_l2.dot k b u

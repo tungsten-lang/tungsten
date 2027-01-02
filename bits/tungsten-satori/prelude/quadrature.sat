@@ -12,30 +12,30 @@ import interval_integral
 
 -- Lagrange basis at -1, -1/2, 0, 1/2, 1, written with the integer coordinate z=2x.
 -> quadrature.interpolate (A B C D E x : ℝ) : ℝ :=
-  A*(2*x+1)*(2*x)*(2*x-1)*(2*x-2)/24 - B*(2*x+2)*(2*x)*(2*x-1)*(2*x-2)/6 +
-  C*(2*x+2)*(2*x+1)*(2*x-1)*(2*x-2)/4 - D*(2*x+2)*(2*x+1)*(2*x)*(2*x-2)/6 +
-  E*(2*x+2)*(2*x+1)*(2*x)*(2*x-1)/24
+  A*(2x+1)*(2x)*(2x-1)*(2x-2)/24 - B*(2x+2)*(2x)*(2x-1)*(2x-2)/6 +
+  C*(2x+2)*(2x+1)*(2x-1)*(2x-2)/4 - D*(2x+2)*(2x+1)*(2x)*(2x-2)/6 +
+  E*(2x+2)*(2x+1)*(2x)*(2x-1)/24
 
 + quadrature.integral_quartic (p q r s t : ℝ) :
-    darboux.has_integral (fun x => p+q*x+r*x^2+s*x^3+t*x^4) (-1) 1 (2*(p+r/3+t/5))
+    darboux.has_integral (fun x => p+q*x+r*x²+s*x³+t*x⁴) (-1) 1 (2*(p+r/3+t/5))
   have one : darboux.has_integral (fun x => x) (-1) 1 0 := by simpa [pow_one.real] using darboux.pow (-1) 1 1 (by decide)
-  have two : darboux.has_integral (fun x => x^2) (-1) 1 (2/3) := by simpa using darboux.pow (-1) 1 2 (by decide)
-  have three : darboux.has_integral (fun x => x^3) (-1) 1 0 := by simpa using darboux.pow (-1) 1 3 (by decide)
-  have four : darboux.has_integral (fun x => x^4) (-1) 1 (2/5) := by simpa using darboux.pow (-1) 1 4 (by decide)
+  have two : darboux.has_integral (fun x => x²) (-1) 1 (2/3) := by simpa using darboux.pow (-1) 1 2 (by decide)
+  have three : darboux.has_integral (fun x => x³) (-1) 1 0 := by simpa using darboux.pow (-1) 1 3 (by decide)
+  have four : darboux.has_integral (fun x => x⁴) (-1) 1 (2/5) := by simpa using darboux.pow (-1) 1 4 (by decide)
   have c := darboux.const (-1) 1 p (by decide)
   have i1 := darboux.scale (fun x => x) (-1) 1 0 q one
-  have i2 := darboux.scale (fun x => x^2) (-1) 1 (2/3) r two
-  have i3 := darboux.scale (fun x => x^3) (-1) 1 0 s three
-  have i4 := darboux.scale (fun x => x^4) (-1) 1 (2/5) t four
-  have hi : darboux.has_integral (fun x => p+q*x+r*x^2+s*x^3+t*x^4) (-1) 1 (p*(1- -1)+q*0+r*(2/3)+s*0+t*(2/5)) := by auto
+  have i2 := darboux.scale (fun x => x²) (-1) 1 (2/3) r two
+  have i3 := darboux.scale (fun x => x³) (-1) 1 0 s three
+  have i4 := darboux.scale (fun x => x⁴) (-1) 1 (2/5) t four
+  have hi : darboux.has_integral (fun x => p+q*x+r*x²+s*x³+t*x⁴) (-1) 1 (p*(1- -1)+q*0+r*(2/3)+s*0+t*(2/5)) := by auto
   have val : p*(1- -1)+q*0+r*(2/3)+s*0+t*(2/5) = 2*(p+r/3+t/5) := by ring
   rw [val] at hi; exact hi
 
 + quadrature.integral_interpolant (A B C D E : ℝ) :
-    darboux.has_integral (quadrature.interpolate A B C D E) (-1) 1 ((7*(A+E)+32*(B+D)+12*C)/45)
-  have moments := quadrature.integral_quartic C ((A-E)/6+4*(D-B)/3) (-(A+E)/6+8*(B+D)/3-5*C) (2*(E-A)/3+4*(B-D)/3) (2*(A+E)/3-8*(B+D)/3+4*C)
-  have eq : quadrature.interpolate A B C D E = (fun x => C+((A-E)/6+4*(D-B)/3)*x+(-(A+E)/6+8*(B+D)/3-5*C)*x^2+(2*(E-A)/3+4*(B-D)/3)*x^3+(2*(A+E)/3-8*(B+D)/3+4*C)*x^4) := by unfold quadrature.interpolate; ring
-  have val : 2*(C+(-(A+E)/6+8*(B+D)/3-5*C)/3+(2*(A+E)/3-8*(B+D)/3+4*C)/5) = (7*(A+E)+32*(B+D)+12*C)/45 := by ring
+    darboux.has_integral (quadrature.interpolate A B C D E) (-1) 1 ((7*(A+E)+32*(B+D)+12C)/45)
+  have moments := quadrature.integral_quartic C ((A-E)/6+4*(D-B)/3) (-(A+E)/6+8*(B+D)/3-5C) (2*(E-A)/3+4*(B-D)/3) (2*(A+E)/3-8*(B+D)/3+4C)
+  have eq : quadrature.interpolate A B C D E = (fun x => C+((A-E)/6+4*(D-B)/3)*x+(-(A+E)/6+8*(B+D)/3-5C)*x²+(2*(E-A)/3+4*(B-D)/3)*x³+(2*(A+E)/3-8*(B+D)/3+4C)*x⁴) := by unfold quadrature.interpolate; ring
+  have val : 2*(C+(-(A+E)/6+8*(B+D)/3-5C)/3+(2*(A+E)/3-8*(B+D)/3+4C)/5) = (7*(A+E)+32*(B+D)+12C)/45 := by ring
   rw [← eq,val] at moments; exact moments
 
 -- Boole's five-point rule for functions agreeing with their quartic interpolant.

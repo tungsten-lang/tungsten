@@ -15,10 +15,10 @@ import normal_edge_completion
 + fva.failure (k n d : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (a c : ℝ)
     (h : smq.data k (n+d) T (a^2-1) c) (t : ∀ i < n+d, smq.tr k (T i) = a)
     (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i))
-    (r : flr.detect k n A) (o : 0 < n) (u : 3 < d) (lt : d < k) (p : 0 < a) (ar : a^2 = (k:ℝ)+2)
-    (C : ℕ) (size : 4*C < d)
-    (l : ((d:ℝ)-(C:ℝ)-1)*((d:ℝ)-1) < ((C:ℝ)+1)*a^2)
-    (bad : ¬∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1) :
+    (r : flr.detect k n A) (o : 0 < n) (u : 3 < d) (lt : d < k) (p : 0 < a) (ar : a² = (k:ℝ)+2)
+    (C : ℕ) (size : 4C < d)
+    (l : ((d:ℝ)-(C:ℝ)-1)*((d:ℝ)-1) < ((C:ℝ)+1)*a²)
+    (bad : ¬∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)² = 1) :
     ∃ rank : ℕ, ∃ N, fva.blocked k n d A (fbt.tail n T) (a^2-1) ((d:ℝ)-(rank:ℝ)) N
   have g := h.2.2.2.2.2
   let M := fbt.tail n T

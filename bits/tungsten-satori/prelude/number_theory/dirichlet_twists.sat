@@ -203,14 +203,14 @@ import analysis.classical_landau_osc
     · exact h2
 
 + sernau.hensel_quad_square_mod_pow (M k u : ℕ)
-    (hM4 : 4 ≤ M) (hdvd4 : 4 ∣ M) (hk : 2 ≤ k) (hu : u % (M ^ 2) = 1 % (M ^ 2)) :
-    ∃ c : ℕ, ((1 + 2 * c) * (1 + 2 * c)) % (M ^ k) = u % (M ^ k) ∧ zmod.is_unit (M ^ k) (1 + 2 * c)
+    (hM4 : 4 ≤ M) (hdvd4 : 4 ∣ M) (hk : 2 ≤ k) (hu : u % (M²) = 1 % (M²)) :
+    ∃ c : ℕ, ((1 + 2c) * (1 + 2c)) % (M ^ k) = u % (M ^ k) ∧ zmod.is_unit (M ^ k) (1 + 2c)
   obtain ⟨m, hm⟩ := (dvd.iff_exists 4 M (by omega)).mp hdvd4
-  have hM2_eq : M ^ 2 = M * M := by have h2 : (2 : ℕ) = (0 + 1) + 1 := rfl; rw [h2, pow_succ.nat, pow_succ.nat, pow_zero.nat]; ring
-  have hM2_gt1 : 1 < M ^ 2 := by rw [hM2_eq]; nlinarith
-  have h1_mod2 : 1 % (M ^ 2) = 1 := (div_mod_of_lt.nat 1 (M ^ 2) hM2_gt1).2
-  set t := u / (M ^ 2) with ht_def
-  have hu_eq : u = 1 + M * M * t := by have hdm := div_add_mod.nat u (M ^ 2); rw [← ht_def, hu, h1_mod2, hM2_eq] at hdm; linarith
+  have hM2_eq : M² = M * M := by have h2 : (2 : ℕ) = (0 + 1) + 1 := rfl; rw [h2, pow_succ.nat, pow_succ.nat, pow_zero.nat]; ring
+  have hM2_gt1 : 1 < M² := by rw [hM2_eq]; nlinarith
+  have h1_mod2 : 1 % (M²) = 1 := (div_mod_of_lt.nat 1 (M²) hM2_gt1).2
+  set t := u / (M²) with ht_def
+  have hu_eq : u = 1 + M * M * t := by have hdm := div_add_mod.nat u (M²); rw [← ht_def, hu, h1_mod2, hM2_eq] at hdm; linarith
   set Q := M ^ k with hQ_def
   have hQ_pos : 0 < Q := by rw [hQ_def]; exact pow_pos.nat M k (by omega)
   set c := sernau.hensel_iter (M * m * t) Q k with hc_def
@@ -222,58 +222,58 @@ import analysis.classical_landau_osc
     have h1 : (Q - 1) * (c * c) + c * c = ((Q - 1) + 1) * (c * c) := by ring
     rw [hQ1] at h1; rw [← hc_def, hMk1] at hd; linarith [hd, hc_next, h1]
   have h4B : 4 * (M * m * t) = M * M * t := by
-    calc 4 * (M * m * t) = (4 * m) * M * t := by ring
+    calc 4 * (M * m * t) = (4m) * M * t := by ring
       _ = M * M * t := by rw [← hm]
-  have hsq_rel : (1 + 2 * c) * (1 + 2 * c) + Q * (4 * M * d) = u + Q * (4 * c * c) := by
-    have hexp : (1 + 2 * c) * (1 + 2 * c) + Q * (4 * M * d) = 1 + 4 * (c + c * c + Q * (M * d)) := by ring
+  have hsq_rel : (1 + 2c) * (1 + 2c) + Q * (4M * d) = u + Q * (4c * c) := by
+    have hexp : (1 + 2c) * (1 + 2c) + Q * (4M * d) = 1 + 4 * (c + c * c + Q * (M * d)) := by ring
     rw [hexp, hquad_rel, hu_eq, ← h4B]; ring
-  have hmod_eq : ((1 + 2 * c) * (1 + 2 * c)) % Q = u % Q := by
-    have hL := add_mul_mod.nat ((1 + 2 * c) * (1 + 2 * c)) (4 * M * d) Q
-    have hR := add_mul_mod.nat u (4 * c * c) Q; rw [hsq_rel] at hL; rw [← hL, hR]
-  have hu_unit2 : zmod.is_unit (M ^ 2) u := by
-    have hu1m : zmod.is_unit (M ^ 2) (1 % (M ^ 2)) := (zmod.is_unit_mod (M ^ 2) 1).mpr (zmod.unit_one (M ^ 2) (by omega))
-    rw [← hu] at hu1m; exact (zmod.is_unit_mod (M ^ 2) u).mp hu1m
+  have hmod_eq : ((1 + 2c) * (1 + 2c)) % Q = u % Q := by
+    have hL := add_mul_mod.nat ((1 + 2c) * (1 + 2c)) (4M * d) Q
+    have hR := add_mul_mod.nat u (4c * c) Q; rw [hsq_rel] at hL; rw [← hL, hR]
+  have hu_unit2 : zmod.is_unit (M²) u := by
+    have hu1m : zmod.is_unit (M²) (1 % (M²)) := (zmod.is_unit_mod (M²) 1).mpr (zmod.unit_one (M²) (by omega))
+    rw [← hu] at hu1m; exact (zmod.is_unit_mod (M²) u).mp hu1m
   have hu_unitQ : zmod.is_unit Q u := by
     apply (zmod.is_unit_iff_no_common_prime Q u hQ_pos).mpr; intro p hp hpQ hpu; rw [hQ_def] at hpQ
     have hpM : p ∣ M := sernau.prime_dvd_pow_of_pos p M hp k (by omega) hpQ
-    have hpM2 : p ∣ (M ^ 2) := by rw [hM2_eq]; exact dvd.mul_right_nat p M M (by linarith [hp.1]) hpM
-    exact (zmod.is_unit_iff_no_common_prime (M ^ 2) u (by omega)).mp hu_unit2 p hp hpM2 hpu
-  have hc_unit : zmod.is_unit Q (1 + 2 * c) := by
+    have hpM2 : p ∣ (M²) := by rw [hM2_eq]; exact dvd.mul_right_nat p M M (by linarith [hp.1]) hpM
+    exact (zmod.is_unit_iff_no_common_prime (M²) u (by omega)).mp hu_unit2 p hp hpM2 hpu
+  have hc_unit : zmod.is_unit Q (1 + 2c) := by
     have h1 := (zmod.is_unit_mod Q u).mpr hu_unitQ; rw [← hmod_eq] at h1
-    exact ((zmod.is_unit_mul_iff Q (1 + 2 * c) (1 + 2 * c) hQ_pos).mp ((zmod.is_unit_mod Q ((1 + 2 * c) * (1 + 2 * c))).mp h1)).1
+    exact ((zmod.is_unit_mul_iff Q (1 + 2c) (1 + 2c) hQ_pos).mp ((zmod.is_unit_mod Q ((1 + 2c) * (1 + 2c))).mp h1)).1
   exact ⟨c, hmod_eq, hc_unit⟩
 
 + sernau.quad_char_factors_through_M_sq (M k : ℕ) (chi : DChar)
     (hM4 : 4 ≤ M) (hdvd4 : 4 ∣ M) (hk : 2 ≤ k)
     (hval : dchar.valid chi) (hlvl : chi.level = M ^ k)
     (hquad : ∀ a : ℕ, zmod.is_unit (M ^ k) a → cpow_nat (chi.val a) 2 = complex.one) :
-    (∀ u : ℕ, u % (M ^ 2) = 1 % (M ^ 2) → chi.val u = complex.one) ∧
-    (∃ g : DChar, dchar.valid g ∧ g.level = M ^ 2 ∧ dchar.induced_by chi g)
+    (∀ u : ℕ, u % (M²) = 1 % (M²) → chi.val u = complex.one) ∧
+    (∃ g : DChar, dchar.valid g ∧ g.level = M² ∧ dchar.induced_by chi g)
   have hchar : is_dirichlet_char (M ^ k) chi.val := by have hv2 := hval.2; rw [hlvl] at hv2; exact hv2
-  have hker : ∀ u : ℕ, u % (M ^ 2) = 1 % (M ^ 2) → chi.val u = complex.one
+  have hker : ∀ u : ℕ, u % (M²) = 1 % (M²) → chi.val u = complex.one
     intro u hu; obtain ⟨c, hmod, hc_unit⟩ := sernau.hensel_quad_square_mod_pow M k u hM4 hdvd4 hk hu
-    have hval_eq : chi.val u = chi.val ((1 + 2 * c) * (1 + 2 * c)) := by
-      rw [← dchar.mod_eq_m39 (M ^ k) chi.val hchar.1 u, ← hmod, dchar.mod_eq_m39 (M ^ k) chi.val hchar.1 ((1 + 2 * c) * (1 + 2 * c))]
-    have hsq_pow : (1 + 2 * c) ^ 2 = (1 + 2 * c) * (1 + 2 * c) := by
+    have hval_eq : chi.val u = chi.val ((1 + 2c) * (1 + 2c)) := by
+      rw [← dchar.mod_eq_m39 (M ^ k) chi.val hchar.1 u, ← hmod, dchar.mod_eq_m39 (M ^ k) chi.val hchar.1 ((1 + 2c) * (1 + 2c))]
+    have hsq_pow : (1 + 2c)² = (1 + 2c) * (1 + 2c) := by
       have h2 : (2 : ℕ) = (0 + 1) + 1 := rfl; rw [h2, pow_succ.nat, pow_succ.nat, pow_zero.nat]; ring
-    rw [hval_eq, ← hsq_pow, dchar.val_pow (M ^ k) (1 + 2 * c) 2 chi.val hchar]; exact hquad (1 + 2 * c) hc_unit
-  have hM2_pos : 0 < M ^ 2 := pow_pos.nat M 2 (by omega)
-  have hdvd_M2 : (M ^ 2) ∣ chi.level := by rw [hlvl]; exact pow_dvd_pow_of_le M 2 k (by omega) hk
-  have hagree : ∀ a1 a2 : ℕ, zmod.is_unit chi.level a1 → zmod.is_unit chi.level a2 → a1 % (M ^ 2) = a2 % (M ^ 2) → chi.val a1 = chi.val a2
+    rw [hval_eq, ← hsq_pow, dchar.val_pow (M ^ k) (1 + 2c) 2 chi.val hchar]; exact hquad (1 + 2c) hc_unit
+  have hM2_pos : 0 < M² := pow_pos.nat M 2 (by omega)
+  have hdvd_M2 : (M²) ∣ chi.level := by rw [hlvl]; exact pow_dvd_pow_of_le M 2 k (by omega) hk
+  have hagree : ∀ a1 a2 : ℕ, zmod.is_unit chi.level a1 → zmod.is_unit chi.level a2 → a1 % (M²) = a2 % (M²) → chi.val a1 = chi.val a2
     intro a1 a2 _ hu2 hmod12; rw [hlvl] at hu2; obtain ⟨b2, _, hb2_inv⟩ := hu2
-    obtain ⟨q_rem, hq_rem⟩ := (dvd.iff_exists (M ^ 2) (M ^ k) hM2_pos).mp (pow_dvd_pow_of_le M 2 k (by omega) hk)
-    have hM2_gt1 : 1 < M ^ 2 := by have h2 : (2 : ℕ) = (0 + 1) + 1 := rfl; rw [h2, pow_succ.nat, pow_succ.nat, pow_zero.nat]; nlinarith
-    have hMk_gt1 : 1 < M ^ k := by have hle := le_of_dvd.nat (M ^ k) (M ^ 2) (pow_pos.nat M k (by omega)) (pow_dvd_pow_of_le M 2 k (by omega) hk); omega
-    have ha2b2_mod2 : (a2 * b2) % (M ^ 2) = 1 % (M ^ 2) := by
+    obtain ⟨q_rem, hq_rem⟩ := (dvd.iff_exists (M²) (M ^ k) hM2_pos).mp (pow_dvd_pow_of_le M 2 k (by omega) hk)
+    have hM2_gt1 : 1 < M² := by have h2 : (2 : ℕ) = (0 + 1) + 1 := rfl; rw [h2, pow_succ.nat, pow_succ.nat, pow_zero.nat]; nlinarith
+    have hMk_gt1 : 1 < M ^ k := by have hle := le_of_dvd.nat (M ^ k) (M²) (pow_pos.nat M k (by omega)) (pow_dvd_pow_of_le M 2 k (by omega) hk); omega
+    have ha2b2_mod2 : (a2 * b2) % (M²) = 1 % (M²) := by
       set q_ab := (a2 * b2) / (M ^ k) with hqab
       have hdm := div_add_mod.nat (a2 * b2) (M ^ k)
       have h1k : 1 % (M ^ k) = 1 := (div_mod_of_lt.nat 1 (M ^ k) hMk_gt1).2
       rw [← hqab, hb2_inv, h1k, hq_rem] at hdm
-      have hrew : a2 * b2 = 1 + (M ^ 2) * (q_rem * q_ab) := by
-        calc a2 * b2 = M ^ 2 * q_rem * q_ab + 1 := hdm.symm
-          _ = 1 + (M ^ 2) * (q_rem * q_ab) := by ring
+      have hrew : a2 * b2 = 1 + (M²) * (q_rem * q_ab) := by
+        calc a2 * b2 = M² * q_rem * q_ab + 1 := hdm.symm
+          _ = 1 + (M²) * (q_rem * q_ab) := by ring
       rw [hrew, add_mul_mod.nat]
-    have ha1b2_mod2 : (a1 * b2) % (M ^ 2) = 1 % (M ^ 2) := by rw [mul_mod.nat a1 b2 (M ^ 2), hmod12, ← mul_mod.nat a2 b2 (M ^ 2), ha2b2_mod2]
+    have ha1b2_mod2 : (a1 * b2) % (M²) = 1 % (M²) := by rw [mul_mod.nat a1 b2 (M²), hmod12, ← mul_mod.nat a2 b2 (M²), ha2b2_mod2]
     have hmul1 : complex.mul (chi.val a1) (chi.val b2) = complex.one := by rw [← hchar.2.2.2 a1 b2]; exact hker (a1 * b2) ha1b2_mod2
     have hmul2 : complex.mul (chi.val a2) (chi.val b2) = complex.one := by
       rw [← hchar.2.2.2 a2 b2, ← dchar.mod_eq_m39 (M ^ k) chi.val hchar.1 (a2 * b2), hb2_inv, dchar.mod_eq_m39 (M ^ k) chi.val hchar.1 1]; exact hchar.2.1
@@ -282,6 +282,6 @@ import analysis.classical_landau_osc
       _ = complex.mul (complex.mul (chi.val a1) (chi.val b2)) (chi.val a2) := (complex.mul_assoc (chi.val a1) (chi.val b2) (chi.val a2)).symm
       _ = complex.mul complex.one (chi.val a2) := by rw [hmul1]
       _ = chi.val a2 := complex.one_mul (chi.val a2)
-  obtain ⟨g, hgl, hgv, hgi⟩ := dchar.induced_of_agree_mod chi (M ^ 2) hval hM2_pos hdvd_M2 hagree
+  obtain ⟨g, hgl, hgv, hgi⟩ := dchar.induced_of_agree_mod chi (M²) hval hM2_pos hdvd_M2 hagree
   exact ⟨hker, ⟨g, hgv, hgl, hgi⟩⟩
 

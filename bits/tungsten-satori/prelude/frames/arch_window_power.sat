@@ -3,40 +3,40 @@ import frames.arch_window_packing
 import cm.short_lattice_radius_bound
 
 + fgl.arch.cost.bound_pow (N r t : ℕ) (b R H : ℝ) (p : 2≤b)
-    (count : (euler_totient N:ℝ)≤b^3) (rp : 0<R) (hp : 0<H)
+    (count : (euler_totient N:ℝ)≤b³) (rp : 0<R) (hp : 0<H)
     (a : R≤b^t) (c : H≤b^t) :
-    fgl.arch.cost N r R H≤b^((3*t+5)*(euler_totient N*(2*(r*r))))
+    fgl.arch.cost N r R H≤b^((3t+5)*(euler_totient N*(2*(r*r))))
   have pp : 1≤b := by linarith
   have u := cmbs.bound_mul b _ R 3 t p count a (by linarith)
   have v := cmbs.bound_mul b H R t t p c a (by linarith)
   have w := cmbs.bound_mul b 2 _ 1 (3+t) p (by rw [pow_one.real]; exact p) u (mul_nonneg.real _ R (cast_nonneg.real (euler_totient N)) (by linarith))
   have l := cmbs.bound_mul b _ _ _ _ p w v (mul_nonneg.real H R (by linarith) (by linarith))
   have two : 2≤b^(1+(3+t)+(t+t))
-    apply le_trans.real 2 (b^1) _ (by rw [pow_one.real]; exact p)
+    apply le_trans.real 2 (b¹) _ (by rw [pow_one.real]; exact p)
     exact pow_le_pow_right.real b 1 _ pp (by omega)
   have bound := cmbs.bound_add b _ _ _ p two l
-  have e : 1+(3+t)+(t+t)+1=3*t+5 := by omega
+  have e : 1+(3+t)+(t+t)+1=3t+5 := by omega
   rw [e] at bound
   rw [pow_mul.real]; unfold fgl.arch.cost
   have x := mul_nonneg.real _ _ (cast_nonneg.real (euler_totient N)) (le_of_lt.real _ _ rp)
   have y := mul_pos.real _ _ hp rp
   exact pow_le_pow_left.real _ _ _ (by nlinarith [mul_nonneg.real _ _ x (le_of_lt.real _ _ y)]) bound
-+ fgl.arch.cost.exponents (r f t : ℕ) (rank : 1000≤r) (pos : 1≤t) (room : 10000*f*t≤r^5) :
-    500*(r*r)*f+2000*t*f*(r*r)+(3*t+5)*(f*(2*(r*r)))≤r^7-5*r^6
++ fgl.arch.cost.exponents (r f t : ℕ) (rank : 1000≤r) (pos : 1≤t) (room : 10000f*t≤r⁵) :
+    500*(r*r)*f+2000t*f*(r*r)+(3t+5)*(f*(2*(r*r)))≤r^7-5r⁶
   have a : f*(r*r)≤t*(f*(r*r))
     have v := mul_le_mul_of_nonneg_right.nat _ _ (f*(r*r)) pos (by omega)
     nlinarith
-  have x : 500*(r*r)*f+2000*t*f*(r*r)+(3*t+5)*(f*(2*(r*r)))≤5000*f*t*(r*r) := by nlinarith
-  have y : 2*(5000*f*t*(r*r))≤r^7
+  have x : 500*(r*r)*f+2000t*f*(r*r)+(3t+5)*(f*(2*(r*r)))≤5000f*t*(r*r) := by nlinarith
+  have y : 2*(5000f*t*(r*r))≤r⁷
     have v := mul_le_mul_of_nonneg_right.nat _ _ (r*r) room (by omega)
     nlinarith
-  have z : 1000*r^6≤r^7 := by nlinarith [mul_le_mul_of_nonneg_right.nat _ _ (r^6) rank (by omega)]
+  have z : 1000r⁶≤r⁷ := by nlinarith [mul_le_mul_of_nonneg_right.nat _ _ (r⁶) rank (by omega)]
   omega
 + fgl.arch.cost.total (N r t : ℕ) (b R H Z : ℝ) (p : 2≤b)
-    (rank : 1000≤r) (pos : 1≤t) (room : 10000*euler_totient N*t≤r^5)
-    (count : (euler_totient N:ℝ)≤b^3) (rp : 0<R) (hp : 0<H)
-    (a : R≤b^t) (c : H≤b^t) (z : 0≤Z) (u : Z≤b^(2000*t*euler_totient N*(r*r))) :
-    b^(500*(r*r)*euler_totient N)*Z*fgl.arch.cost N r R H≤b^(r^7-5*r^6)
+    (rank : 1000≤r) (pos : 1≤t) (room : 10000*euler_totient N*t≤r⁵)
+    (count : (euler_totient N:ℝ)≤b³) (rp : 0<R) (hp : 0<H)
+    (a : R≤b^t) (c : H≤b^t) (z : 0≤Z) (u : Z≤b^(2000t*euler_totient N*(r*r))) :
+    b^(500*(r*r)*euler_totient N)*Z*fgl.arch.cost N r R H≤b^(r^7-5r⁶)
   have v := fgl.arch.cost.bound_pow N r t b R H p count rp hp a c
   have y := cmbs.bound_mul b (b^(500*(r*r)*euler_totient N)) Z (500*(r*r)*euler_totient N) _ p (by linarith) u z
   have e := fgl.arch.cost.exponents r (euler_totient N) t rank pos room

@@ -9,7 +9,7 @@ import rh.noise_period_criterion
 -> nf.sees (D : GaussianDigits α) (H : ResidueCone γ) (J : α → γ)
     (g r s : ℕ) (W : FiniteDraw (ℕ → GaussInt)) (L : DigitLimit γ) : Prop :=
   ∀ V M, 0<M → gi.uniform V M g → gi.determined M g V W →
-    (H.len (L.U (pw.flat r 1) (pw.flat s 1)))^2≤(H.len (L.E (pw.flat r 1) (pw.flat s 1)))^2 →
+    (H.len (L.U (pw.flat r 1) (pw.flat s 1)))^2≤(H.len (L.E (pw.flat r 1) (pw.flat s 1)))² →
     (H.len (L.U (pw.flat r 1) (pw.flat s 1)))^2≤H.inner (L.E (pw.flat r 1) (pw.flat s 1)) (J (D.info V g M))
 
 -> nf.limits (D : GaussianDigits α) (H : ResidueCone γ) (J : α → γ)

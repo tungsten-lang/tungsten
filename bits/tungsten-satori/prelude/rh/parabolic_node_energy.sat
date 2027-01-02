@@ -25,7 +25,7 @@ import rh.parabolic_variational_principle
     (b : hn.bundle D B X) (a : gi.information D)
     (m : ℕ) (r : ℕ → ℕ) (Y : ℕ → α) (t : ℝ) (g : δ) (ht : 0<t)
     (grad : hn.nodes D B X m r Y t g) :
-    (B.len g)^2+2*X.deg g≤(∑ i<m, t*bp.len D (Y i))^2
+    (B.len g)^2+2*X.deg g≤(∑ i<m, t*bp.len D (Y i))²
   linarith [hn.attain D B X b a m r Y t g ht grad,sq_nonneg.real ((∑ i<m, t*bp.len D (Y i))-B.len g)]
 
 + hn.constant (D : GaussianDigits α) (B : ResidueCone δ) (X : ParabolicBundle α δ)

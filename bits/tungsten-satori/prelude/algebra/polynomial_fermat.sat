@@ -37,7 +37,7 @@ import number_theory.quadratic_reciprocity
           have hu1 : 1 ≤ u := by by_contra h0; have hz : u = 0 := by omega; rw [hz] at hu; omega
           have hge1 := mul_le_mul_of_nonneg_left.nat 1 u p hu1 (by omega)
           have hge2 := mul_le_mul_of_nonneg_left.nat 2 y a hy2 (by omega)
-          have hp1 : p * 1 = p := by ring; have ha_2 : a * 2 = 2 * a := by ring
+          have hp1 : p * 1 = p := by ring; have ha_2 : a * 2 = 2a := by ring
           rw [← hu, hp1] at hge1; rw [← hpy, ha_2] at hge2; omega
         · obtain ⟨u, hu⟩ := (dvd.iff_exists p y (by omega)).mp hyp
           have hu1 : 1 ≤ u := by by_contra h0; have hz : u = 0 := by omega; rw [hz] at hu; omega

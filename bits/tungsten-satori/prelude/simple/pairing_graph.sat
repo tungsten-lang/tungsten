@@ -6,7 +6,7 @@ import simple.score_optimal
 import finite.graph_projection
 
 + spn.graph (k n : ℕ) (b : 4 ≤ k) (y : 2*(n+1) = k*(k+1))
-    (a c d l u : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (a c d l u : ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2)
     (q : a*c = fpr.value k (n+1)) (r : srg.params n a c d l u) :
     sqf.exists_at k ↔ ∃ E, srg.regular n d l u E
   rw [spn.projector k (n+1) b y a c p z q]; exact srg.equivalent n a c d l u r

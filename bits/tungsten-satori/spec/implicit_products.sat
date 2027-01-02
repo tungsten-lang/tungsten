@@ -7,6 +7,7 @@ import arith
 + subscript (v₁ : ℕ) : 7v₁³ = 7 * (v₁ ^ 3) := by rfl
 + digits (x : ℕ) : x¹⁰ = x ^ 10 := by rfl
 + adjacent (x y : ℝ) : xy = x * y := by rfl
++ adjacent_three (t f b : ℝ) : tfb = (t * f) * b := by rfl
 + last_power (x y : ℝ) : xy² = x * (y ^ 2) := by rfl
 + grouped (x y : ℝ) : (xy)² = (x * y) ^ 2 := by rfl
 + explicit_power (x y : ℝ) : xy ^ 3 = x * (y ^ 3) := by rfl

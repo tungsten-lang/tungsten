@@ -1810,21 +1810,21 @@ private + pchar.lin_csum (T : (ι → ℂ) → (ι → ℂ))
         apply pchar.rsum_nonneg; intro j _
         linarith [complex.abs_nonneg (p.2 (etas j) (is j)), complex.abs_nonneg (q.2 (etas j) (is j))]
       linarith [complex.abs_nonneg p.1, complex.abs_nonneg q.1]
-    have hB_pos : 0 < 3 * B := by linarith
-    set eps1 : ℝ := if eps / (3 * B) < 1 then eps / (3 * B) else 1 with heps1_def
+    have hB_pos : 0 < 3B := by linarith
+    set eps1 : ℝ := if eps / (3B) < 1 then eps / (3B) else 1 with heps1_def
     have heps1_pos : 0 < eps1
-      rw [heps1_def]; by_cases hlt : eps / (3 * B) < 1
-      · rw [if_pos hlt]; exact div_pos.real eps (3 * B) heps hB_pos
+      rw [heps1_def]; by_cases hlt : eps / (3B) < 1
+      · rw [if_pos hlt]; exact div_pos.real eps (3B) heps hB_pos
       · rw [if_neg hlt]; linarith
     have heps1_le1 : eps1 ≤ 1
-      rw [heps1_def]; by_cases hlt : eps / (3 * B) < 1
+      rw [heps1_def]; by_cases hlt : eps / (3B) < 1
       · rw [if_pos hlt]; linarith
       · rw [if_neg hlt]; linarith
-    have heps1_le_div : eps1 ≤ eps / (3 * B)
-      rw [heps1_def]; by_cases hlt : eps / (3 * B) < 1
+    have heps1_le_div : eps1 ≤ eps / (3B)
+      rw [heps1_def]; by_cases hlt : eps / (3B) < 1
       · rw [if_pos hlt]; linarith
       · rw [if_neg hlt]; linarith
-    have heps1_mul : eps1 * (3 * B) ≤ eps := (le_div_iff.real eps1 eps (3 * B) hB_pos).mp heps1_le_div
+    have heps1_mul : eps1 * (3B) ≤ eps := (le_div_iff.real eps1 eps (3B) hB_pos).mp heps1_le_div
     obtain ⟨p0, hp0_N0, hp0_1, hp0_2⟩ := hp eps1 heps1_pos m etas is hdom
     obtain ⟨q0, hq0_N0, hq0_1, hq0_2⟩ := hq eps1 heps1_pos m etas is hdom
     refine ⟨pchar.am_mul p0 q0, hN0_mul p0 q0 hp0_N0 hq0_N0, ?_, ?_⟩

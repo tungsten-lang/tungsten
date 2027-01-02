@@ -20,24 +20,24 @@ import algebra.vandermonde_siegel
     ∃ code : (ℕ → ℕ → ℂ) → ℕ,
       (∀ A, cscb.adm d (cm_N1 N0 s) n R A → code A<Q^(4*euler_totient (cm_N1 N0 s)*n*n)) ∧
       ∀ A B, cscb.adm d (cm_N1 N0 s) n R A → cscb.adm d (cm_N1 N0 s) n R B →
-        code A=code B → ∀ i<2*n, ∀ j<n, A i j=B i j
+        code A=code B → ∀ i<2n, ∀ j<n, A i j=B i j
   have F := ctf.field_ok_of_params N0 d s par
   have ok := cscb.id_ok N0 d s n par
   obtain ⟨k,bd,hit⟩ := csbe.lat.codes N0 d s n Q par pos (fun _ => cmat.id) ok
   set b := Q^(2*euler_totient (cm_N1 N0 s)*n) with hb
   have bp : 1≤b := by rw [hb]; have h := pow_pos.nat Q (2*euler_totient (cm_N1 N0 s)*n) (by omega); omega
-  have field : ∀ A, cscb.adm d (cm_N1 N0 s) n R A → ∀ i<2*n, ∀ j<n, cm_field d (cm_N1 N0 s) (A i j)
+  have field : ∀ A, cscb.adm d (cm_N1 N0 s) n R A → ∀ i<2n, ∀ j<n, cm_field d (cm_N1 N0 s) (A i j)
     intro A h i hi j hj; exact (h i hi j hj).1.1
-  have lat : ∀ A, cscb.adm d (cm_N1 N0 s) n R A → ∀ i<2*n, csbe.lat n (fun _ => cmat.id) (A i)
+  have lat : ∀ A, cscb.adm d (cm_N1 N0 s) n R A → ∀ i<2n, csbe.lat n (fun _ => cmat.id) (A i)
     intro A h i hi; exact csbe.lat.integral d (cm_N1 N0 s) n (A i) (by intro j hj; exact (h i hi j hj).1)
-  have rows : ∀ A, cscb.adm d (cm_N1 N0 s) n R A → ∀ i<2*n, k (A i)<b
+  have rows : ∀ A, cscb.adm d (cm_N1 N0 s) n R A → ∀ i<2n, k (A i)<b
     intro A h i hi; exact bd (A i) (field A h i hi) (lat A h i hi)
-  refine ⟨fun A => encode_vec b (2*n) (fun i => k (A i)),?_,?_⟩
+  refine ⟨fun A => encode_vec b (2n) (fun i => k (A i)),?_,?_⟩
   · intro A h
-    have eq : b^(2*n)=Q^(4*euler_totient (cm_N1 N0 s)*n*n)
+    have eq : b^(2n)=Q^(4*euler_totient (cm_N1 N0 s)*n*n)
       rw [hb,←pow_mul.nat]; congr 1; ring
-    rw [←eq]; exact encode_vec.lt b (2*n) bp (fun i => k (A i)) (rows A h)
+    rw [←eq]; exact encode_vec.lt b (2n) bp (fun i => k (A i)) (rows A h)
   intro A B a c eq i hi
-  have same := encode_vec.inj b (2*n) bp (fun i => k (A i)) (fun i => k (B i)) (rows A a) (rows B c) eq i hi
+  have same := encode_vec.inj b (2n) bp (fun i => k (A i)) (fun i => k (B i)) (rows A a) (rows B c) eq i hi
   have div := hit (A i) (B i) (field A a i hi) (field B c i hi) (lat A a i hi) (lat B c i hi) same
   exact csbe.lat.separate d (cm_N1 N0 s) n Q F pos (fun _ => cmat.id) ok (A i) (B i) (field A a i hi) (field B c i hi) R (by intro j hj; exact (a i hi j hj).2) (by intro j hj; exact (c i hi j hj).2) size div

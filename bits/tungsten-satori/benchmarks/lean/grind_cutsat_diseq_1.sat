@@ -45,5 +45,5 @@
   intro h
   specialize h (-2) 1 1 (-2) 1
   contradiction
-+ grind_cutsat_diseq_1_81 (a b c : ℤ) : a + 2*b = 0 → c + b = -b → a = c := by intros; omega
-+ grind_cutsat_diseq_1_84 (a b c : ℤ) : a + 2*b = 0 → a = c → c + b = -b := by intros; omega
++ grind_cutsat_diseq_1_81 (a b c : ℤ) : a + 2b = 0 → c + b = -b → a = c := by intros; omega
++ grind_cutsat_diseq_1_84 (a b c : ℤ) : a + 2b = 0 → a = c → c + b = -b := by intros; omega

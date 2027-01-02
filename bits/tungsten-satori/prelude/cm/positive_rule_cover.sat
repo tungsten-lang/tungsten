@@ -40,19 +40,19 @@ import cm.laplace_quadrature
 
 + AmpRule.covered.lower (R : AmpRule α) (C B D : α → Prop) (p : R.positive C)
     (N : ℕ) (β A : ℝ) (n : 1≤N) (beta : 16≤β) (pos : 0<A) (base : A≤R.mass B)
-    (cover : R.covered C B (β^(16*N)) (R.mass D+A/β^(20*N))) :
-    A/β^(20*N)≤R.mass D
-  have x := pow_pos.real β (16*N) (by linarith)
-  have y := pow_pos.real β (20*N) (by linarith)
-  have z := div_pos.real A (β^(20*N)) pos y
-  have nn : 0≤R.mass D+A/β^(20*N) := by linarith [AmpRule.mass.nonnegative R C D p]
+    (cover : R.covered C B (β^(16N)) (R.mass D+A/β^(20N))) :
+    A/β^(20N)≤R.mass D
+  have x := pow_pos.real β (16N) (by linarith)
+  have y := pow_pos.real β (20N) (by linarith)
+  have z := div_pos.real A (β^(20N)) pos y
+  have nn : 0≤R.mass D+A/β^(20N) := by linarith [AmpRule.mass.nonnegative R C D p]
   have upper := AmpRule.covered.bound R C B p _ _ nn cover
-  have hi : 2*β^(16*N)≤β^(20*N)
-    have le := pow_le_pow_right.real β 1 (4*N) (by linarith) (by omega)
+  have hi : 2β^(16N)≤β^(20N)
+    have le := pow_le_pow_right.real β 1 (4N) (by linarith) (by omega)
     rw [pow_one.real] at le
-    have e : 20*N=16*N+4*N := by omega
+    have e : 20N=16N+4N := by omega
     rw [e,pow_add.real]
-    have l := mul_le_mul_of_nonneg_left.real 2 (β^(4*N)) (β^(16*N)) (by linarith) (by linarith)
+    have l := mul_le_mul_of_nonneg_left.real 2 (β^(4N)) (β^(16N)) (by linarith) (by linarith)
     linarith
   have h := mul_le_mul_of_nonneg_left.real _ _ _ hi (le_of_lt.real _ _ z)
   rw [mul_div_cancel.real A _ (by linarith)] at h

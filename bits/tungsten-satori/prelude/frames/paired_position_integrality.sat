@@ -26,7 +26,7 @@ import algebra.class_twist
     (l : cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den m) (cmat.mul n A T)))
     (r : cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den m) (cmat.mul n J B)))
     (h : cmat.is_val_int w n (cuwa.position n J T X)) :
-    cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den (m^2)) (cuwa.position n A B X))
+    cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den (m²)) (cuwa.position n A B X))
   have e := cmat.paired_clear.recover n A J T X B inv
   have a := cmat.is_val_int_mul w v n _ _ l h
   have f : cmat.mul n (cmat.scalar_multiple (ccm_box.den m) (cmat.mul n A T)) (cuwa.position n J T X)=
@@ -43,7 +43,7 @@ import algebra.class_twist
     (l : cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den m) (cmat.mul n A T)))
     (r : cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den m) (cmat.mul n J B)))
     (h : cmat.is_val_int w n (cuwa.position n (cmat.mul n J H) (cmat.mul n G T) X)) :
-    cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den (m^2)) (cuwa.position n (cmat.mul n A H) (cmat.mul n G B) X))
+    cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den (m²)) (cuwa.position n (cmat.mul n A H) (cmat.mul n G B) X))
   have i := cmat.right_inverse_of_left n T J inv
   have q : cmat.is_val_int w n (cuwa.position n J T (cuwa.position n H G X))
     unfold cuwa.position at h ⊢; simp only [cmat.mul.assoc] at h ⊢; exact h

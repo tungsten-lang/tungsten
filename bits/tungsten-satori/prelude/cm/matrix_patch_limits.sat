@@ -18,17 +18,17 @@ import cm.frobenius_midpoint
   linarith [cmat.radius.ge_entry (P.d+P.r) (P.first j (X t)) i hi k hk,cmat.radius.nn P.m (P.second j (X t))]
 
 + LaplacePair.patch.shrink (P : LaplacePair α) (b : 2400≤P.beta) (t u : ℕ) (h : t≤u) :
-    1/(200*(P.extent u)^5)≤1/((t : ℝ)+1)
+    1/(200*(P.extent u)⁵)≤1/((t : ℝ)+1)
   obtain ⟨a,v,c⟩ := LaplacePair.extent.bounds P b u
   have x := (cast_le.real _ _).mpr h
   have w := pow_le_pow_right.real (P.extent u) 1 5 (by linarith) (by omega)
   rw [pow_one.real] at w
-  apply (div_le_div_iff.real 1 1 (200*(P.extent u)^5) ((t : ℝ)+1) (by linarith) (by linarith [cast_nonneg.real t])).mpr
+  apply (div_le_div_iff.real 1 1 (200*(P.extent u)⁵) ((t : ℝ)+1) (by linarith) (by linarith [cast_nonneg.real t])).mpr
   linarith
 
 + LaplacePair.patch.tends (P : LaplacePair α) (j : β → α) (b : 2400≤P.beta)
     (f : ℕ → ℕ) (Z : ℕ → β) (h : ∀ t, t≤f t)
-    (u : ∀ t, P.patch j (200*(P.extent (f t))^5) (Z t)) :
+    (u : ∀ t, P.patch j (200*(P.extent (f t))⁵) (Z t)) :
     cmat.tends (P.d+P.r) (fun t => P.first j (Z t)) cmat.id
   intro i hi k hk ε p
   obtain ⟨N,r⟩ := select.radius ε p
@@ -40,7 +40,7 @@ import cm.frobenius_midpoint
     (b : 2400≤P.beta) (act : fcoord.action (P.d+P.r) (P.first j) C move)
     (f : ℕ → ℕ) (X Y : ℕ → β) (A : ℕ → ℕ → ℂ)
     (h : ∀ t, t≤f t) (x : ∀ t, C (X t)) (y : ∀ t, C (Y t))
-    (u : ∀ t, P.patch j (200*(P.extent (f t))^5) (move (X t) (Y t)))
+    (u : ∀ t, P.patch j (200*(P.extent (f t))⁵) (move (X t) (Y t)))
     (a : cmat.tends (P.d+P.r) (fun t => P.first j (X t)) A) :
     cmat.tends (P.d+P.r) (fun t => P.first j (Y t)) A
   have c := LaplacePair.patch.tends P j b f (fun t => move (X t) (Y t)) h u

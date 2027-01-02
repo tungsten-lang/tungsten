@@ -245,7 +245,7 @@ private theorem fil_nat_mul_lt_left (a b c : ℕ) (ha : 1 ≤ a) (hbc : b < c) :
     (hnn_total : ∀ s, 0 ≤ sumTotal s)
     -- Energy bound on the fixing set (`energy_fixingSet_le`, `Moments.lean:105`):
     (hfix_bound : ∀ a : ℕ, ∀ s : α, a ≤ totalPlaces → Valid a s →
-      sumFixing s ≤ (1 + 6 / (b ^ 4)) * mainEnergy * (ρ ^ a))
+      sumFixing s ≤ (1 + 6 / (b⁴)) * mainEnergy * (ρ ^ a))
     -- When `a = totalPlaces`, the complement of `fixingSet` is empty so `sumTotal s ≤ sumFixing s`:
     (hfull : ∀ s : α, Valid totalPlaces s → sumTotal s ≤ sumFixing s)
     -- Inductive fiber step (`Moments.lean:238-257`): when `a < totalPlaces`, if every valid
@@ -256,38 +256,38 @@ private theorem fil_nat_mul_lt_left (a b c : ℕ) (ha : 1 ≤ a) (hbc : b < c) :
     -- every fiber's fixer-mass is `≤ (1 + 9 / b^4) * mainEnergy * ρ^(a + 1) ≤ ρ * sumTotal s`,
     -- giving `sumTotal s - sumFixing s ≤ (1 / b^4) * sumTotal s`!
     (hcompl_step : ∀ a : ℕ, ∀ s : α, a < totalPlaces → Valid a s →
-      (∀ s' : α, Valid (a + 1) s' → sumTotal s' ≤ (1 + 9 / (b ^ 4)) * mainEnergy * (ρ ^ (a + 1))) →
-      (1 + 9 / (b ^ 4)) * mainEnergy * (ρ ^ a) < sumTotal s →
-      sumTotal s - sumFixing s ≤ (1 / (b ^ 4)) * sumTotal s) :
+      (∀ s' : α, Valid (a + 1) s' → sumTotal s' ≤ (1 + 9 / (b⁴)) * mainEnergy * (ρ ^ (a + 1))) →
+      (1 + 9 / (b⁴)) * mainEnergy * (ρ ^ a) < sumTotal s →
+      sumTotal s - sumFixing s ≤ (1 / (b⁴)) * sumTotal s) :
     ∀ a : ℕ, a ≤ totalPlaces → ∀ s : α, Valid a s →
-      sumTotal s ≤ (1 + 9 / (b ^ 4)) * mainEnergy * (ρ ^ a) := by
-  have hb4_pos : 0 < b ^ 4 := by
+      sumTotal s ≤ (1 + 9 / (b⁴)) * mainEnergy * (ρ ^ a) := by
+  have hb4_pos : 0 < b⁴ := by
     have hb_pos : 0 < b := by linarith
     exact fil_pow_pos b hb_pos 4
-  have hb4_ge : 1000000000000 ≤ b ^ 4 := by
+  have hb4_ge : 1000000000000 ≤ b⁴ := by
     have h4 : (4 : ℕ) = 0 + 1 + 1 + 1 + 1 := by omega
     rw [h4, pow_add.real b _ 1, pow_one.real, pow_add.real b _ 1, pow_one.real,
       pow_add.real b _ 1, pow_one.real, pow_add.real b 0 1, pow_zero.real, pow_one.real]
     have hb2 : 1000000 ≤ b * b := by nlinarith
     nlinarith
-  have h1b4_lt : 1 / (b ^ 4) < 1 := by
-    have h1 := mul_div_cancel.real 1 (b ^ 4) (by linarith)
+  have h1b4_lt : 1 / (b⁴) < 1 := by
+    have h1 := mul_div_cancel.real 1 (b⁴) (by linarith)
     nlinarith
   -- Induct on `rem = totalPlaces - a`:
   have hind : ∀ rem : ℕ, ∀ a : ℕ, a ≤ totalPlaces → totalPlaces - a = rem →
-      ∀ s : α, Valid a s → sumTotal s ≤ (1 + 9 / (b ^ 4)) * mainEnergy * (ρ ^ a) := by
+      ∀ s : α, Valid a s → sumTotal s ≤ (1 + 9 / (b⁴)) * mainEnergy * (ρ ^ a) := by
     apply fil_nat_ind (fun rem => ∀ a : ℕ, a ≤ totalPlaces → totalPlaces - a = rem →
-        ∀ s : α, Valid a s → sumTotal s ≤ (1 + 9 / (b ^ 4)) * mainEnergy * (ρ ^ a))
+        ∀ s : α, Valid a s → sumTotal s ≤ (1 + 9 / (b⁴)) * mainEnergy * (ρ ^ a))
     · intro a ha hrem s hs
       have ha_eq : a = totalPlaces := by omega
       rw [ha_eq] at hs ⊢
       have h1 := hfull s hs
       have h2 := hfix_bound totalPlaces s (by omega) hs
-      have h69 : 6 / (b ^ 4) ≤ 9 / (b ^ 4) := by
-        have h6 := mul_div_cancel.real 6 (b ^ 4) (by linarith)
-        have h9 := mul_div_cancel.real 9 (b ^ 4) (by linarith)
-        have hchk : (9 / (b ^ 4) - 6 / (b ^ 4)) * (b ^ 4) =
-            9 / (b ^ 4) * (b ^ 4) - 6 / (b ^ 4) * (b ^ 4) := by ring
+      have h69 : 6 / (b⁴) ≤ 9 / (b⁴) := by
+        have h6 := mul_div_cancel.real 6 (b⁴) (by linarith)
+        have h9 := mul_div_cancel.real 9 (b⁴) (by linarith)
+        have hchk : (9 / (b⁴) - 6 / (b⁴)) * (b⁴) =
+            9 / (b⁴) * (b⁴) - 6 / (b⁴) * (b⁴) := by ring
         rw [h6, h9] at hchk
         nlinarith
       have hρa : 0 < ρ ^ totalPlaces := fil_pow_pos ρ hρ_pos totalPlaces
@@ -296,32 +296,32 @@ private theorem fil_nat_mul_lt_left (a b c : ℕ) (ha : 1 ≤ a) (hbc : b < c) :
     · intro rem ih a ha hrem s hs
       have ha_lt : a < totalPlaces := by omega
       by_contra hnot
-      have hgt : (1 + 9 / (b ^ 4)) * mainEnergy * (ρ ^ a) < sumTotal s := by linarith
+      have hgt : (1 + 9 / (b⁴)) * mainEnergy * (ρ ^ a) < sumTotal s := by linarith
       have ih_next : ∀ s' : α, Valid (a + 1) s' →
-          sumTotal s' ≤ (1 + 9 / (b ^ 4)) * mainEnergy * (ρ ^ (a + 1)) :=
+          sumTotal s' ≤ (1 + 9 / (b⁴)) * mainEnergy * (ρ ^ (a + 1)) :=
         fun s' hs' => ih (a + 1) (by omega) (by omega) s' hs'
       have hcompl := hcompl_step a s ha_lt hs ih_next hgt
       have hfix := hfix_bound a s ha hs
       -- From `hcompl`: `(1 - 1 / b^4) * sumTotal s ≤ sumFixing s ≤ (1 + 6 / b^4) * mainEnergy * ρ^a`,
       -- while `(1 - 1 / b^4) * (1 + 9 / b^4) = 1 + 8 / b^4 - 9 / b^8 > 1 + 6 / b^4` (since `b^4 ≥ 10^12`)!
-      have hcoeff : 1 + 6 / (b ^ 4) < (1 - 1 / (b ^ 4)) * (1 + 9 / (b ^ 4)) := by
-        have h1 := mul_div_cancel.real 1 (b ^ 4) (by linarith)
-        have h6 := mul_div_cancel.real 6 (b ^ 4) (by linarith)
-        have h9 := mul_div_cancel.real 9 (b ^ 4) (by linarith)
-        have hb8_pos : 0 < (b ^ 4) * (b ^ 4) := by nlinarith
-        have hchk : ((1 - 1 / (b ^ 4)) * (1 + 9 / (b ^ 4)) - (1 + 6 / (b ^ 4))) * ((b ^ 4) * (b ^ 4)) =
-            (b ^ 4) * (9 / (b ^ 4) * (b ^ 4) - 1 / (b ^ 4) * (b ^ 4) - 6 / (b ^ 4) * (b ^ 4)) -
-            (1 / (b ^ 4) * (b ^ 4)) * (9 / (b ^ 4) * (b ^ 4)) := by ring
+      have hcoeff : 1 + 6 / (b⁴) < (1 - 1 / (b⁴)) * (1 + 9 / (b⁴)) := by
+        have h1 := mul_div_cancel.real 1 (b⁴) (by linarith)
+        have h6 := mul_div_cancel.real 6 (b⁴) (by linarith)
+        have h9 := mul_div_cancel.real 9 (b⁴) (by linarith)
+        have hb8_pos : 0 < (b⁴) * (b⁴) := by nlinarith
+        have hchk : ((1 - 1 / (b⁴)) * (1 + 9 / (b⁴)) - (1 + 6 / (b⁴))) * ((b⁴) * (b⁴)) =
+            (b⁴) * (9 / (b⁴) * (b⁴) - 1 / (b⁴) * (b⁴) - 6 / (b⁴) * (b⁴)) -
+            (1 / (b⁴) * (b⁴)) * (9 / (b⁴) * (b⁴)) := by ring
         rw [h1, h6, h9] at hchk
         nlinarith
-      have h1m_pos : 0 < 1 - 1 / (b ^ 4) := by linarith
+      have h1m_pos : 0 < 1 - 1 / (b⁴) := by linarith
       have hρa : 0 < ρ ^ a := fil_pow_pos ρ hρ_pos a
       have hEρ : 0 ≤ mainEnergy * (ρ ^ a) := by nlinarith
-      have hstrict : (1 + 6 / (b ^ 4)) * (mainEnergy * (ρ ^ a)) < (1 - 1 / (b ^ 4)) * sumTotal s := by
-        have hstep1 : (1 + 6 / (b ^ 4)) * (mainEnergy * (ρ ^ a)) ≤
-            ((1 - 1 / (b ^ 4)) * (1 + 9 / (b ^ 4))) * (mainEnergy * (ρ ^ a)) := by nlinarith
-        have hstep2 : ((1 - 1 / (b ^ 4)) * (1 + 9 / (b ^ 4))) * (mainEnergy * (ρ ^ a)) <
-            (1 - 1 / (b ^ 4)) * sumTotal s := by nlinarith
+      have hstrict : (1 + 6 / (b⁴)) * (mainEnergy * (ρ ^ a)) < (1 - 1 / (b⁴)) * sumTotal s := by
+        have hstep1 : (1 + 6 / (b⁴)) * (mainEnergy * (ρ ^ a)) ≤
+            ((1 - 1 / (b⁴)) * (1 + 9 / (b⁴))) * (mainEnergy * (ρ ^ a)) := by nlinarith
+        have hstep2 : ((1 - 1 / (b⁴)) * (1 + 9 / (b⁴))) * (mainEnergy * (ρ ^ a)) <
+            (1 - 1 / (b⁴)) * sumTotal s := by nlinarith
         linarith
       nlinarith
   intro a ha s hs
@@ -344,10 +344,10 @@ private theorem fil_nat_mul_lt_left (a b c : ℕ) (ha : 1 ≤ a) (hbc : b < c) :
     --   `S_HS² ≤ (cardG * (1 + 9 / b^4) * colDim) * (cardG * φ * colDim)`!
     (hHS : ∀ F : α, ∃ S_HS : ℝ, 0 ≤ S_HS ∧
       scr.sum (0 : ℝ) (fun x => fun y => x + y) cardG (fun s => (dimComap F s : ℝ)) -
-        (cardG : ℝ) * ((5 / (b ^ 4)) * (colDim : ℝ)) ≤ S_HS ∧
-      S_HS * S_HS ≤ ((cardG : ℝ) * ((1 + 9 / (b ^ 4)) * (colDim : ℝ))) *
+        (cardG : ℝ) * ((5 / (b⁴)) * (colDim : ℝ)) ≤ S_HS ∧
+      S_HS * S_HS ≤ ((cardG : ℝ) * ((1 + 9 / (b⁴)) * (colDim : ℝ))) *
         ((cardG : ℝ) * (((dimF F : ℝ) / (dimW : ℝ)) * (colDim : ℝ)))) :
-    ehr.is_spread dimW colDim dimF dimComap ((19 / 2) / (b ^ 4)) := by
+    ehr.is_spread dimW colDim dimF dimComap ((19 / 2) / (b⁴)) := by
   intro F
   obtain ⟨S_HS, hS_nn, hS_lower, hS_sq⟩ := hHS F
   set G : ℝ := (cardG : ℝ) with hG_def
@@ -360,30 +360,30 @@ private theorem fil_nat_mul_lt_left (a b c : ℕ) (ha : 1 ≤ a) (hbc : b < c) :
   have hDc_nn : 0 ≤ Dc := by rw [hDc_def]; omega
   -- AM-GM: `4 * u * v ≤ (u + v)²` applied to `u = G * (1 + 9 / b^4) * Dc`, `v = G * φ * Dc`:
   -- Gives `S_HS ≤ (1/2) * G * (1 + 9 / b^4 + φ) * Dc`!
-  have hS_le_amgm : S_HS ≤ G * ((1 + 9 / (b ^ 4) + φ) / 2 * Dc) := by
-    set U := G * ((1 + 9 / (b ^ 4)) * Dc) with hU_def
+  have hS_le_amgm : S_HS ≤ G * ((1 + 9 / (b⁴) + φ) / 2 * Dc) := by
+    set U := G * ((1 + 9 / (b⁴)) * Dc) with hU_def
     set V := G * (φ * Dc) with hV_def
     have h4UV : 4 * (U * V) ≤ (U + V) * (U + V) := by nlinarith
     have hS_sq2 : S_HS * S_HS ≤ ((U + V) / 2) * ((U + V) / 2) := by
       have h1 : S_HS * S_HS ≤ U * V := hS_sq
       nlinarith
-    have hUV_eq : (U + V) / 2 = G * ((1 + 9 / (b ^ 4) + φ) / 2 * Dc) := by
+    have hUV_eq : (U + V) / 2 = G * ((1 + 9 / (b⁴) + φ) / 2 * Dc) := by
       rw [hU_def, hV_def]
       ring
     rw [hUV_eq] at hS_sq2
     have hUV_nn : 0 ≤ (U + V) / 2 := by
-      have hb4_pos : 0 < b ^ 4 := fil_pow_pos b (by linarith) 4
-      have h9b4_pos : 0 < 9 / (b ^ 4) := by
-        have h1 := mul_div_cancel.real 9 (b ^ 4) (by linarith)
+      have hb4_pos : 0 < b⁴ := fil_pow_pos b (by linarith) 4
+      have h9b4_pos : 0 < 9 / (b⁴) := by
+        have h1 := mul_div_cancel.real 9 (b⁴) (by linarith)
         nlinarith
-      have h19_pos : 0 < 1 + 9 / (b ^ 4) := by linarith
+      have h19_pos : 0 < 1 + 9 / (b⁴) := by linarith
       by_cases hDc0 : Dc = 0
       · rw [hU_def, hV_def, hDc0]
         linarith
       · have hDc_pos : 0 < Dc := by linarith
         have hU_pos : 0 < U := by
           rw [hU_def]
-          have h1 : 0 < (1 + 9 / (b ^ 4)) * Dc := by nlinarith
+          have h1 : 0 < (1 + 9 / (b⁴)) * Dc := by nlinarith
           nlinarith
         have hV_nn : 0 ≤ V := by
           have h0 : 0 ≤ U * V := by nlinarith
@@ -395,22 +395,22 @@ private theorem fil_nat_mul_lt_left (a b c : ℕ) (ha : 1 ≤ a) (hbc : b < c) :
   -- Combine with `hS_lower`:
   -- `∑_{s < cardG} dimComap F s ≤ G * ((1 + φ)/2 + (19 / 2) / b^4) * Dc`:
   have hsum_le : scr.sum (0 : ℝ) (fun x => fun y => x + y) cardG (fun s => (dimComap F s : ℝ)) ≤
-      G * (((1 + φ) / 2 + (19 / 2) / (b ^ 4)) * Dc) := by
-    have hcoeff_eq : (1 + 9 / (b ^ 4) + φ) / 2 + 5 / (b ^ 4) = (1 + φ) / 2 + (19 / 2) / (b ^ 4) := by
-      have hb4_pos : 0 < b ^ 4 := fil_pow_pos b (by linarith) 4
-      have h5 := mul_div_cancel.real 5 (b ^ 4) (by linarith)
-      have h9 := mul_div_cancel.real 9 (b ^ 4) (by linarith)
-      have h19 := mul_div_cancel.real (19 / 2) (b ^ 4) (by linarith)
-      have hchk : (((1 + 9 / (b ^ 4) + φ) / 2 + 5 / (b ^ 4)) - ((1 + φ) / 2 + (19 / 2) / (b ^ 4))) * (b ^ 4) =
-          (9 / (b ^ 4) * (b ^ 4)) / 2 + (5 / (b ^ 4) * (b ^ 4)) - ((19 / 2) / (b ^ 4) * (b ^ 4)) := by ring
+      G * (((1 + φ) / 2 + (19 / 2) / (b⁴)) * Dc) := by
+    have hcoeff_eq : (1 + 9 / (b⁴) + φ) / 2 + 5 / (b⁴) = (1 + φ) / 2 + (19 / 2) / (b⁴) := by
+      have hb4_pos : 0 < b⁴ := fil_pow_pos b (by linarith) 4
+      have h5 := mul_div_cancel.real 5 (b⁴) (by linarith)
+      have h9 := mul_div_cancel.real 9 (b⁴) (by linarith)
+      have h19 := mul_div_cancel.real (19 / 2) (b⁴) (by linarith)
+      have hchk : (((1 + 9 / (b⁴) + φ) / 2 + 5 / (b⁴)) - ((1 + φ) / 2 + (19 / 2) / (b⁴))) * (b⁴) =
+          (9 / (b⁴) * (b⁴)) / 2 + (5 / (b⁴) * (b⁴)) - ((19 / 2) / (b⁴) * (b⁴)) := by ring
       rw [h5, h9, h19] at hchk
       nlinarith
-    have hrhs : G * ((1 + 9 / (b ^ 4) + φ) / 2 * Dc) + G * ((5 / (b ^ 4)) * Dc) =
-        G * (((1 + 9 / (b ^ 4) + φ) / 2 + 5 / (b ^ 4)) * Dc) := by ring
+    have hrhs : G * ((1 + 9 / (b⁴) + φ) / 2 * Dc) + G * ((5 / (b⁴)) * Dc) =
+        G * (((1 + 9 / (b⁴) + φ) / 2 + 5 / (b⁴)) * Dc) := by ring
     rw [hcoeff_eq] at hrhs
     linarith
   rw [hG_def] at hsum_le
-  set c_rhs := ((1 + φ) / 2 + (19 / 2) / (b ^ 4)) * Dc with hcrhs_def
+  set c_rhs := ((1 + φ) / 2 + (19 / 2) / (b⁴)) * Dc with hcrhs_def
   obtain ⟨s, hs_lt, hs_le⟩ := fil_exists_le_of_sum_le cardG hG_pos (fun s => (dimComap F s : ℝ)) c_rhs hsum_le
   exact ⟨s, hs_le⟩
 
@@ -429,10 +429,10 @@ private theorem fil_nat_mul_lt_left (a b c : ℕ) (ha : 1 ≤ a) (hbc : b < c) :
     (dimF : α → ℕ) (topF : α)
     (dimComapRaw dimComapRam : α → β → ℕ)
     -- From `exists_translate_finrank_comap_le`:
-    (hraw_spread : ehr.is_spread rowDim colDim dimF dimComapRaw ((19 / 2) / (b ^ 4)))
+    (hraw_spread : ehr.is_spread rowDim colDim dimF dimComapRaw ((19 / 2) / (b⁴)))
     -- `ramifyingOp` codimension loss (`ramifyingOp_finrank_comap_and_short`):
     (hram_step : ∀ F s, (dimComapRam F s : ℝ) ≤ (dimComapRaw F s : ℝ) + errRam * (colDim : ℝ))
-    (herr_le : (19 / 2) / (b ^ 4) + errRam ≤ 1 / (b * b))
+    (herr_le : (19 / 2) / (b⁴) + errRam ≤ 1 / (b * b))
     -- On the top subspace `topF`, `dimComapRam topF s = colDim` and `dimF topF = rowDim`,
     -- and if `rowDim = 0` then `(0 : ℝ) / (0 : ℝ) = 0`:
     (htop_comap : ∀ s, dimComapRam topF s = colDim)
@@ -445,9 +445,9 @@ private theorem fil_nat_mul_lt_left (a b c : ℕ) (ha : 1 ≤ a) (hbc : b < c) :
     refine ⟨s, ?_⟩
     have h1 := hram_step F s
     have hDc_nn : (0 : ℝ) ≤ (colDim : ℝ) := by omega
-    have h2 : ((1 + (dimF F : ℝ) / (rowDim : ℝ)) / 2 + (19 / 2) / (b ^ 4)) * (colDim : ℝ) +
+    have h2 : ((1 + (dimF F : ℝ) / (rowDim : ℝ)) / 2 + (19 / 2) / (b⁴)) * (colDim : ℝ) +
         errRam * (colDim : ℝ) =
-        ((1 + (dimF F : ℝ) / (rowDim : ℝ)) / 2 + ((19 / 2) / (b ^ 4) + errRam)) * (colDim : ℝ) := by ring
+        ((1 + (dimF F : ℝ) / (rowDim : ℝ)) / 2 + ((19 / 2) / (b⁴) + errRam)) * (colDim : ℝ) := by ring
     nlinarith
   refine ⟨hspread, ?_⟩
   intro hrow0
@@ -899,9 +899,9 @@ def fil.is_admissible_comb
     -- `lossP = (if p ≤ m then m else 1) * (f * a * logB² / p)` (matching `Data.loss` in `JetExponentBound.lean:140`):
     (hloss_def : lossP = (if p ≤ m then (m : ℝ) else 1) * (f * a * (logB * logB) / (p : ℝ)))
     -- Case 1 (`p ≤ m`): `collisionSum ≤ 2 * f * a / p`:
-    (hcoll_short : p ≤ m → collisionSum ≤ 2 * f * a / (p : ℝ))
+    (hcoll_short : p ≤ m → collisionSum ≤ 2f * a / (p : ℝ))
     -- Case 2 (`m < p`, unserved): `o = ceilLogM p + 1` satisfies `p^o ≥ p * m`, giving `collisionSum ≤ 2 * f * a / (p * m)`:
-    (hcoll_long : ¬(p ≤ m) → collisionSum ≤ 2 * f * a / ((p : ℝ) * (m : ℝ))) :
+    (hcoll_long : ¬(p ≤ m) → collisionSum ≤ 2f * a / ((p : ℝ) * (m : ℝ))) :
     (m : ℝ) * collisionSum ≤ lossP := by
   have hp_pos : (0 : ℝ) < (p : ℝ) := by
     have h1 : (2 : ℝ) ≤ (p : ℝ) := by omega
@@ -914,23 +914,23 @@ def fil.is_admissible_comb
   by_cases hpm : p ≤ m
   · rw [if_pos hpm]
     have hc := hcoll_short hpm
-    have h1 := mul_div_cancel.real (2 * f * a) (p : ℝ) (by linarith)
+    have h1 := mul_div_cancel.real (2f * a) (p : ℝ) (by linarith)
     have h2 := mul_div_cancel.real (f * a * (logB * logB)) (p : ℝ) (by linarith)
-    have hdiv_le : 2 * f * a / (p : ℝ) ≤ f * a * (logB * logB) / (p : ℝ) := by
-      have hchk : (f * a * (logB * logB) / (p : ℝ) - 2 * f * a / (p : ℝ)) * (p : ℝ) =
-          f * a * (logB * logB) / (p : ℝ) * (p : ℝ) - 2 * f * a / (p : ℝ) * (p : ℝ) := by ring
+    have hdiv_le : 2f * a / (p : ℝ) ≤ f * a * (logB * logB) / (p : ℝ) := by
+      have hchk : (f * a * (logB * logB) / (p : ℝ) - 2f * a / (p : ℝ)) * (p : ℝ) =
+          f * a * (logB * logB) / (p : ℝ) * (p : ℝ) - 2f * a / (p : ℝ) * (p : ℝ) := by ring
       rw [h1, h2] at hchk
       nlinarith
     nlinarith
   · rw [if_neg hpm]
     have hc := hcoll_long hpm
     have hpm_pos : 0 < (p : ℝ) * (m : ℝ) := by nlinarith
-    have h1 := mul_div_cancel.real (2 * f * a) ((p : ℝ) * (m : ℝ)) (by linarith)
+    have h1 := mul_div_cancel.real (2f * a) ((p : ℝ) * (m : ℝ)) (by linarith)
     have h2 := mul_div_cancel.real (f * a * (logB * logB)) (p : ℝ) (by linarith)
-    have hm_div : (m : ℝ) * (2 * f * a / ((p : ℝ) * (m : ℝ))) ≤ f * a * (logB * logB) / (p : ℝ) := by
-      have hchk : (f * a * (logB * logB) / (p : ℝ) - (m : ℝ) * (2 * f * a / ((p : ℝ) * (m : ℝ)))) * (p : ℝ) =
+    have hm_div : (m : ℝ) * (2f * a / ((p : ℝ) * (m : ℝ))) ≤ f * a * (logB * logB) / (p : ℝ) := by
+      have hchk : (f * a * (logB * logB) / (p : ℝ) - (m : ℝ) * (2f * a / ((p : ℝ) * (m : ℝ)))) * (p : ℝ) =
           f * a * (logB * logB) / (p : ℝ) * (p : ℝ) -
-          (2 * f * a / ((p : ℝ) * (m : ℝ)) * ((p : ℝ) * (m : ℝ))) := by ring
+          (2f * a / ((p : ℝ) * (m : ℝ)) * ((p : ℝ) * (m : ℝ))) := by ring
       rw [h1, h2] at hchk
       nlinarith
     nlinarith
@@ -1126,11 +1126,11 @@ def fil.is_admissible_comb
     -- `= (k!/R^{k+1}) e^{7t} + k! e^{2t-t²} + IntE - X IntE' - (k!/3^{k+1}) e^{-t}`
     -- where `IntE ≤ k! t / R^k` and `-IntE' ≤ k! t / R^k`:
     (hInt_upper :
-      IntPos (fun v => (v ^ k) * (exp (-(R * v)) * exp (7 * t) +
-        exp (-v) * exp (2 * t - t * t) +
-        exp (-(3 * v)) * (E v - X * E' v - exp (-t)))) ≤
-      (kfact / (R ^ (k + 1))) * exp (7 * t) +
-      kfact * exp (2 * t - t * t) +
+      IntPos (fun v => (v ^ k) * (exp (-(R * v)) * exp (7t) +
+        exp (-v) * exp (2t - t * t) +
+        exp (-(3v)) * (E v - X * E' v - exp (-t)))) ≤
+      (kfact / (R ^ (k + 1))) * exp (7t) +
+      kfact * exp (2t - t * t) +
       kfact * (t + t * X) / (R ^ k) -
       (kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) :
     ∃ u : ℝ, t ≤ u ∧ u ≤ t * t ∧ E u - X * E' u ≤ exp (-t) := by
@@ -1149,11 +1149,11 @@ def fil.is_admissible_comb
     exact hlog
   have hlog3_pos : 0 < log 3 := log_pos 3 (by linarith)
   -- Helper 2: `t + t * X + 1 ≤ exp t * exp t = exp (2 * t)`:
-  have hK : t + t * X + 1 ≤ exp (2 * t) := by
+  have hK : t + t * X + 1 ≤ exp (2t) := by
     have hexp_ge : 1 + t + t * t / 2 ≤ exp t := quadratic_le_exp_of_nonneg t (by linarith)
-    have hexp_2t : exp t * exp t = exp (2 * t) := by
+    have hexp_2t : exp t * exp t = exp (2t) := by
       rw [← exp_add]
-      have h2 : t + t = 2 * t := by ring
+      have h2 : t + t = 2t := by ring
       rw [h2]
     rw [← hexp_2t]
     -- `t + 1 ≤ exp t` and `t ≤ exp t - 1`, so `t + t * X + 1 ≤ exp t + (exp t - 1) * exp t = exp t * exp t`:
@@ -1165,23 +1165,23 @@ def fil.is_admissible_comb
     exact hnot ⟨u, htu, hut2, by linarith⟩
   -- Step 1: Pointwise nonnegativity of the integrand on `(0, ∞)`:
   have hF_nn : ∀ v : ℝ, 0 < v →
-      0 ≤ (v ^ k) * (exp (-(R * v)) * exp (7 * t) +
-        exp (-v) * exp (2 * t - t * t) +
-        exp (-(3 * v)) * (E v - X * E' v - exp (-t))) := by
+      0 ≤ (v ^ k) * (exp (-(R * v)) * exp (7t) +
+        exp (-v) * exp (2t - t * t) +
+        exp (-(3v)) * (E v - X * E' v - exp (-t))) := by
     intro v hv_pos
     have hvk_nn : 0 ≤ v ^ k := by
       have h := fil_pow_pos v hv_pos k
       linarith
-    have hinner : 0 ≤ exp (-(R * v)) * exp (7 * t) +
-        exp (-v) * exp (2 * t - t * t) +
-        exp (-(3 * v)) * (E v - X * E' v - exp (-t)) := by
+    have hinner : 0 ≤ exp (-(R * v)) * exp (7t) +
+        exp (-v) * exp (2t - t * t) +
+        exp (-(3v)) * (E v - X * E' v - exp (-t)) := by
       by_cases hin : t ≤ v ∧ v ≤ t * t
       · have hgt := hN v hin.1 hin.2
-        have he1 : 0 < exp (-(R * v)) * exp (7 * t) := by
-          have ha := exp_pos (-(R * v)); have hb := exp_pos (7 * t); nlinarith
-        have he2 : 0 < exp (-v) * exp (2 * t - t * t) := by
-          have ha := exp_pos (-v); have hb := exp_pos (2 * t - t * t); nlinarith
-        have he3 : 0 < exp (-(3 * v)) := exp_pos (-(3 * v))
+        have he1 : 0 < exp (-(R * v)) * exp (7t) := by
+          have ha := exp_pos (-(R * v)); have hb := exp_pos (7t); nlinarith
+        have he2 : 0 < exp (-v) * exp (2t - t * t) := by
+          have ha := exp_pos (-v); have hb := exp_pos (2t - t * t); nlinarith
+        have he3 : 0 < exp (-(3v)) := exp_pos (-(3v))
         nlinarith
       · -- Outside `[t, t²]`: `E v - X * E' v - exp (-t) ≥ -(t + t * X + 1) * exp v ≥ -exp (2 * t + v)`:
         have hE_lo := (hE_bd v hv_pos).1
@@ -1195,16 +1195,16 @@ def fil.is_admissible_comb
             have h3 := (log_lt_log (exp v) (exp (-t)) (exp_pos v) (exp_pos (-t))).mpr (by linarith)
             rw [log_exp, log_exp] at h3
             linarith
-        have hdiff_lo : -(exp (2 * t) * exp v) ≤ E v - X * E' v - exp (-t) := by
+        have hdiff_lo : -(exp (2t) * exp v) ≤ E v - X * E' v - exp (-t) := by
           have hv_ep : 0 < exp v := exp_pos v
           have h1 : -(t * exp v) - X * (t * exp v) - exp v ≤ E v - X * E' v - exp (-t) := by nlinarith
           have h2 : -((t + t * X + 1) * exp v) = -(t * exp v) - X * (t * exp v) - exp v := by ring
           nlinarith
-        have hterm3_lo : -(exp (2 * t - 2 * v)) ≤ exp (-(3 * v)) * (E v - X * E' v - exp (-t)) := by
-          have he3_pos : 0 < exp (-(3 * v)) := exp_pos (-(3 * v))
-          have hprod : exp (-(3 * v)) * (exp (2 * t) * exp v) = exp (2 * t - 2 * v) := by
+        have hterm3_lo : -(exp (2t - 2v)) ≤ exp (-(3v)) * (E v - X * E' v - exp (-t)) := by
+          have he3_pos : 0 < exp (-(3v)) := exp_pos (-(3v))
+          have hprod : exp (-(3v)) * (exp (2t) * exp v) = exp (2t - 2v) := by
             rw [← exp_add, ← exp_add]
-            have hr : -(3 * v) + (2 * t + v) = 2 * t - 2 * v := by ring
+            have hr : -(3v) + (2t + v) = 2t - 2v := by ring
             rw [hr]
           nlinarith
         have hexp_mono : ∀ a b : ℝ, a ≤ b → exp a ≤ exp b := by
@@ -1215,13 +1215,13 @@ def fil.is_admissible_comb
             have h3 := (log_lt_log (exp b) (exp a) (exp_pos b) (exp_pos a)).mpr (by linarith)
             rw [log_exp, log_exp] at h3
             linarith
-        have he1_nn : 0 ≤ exp (-(R * v)) * exp (7 * t) := by
-          have ha := exp_pos (-(R * v)); have hb := exp_pos (7 * t); nlinarith
-        have he2_nn : 0 ≤ exp (-v) * exp (2 * t - t * t) := by
-          have ha := exp_pos (-v); have hb := exp_pos (2 * t - t * t); nlinarith
+        have he1_nn : 0 ≤ exp (-(R * v)) * exp (7t) := by
+          have ha := exp_pos (-(R * v)); have hb := exp_pos (7t); nlinarith
+        have he2_nn : 0 ≤ exp (-v) * exp (2t - t * t) := by
+          have ha := exp_pos (-v); have hb := exp_pos (2t - t * t); nlinarith
         by_cases hlt_t : v < t
         · -- `v < t`: `exp (-(R * v) + 7 * t) ≥ exp (2 * t - 2 * v)` since `(R - 2) * v < 2 * t < 5 * t`!
-          have hdom : exp (2 * t - 2 * v) ≤ exp (-(R * v)) * exp (7 * t) := by
+          have hdom : exp (2t - 2v) ≤ exp (-(R * v)) * exp (7t) := by
             rw [← exp_add]
             apply hexp_mono
             nlinarith
@@ -1230,7 +1230,7 @@ def fil.is_admissible_comb
           have hgt_t2 : t * t < v := by
             by_contra hle
             exact hin ⟨by linarith, by linarith⟩
-          have hdom : exp (2 * t - 2 * v) ≤ exp (-v) * exp (2 * t - t * t) := by
+          have hdom : exp (2t - 2v) ≤ exp (-v) * exp (2t - t * t) := by
             rw [← exp_add]
             apply hexp_mono
             linarith
@@ -1248,7 +1248,7 @@ def fil.is_admissible_comb
     have h3 := exp_pos (-t)
     nlinarith
   -- Helper: `k * (log R - log 3) ≥ 11 * t` (from `k ≥ t²/9` and `t * (log R - log 3) ≥ 99`):
-  have hk_log_gap : 11 * t ≤ (k : ℝ) * (log R - log 3) := by
+  have hk_log_gap : 11t ≤ (k : ℝ) * (log R - log 3) := by
     have hgap_pos : 0 < log R - log 3 := by
       have h1 := (log_lt_log 3 R (by linarith) hR_pos).mpr hR_gt3
       linarith
@@ -1256,11 +1256,11 @@ def fil.is_admissible_comb
     have h2 : (t * t / 9) * (log R - log 3) = (t / 9) * (t * (log R - log 3)) := by ring
     nlinarith
   -- Term 1: `(kfact / R^(k+1)) * exp (7 * t) < (1/3) * (kfact / 3^(k+1)) * exp (-t)`:
-  have hT1 : (kfact / (R ^ (k + 1))) * exp (7 * t) < ((kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) / 3 := by
-    have hlhs_pos : 0 < (kfact / (R ^ (k + 1))) * exp (7 * t) := by
+  have hT1 : (kfact / (R ^ (k + 1))) * exp (7t) < ((kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) / 3 := by
+    have hlhs_pos : 0 < (kfact / (R ^ (k + 1))) * exp (7t) := by
       have h1 := mul_div_cancel.real kfact (R ^ (k + 1)) (by linarith)
       have h2 : 0 < kfact / (R ^ (k + 1)) := by nlinarith
-      have h3 := exp_pos (7 * t)
+      have h3 := exp_pos (7t)
       nlinarith
     have hrhs_pos : 0 < ((kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) / 3 := by linarith
     rw [← log_lt_log _ _ hlhs_pos hrhs_pos]
@@ -1268,7 +1268,7 @@ def fil.is_admissible_comb
       have h1 := mul_div_cancel.real kfact (R ^ (k + 1)) (by linarith); nlinarith
     have hd3_pos : 0 < kfact / ((3 : ℝ) ^ (k + 1)) := by
       have h1 := mul_div_cancel.real kfact ((3 : ℝ) ^ (k + 1)) (by linarith); nlinarith
-    rw [log_mul _ _ hd1_pos (exp_pos (7 * t)), log_div kfact _ hkfact_pos hRk1_pos,
+    rw [log_mul _ _ hd1_pos (exp_pos (7t)), log_div kfact _ hkfact_pos hRk1_pos,
       log_pow R (k + 1) hR_pos, log_exp]
     rw [log_div _ 3 hTarget_pos (by linarith), log_mul _ _ hd3_pos (exp_pos (-t)),
       log_div kfact _ hkfact_pos h3k1_pos, log_pow 3 (k + 1) (by linarith), log_exp]
@@ -1278,14 +1278,14 @@ def fil.is_admissible_comb
       have h1 := (log_lt_log 3 R (by linarith) hR_pos).mpr hR_gt3; linarith
     linarith
   -- Term 2: `kfact * exp (2 * t - t²) < (1/3) * (kfact / 3^(k+1)) * exp (-t)`:
-  have hT2 : kfact * exp (2 * t - t * t) < ((kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) / 3 := by
-    have hlhs_pos : 0 < kfact * exp (2 * t - t * t) := by
-      have h3 := exp_pos (2 * t - t * t); nlinarith
+  have hT2 : kfact * exp (2t - t * t) < ((kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) / 3 := by
+    have hlhs_pos : 0 < kfact * exp (2t - t * t) := by
+      have h3 := exp_pos (2t - t * t); nlinarith
     have hrhs_pos : 0 < ((kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) / 3 := by linarith
     rw [← log_lt_log _ _ hlhs_pos hrhs_pos]
     have hd3_pos : 0 < kfact / ((3 : ℝ) ^ (k + 1)) := by
       have h1 := mul_div_cancel.real kfact ((3 : ℝ) ^ (k + 1)) (by linarith); nlinarith
-    rw [log_mul kfact _ hkfact_pos (exp_pos (2 * t - t * t)), log_exp]
+    rw [log_mul kfact _ hkfact_pos (exp_pos (2t - t * t)), log_exp]
     rw [log_div _ 3 hTarget_pos (by linarith), log_mul _ _ hd3_pos (exp_pos (-t)),
       log_div kfact _ hkfact_pos h3k1_pos, log_pow 3 (k + 1) (by linarith), log_exp]
     have hcast : ((k + 1 : ℕ) : ℝ) = (k : ℝ) + 1 := by omega
@@ -1295,28 +1295,28 @@ def fil.is_admissible_comb
     have ht2_pos : 0 < t * t / 9 + 3 := by nlinarith
     have hlog3_s1 : ((k : ℝ) + 2) * log 3 ≤ (t * t / 9 + 3) * log 3 := by nlinarith
     have hlog3_s2 : (t * t / 9 + 3) * log 3 < (t * t / 9 + 3) * (6 / 5) := by nlinarith
-    have ht2_ge : 9 * t ≤ t * t := by nlinarith
+    have ht2_ge : 9t ≤ t * t := by nlinarith
     linarith
   -- Term 3: `kfact * (t + t * X) / R^k < (1/3) * (kfact / 3^(k+1)) * exp (-t)`:
   have hT3 : kfact * (t + t * X) / (R ^ k) < ((kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) / 3 := by
     -- Bound `t + t * X ≤ exp (2 * t)`:
-    have hstep1 : kfact * (t + t * X) / (R ^ k) ≤ (kfact / (R ^ k)) * exp (2 * t) := by
+    have hstep1 : kfact * (t + t * X) / (R ^ k) ≤ (kfact / (R ^ k)) * exp (2t) := by
       have h1 := mul_div_cancel.real (kfact * (t + t * X)) (R ^ k) (by linarith)
       have h2 := mul_div_cancel.real kfact (R ^ k) (by linarith)
-      have hchk : ((kfact / (R ^ k)) * exp (2 * t) - kfact * (t + t * X) / (R ^ k)) * (R ^ k) =
-          (kfact / (R ^ k) * (R ^ k)) * exp (2 * t) - kfact * (t + t * X) / (R ^ k) * (R ^ k) := by ring
+      have hchk : ((kfact / (R ^ k)) * exp (2t) - kfact * (t + t * X) / (R ^ k)) * (R ^ k) =
+          (kfact / (R ^ k) * (R ^ k)) * exp (2t) - kfact * (t + t * X) / (R ^ k) * (R ^ k) := by ring
       rw [h1, h2] at hchk
       nlinarith
-    have hstep2 : (kfact / (R ^ k)) * exp (2 * t) < ((kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) / 3 := by
+    have hstep2 : (kfact / (R ^ k)) * exp (2t) < ((kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) / 3 := by
       have hd0_pos : 0 < kfact / (R ^ k) := by
         have h1 := mul_div_cancel.real kfact (R ^ k) (by linarith); nlinarith
-      have hlhs_pos : 0 < (kfact / (R ^ k)) * exp (2 * t) := by
-        have h3 := exp_pos (2 * t); nlinarith
+      have hlhs_pos : 0 < (kfact / (R ^ k)) * exp (2t) := by
+        have h3 := exp_pos (2t); nlinarith
       have hrhs_pos : 0 < ((kfact / ((3 : ℝ) ^ (k + 1))) * exp (-t)) / 3 := by linarith
       rw [← log_lt_log _ _ hlhs_pos hrhs_pos]
       have hd3_pos : 0 < kfact / ((3 : ℝ) ^ (k + 1)) := by
         have h1 := mul_div_cancel.real kfact ((3 : ℝ) ^ (k + 1)) (by linarith); nlinarith
-      rw [log_mul _ _ hd0_pos (exp_pos (2 * t)), log_div kfact _ hkfact_pos hRk_pos,
+      rw [log_mul _ _ hd0_pos (exp_pos (2t)), log_div kfact _ hkfact_pos hRk_pos,
         log_pow R k hR_pos, log_exp]
       rw [log_div _ 3 hTarget_pos (by linarith), log_mul _ _ hd3_pos (exp_pos (-t)),
         log_div kfact _ hkfact_pos h3k1_pos, log_pow 3 (k + 1) (by linarith), log_exp]

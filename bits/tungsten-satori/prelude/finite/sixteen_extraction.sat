@@ -11,7 +11,7 @@ import finite.overlap_restore
     (e : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1)
     (lift : fxt.lift k n d A M)
     (a : ∀ x y, fop.form k n A x y+fop.form k d (fbt.rows k M (A 0)) x y = 168*finite_l2.dot k x y) :
-    ∃ v, finite_l2.dot k v v = 7 ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+    ∃ v, finite_l2.dot k v v = 7 ∧ ∀ i < n, (finite_l2.dot k (A i) v)² = 1
   have p : (7:ℝ)^2-1 = 48 := by decide
   have g0 : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = (7^2-1)*fp.unit i j+1
     rw [p]; exact g

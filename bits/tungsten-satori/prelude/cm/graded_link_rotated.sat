@@ -15,7 +15,7 @@ import cm.graded_link_metric
   · intro i hi; rw [out.1 i hi]; unfold cuwa.turn; rw [e i (by omega)]
   rw [out.2.1]; unfold cuwa.turn; simp only [if_neg (by omega)]
 
-+ cuwa.rotate.graph (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.rotate.graph (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ) (len : n=b+(2k+1))
     (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (N : ℝ) (pos : 0<N)
     (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
     (hg : cmat.det n H≠complex.zero) (iso : fgl.isometry E n H A) :

@@ -33,32 +33,32 @@ import frames.hua_active_columns
 + hua.multiplier.diag (r b k p : ℕ) (room : b+k<r) (dim : p≤k+1)
     (h : ℝ) (s : ℕ → ℝ) (pos : ∀ j<p, 0<s j) (L : ℕ → ℕ → ℂ) (flag : cuwa.string_block r b k L)
     (j : ℕ) (hj : j<p) :
-    complex.norm_sq (hua.multiplier p h s (cuwa.scaled_flag b s L) j j)=h^2
+    complex.norm_sq (hua.multiplier p h s (cuwa.scaled_flag b s L) j j)=h²
   have e := cuwa.string_block.early r b k L (p-1-j) (b+(p-1-j)) room flag (by omega) (by omega) (by omega)
   have v : L (b+(p-1-j)) (b+(p-1-j))=complex.one := by rw [e]; unfold cmat.id; trivial
   unfold hua.multiplier cuwa.scaled_flag cuwa.frame_block
   rw [v,complex.mul_one,complex.norm_sq_mul,complex.norm_sq_conj]
   have t := pos (p-1-j) (by omega)
   have u : h/s (p-1-j)*s (p-1-j)=h := by field_simp
-  have g : (h/s (p-1-j)*s (p-1-j))^2=h^2 := by rw [u]
+  have g : (h/s (p-1-j)*s (p-1-j))²=h² := by rw [u]
   unfold complex.norm_sq; simp; nlinarith
 
 + hua.mesh.sum (r b k p d e n : ℕ) (room : b+k<r) (dim : p≤k+1) (width : p≤e) (active : p≤d)
-    (h : ℝ) (hp : 0<h^2) (small : h^2≤1) (s : ℕ → ℝ) (pos : ∀ j<p, 0<s j)
+    (h : ℝ) (hp : 0<h²) (small : h²≤1) (s : ℕ → ℝ) (pos : ∀ j<p, 0<s j)
     (L : ℕ → ℕ → ℂ) (flag : cuwa.string_block r b k L)
     (A : ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℂ)
     (read : ∀ t<((n*n)^p)^b, ∀ i<b, ∀ j<p,
       F t i j=complex.add (A i j) (cmat.mul p (hua.mesh n p b h s t) (cmat.adj (cuwa.scaled_flag b s L)) i j)) :
-    ((h^2)^p)^b*(∑ t<((n*n)^p)^b, cuwa.hua_kernel b d (b+e) (F t))≤((64:ℝ)^p)^b
+    ((h²)^p)^b*(∑ t<((n*n)^p)^b, cuwa.hua_kernel b d (b+e) (F t))≤((64:ℝ)^p)^b
   set S := hua.multiplier p h s (cuwa.scaled_flag b s L) with hS
-  have d0 : ∀ j<p, complex.norm_sq (S j j)=h^2
+  have d0 : ∀ j<p, complex.norm_sq (S j j)=h²
     intro j hj; rw [hS]; exact hua.multiplier.diag r b k p room dim h s pos L flag j hj
   have upper : ∀ i<p, ∀ j<i, S i j=complex.zero
     intro i hi j hj; rw [hS]; exact hua.multiplier.upper r b k p room dim h s L flag i hi j hj
   have diag : ∀ j<p, 0<complex.norm_sq (S j j) ∧ complex.norm_sq (S j j)≤1
     intro j hj; rw [d0 j hj]; exact ⟨hp,small⟩
-  have area : hua.area p (fun j => S j j)=(h^2)^p
-    unfold hua.area; rw [←real_prod.const_eq_pow p (h^2)]
+  have area : hua.area p (fun j => S j j)=(h²)^p
+    unfold hua.area; rw [←real_prod.const_eq_pow p (h²)]
     apply real_prod.congr; exact d0
   have rev : ∀ t<((n*n)^p)^b, ∀ i<b, ∀ j<p, cmat.hua_reverse p (F t) i j=
       complex.add (cmat.hua_reverse p A i j) (cmat.mul p (hua.matrix n p b t) S i j)

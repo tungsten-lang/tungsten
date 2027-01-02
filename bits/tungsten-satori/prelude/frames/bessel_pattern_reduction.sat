@@ -20,10 +20,10 @@ import cm.graded_block_order
   rw [←cancel (K (σ i) (σ j)),e,←u,cancel]
 
 -> cuwa.bessel_shape (n k : ℕ) (K : ℕ → ℕ → ℂ) : Prop :=
-  ∀ i<n, ∀ j<n, fmat.grade k j≤fmat.grade k i → (i≤2*k ∨ j≤2*k) → K i j=cmat.id i j
+  ∀ i<n, ∀ j<n, fmat.grade k j≤fmat.grade k i → (i≤2k ∨ j≤2k) → K i j=cmat.id i j
 
 + cuwa.axis.bessel (n b k : ℕ) (σ : ℕ → ℕ) (s : cuwa.reindex n σ)
-    (back : ∀ i<n, ∃ l<n, σ l=i ∧ cuwa.string_grade b k l=fmat.grade k i ∧ (i≤2*k → ¬l<b))
+    (back : ∀ i<n, ∃ l<n, σ l=i ∧ cuwa.string_grade b k l=fmat.grade k i ∧ (i≤2k → ¬l<b))
     (a : ℕ → ℂ) (nz : ∀ i<n, a i≠complex.zero) (K : ℕ → ℕ → ℂ)
     (h : cuwa.string_block n b k (cuwa.position n (cuwa.axis σ a) (cuwa.back σ a) K)) :
     cuwa.bessel_shape n k K

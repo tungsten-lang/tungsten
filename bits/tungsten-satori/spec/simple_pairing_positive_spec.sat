@@ -1,8 +1,8 @@
 import simple.pairing_positive
 
 + twp.constant (A B : ℕ → ℕ → ℝ) (h : spn.frame 7 28 A B)
-    (p : ∀ i < 28, 1 < (finite_l2.dot 7 (A i) (B i))^2) :
-    ∀ i < 28, (finite_l2.dot 7 (A i) (B i))^2 = 9
+    (p : ∀ i < 28, 1 < (finite_l2.dot 7 (A i) (B i))²) :
+    ∀ i < 28, (finite_l2.dot 7 (A i) (B i))² = 9
   have g : ∀ i < 28, 0 < spn.gap 7 A B i
     intro i hi; unfold spn.gap; linarith [p i hi]
   intro i hi

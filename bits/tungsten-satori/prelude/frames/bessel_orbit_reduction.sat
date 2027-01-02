@@ -10,7 +10,7 @@ import cm.bessel_orbit_moment
     exact cmat.mul_congr_right n S _ _ i j (by intro r hr;exact act r hr j hj)
   unfold bframe.orbit bframe.matrix;rw [chsp.trunc.ext n _ _ e]
 
-+ bframe.member.product (n d k : ℕ) (N : ℝ) (S U : Mat n n) (dim : n=d+(2*k+2))
++ bframe.member.product (n d k : ℕ) (N : ℝ) (S U : Mat n n) (dim : n=d+(2k+2))
     (s : bframe.member d k N S) (u : bframe.member d k N U) :
     bframe.member d k N (cmat.mul n S U)
   rw [dim];exact bframe.member.mul d k N S U s u

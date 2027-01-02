@@ -9,8 +9,8 @@ import rh.cone_reduced_translation
 
 -> bp.dense_pair (D : GaussianDigits α) (B : α → Prop) (x y : α) : Prop :=
   ∀ e : ℝ, 0<e → ∃ z w, bp.combo D B z ∧ bp.combo D B w ∧
-    (D.space.dist x y)^2+(D.space.dist z w)^2+(D.space.dist x z)^2+(D.space.dist y w)^2≤
-      (D.space.dist x w)^2+(D.space.dist y z)^2+e
+    (D.space.dist x y)^2+(D.space.dist z w)²+(D.space.dist x z)²+(D.space.dist y w)²≤
+      (D.space.dist x w)^2+(D.space.dist y z)²+e
 
 + bp.combo.zero (D : GaussianDigits α) (B : α → Prop) : bp.combo D B D.zero
   intro H q a b;exact q

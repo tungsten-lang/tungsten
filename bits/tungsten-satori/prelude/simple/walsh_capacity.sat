@@ -2,7 +2,7 @@
 import finite.diagonal_rows
 import simple.walsh_minor
 
-+ sws.square (d : ℕ) : ∀ i j, (walsh.row d i j)^2 = 1
++ sws.square (d : ℕ) : ∀ i j, (walsh.row d i j)² = 1
   induction d with i j d ih i j
   · simp [walsh.row]
   · rw [succ_eq_add_one.nat]; simp only [walsh.row,mul_pow.real,ih]
@@ -19,7 +19,7 @@ import simple.walsh_minor
   apply fdr.rank k (2^d) m (sws.part A S x) (sws.part B S y) (fun i j => walsh.row d i (V j)) U g e
   intro i hi t; exact (h i hi i hi).mp (by rw [t,sws.square]) (by rfl)
 
-+ spn.capacity (k r n d : ℕ) (l : 3 < k) (y : 2*r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ spn.capacity (k r n d : ℕ) (l : 3 < k) (y : 2r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (h : spn.frame k r A B) (e : sel.count r (sws.bad k A B) = n)
     (b : k ≤ n+1+d) : r ≤ n+2+k+2^d
   by_cases a : n+2 ≤ r

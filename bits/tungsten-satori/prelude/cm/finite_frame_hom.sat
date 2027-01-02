@@ -43,7 +43,7 @@ import cm.cm_hom_weil_pair
   exact cm_adelic.hom_action.represented E F.field n r A (frame_ring.star_mat B) a star
 
 + fher.hom_mv (n r : ℕ) (A B : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (i j : ℕ) (hj : j<r) :
-    clus.mv (n*r) (fher.hom r A B) x w (i*r+j)=
+    clus.mv (n*r) (fher.hom r A B) x w (ir+j)=
       cmat.mul n (A w) (cmat.mul r (cm_adelic.unflatten r x w) (frame_ring.star_mat B w)) i j
   have eq := cm_adelic.hom_action.flatten n r A (frame_ring.star_mat B) (cm_adelic.unflatten r x)
   rw [cm_adelic.flatten_unflatten] at eq

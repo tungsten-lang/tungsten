@@ -3,7 +3,7 @@
 -- log house z. The two input constructions must use the very same P.
 import rh.prime_height_tests
 
--> ladder.cost (C s : ℝ) (n : ℕ) (z : ℝ) : ℝ := C*(s*(n:ℝ)^2*log (z/(n:ℝ)))
+-> ladder.cost (C s : ℝ) (n : ℕ) (z : ℝ) : ℝ := C*(s*(n:ℝ)²*log (z/(n:ℝ)))
 
 -> ladder.near (X : HeightSpace α) (q C : ℝ) (g : ℕ) (s : ℝ) (n : ℕ) (z : ℝ) (a : α) : Prop :=
   height.near X a (sqrt ((g:ℝ)*z)*ladder.radius (z/(n:ℝ)))
@@ -19,8 +19,8 @@ import rh.prime_height_tests
 -- at the primes. Neither the global index inequality nor its sum is assumed.
 -> ladder.lower (X : HeightSpace α) (P : ℕ → ℝ → ℕ → ℝ → α → Prop)
     (q : ℝ) (Q d : ℕ) (label : ℕ → ℕ → ℕ) : Prop :=
-  ∀ σ<d, ∀ u : ℝ, log (2*q)≤u → ∀ n m t r g : ℕ, 0<n → 0<m → 0<g →
-    Q≤t → 2*q*exp u≤(t:ℝ) → t^(8*(n+m))≤Q^r →
+  ∀ σ<d, ∀ u : ℝ, log (2q)≤u → ∀ n m t r g : ℕ, 0<n → 0<m → 0<g →
+    Q≤t → 2q*exp u≤(t:ℝ) → t^(8*(n+m))≤Q^r →
     ∀ z : ℝ, ((r:ℝ)+1)*log (Q:ℝ)+ladder.offset q (d:ℝ) ((n:ℝ)+(m:ℝ))≤z →
       ∃ a b o, P g 1 n z a ∧ P g (exp u) m z b ∧ height.near X o 0 0 ∧
         ladder.tests X Q t z (d:ℝ) (g:ℝ) (ladder.gains q (exp u) Q d label r n m σ) a b o
@@ -37,8 +37,8 @@ import rh.prime_height_tests
 + ladder.match (X : HeightSpace α) (P : ℕ → ℝ → ℕ → ℝ → α → Prop)
     (q C y0 : ℝ) (Q d : ℕ) (label : ℕ → ℕ → ℕ)
     (upper : ladder.upper X P q C y0) (lower : ladder.lower X P q Q d label)
-    (σ : ℕ) (hs : σ<d) (u : ℝ) (far : log (2*q)≤u) (n m t r : ℕ) (pn : 0<n) (pm : 0<m)
-    (qt : Q≤t) (wide : 2*q*exp u≤(t:ℝ)) (power : t^(8*(n+m))≤Q^r)
+    (σ : ℕ) (hs : σ<d) (u : ℝ) (far : log (2q)≤u) (n m t r : ℕ) (pn : 0<n) (pm : 0<m)
+    (qt : Q≤t) (wide : 2q*exp u≤(t:ℝ)) (power : t^(8*(n+m))≤Q^r)
     (z : ℝ) (house : ((r:ℝ)+1)*log (Q:ℝ)+ladder.offset q (d:ℝ) ((n:ℝ)+(m:ℝ))≤z)
     (hn : y0≤z/(n:ℝ)) (hm : y0≤z/(m:ℝ)) (en : exp (z/(n:ℝ))≤(n:ℝ)) (em : exp (z/(m:ℝ))≤(m:ℝ)) :
     ∃ g : ℕ, 0<g ∧ ∃ a b o, ladder.near X q C g 1 n z a ∧ ladder.near X q C g (exp u) m z b ∧

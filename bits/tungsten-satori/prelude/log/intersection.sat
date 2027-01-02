@@ -3,7 +3,7 @@
 import log.order
 
 + mlp.solve2 (a b c d h k x y : ℝ) (i : a*d-b*c ≠ 0) :
-    a*x+b*y = h ∧ c*x+d*y = k ↔
+    a*x+b*y = h ∧ c*x+dy = k ↔
       x = (h*d-b*k)/(a*d-b*c) ∧ y = (a*k-h*c)/(a*d-b*c)
   constructor
   · intro s; rw [←s.1,←s.2]; constructor

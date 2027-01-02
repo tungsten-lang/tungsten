@@ -8,8 +8,8 @@ import cm.graded_block_character
 -> bframe.shift (d : ℕ) (g : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
   cmat.trailing d (dsnear.mat_sub g cmat.id)
 
-+ bframe.shift.zero (d k : ℕ) (g : ℕ → ℕ → ℂ) (a : cuwa.string_block (d+(2*k+2)) (d+1) k g)
-    (i j : ℕ) (hi : i<2*k+2) (hj : j<2*k+2)
++ bframe.shift.zero (d k : ℕ) (g : ℕ → ℕ → ℂ) (a : cuwa.string_block (d+(2k+2)) (d+1) k g)
+    (i j : ℕ) (hi : i<2k+2) (hj : j<2k+2)
     (le : cuwa.string_grade (d+1) k (d+j)≤cuwa.string_grade (d+1) k (d+i)) (nz : 0<i+j) :
     bframe.shift d g i j=complex.zero
   have no : ¬cuwa.string_order (d+1) k (d+i) (d+j)
@@ -19,18 +19,18 @@ import cm.graded_block_character
   unfold bframe.shift cmat.trailing dsnear.mat_sub
   rw [a (d+i) (by omega) (d+j) (by omega) no,complex.sub_self]
 
-+ bframe.shift.diagonal (d k : ℕ) (g : ℕ → ℕ → ℂ) (a : cuwa.string_block (d+(2*k+2)) (d+1) k g) :
-    ∀ i<2*k+1, bframe.shift d g (1+i) (1+i)=complex.zero
++ bframe.shift.diagonal (d k : ℕ) (g : ℕ → ℕ → ℂ) (a : cuwa.string_block (d+(2k+2)) (d+1) k g) :
+    ∀ i<2k+1, bframe.shift d g (1+i) (1+i)=complex.zero
   intro i hi; exact bframe.shift.zero d k g a (1+i) (1+i) (by omega) (by omega) (by omega) (by omega)
 
-+ bframe.shift.head (d k : ℕ) (g : ℕ → ℕ → ℂ) (a : cuwa.string_block (d+(2*k+2)) (d+1) k g) :
++ bframe.shift.head (d k : ℕ) (g : ℕ → ℕ → ℂ) (a : cuwa.string_block (d+(2k+2)) (d+1) k g) :
     bframe.shift d g 0 1=complex.zero
   apply bframe.shift.zero d k g a 0 1 (by omega) (by omega)
   · unfold cuwa.string_grade; rw [if_neg (by omega),if_pos (by omega)]; omega
   omega
 
-+ bframe.shift.rectangle (d k : ℕ) (g : ℕ → ℕ → ℂ) (a : cuwa.string_block (d+(2*k+2)) (d+1) k g) :
-    ∀ i<2*k+2, ∀ j<k+2, k+1≤i → bframe.shift d g i j=complex.zero
++ bframe.shift.rectangle (d k : ℕ) (g : ℕ → ℕ → ℂ) (a : cuwa.string_block (d+(2k+2)) (d+1) k g) :
+    ∀ i<2k+2, ∀ j<k+2, k+1≤i → bframe.shift d g i j=complex.zero
   intro i hi j hj t
   apply bframe.shift.zero d k g a i j hi (by omega)
   · unfold cuwa.string_grade
@@ -61,13 +61,13 @@ import cm.graded_block_character
 
 + bframe.band.shift (m k : ℕ) (N a p : ℂ) (D g r : ℕ → ℕ → ℂ) (nz : N≠complex.zero)
     (same : bframe.adjoint k N D D) (h : bframe.adjoint k N (bframe.shift m g) (bframe.shift m r))
-    (u : bframe.band k a p D) (v : cuwa.string_block (m+(2*k+2)) (m+1) k g)
-    (t : cuwa.string_block (m+(2*k+2)) (m+1) k r) (e : cmat.eq_on (m+(2*k+2)) (cmat.mul (m+(2*k+2)) g r) cmat.id) :
-    cmat.trace (2*k+2) (cmat.mul (2*k+2) D (bframe.shift m g))=
+    (u : bframe.band k a p D) (v : cuwa.string_block (m+(2k+2)) (m+1) k g)
+    (t : cuwa.string_block (m+(2k+2)) (m+1) k r) (e : cmat.eq_on (m+(2k+2)) (cmat.mul (m+(2k+2)) g r) cmat.id) :
+    cmat.trace (2k+2) (cmat.mul (2k+2) D (bframe.shift m g))=
     complex.add (complex.mul a (dsnear.mat_sub g cmat.id m m)) (bframe.imag (complex.mul p (fprec.adjacent (m+1) k g)))
   have z : bframe.adjacent k (bframe.shift m r)=complex.neg (bframe.adjacent k (bframe.shift m g))
     rw [bframe.shift.adjacent,bframe.shift.adjacent]
-    exact fprec.adjacent.inverse (m+(2*k+2)) (m+1) k g r (by omega) v t e
+    exact fprec.adjacent.inverse (m+(2k+2)) (m+1) k g r (by omega) v t e
   have y : bframe.shift m g 0 0=dsnear.mat_sub g cmat.id m m
     unfold bframe.shift cmat.trailing; have o : m+0=m := by omega
     rw [o]

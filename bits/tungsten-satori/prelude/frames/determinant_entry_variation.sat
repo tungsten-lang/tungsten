@@ -29,7 +29,7 @@ import cm.rectangular_entry_bounds
   have L := pow_nonneg.real (2*(R*B)) k (by linarith)
   have up := pow_le_pow_left.real (R*B) (2*(R*B)) k rb (by linarith)
   set f := fun (A : ℕ → ℕ → ℂ) j => complex.mul (csign (k+j)) (complex.mul (A k j) (cmat.det k (minor_mat A k j))) with hf
-  have each : ∀ j<k+1, complex.abs (complex.sub (f X j) (f Y j))≤2*B*(δ*(2*(R*B))^k)
+  have each : ∀ j<k+1, complex.abs (complex.sub (f X j) (f Y j))≤2B*(δ*(2*(R*B))^k)
     intro j hj
     have col : ∀ b<k, (if b<j then b else b+1)<k+1
       intro b hb;by_cases v : b<j
@@ -49,7 +49,7 @@ import cm.rectangular_entry_bounds
     rw [hf,alg,complex.abs_mul,csbk.csign_abs,one_mul.real]
     nlinarith [mul_nonneg.real _ _ p L]
   have val := le_trans.real _ _ _ (csum.abs_le (k+1) (fun j => complex.sub (f X j) (f Y j))) (sum_below.le_const.real _ _ (k+1) each)
-  have bound := mul_le_mul_of_nonneg_right.real _ _ _ rank (mul_nonneg.real (2*B) _ (by linarith) (mul_nonneg.real _ _ p L))
+  have bound := mul_le_mul_of_nonneg_right.real _ _ _ rank (mul_nonneg.real (2B) _ (by linarith) (mul_nonneg.real _ _ p L))
   rw [csum.sub,hf] at val
   rw [cmat.det_succ_eq,cmat.det_succ_eq,pow_succ.real];nlinarith
 

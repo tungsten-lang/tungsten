@@ -1,18 +1,18 @@
 -- Port of Lean v4.34.1 tests/elab/omega_examples.lean (Apache-2.0). Suffixes are source lines.
 
 + omega_examples_7 (x y : ℕ) (hyp2 : x + y > 10) (hyp3 : x < 5) (hyp4 : y < 5) : False := by omega
-+ omega_examples_10 (x y : ℕ) (hyp2 : x + y > 10) (hyp3 : 2 * x < 11) (hyp4 : y < 5) : False := by omega
-+ omega_examples_13 (x y : ℕ) (hyp2 : 2 * x + 4 * y = 5) : False := by omega
-+ omega_examples_16 (x y : ℕ) (hyp2 : 6 * x + 7 * y = 5) : False := by omega
++ omega_examples_10 (x y : ℕ) (hyp2 : x + y > 10) (hyp3 : 2x < 11) (hyp4 : y < 5) : False := by omega
++ omega_examples_13 (x y : ℕ) (hyp2 : 2x + 4y = 5) : False := by omega
++ omega_examples_16 (x y : ℕ) (hyp2 : 6x + 7y = 5) : False := by omega
 + omega_examples_19 (x y z : ℕ) (hyp3 : x - y - z = 0) (hyp4 : x > y + z) : False := by omega
-+ omega_examples_22 (x y : ℕ) (hyp2 : x / 2 - y / 3 < 1) (hyp3 : 3 * x ≥ 2 * y + 4) : False := by omega
++ omega_examples_22 (x y : ℕ) (hyp2 : x / 2 - y / 3 < 1) (hyp3 : 3x ≥ 2y + 4) : False := by omega
 + omega_examples_25 (x : ℕ) : 1 < (1 + ((x + 1 : ℕ) : ℤ) + 2) / 2 := by omega
 + omega_examples_28 (x : ℕ) (hyp1 : 10000 ∣ x) (hyp2 : ¬ 100 ∣ x) : False := by omega
 + omega_examples_31 (x : ℕ) : x % 1024 - x % 2048 = 0 := by omega
-+ omega_examples_34 (a b c d e : ℤ) (ha : 2 * a + b + c + d + e = 4) (hb : a + 2 * b + c + d + e = 5) (hc : a + b + 2 * c + d + e = 6) (hd : a + b + c + 2 * d + e = 7) (he : a + b + c + d + 2 * e = 8) : e = 3 := by omega
-+ omega_examples_42 (a b c d e : ℤ) (ha : 2 * a + b + c + d + e = 4) (hb : a + 2 * b + c + d + e = 5) (hc : a + b + 2 * c + d + e = 6) (hd : a + b + c + 2 * d + e = 7) (he : a + b + c + d + 2 * e = 8 ∨ e = 3) : e = 3 := by omega
++ omega_examples_34 (a b c d e : ℤ) (ha : 2a + b + c + d + e = 4) (hb : a + 2b + c + d + e = 5) (hc : a + b + 2c + d + e = 6) (hd : a + b + c + 2d + e = 7) (he : a + b + c + d + 2e = 8) : e = 3 := by omega
++ omega_examples_42 (a b c d e : ℤ) (ha : 2a + b + c + d + e = 4) (hb : a + 2b + c + d + e = 5) (hc : a + b + 2c + d + e = 6) (hd : a + b + c + 2d + e = 7) (he : a + b + c + d + 2e = 8 ∨ e = 3) : e = 3 := by omega
 + omega_examples_50 (ε : ℤ) (hyp1 : ε > 0) : (ε - 2 ≤ ε / 3 + ε / 2 + ε / 2) ∧ (ε / 3 + ε / 4 + ε / 5 ≤ ε) := by omega
-+ omega_examples_54 (x : ℤ) (h1 : 0 ≤ 2 * x + 1) (h2 : 2 * x + 1 ≤ 0) : False
++ omega_examples_54 (x : ℤ) (h1 : 0 ≤ 2x + 1) (h2 : 2x + 1 ≤ 0) : False
   have copy0 := h1
   have copy1 := h1
   have copy2 := h1

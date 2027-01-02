@@ -6,7 +6,7 @@ import finite.complement_energy
     (a : ∀ i < n, T i = smq.dyad (A i)) (w : ℕ → ℝ) (m r b : ℝ)
     (pw : ∀ i < n, 0 ≤ w i) (mass : (∑ i < n, w i) = m*b) (pm : 0 < m)
     (H P X Q : ℕ → ℕ → ℝ) (inv : fsv.inv k H P X) (e : Q = stq.mix 1 (-1) fp.unit P)
-    (h : fsv.synth k n T w (stq.mix (2*r) m Q fp.unit))
+    (h : fsv.synth k n T w (stq.mix (2r) m Q fp.unit))
     (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i)) (u : ∀ i < d, ∀ j < k, fov.fix k P (M i j))
     (form : ∀ i < n, fsv.gram k d (fbt.rows k M (A i)) H)
     (N : ℕ → ℕ → ℕ → ℝ) (ne : N = fun i => fva.normal k (fbt.rows k M (A i)) X)
@@ -32,7 +32,7 @@ import finite.complement_energy
     (a : ∀ i < n, T i = smq.dyad (A i)) (w : ℕ → ℝ) (m r b : ℝ)
     (pw : ∀ i < n, 0 ≤ w i) (mass : (∑ i < n, w i) = m*b) (pm : 0 < m)
     (H P X Q : ℕ → ℕ → ℝ) (inv : fsv.inv k H P X) (e : Q = stq.mix 1 (-1) fp.unit P)
-    (h : fsv.synth k n T w (stq.mix (2*r) m Q fp.unit))
+    (h : fsv.synth k n T w (stq.mix (2r) m Q fp.unit))
     (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i)) (u : ∀ i < d, ∀ j < k, fov.fix k P (M i j))
     (form : ∀ i < n, fsv.gram k d (fbt.rows k M (A i)) H)
     (l : H = fbt.total d M) (c : fbt.cross k d M)
@@ -42,15 +42,15 @@ import finite.complement_energy
     (N : ℕ → ℕ → ℕ → ℝ) (ne : N = fun i => fva.normal k (fbt.rows k M (A i)) X)
     (bound : smq.inner d (fov.combo n N w) (fov.combo n N w) ≤ m*b*(m*b)*3)
     (L : ℝ) (small : b*b*(2*smq.tr k P-(d:ℝ)+3)+smq.tr k P*(smq.tr k P-1) ≤ b*b*L) :
-    (∑ i < n, w i*(∑ j < n, w j*(fjn.trace k d (U i) (U j) X)^2)) ≤ m*b*(m*b)*L
+    (∑ i < n, w i*(∑ j < n, w j*(fjn.trace k d (U i) (U j) X)²)) ≤ m*b*(m*b)*L
   let z := fun t => smq.inner k X (M t)
   have q := fjr.upper k n d T A a w m r b pw mass pm H P X Q inv e h M s u form N ne bound
   rw [fjn.energy k d M s c r g H P X l inv z z_def] at q
-  have t : r*finite_l2.dot d z z+(finite_l2.dot d z fov.one)^2 ≤ b*b*L
+  have t : r*finite_l2.dot d z z+(finite_l2.dot d z fov.one)² ≤ b*b*L
     rw [fjn.mass k d M H P X l inv z z_def]; linarith
   have f : ∀ i < n, ∀ j < d, fov.fix k P (U i j)
     intro i hi; rw [v]; exact fsv.rows k d _ H P (form i hi) inv.2.2.1
-  have r0 := fjn.second k n d T A a w m (2*r) P Q e h M U v f r y z
+  have r0 := fjn.second k n d T A a w m (2r) P Q e h M U v f r y z
   rw [v]; simp only [fjn.measure k d M s c]
   rw [←z_def,r0]
   linarith [mul_le_mul_of_nonneg_left.real _ _ (m*m) t (by nlinarith)]

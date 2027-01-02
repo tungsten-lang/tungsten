@@ -25,10 +25,10 @@ import cm.packing_chart_operations
   linarith [mul_le_mul_of_nonneg_left.real _ _ _ l (RuleChart.dist.nn U s y z)]
 
 + RuleChart.factor (U : RuleChart α) (s : box_seminorm U.d U.p) (N : ℕ) (n : 1≤N)
-    (dim : U.d≤2*N) (C : α → Prop) (E : α → α → Prop)
+    (dim : U.d≤2N) (C : α → Prop) (E : α → α → Prop)
     (low : ∀ x, C x → 1≤U.size x)
     (test : ∀ x y, C x → C y → U.dist x y*U.size x<4 → E x y) :
-    packing.factor C E (fun x => (1/U.size x)^(8*N)) (2*16^(8*N))
+    packing.factor C E (fun x => (1/U.size x)^(8N)) (2*16^(8N))
   set R := fun x y => U.dist x y*U.size x<1 with hR
   have pack := RuleChart.shell U N C R s dim low (by intro x y cx cy a; rw [hR]; exact a)
   have loc : ∀ x y z, C x → C y → C z → R x y → R x z → E y z

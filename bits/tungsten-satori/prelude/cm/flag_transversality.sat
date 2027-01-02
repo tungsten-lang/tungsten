@@ -21,7 +21,7 @@ import cm.flag_intersection
   intro j a f; have eq : t+(j-t)=j := by omega
   have v := step (j-t) (by omega); rw [eq] at v; exact v
 
-+ cuwa.frame_product.obstruction (n b k d : ℕ) (len : n=b+(2*k+1)) (dim : d≤k+1)
++ cuwa.frame_product.obstruction (n b k d : ℕ) (len : n=b+(2k+1)) (dim : d≤k+1)
     (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (u : cmat.is_unitary n H A)
     (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
     (common : ∀ j, b+d≤j → j≤b+k → cuwa.common_flag n b A z j)

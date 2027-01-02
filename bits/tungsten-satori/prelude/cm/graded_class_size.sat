@@ -9,11 +9,11 @@ import cm.graded_directed_weight
   1/(M*R*cuwa.weight_den n Δ u t)
 
 + cuwa.class_size.sq (n : ℕ) (T D M G : ℝ) (d : 0≤D) (m : 0<M) (g : 0<G) :
-    (cuwa.class_size n T D M G)^2=(T^4*D)/(M*G^(n+1))
+    (cuwa.class_size n T D M G)^2=(T⁴*D)/(M*G^(n+1))
   have p := mul_pos.real M _ m (pow_pos.real G (n+1) g)
   have h := div_nonneg.real D (M*G^(n+1)) d (by linarith)
   unfold cuwa.class_size
-  have e : (T^2)^2=T^4 := by ring
+  have e : (T²)²=T⁴ := by ring
   rw [mul_pow.real,sq_sqrt _ h,e,mul_div_assoc.real]
 
 + cuwa.directed_weight.pos (n : ℕ) (M R Δ u t : ℝ)
@@ -23,14 +23,14 @@ import cm.graded_directed_weight
   exact one_div_pos.real _ (mul_pos.real _ _ (mul_pos.real M R m r) (cuwa.weight_den.pos n Δ u t pd hu ht))
 
 + cuwa.directed_weight.compare (P M R a x y z w : ℝ) (m : 0<M) (r : 0<R)
-    (px : 0<x) (py : 0<y) (pz : 0<z) (pw : 0<w) (bound : z*w≤a^2*(x*y)) :
-    P/(M*x)*(P/(M*y))≤(P*R*a)^2*(1/(M*R*z)*(1/(M*R*w)))
+    (px : 0<x) (py : 0<y) (pz : 0<z) (pw : 0<w) (bound : z*w≤a²*(x*y)) :
+    P/(M*x)*(P/(M*y))≤(P*R*a)²*(1/(M*R*z)*(1/(M*R*w)))
   have mr := mul_pos.real _ _ m r
   have left := mul_pos.real _ _ (mul_pos.real _ _ m px) (mul_pos.real _ _ m py)
   have right := mul_pos.real _ _ (mul_pos.real _ _ mr pz) (mul_pos.real _ _ mr pw)
   have eq : ∀ x y : ℝ, x*(1/y)=x/y := by intro α β; rw [←mul_div_assoc.real,mul_one.real]
   rw [div_mul_div.real,one_div_mul_one_div.real,eq]
   apply (div_le_div_iff.real _ _ _ _ left right).mpr
-  have h := mul_le_mul_of_nonneg_left.real _ _ ((P*M*R)^2) bound (by nlinarith)
+  have h := mul_le_mul_of_nonneg_left.real _ _ ((P*M*R)²) bound (by nlinarith)
   simp only [pow_two.real] at h ⊢
   linarith

@@ -700,9 +700,9 @@ import analysis.modular_reduction
     intro eps heps
     set K := complex.abs binf + complex.abs w + 2 with hK
     have hK0 : 0 < K := by linarith [complex.abs_nonneg binf, complex.abs_nonneg w]
-    obtain ⟨dl, hdl, hdl1, hdl2⟩ := cfp.pos_min 1 (eps / (2 * K)) (by linarith) (div_pos.real eps (2 * K) heps (by linarith))
+    obtain ⟨dl, hdl, hdl1, hdl2⟩ := cfp.pos_min 1 (eps / (2K)) (by linarith) (div_pos.real eps (2K) heps (by linarith))
     have hdlK : dl * K < eps
-      have k := (le_div_iff.real dl eps (2 * K) (by linarith)).mp hdl2
+      have k := (le_div_iff.real dl eps (2K) (by linarith)).mp hdl2
       nlinarith
     obtain ⟨T, hT, hcusp⟩ := unc.cusp A B ainf binf C hAc hBc dl hdl
     obtain ⟨e0, he0, hsep⟩ := hQ T hT

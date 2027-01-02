@@ -4,7 +4,7 @@ import cm.flag_signature
 import cm.triangular_dual_columns
 import algebra.compressed_gram
 
-+ cuwa.flag_signature.head_gram (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.flag_signature.head_gram (n b k : ℕ) (len : n=b+(2k+1))
     (H X : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (i j : ℕ)
     (s : ∀ r, b≤r → r≤b+k → cmat.mul n H X r i=complex.zero)
     (t : ∀ r, b≤r → r≤b+k → cmat.mul n H X r j=complex.zero) :

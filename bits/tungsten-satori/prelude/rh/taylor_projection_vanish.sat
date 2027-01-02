@@ -38,8 +38,8 @@ import rh.taylor_projection_mod
     (o : iz.model M E r)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
     (U V : σ → σ) (T : OrbitTriple α) (c : ℝ) (pc : 0<c)
-    (opp : (K.len (K.join T.down T.up))^2≤0) (l : ac.bz_linear C) (axes : sz.split C U V T c)
-    (Z : α) (moved : (K.len (K.join Z T.up))^2≤0) :
+    (opp : (K.len (K.join T.down T.up))²≤0) (l : ac.bz_linear C) (axes : sz.split C U V T c)
+    (Z : α) (moved : (K.len (K.join Z T.up))²≤0) :
     ae.basis C.J (C.H T.down 0) (C.H T.up c) U V ∧ ae.plane C.J (C.H Z 0) (C.H T.up c) ∧
     ae.band C Z (-c) 0 ∧ ae.band C T.up 0 c
   have m := h.2.1.1.2.1
@@ -63,7 +63,7 @@ import rh.taylor_projection_mod
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
     (Z Y w : α) (c d : ℝ) (pc : 0<c) (pd : 0<d)
     (a : ae.band C Z (-c) 0) (b : ae.band C Y 0 c) (g : ae.band C w 0 d)
-    (opp : (K.len (K.join Z Y))^2≤0) (sp : 0≤K.inner w Y+K.inner w Z) (l : ac.bz_linear C)
+    (opp : (K.len (K.join Z Y))²≤0) (sp : 0≤K.inner w Y+K.inner w Z) (l : ac.bz_linear C)
     (plane : ae.plane C.J (C.H Z 0) (C.H Y c)) :
     ∀ v, C.H w d v → C.H w d (ae.proj C.J (C.H Z 0) (C.H Y c) v)
   intro v hv
@@ -84,7 +84,7 @@ import rh.taylor_projection_mod
     (o : iz.model M E r)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
     (A : CommRing σ) (U V : σ → σ) (T : OrbitTriple α) (c : ℝ) (pc : 0<c)
-    (opp : (K.len (K.join T.down T.up))^2≤0) (l : ac.bz_linear C) (axes : sz.split C U V T c)
+    (opp : (K.len (K.join T.down T.up))²≤0) (l : ac.bz_linear C) (axes : sz.split C U V T c)
     (L : σ → α → α) (z : α) (p u n : ℕ) (f g : σ) (d : ℝ)
     (base : tz.base C A U V z d (sz.step A p u (n+1) f g) (sz.step A p u n f g))
     (pull : tz.pull C A U V L z) (hd : 0<d)
@@ -97,8 +97,8 @@ import rh.taylor_projection_mod
       tz.pull C A U' V L (L s z) ∧ sz.split C U' V (vz.shift T (L s) i j) c ∧
       bz.weights C.U 3 (yx.four (L s T.down) (L s T.y) (L s T.up) (L s T.up)) ∧
       ∀ x, ae.proj C.J (C.H T.down 0) (C.H T.up c) (U' x)=U x
-  have moved : (K.len (K.join (L s T.down) T.up))^2≤0
-    have e : (K.len (K.join (L s T.down) (L s T.up)))^2≤0
+  have moved : (K.len (K.join (L s T.down) T.up))²≤0
+    have e : (K.len (K.join (L s T.down) (L s T.up)))²≤0
       rw [←kz.sum K K (L s) h.1.1 h.1.1 iso,pz.length K h.1 _ iso];exact opp
     rw [fix] at e;exact e
   have sum : 0≤K.inner (L s z) T.up+K.inner (L s z) (L s T.down)

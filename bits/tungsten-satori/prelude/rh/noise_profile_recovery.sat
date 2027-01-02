@@ -4,12 +4,12 @@
 import rh.noise_projection_loss
 
 -> nf.test (H : ResidueCone γ) (P R : γ → γ) (n e s : γ) : Prop :=
-  (H.len e)^2≤(H.len s)^2 ∧ (H.len s)^2≤H.inner (H.join n e) s ∧
+  (H.len e)^2≤(H.len s)² ∧ (H.len s)²≤H.inner (H.join n e) s ∧
   P s=s ∧ R (H.join n e)=e
 
 + nf.recover (H : ResidueCone γ) (h : nf.space H) (P R : γ → γ) (pr : nf.proj H P)
-    (n e s : γ) (faint : (H.len (P n))^2≤0) (a : nf.test H P R n e s) :
-    (H.len e)^2=(H.len s)^2 ∧ P (H.join n e)=s ∧ R (H.join n s)=e
+    (n e s : γ) (faint : (H.len (P n))²≤0) (a : nf.test H P R n e s) :
+    (H.len e)^2=(H.len s)² ∧ P (H.join n e)=s ∧ R (H.join n s)=e
   obtain ⟨b,f,on,drop⟩ := a
   have t := nf.exchange H h P R pr n e s faint b f on drop
   have q := pr.1 (H.join n e) n
@@ -18,13 +18,13 @@ import rh.noise_projection_loss
 
 + nf.dominated (H : ResidueCone γ) (h : nf.space H) (P : γ → γ) (pr : nf.short H P)
     (n e u s v : γ) (a : P (H.join n e)=s) (b : P (H.join n u)=v) :
-    (H.dist s v)^2≤(H.dist e u)^2
+    (H.dist s v)^2≤(H.dist e u)²
   rw [←a,←b];exact le_trans.real _ _ _ (pr (H.join n e) (H.join n u)) (nf.translate H h n e u)
 
 + nf.transfer (H : ResidueCone γ) (h : nf.space H) (P R : γ → γ)
     (pr : nf.proj H P) (sh : nf.short H R) (n e u s v : γ)
-    (faint : (H.len (P n))^2≤0) (a : nf.test H P R n e s) (b : nf.test H P R n u v) :
-    (H.len e)^2=(H.len s)^2 ∧ (H.len u)^2=(H.len v)^2 ∧ H.inner e u=H.inner s v
+    (faint : (H.len (P n))²≤0) (a : nf.test H P R n e s) (b : nf.test H P R n u v) :
+    (H.len e)^2=(H.len s)² ∧ (H.len u)²=(H.len v)² ∧ H.inner e u=H.inner s v
   obtain ⟨le,x,y⟩ := nf.recover H h P R pr n e s faint a
   obtain ⟨lu,z,w⟩ := nf.recover H h P R pr n u v faint b
   have i := nf.dominated H h P pr.1 n e u s v x z

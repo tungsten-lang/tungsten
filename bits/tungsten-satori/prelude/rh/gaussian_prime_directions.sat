@@ -4,7 +4,7 @@
 import rh.gaussian_cutoff_direction
 
 -> gi.correlation (p n m σ : ℕ) (x : ℝ) : ℝ :=
-  ∑ k<nat_floor (10*x)+1, if ∃ j : ℕ, 1≤j ∧ k=p^j then
+  ∑ k<nat_floor (10x)+1, if ∃ j : ℕ, 1≤j ∧ k=p^j then
     (if σ=gi.label k 0 then darboux.integral 1 10 (mellin.stack_product 5 ((k:ℝ)/x) m n) else 0)
     else 0
 
@@ -12,7 +12,7 @@ import rh.gaussian_cutoff_direction
 -- with the envelope norm of the chosen profile.
 -> gi.profile_test (D : GaussianDigits α) (p : ℕ) : Prop :=
   ∀ V g t n m σ K, 0<g → 0<n → 0<m → σ<2 → p≤t → K=gi.K p t (n+m) →
-    gi.uniform V (p^(K+K)) g → ∀ x : ℝ, 10≤x → 10*x≤(t:ℝ) →
+    gi.uniform V (p^(K+K)) g → ∀ x : ℝ, 10≤x → 10x≤(t:ℝ) →
       ∃ u c, D.profile V g u c ∧ D.space.dist u D.zero≤gi.local_norm p K t g ∧
         (g:ℝ)*gi.correlation p n m σ x+c≤D.pair p u (D.point V g 1 n σ)+D.pair p u (D.point V g x m 0)
 
@@ -27,7 +27,7 @@ import rh.gaussian_cutoff_direction
     (cost : ∀ u c, D.profile V g u c → -c≤D.inner o u)
     (pg : 0<g) (pn : 0<n) (pm : 0<m) (s : σ<2) (pt : p≤t)
     (h : gi.uniform V (p^(gi.K p t (n+m)+gi.K p t (n+m))) g)
-    (far : 10≤x) (wide : 10*x≤(t:ℝ)) :
+    (far : 10≤x) (wide : 10x≤(t:ℝ)) :
     ∃ u, D.space.dist u D.zero≤gi.local_norm p (gi.K p t (n+m)) t g ∧
       (g:ℝ)*gi.correlation p n m σ x≤gi.gain D p (D.point V g 1 n σ) (D.point V g x m 0) o u
   obtain ⟨u,c,f,r,w⟩ := test V g t n m σ (gi.K p t (n+m)) pg pn pm s pt rfl h x far wide
@@ -43,7 +43,7 @@ import rh.gaussian_cutoff_direction
     (Q r n m σ g t : ℕ) (x z : ℝ) (o : α)
     (top : T<(Q:ℝ)) (q : 100≤Q) (qt : Q≤t) (room : t^(8*(n+m))≤Q^r)
     (size : (r:ℝ)*log (Q:ℝ)≤z)
-    (pg : 0<g) (pn : 0<n) (pm : 0<m) (s : σ<2) (far : 10≤x) (wide : 10*x≤(t:ℝ))
+    (pg : 0<g) (pn : 0<n) (pm : 0<m) (s : σ<2) (far : 10≤x) (wide : 10x≤(t:ℝ))
     (bal : gi.balanced D (gi.ladder.draw Q r n m σ g) g (Q^r)
       (D.point (gi.ladder.draw Q r n m σ g) g 1 n σ) (D.point (gi.ladder.draw Q r n m σ g) g x m 0) o)
     (p : ℕ) (lo : Q≤p) (pt : p≤t) (pr : prime p) :

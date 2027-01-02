@@ -10,7 +10,7 @@ import cm.cm_divided_pullback
     (b : frame_ring.image_bound (cm_field d (cm_N1 N0 s)) p k h K Y x) :
     let N := cm_N1 N0 s in
     frame_ring.image_bound (cm_field d N) p k h (fun w => cmat.scalar_multiple (ccm_box.den g) (K w)) Y
-      ((g:ℝ)^(2*r*euler_totient N)*x)
+      ((g:ℝ)^(2r*euler_totient N)*x)
   have ok := ctf.field_ok_of_params N0 d s par
   have F := frame_ring.cm N0 d s par
   have nf := cm_field.cnf _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
@@ -23,7 +23,7 @@ import cm.cm_divided_pullback
   refine ⟨frame_ring.prod h D T,u*t,f,m,ix,?_,frame_ring.prod h L V,frame_ring.matrix.mul _ F k h h L V l v,?_⟩
   · rw [mul_comm.real u t]
     have z := mul_le_mul_of_nonneg_right.real _ _ u bd (by linarith [iu.1])
-    exact le_trans.real _ _ _ z (mul_le_mul_of_nonneg_left.real _ _ ((g:ℝ)^(2*r*euler_totient (cm_N1 N0 s))) bu (by linarith [it.1,bd]))
+    exact le_trans.real _ _ _ z (mul_le_mul_of_nonneg_left.real _ _ ((g:ℝ)^(2r*euler_totient (cm_N1 N0 s))) bu (by linarith [it.1,bd]))
   intro w fw i hi j hj
   have zero : ∀ z, complex.sub z complex.zero=z := by intro z; ring
   have e := scaled w fw i hi j hj

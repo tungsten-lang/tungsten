@@ -66,6 +66,6 @@ import cm.compact_block_identity
         intro t; apply no; right; constructor <;> omega
       rw [if_pos a,if_neg b] at z ⊢; exact z
     rw [if_neg a] at z ⊢; exact z
-  · exact unitary.orthogonal_sum d (2*k+2) cmat.id (bframe.form k (complex.of_real N)) g cmat.id u (unitary.id_mem (2*k+2) (bframe.form k (complex.of_real N)))
+  · exact unitary.orthogonal_sum d (2k+2) cmat.id (bframe.form k (complex.of_real N)) g cmat.id u (unitary.id_mem (2k+2) (bframe.form k (complex.of_real N)))
   have t := unitary.orthogonal_sum d 1 cmat.id cmat.id g cmat.id u (unitary.id_mem 1 cmat.id)
   rw [cmat.block_identity] at t; exact t

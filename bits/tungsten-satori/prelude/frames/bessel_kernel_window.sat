@@ -3,35 +3,35 @@ import frames.bessel_window_comparison
 
 + bframe.ambient.inside (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2k+2))
     (b : ℝ) (big : 16≤b) (rank : 2*sqrt (n : ℝ)≤b)
     (X : ℕ → ℕ → ℂ) (u : cmat.is_unitary n (bframe.metric d k N) X)
     (small : cmat.radius n (dsnear.mat_sub (bframe.matrix n W X) cmat.id)≤1)
-    (labels : Q.beta≤b^512)
-    (tiny : b^256*cmat.radius n (dsnear.mat_sub (bframe.matrix n W X) cmat.id)≤1/b^(40000*Q.N)*(1/b^(40000*Q.N)))
+    (labels : Q.beta≤b⁵¹²)
+    (tiny : b²⁵⁶*cmat.radius n (dsnear.mat_sub (bframe.matrix n W X) cmat.id)≤1/b^(40000*Q.N)*(1/b^(40000*Q.N)))
     (S : ℕ → ℕ → ℂ) (s : bframe.member d k N S)
-    (near : (Q.both (chsp.trunc n)).size S≤b^256) :
-    complex.abs (complex.sub (K (cmat.mul n S X)) (K (cmat.mul n S cmat.id)))≤(b^512)^(34*Q.N)*(1/b^(40000*Q.N))
+    (near : (Q.both (chsp.trunc n)).size S≤b²⁵⁶) :
+    complex.abs (complex.sub (K (cmat.mul n S X)) (K (cmat.mul n S cmat.id)))≤(b⁵¹²)^(34*Q.N)*(1/b^(40000*Q.N))
   have us : cmat.is_unitary n (bframe.metric d k N) S := by rw [size];exact s.unit
   have t := unitary.mul_mem n (bframe.metric d k N) S X us u
-  have z : cmat.radius n (bframe.matrix n W S)≤b^256
+  have z : cmat.radius n (bframe.matrix n W S)≤b²⁵⁶
     rw [bframe.ambient.chart_size n d k a N p l K Q h W g S s] at near
     linarith [sqrt_nonneg (Q.m : ℝ)]
   have high := pow_le_pow_right.real b 1 256 (by linarith) (by omega)
   rw [pow_one.real] at high
-  have f := cmat.close_entries.translate n (bframe.matrix n W S) (bframe.matrix n W X) _ (bframe.matrix.product n W S X g.regular) (b^256) _ (by linarith) (by linarith) z small tiny
-  have e : b^256*b^256=b^512 := by rw [←pow_add.real];norm_num
+  have f := cmat.close_entries.translate n (bframe.matrix n W S) (bframe.matrix n W X) _ (bframe.matrix.product n W S X g.regular) (b²⁵⁶) _ (by linarith) (by linarith) z small tiny
+  have e : b²⁵⁶*b²⁵⁶=b⁵¹² := by rw [←pow_add.real];norm_num
   rw [e] at f
   have q := one_le_pow.real b (40000*Q.N) (by linarith)
   have y : 1/b^(40000*Q.N)≤1 := by apply (div_le_iff.real _ _ _ (by linarith)).mpr;linarith
   have a1 : K (cmat.mul n S cmat.id)=K S
     apply h.ext;intro i hi j hj;exact cmat.mul_id_right n S i j hj
   rw [a1]
-  exact bframe.ambient.variation n d k a N p l K Q h W g _ _ t us (b^512) (1/b^(40000*Q.N)) labels (div_nonneg.real 1 (b^(40000*Q.N)) (by linarith) (by linarith)) y f
+  exact bframe.ambient.variation n d k a N p l K Q h W g _ _ t us (b⁵¹²) (1/b^(40000*Q.N)) labels (div_nonneg.real 1 (b^(40000*Q.N)) (by linarith) (by linarith)) y f
 
 + bframe.ambient.tails (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2k+2))
     (b : ℝ) (big : 16≤b) (rank : 2*sqrt (n : ℝ)≤b)
     (X : ℕ → ℕ → ℂ) (u : cmat.is_unitary n (bframe.metric d k N) X)
     (small : cmat.radius n (dsnear.mat_sub (bframe.matrix n W X) cmat.id)≤1)
@@ -52,18 +52,18 @@ import frames.bessel_window_comparison
 
 + bframe.ambient.window (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2k+2))
     (b : ℝ) (big : 16≤b) (rank : 2*sqrt (n : ℝ)≤b)
     (X : ℕ → ℕ → ℂ) (u : cmat.is_unitary n (bframe.metric d k N) X)
     (small : cmat.radius n (dsnear.mat_sub (bframe.matrix n W X) cmat.id)≤1)
-    (labels : Q.beta≤b^512) (gap : 72*Q.N≤Q.gap)
-    (tiny : b^256*cmat.radius n (dsnear.mat_sub (bframe.matrix n W X) cmat.id)≤1/b^(40000*Q.N)*(1/b^(40000*Q.N)))
+    (labels : Q.beta≤b⁵¹²) (gap : 72*Q.N≤Q.gap)
+    (tiny : b²⁵⁶*cmat.radius n (dsnear.mat_sub (bframe.matrix n W X) cmat.id)≤1/b^(40000*Q.N)*(1/b^(40000*Q.N)))
     (S : ℕ → ℕ → ℂ) (s : bframe.member d k N S) :
     b^(1000*Q.N)*complex.abs (complex.sub (K (cmat.mul n S X)) (K (cmat.mul n S cmat.id)))≤Q.majorant (chsp.trunc n S)
   have f := (bframe.model.geometry n d k a N p l K Q h).2.2.1
   have nn := f.hg (chsp.trunc n S)
   have low := LaplacePair.majorant.scaled Q (chsp.trunc n) h.factors.dim h.factors.norm S nn
-  by_cases near : (Q.both (chsp.trunc n)).size S≤b^256
+  by_cases near : (Q.both (chsp.trunc n)).size S≤b²⁵⁶
   · have v := bframe.ambient.inside n d k a N p l K Q h W g size b big rank X u small labels tiny S s near
     exact bframe.window.inside Q.N b _ _ _ big (LaplacePair.geometry.size_nn Q (chsp.trunc n) S) (pow_nonneg.real _ (8*Q.N) nn) low near v
   have t := bframe.ambient.tails n d k a N p l K Q h W g size b big rank X u small gap S s

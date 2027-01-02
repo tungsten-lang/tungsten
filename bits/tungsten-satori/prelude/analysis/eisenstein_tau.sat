@@ -364,9 +364,9 @@ import analysis.holomorphic_analytic
 + eqt.cpow_neg_even (a : ℂ) (k : ℕ) (hev : k % 2 = 0) : cpow_nat (complex.neg a) k = cpow_nat a k
   have e1 : complex.neg a = complex.mul (complex.neg complex.one) a := by ring
   rw [e1, cpow_nat.mul_dist]
-  have hq : ∃ q : ℕ, k = 2 * q := ⟨k / 2, by omega⟩
+  have hq : ∃ q : ℕ, k = 2q := ⟨k / 2, by omega⟩
   obtain ⟨q, hq⟩ := hq
-  have hm : cpow_nat (complex.neg complex.one) (2 * q) = complex.one
+  have hm : cpow_nat (complex.neg complex.one) (2q) = complex.one
     rw [cpow_nat.mul, lsum.cpow_neg_one_two, cpow_nat.one]
   rw [hq, hm]; ring
 
@@ -561,8 +561,8 @@ import analysis.holomorphic_analytic
 + eqt.zeta_term_le (k : ℕ) (hk : 2 ≤ k) (a : ℕ) :
     1 / ((a : ℝ) + 1) ^ k ≤ 1 / (((a : ℝ) + 1) * ((a : ℝ) + 1))
   have ha := cast_nonneg.real a
-  have h1 : ((a : ℝ) + 1) ^ 2 ≤ ((a : ℝ) + 1) ^ k := pow_le_pow_right.real ((a : ℝ) + 1) 2 k (by linarith) hk
-  have e : ((a : ℝ) + 1) ^ 2 = ((a : ℝ) + 1) * ((a : ℝ) + 1) := by ring
+  have h1 : ((a : ℝ) + 1)² ≤ ((a : ℝ) + 1) ^ k := pow_le_pow_right.real ((a : ℝ) + 1) 2 k (by linarith) hk
+  have e : ((a : ℝ) + 1)² = ((a : ℝ) + 1) * ((a : ℝ) + 1) := by ring
   rw [e] at h1
   exact one_div_le_one_div_of_le.real (((a : ℝ) + 1) * ((a : ℝ) + 1)) (((a : ℝ) + 1) ^ k) (by nlinarith) h1
 
@@ -929,20 +929,20 @@ import analysis.holomorphic_analytic
 
 + eqt.quad_bound (X b : ℂ) (M e : ℝ) (hb : complex.abs b ≤ M) (hX : complex.abs X ≤ M)
     (hd : complex.abs (complex.sub X b) ≤ e) :
-    complex.abs (complex.mul (complex.sub X b) (complex.add X b)) ≤ e * (2 * M)
+    complex.abs (complex.mul (complex.sub X b) (complex.add X b)) ≤ e * (2M)
   have hd0 := complex.abs_nonneg (complex.sub X b)
-  have hp : complex.abs (complex.add X b) ≤ 2 * M
+  have hp : complex.abs (complex.add X b) ≤ 2M
     have t := complex.abs_add_le X b
     linarith
   rw [complex.abs_mul]
-  exact mul_le_mul.real (complex.abs (complex.sub X b)) e (complex.abs (complex.add X b)) (2 * M) hd hp
+  exact mul_le_mul.real (complex.abs (complex.sub X b)) e (complex.abs (complex.add X b)) (2M) hd hp
       (complex.abs_nonneg (complex.add X b)) (by linarith)
 
 -- `Δ(1, τ) → (120 ζ_4)³ − 27 (280 ζ_6)²` exponentially fast.
 + cdelta.cusp :
     ∃ C : ℝ, ∀ tau : ℂ, 1 ≤ complex.im tau →
       complex.abs (complex.sub (cdelta complex.one tau)
-          (complex.of_real ((120 * eqt_zeta 4) ^ 3 - 27 * (280 * eqt_zeta 6) ^ 2)))
+          (complex.of_real ((120 * eqt_zeta 4)³ - 27 * (280 * eqt_zeta 6)²)))
         ≤ C * exp (-(2 * pi) * complex.im tau)
   obtain ⟨C2, h2⟩ := cg2.cusp
   obtain ⟨C3, h3⟩ := cg3.cusp
@@ -985,7 +985,7 @@ import analysis.holomorphic_analytic
       (120 * eqt_zeta 4 + |C2|) (|C2| * exp (-(2 * pi) * complex.im tau)) (by linarith) hx (by linarith)
   have hq := eqt.quad_bound (cg3 complex.one tau) (complex.of_real (280 * eqt_zeta 6))
       (280 * eqt_zeta 6 + |C3|) (|C3| * exp (-(2 * pi) * complex.im tau)) (by linarith) hX (by linarith)
-  have e1 : complex.of_real ((120 * eqt_zeta 4) ^ 3 - 27 * (280 * eqt_zeta 6) ^ 2)
+  have e1 : complex.of_real ((120 * eqt_zeta 4)³ - 27 * (280 * eqt_zeta 6)²)
       = complex.sub (complex.mul (complex.mul (complex.of_real (120 * eqt_zeta 4)) (complex.of_real (120 * eqt_zeta 4)))
           (complex.of_real (120 * eqt_zeta 4)))
         (complex.mul (complex.of_real 27) (complex.mul (complex.of_real (280 * eqt_zeta 6))

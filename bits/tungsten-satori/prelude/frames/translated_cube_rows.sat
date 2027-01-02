@@ -2,7 +2,7 @@
 import frames.translated_cube_mass
 import cm.cm_unitary_weak_approx
 
-+ folner.collect.rows (q d r N : ℕ) (pos : 0<q) (wide : 2*d≤q) (W V : ℕ → ℕ → ℕ → ℝ)
++ folner.collect.rows (q d r N : ℕ) (pos : 0<q) (wide : 2d≤q) (W V : ℕ → ℕ → ℕ → ℝ)
     (nn : ∀ a<N, ∀ t<(q+1)^d, ∀ j<r, 0≤V a t j)
     (K : ℕ → ℕ → ℝ) (bound : ∀ a<N, ∀ t<(q+1)^d, (∑ j<r, V a t j)≤K a t)
     (move : ∀ a<N, ∀ j<r, (∃ t<q^d, W a t j≠0) → ∃ i<d, ∀ t<q^d, W a t j≤V a (folner.shift q d i t) j)
@@ -37,7 +37,7 @@ import cm.cm_unitary_weak_approx
     folner.center (q+1) d A (folner.shift q d l t)=(fun z => cuwa.madd (folner.center q d A t z) (A l z))
   funext z; funext i; funext j
   exact folner.sum.shift q d pos (fun a => A a z i j) l hl t
-+ folner.center.rows (q d r N f k : ℕ) (pos : 0<q) (wide : 2*d≤q)
++ folner.center.rows (q d r N f k : ℕ) (pos : 0<q) (wide : 2d≤q)
     (A : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (sk : ∀ a<N, ∀ l<d, folner.skew f k (A a l))
     (W V : ℕ → (ℕ → ℕ → ℕ → ℂ) → ℕ → ℝ)
     (nn : ∀ a<N, ∀ S, folner.skew f k S → ∀ j<r, 0≤V a S j)

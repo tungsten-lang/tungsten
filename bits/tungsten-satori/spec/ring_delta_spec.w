@@ -9,7 +9,7 @@ s.run_source("-> skew (x y : ℕ → ℚ) : ℚ := x 1 * y 2 - y 1 * x 2")
 s.run_source("-> twice (x : ℚ) : ℚ := x + x")
 s.run_source("+ cancelling (x y : ℕ → ℚ) : skew x y + skew y x = 0\n  ring \[skew]")
 s.run_source("+ nested (x y : ℕ → ℚ) : twice (skew x y) = -2 * skew y x\n  ring \[skew, twice]")
-s.run_source("+ traditional (x y : ℚ) : (x+y)^2 = x^2 + 2*x*y + y^2\n  ring")
+s.run_source("+ traditional (x y : ℚ) : (x+y)² = x² + 2x*y + y²\n  ring")
 ["cancelling","nested","traditional"].each -> (name)
   th = s.theorems[name]
   if th == nil || !th.hyps.empty?() || th.tags != ["oracle:ring"]

@@ -34,7 +34,7 @@ import finite.projection_remainder
 
 + fpr.young (m : ℕ) (Q : ℕ → ℕ → ℝ) (q : fp.proj m Q) (v : ℕ → ℝ)
     (i : ℕ) (hi : i < m) (c : ℝ) :
-    -2*c*fpr.left m Q v i ≤ fpr.energy m Q v + c^2*(1-Q i i)
+    -2c*fpr.left m Q v i ≤ fpr.energy m Q v + c²*(1-Q i i)
   have a := fp.norm m (fun j => fpr.left m Q v j-(-c)*fpr.row Q i j)
   have b : finite_l2.dot m (fpr.row Q i) (fpr.left m Q v) = fpr.left m Q v i
     rw [fpr.read m _ _ i hi]

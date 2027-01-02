@@ -2,7 +2,7 @@
 -- can be used at every sample, including an empty list of hits.
 import frames.hua_mesh_cells
 
--> hua.quarters (R : ℝ) : ℕ := nat_floor (8*R)+1
+-> hua.quarters (R : ℝ) : ℕ := nat_floor (8R)+1
 
 -> hua.quarter_code (p b f : ℕ) (R : ℝ) (X : ℕ → ℕ → ℕ → ℂ) : ℕ :=
   hua.code (hua.quarters R) p b f
@@ -13,7 +13,7 @@ import frames.hua_mesh_cells
     nat_floor ((x+R)/(1/4))<hua.quarters R
   have l : 0≤x+R := by linarith [neg_le_abs.real x]
   have h := hua.cell.floor (1/4) (x+R) (by norm_num) l
-  have u := (nat_floor.spec (8*R) (by linarith)).2
+  have u := (nat_floor.spec (8R) (by linarith)).2
   unfold hua.quarters; apply (cast_lt.real _ _).mp
   linarith [h.1,le_abs_self.real x]
 
@@ -58,12 +58,12 @@ import frames.hua_mesh_cells
 + hua.quarters.power (B : ℝ) (big : 9≤B) (a : ℕ) :
     (hua.quarters (B^a):ℝ)≤B^(a+1)
   have h : 1≤B^a := one_le_pow.real B a (by linarith)
-  have l := (nat_floor.spec (8*B^a) (by linarith)).1
+  have l := (nat_floor.spec (8B^a) (by linarith)).1
   unfold hua.quarters; rw [cast_succ.real,pow_succ.real]
   linarith [mul_le_mul_of_nonneg_left.real 9 B (B^a) big (by linarith)]
 
 + hua.quarter_code.cost (p b f : ℕ) (B : ℝ) (big : 9≤B) (a : ℕ) :
-    (hua.box_count (hua.quarters (B^a)) p b f:ℝ)≤B^((a+1)*2*p*b*f)
+    (hua.box_count (hua.quarters (B^a)) p b f:ℝ)≤B^((a+1)*2p*b*f)
   unfold hua.box_count
   rw [cast_pow.real,cast_pow.real,cast_pow.real,cast_mul.real]
   have x := hua.quarters.power B big a
@@ -72,5 +72,5 @@ import frames.hua_mesh_cells
   have z := pow_le_pow_left.real _ _ p t y
   have w := pow_le_pow_left.real _ _ b (pow_nonneg.real _ p t) z
   have u := pow_le_pow_left.real _ _ f (pow_nonneg.real _ b (pow_nonneg.real _ p t)) w
-  rw [←pow_mul.real B (a+1) 2,←pow_mul.real B ((a+1)*2) p,←pow_mul.real B ((a+1)*2*p) b,←pow_mul.real B ((a+1)*2*p*b) f] at u
+  rw [←pow_mul.real B (a+1) 2,←pow_mul.real B ((a+1)*2) p,←pow_mul.real B ((a+1)*2p) b,←pow_mul.real B ((a+1)*2p*b) f] at u
   rw [pow_two.real] at u; exact u

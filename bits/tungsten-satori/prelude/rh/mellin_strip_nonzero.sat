@@ -43,15 +43,15 @@ import rh.trapezoid_mellin_formula
   exact complex.mul_ne_zero _ _ (mellin.window.nonzero q s p strip) (mellin.window.nonzero q _ p v)
 
 + mellin.bump.transform (q : ℝ) (s : ℂ) (p : 2≤q) :
-    c_has_integral (mellin.integrand (mellin.bump q) s) (1/(2*q)) (2*q) (mellin.btransform q s)
-  have pos : 0<2*q := by linarith
-  have box : corr.box (1/(2*q)) (2*q)
+    c_has_integral (mellin.integrand (mellin.bump q) s) (1/(2q)) (2q) (mellin.btransform q s)
+  have pos : 0<2q := by linarith
+  have box : corr.box (1/(2q)) (2q)
     refine ⟨one_div_pos.real _ pos,?_,by linarith,?_⟩
     · apply (div_le_iff.real _ _ _ pos).mpr;linarith
-    linarith [mul_inv_cancel.real (2*q) (by linarith)]
+    linarith [mul_inv_cancel.real (2q) (by linarith)]
   exact mellin.product_formula q _ s p box
 
 + mellin.bump.strip (q : ℝ) (s : ℂ) (p : 2≤q) (strip : mellin.strip s) :
-    cint (mellin.integrand (mellin.bump q) s) (1/(2*q)) (2*q)≠complex.zero
+    cint (mellin.integrand (mellin.bump q) s) (1/(2q)) (2q)≠complex.zero
   rw [cint.eq_of_has_integral _ _ _ _ (mellin.bump.transform q s p)]
   exact mellin.bump.nonzero q s p strip

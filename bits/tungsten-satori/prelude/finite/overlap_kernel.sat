@@ -38,7 +38,7 @@ import finite.quadratic_transport
 + fsv.integrate (d n : ℕ) (R : ℕ → ℕ → ℕ → ℝ) (i : ℕ)
     (z : ℕ → ℝ) (a b : ℝ) (f : (∑ j < n, z j) = a)
     (D : ℕ → ℕ → ℝ) (g : fsv.synth d n R z (stq.mix b 0 D D)) :
-    (∑ j < n, z j*fsv.kernel d R i j) = b*smq.inner d (R i) D-10*a
+    (∑ j < n, z j*fsv.kernel d R i j) = b*smq.inner d (R i) D-10a
   have h : ∀ j < n, z j*fsv.kernel d R i j = z j*smq.inner d (R i) (R j)-10*z j
     intro j hj; rw [fsv.kernel]; ring
   rw [sum_below.congr _ _ n h,sum_sub.real,sum_const_mul.real,f,fsv.pair d n R z _ g,stq.linear]; ring

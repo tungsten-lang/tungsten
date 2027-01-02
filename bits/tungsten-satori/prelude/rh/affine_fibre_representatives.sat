@@ -21,7 +21,7 @@ import rh.affine_fibre_metric
     (U : UnitPencil α δ) (h : tx.space U.U) (f : jz.tail Z.F) (l : jz.pairings P E p Z U)
     (D : ℕ → WeightedSteps τ → α) (d : kz.metric P E r p U.U D)
     (W : ℕ → WeightedSteps τ) (x : δ) (w : jz.valid P E W) (a : Z.rep W x) :
-    Z.F (fun k => (U.U.len (kz.at D W k))^2≤U.B.inner x x+1)
+    Z.F (fun k => (U.U.len (kz.at D W k))²≤U.B.inner x x+1)
   apply f.1.2.1 _ _ (l W W x x w w a a 1 (by linarith))
   intro k v
   apply cz.cancel _ _ _ (jz.positive p hp k)

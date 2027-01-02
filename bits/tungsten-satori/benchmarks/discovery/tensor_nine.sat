@@ -1,1 +1,1 @@
--> nine (a b c d e f g h i : ℚ) : ℚ := a*i - b*h + c*g - d*f + e^2
+-> nine (a b c d e f g h i : ℚ) : ℚ := a*i - b*h + c*g - d*f + e²

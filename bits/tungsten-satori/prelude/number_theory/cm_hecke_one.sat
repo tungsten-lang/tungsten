@@ -111,21 +111,21 @@ import number_theory.hecke_lvalues
     · have h1 : 1 ≤ d * N1 := by nlinarith
       have h2 : 1 ≤ d * N1 * fact K := by nlinarith
       nlinarith
-    · exact (dvd.iff_exists d (2 * d * N1 * fact K) (by omega)).mpr ⟨2 * N1 * fact K, by ring⟩
-    · exact (dvd.iff_exists 2 (2 * d * N1 * fact K) (by omega)).mpr ⟨d * N1 * fact K, by ring⟩
-    · exact (dvd.iff_exists N1 (2 * d * N1 * fact K) (by omega)).mpr ⟨2 * d * fact K, by ring⟩
+    · exact (dvd.iff_exists d (2d * N1 * fact K) (by omega)).mpr ⟨2 * N1 * fact K, by ring⟩
+    · exact (dvd.iff_exists 2 (2d * N1 * fact K) (by omega)).mpr ⟨d * N1 * fact K, by ring⟩
+    · exact (dvd.iff_exists N1 (2d * N1 * fact K) (by omega)).mpr ⟨2 * d * fact K, by ring⟩
     · intro l v hv hj
       obtain ⟨j, hj, hs⟩ := hj
       have h1 := cmho.char_le_fac E hE l v (wC j) hv hs
       have h2 := hKC j hj
       have h3 : l ≤ K := by omega
-      exact cmho.bad_of_le (2 * d * N1) K l v hv h3
+      exact cmho.bad_of_le (2d * N1) K l v hv h3
     · intro l v hv hj
       obtain ⟨j, hj, hs⟩ := hj
       have h1 := cmho.char_le_fac E hE l v (wS j) hv hs
       have h2 := hKS j hj
       have h3 : l ≤ K := by omega
-      exact cmho.bad_of_le (2 * d * N1) K l v hv h3
+      exact cmho.bad_of_le (2d * N1) K l v hv h3
   have hC : ∀ j < MC, cmho.fac (wC j) ≤ (∑ i < MC, cmho.fac (wC i)) + (∑ i < MS, cmho.fac (wS i))
     intro j hj
     have h1 : cmho.fac (wC j) ≤ ∑ i < MC, cmho.fac (wC i) :=
@@ -186,14 +186,14 @@ import number_theory.hecke_lvalues
       ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x
         = (cdiv_norm (cm_field d N1) (cdiv_of (cm_field d N1) N0 x) : ℝ)
     intro x hx hx0 hxS
-    have hD := cdiv_of.eff (cm_field d N1) (2 * euler_totient N1) hnf N0 hN0' (2 * N1)
+    have hD := cdiv_of.eff (cm_field d N1) (2 * euler_totient N1) hnf N0 hN0' (2N1)
         (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG x hx hx0
     have hDf := hD.fin
     obtain ⟨M, w, hw⟩ := hDf
     rw [cdiv_norm.eq (cm_field d N1) (2 * euler_totient N1) hnf N0 hN0' (cdiv_of (cm_field d N1) N0 x) hD M w hw]
     exact cm_field.norm_formula d N1 hprime hd4 hN1 hnd N0 hN0' hdN0 h2N0 hN1N0 x hx hx0 hxS M w hw
   exact checke_u1.L_one (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) (euler_totient N1)
-      (cm_lattice_basis d N1) hlat (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG
+      (cm_lattice_basis d N1) hlat (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG
       N0 hN0 hnormf e Cc nu psi hchar hC he S hS hSbad
 
 #axioms cm_field.L_one

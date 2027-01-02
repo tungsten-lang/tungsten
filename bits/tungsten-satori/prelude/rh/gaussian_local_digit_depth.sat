@@ -21,20 +21,20 @@ import rh.chebyshev_prime_interval
   rw [e,le_sqrt_iff _ _ h n,←cast_le.real,cast_mul.real];constructor <;> intro u <;> linarith
 
 + gi.K.square (p t n : ℕ) (hp : 2≤p) (pt : p≤t) :
-    (p^(gi.K p t n+gi.K p t n))*(p^(gi.K p t n+gi.K p t n))≤t^(8*n)
+    (p^(gi.K p t n+gi.K p t n))*(p^(gi.K p t n+gi.K p t n))≤t^(8n)
   have v := chebyshev.max_power p t hp (by omega)
-  have r : p^(max_pow p t+1)≤t^2 := by rw [pow_succ.nat];nlinarith
-  have h := pow_le_pow_left.nat (p^(max_pow p t+1)) (t^2) (4*n) (by omega) r
+  have r : p^(max_pow p t+1)≤t² := by rw [pow_succ.nat];nlinarith
+  have h := pow_le_pow_left.nat (p^(max_pow p t+1)) (t²) (4n) (by omega) r
   rw [←pow_mul.nat,←pow_mul.nat] at h
-  have e : 2*(4*n)=8*n := by ring
-  have f : (gi.K p t n+gi.K p t n)+(gi.K p t n+gi.K p t n)=(max_pow p t+1)*(4*n) := by unfold gi.K;ring
+  have e : 2*(4n)=8n := by ring
+  have f : (gi.K p t n+gi.K p t n)+(gi.K p t n+gi.K p t n)=(max_pow p t+1)*(4n) := by unfold gi.K;ring
   rw [e] at h;rw [←pow_add.nat,f];exact h
 
-+ gi.K.le_root (p t n M : ℕ) (hp : 2≤p) (pt : p≤t) (room : t^(8*n)≤M) :
++ gi.K.le_root (p t n M : ℕ) (hp : 2≤p) (pt : p≤t) (room : t^(8n)≤M) :
     p^(gi.K p t n+gi.K p t n)≤gi.root M
   apply (gi.root.iff _ _).mpr;exact le_trans.nat _ _ _ (gi.K.square p t n hp pt) room
 
-+ gi.sample.local (M a b g t n : ℕ) (p : 0<M) (room : t^(8*n)≤M) :
++ gi.sample.local (M a b g t n : ℕ) (p : 0<M) (room : t^(8n)≤M) :
     ∀ l : ℕ, 2≤l → l≤t →
       gi.uniform (gi.sample M (gi.root M) a b g) (l^(gi.K l t n+gi.K l t n)) g
   intro l h r

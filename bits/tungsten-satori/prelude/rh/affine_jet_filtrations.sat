@@ -34,7 +34,7 @@ import rh.affine_kernel_transport
     constructor
     · intro x p;exact (e.2.1.1 k x).mpr (l k x p)
     intro x p;exact (e.2.1.1 k x).mpr (u k x p)
-  have w : ∀ j k, P.B.le (ez.O P s j k) (ez.Z P s H R j k) ∧ P.B.le (ez.Z P s H R (2*R+j) k) (ez.O P s j k)
+  have w : ∀ j k, P.B.le (ez.O P s j k) (ez.Z P s H R j k) ∧ P.B.le (ez.Z P s H R (2R+j) k) (ez.O P s j k)
     intro j k
     rw [e.1.2.2.1,e.1.2.2.1]
     constructor <;> intro x

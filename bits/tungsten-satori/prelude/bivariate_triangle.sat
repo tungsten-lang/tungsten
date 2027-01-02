@@ -24,7 +24,7 @@ import bivariate_coefficients
   · simp only [br.den,br.mul_eval]; exact mul_pos.real _ _ u v
   · simp only [br.den,br.mul_eval]; exact mul_pos.real _ _ u v
 
-+ br.substitute (x y t : ℝ) (e : y*(1+t) = x+2*t) (a : sc.Expr) :
++ br.substitute (x y t : ℝ) (e : y*(1+t) = x+2t) (a : sc.Expr) :
     br.value x t (br.num a) = bi.at a x y * br.value x t (br.den a)
   unfold bi.at
   induction a with i a b u v a b u v
@@ -36,7 +36,7 @@ import bivariate_coefficients
 -> br.gap (a b : sc.Expr) : list (list ℝ) :=
   br.add (br.mul (br.num b) (br.den a)) (br.scale [-1] (br.mul (br.num a) (br.den b)))
 
-+ br.identity (x y t : ℝ) (e : y*(1+t) = x+2*t) (a b : sc.Expr) :
++ br.identity (x y t : ℝ) (e : y*(1+t) = x+2t) (a b : sc.Expr) :
     br.value x t (br.gap a b) =
       (bi.at b x y - bi.at a x y)*(br.value x t (br.den a)*br.value x t (br.den b))
   unfold br.gap

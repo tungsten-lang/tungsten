@@ -5,14 +5,14 @@ import cm.bessel_completed_columns
 
 + bframe.moments.complete_bound (k : ℕ) (V : ℕ → ℕ → ℂ) (z : ℕ → ℂ)
     (g : bframe.moments k V) (nz : ∀ i<k+2, z i≠complex.zero)
-    (B : ℝ) (b : 2≤B) (n : ((2*k+2 : ℕ) : ℝ)≤B)
-    (v : cmat.entry_bound (2*k+2) (2*k+2) V B)
-    (u : cmat.entry_bound (2*k+2) (k+2) (bframe.scaled V z) B)
+    (B : ℝ) (b : 2≤B) (n : ((2k+2 : ℕ) : ℝ)≤B)
+    (v : cmat.entry_bound (2k+2) (2k+2) V B)
+    (u : cmat.entry_bound (2k+2) (k+2) (bframe.scaled V z) B)
     (low : ∀ i<k+2, complex.abs (complex.inv (z i))≤B)
     (N : ℂ) (head : z 0=complex.one) (mid : complex.mul (complex.conj (z (k+1))) (z (k+1))=N) :
-    ∃ U, cmat.eq_on (2*k+2) (bframe.inner k U U) (bframe.form k N) ∧
-      (∀ r<2*k+2, ∀ i<k+2, U r i=complex.mul (z i) (V r i)) ∧
-      cmat.entry_bound (2*k+2) (2*k+2) U (B^(10+40*(k+2)))
+    ∃ U, cmat.eq_on (2k+2) (bframe.inner k U U) (bframe.form k N) ∧
+      (∀ r<2k+2, ∀ i<k+2, U r i=complex.mul (z i) (V r i)) ∧
+      cmat.entry_bound (2k+2) (2k+2) U (B^(10+40*(k+2)))
   obtain ⟨W,d,c⟩ := bframe.moments.dual_bound k V z g nz B b n v u low
   have a := bframe.moments.early k V z N g head mid
   refine ⟨bframe.fill k (bframe.scaled V z) W,bframe.fill.entry k _ W N a d,?_,?_⟩
@@ -22,4 +22,4 @@ import cm.bessel_completed_columns
   · rw [bframe.fill.early k _ W i p r hr]
     have l := pow_le_pow_right.real B 1 (10+40*(k+2)) (by linarith) (by omega)
     rw [pow_one.real] at l; exact le_trans.real _ _ _ (u r hr i p) l
-  rw [bframe.fill.late k _ W i p r hr]; exact c r hr (2*k+2-i) (by omega)
+  rw [bframe.fill.late k _ W i p r hr]; exact c r hr (2k+2-i) (by omega)

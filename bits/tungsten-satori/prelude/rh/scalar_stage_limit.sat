@@ -29,7 +29,7 @@ import rh.integer_scalar_box_rate
     (h : tx.space H) (m : ℕ) (pm : 0<m) (X : FiniteDraw ℤ) (a : ux.flat X m) (e : ℝ)
     (u : ∀ k, vx.stages (W k) r d → vx.operations (W k) r → (W k).mass r=rd.mass (p^r) →
       vx.uniform (W k) r (vx.box m) e) :
-    rd.mass (p^r)≤(H.len (L.value X b))^2+e
+    rd.mass (p^r)≤(H.len (L.value X b))²+e
   obtain ⟨U,R,f,rep,s,g⟩ := l
   obtain ⟨z,v,accept⟩ := g _ X (vx.flat m pm X a)
   apply tx.erase _ _ 1;intro t pt

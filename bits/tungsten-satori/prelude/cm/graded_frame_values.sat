@@ -19,7 +19,7 @@ import cm.graded_link_common_head
     rw [if_neg ok,hf,cut j hj (by omega),complex.mul_zero]
   rw [csum.split_add,hf] at e; exact e
 
-+ cuwa.frame_product.rows (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
++ cuwa.frame_product.rows (n b k p : ℕ) (len : n=b+(2k+1)) (le : p≤k)
     (H A : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H)
     (iso : cmat.is_unitary n H A) (nz : cmat.det n A≠complex.zero)
     (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
@@ -43,7 +43,7 @@ import cm.graded_link_common_head
   rw [cuwa.frame_head.split n b p (by omega) H A x (by intro t ht lo; exact zero t ht (by omega)) i,early,complex.zero_add,cmat.apply_id_col n _ (b+j) (b+i) (by omega)] at e
   exact e.symm
 
-+ cuwa.frame_head.zero (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.frame_head.zero (n b k : ℕ) (len : n=b+(2k+1))
     (H A : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H)
     (iso : cmat.is_unitary n H A) (y v : ℕ → ℂ) (lift : cuwa.middle_lift n b k (cuwa.flat b y) v)
     (i : ℕ) (hi : i<k+1) :
@@ -62,7 +62,7 @@ import cm.graded_link_common_head
   · rw [e,lift.2.1]; unfold cuwa.flat; rw [if_neg (by omega)]
   exact lift.2.2 _ (by omega) (by omega)
 
-+ cuwa.link.values (E : ℂ → Prop) (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
++ cuwa.link.values (E : ℂ → Prop) (n b k p : ℕ) (len : n=b+(2k+1)) (le : p≤k)
     (H A : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H)
     (iso : cmat.is_unitary n H A) (nz : cmat.det n A≠complex.zero)
     (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)

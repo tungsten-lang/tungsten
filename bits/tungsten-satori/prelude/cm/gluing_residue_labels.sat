@@ -51,11 +51,11 @@ import algebra.period_unfolding
   rw [SplitPrincipalPlaces.lift_at V d N r y distinct k kk] at moved; exact moved
 
 -> SplitPrincipalPlaces.column_rows (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large) (X : ℕ → Mat B.large B.columns) : Prop :=
-  ∀ k<V.count, ∀ j<B.columns, cmat.congruent_products (e+B.large) B.large (V.place k) ((1/(V.prime k : ℝ))^2)
+  ∀ k<V.count, ∀ j<B.columns, cmat.congruent_products (e+B.large) B.large (V.place k) ((1/(V.prime k : ℝ))²)
     (cmat.stack_uniformizer e (s (V.place k)) (complex.conj piG)) (X k) (cmat.inclusion B.fixed) j
 
 -> SplitPrincipalPlaces.inclusion_rows (V : SplitPrincipalPlaces) (B : DividedBlock) (Y : ℕ → Mat B.small B.columns) : Prop :=
-  ∀ k<V.count, ∀ i<B.small, ∀ j<B.columns, V.place k (complex.sub (Y k i j) (cmat.inclusion B.marked i j))≤(1/(V.prime k : ℝ))^2
+  ∀ k<V.count, ∀ i<B.small, ∀ j<B.columns, V.place k (complex.sub (Y k i j) (cmat.inclusion B.marked i j))≤(1/(V.prime k : ℝ))²
 
 + SplitPrincipalPlaces.column_rows_code (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
     (split : V.at_split d N piG) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1)

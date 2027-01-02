@@ -1203,7 +1203,7 @@ private + cmat.mul_eq_csum (n : ℕ) (A B : ℕ → ℕ → ℂ) (i j : ℕ) :
     cmat.mul n A B i j = csum n (fun s => complex.mul (A i s) (B s j)) := by rfl
 
 private + nat.block_div_mod (σ r k : ℕ) (hk : k < σ) :
-    (r * σ + k) / σ = r ∧ (r * σ + k) % σ = k
+    (rσ + k) / σ = r ∧ (rσ + k) % σ = k
   have u := div_mod_unique.nat (r * σ + k) σ r k (by ring) hk
   exact ⟨u.1.symm, u.2.symm⟩
 

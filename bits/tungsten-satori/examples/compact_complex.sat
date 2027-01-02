@@ -8,7 +8,7 @@ structure cx := (re : ℝ) (im : ℝ)
 + nonnegative (z : cx) : 0 ≤ norm z
   auto
 
-+ square (z : cx) : (norm z)^2 = z.re^2+z.im^2
++ square (z : cx) : (norm z)² = z.re^2+z.im^2
   auto
 
 + triangle (z w : cx) : norm (cadd z w) ≤ norm z + norm w

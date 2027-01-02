@@ -20,7 +20,7 @@ import dyadic.array_words
   exact e (da.wires d 0 0) (fun _ => 0) (by intro s; exact ⟨rfl,rfl⟩)
 
 + da.gate_mul (o a b i j k l : ℕ) (hk : k < a) (hl : l < b) (p : o = 1 ∨ a = b) :
-    da.gate o (i*a+k) (j*b+l) = da.gate o i j*da.gate o k l
+    da.gate o (i*a+k) (jb+l) = da.gate o i j*da.gate o k l
   by_cases free : o = 1
   · simp [da.gate,db.bit,free]
   · have eq : a = b := by cases p with h h; exact False.elim (free h); exact h
@@ -43,7 +43,7 @@ import dyadic.array_words
   else if s = d+2 then db.pair (a*db.fst (db.fst x)+db.fst (db.snd x)) (b*db.snd (db.fst x)+db.snd (db.snd x)) else 0
 
 + da.wire_rel (d a b i j k l : ℕ) (hk : k < a) (hl : l < b) :
-    da.Rel (da.cut_wire d a b) (da.put_wire d a b) (da.wires d (i*a+k) (j*b+l)) (da.pair (da.wires d i j) (da.wires d k l))
+    da.Rel (da.cut_wire d a b) (da.put_wire d a b) (da.wires d (i*a+k) (jb+l)) (da.pair (da.wires d i j) (da.wires d k l))
   rw [mul_comm.nat i a,mul_comm.nat j b]
   intro s; have r := da.qr a i k hk; have t := da.qr b j l hl
   unfold da.cut_wire; unfold da.put_wire; unfold da.pair; unfold da.wires

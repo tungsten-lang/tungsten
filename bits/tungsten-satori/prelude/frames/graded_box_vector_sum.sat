@@ -12,7 +12,7 @@ import geometric
     (count : r≤U*(cuwa.box_price f z)^b) :
     r*(1/(cuwa.box_price f z)^(b+1))≤U*(1/2)^z
   have ge : (2:ℝ)^z≤cuwa.box_price f z
-    have a := pow_le_pow_right.real ((2:ℝ)^z) 1 (2*f) (one_le_pow.real 2 z (by norm_num)) (by omega)
+    have a := pow_le_pow_right.real ((2:ℝ)^z) 1 (2f) (one_le_pow.real 2 z (by norm_num)) (by omega)
     rw [pow_one.real] at a; exact a
   have h := one_div_le_one_div_of_le.real _ _ (pow_pos.real 2 z (by norm_num)) ge
   have e : 1/(2:ℝ)^z=(1/2)^z := by
@@ -27,7 +27,7 @@ import geometric
   exact mul_le_mul_of_nonneg_right.real _ _ _ count (by linarith)
 
 + cuwa.vector_mass.of_count (d N b : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (U C : ℝ)
-    (pf : 1≤euler_totient N) (nn : 0≤U) (le : 2*U≤C) (count : cuwa.box_count d N b X U) :
+    (pf : 1≤euler_totient N) (nn : 0≤U) (le : 2U≤C) (count : cuwa.box_count d N b X U) :
     cuwa.vector_mass d N b X C
   intro r V ok sep
   set L := (∑ i<r, (V i).1)+1 with hL
@@ -35,7 +35,7 @@ import geometric
     intro i hi; rw [hL]
     have a := single_le_sum.nat (fun t => (V t).1) r i (by intro t ht; omega) hi; omega
   have bd : (∑ z<L, U*(1/2)^z)≤C
-    have h := sum_below.geometric_bound.real (fun z => U*(1/2)^z) (1/2) (-(2*U)) L (by intro z hz; linarith)
+    have h := sum_below.geometric_bound.real (fun z => U*(1/2)^z) (1/2) (-(2U)) L (by intro z hz; linarith)
     have p := mul_nonneg.real U _ nn (pow_nonneg.real (1/2) L (by norm_num)); linarith
   apply le_trans.real _ _ _ _ bd
   apply fin_filter.parts r L (fun i => (V i).1) (fun i => 1/(cuwa.box_price (euler_totient N) (V i).1)^(b+1)) (fun z => U*(1/2)^z) lab

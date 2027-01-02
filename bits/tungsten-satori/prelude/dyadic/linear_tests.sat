@@ -2,8 +2,8 @@
 -- The last two come from summing two interpolation variables.
 import dyadic.linear_balance
 
--> dli.a (K u : ℕ) : ℕ := 5*K-(4*dli.Y K u+db.snd u)
--> dli.b (K u : ℕ) : ℕ := 4*K-4*dli.Y K u+db.snd u
+-> dli.a (K u : ℕ) : ℕ := 5K-(4*dli.Y K u+db.snd u)
+-> dli.b (K u : ℕ) : ℕ := 4K-4*dli.Y K u+db.snd u
 -> dli.c (K p : ℕ) : ℕ := 2*dli.Y K p+db.snd p
 -> dli.d (K p : ℕ) : ℕ := 2*dli.Y K p+(K-db.snd p)
 -> dli.norm (K u : ℕ) : ℕ := dli.X K u*(10*dli.Y K u+K)
@@ -14,7 +14,7 @@ import dyadic.linear_balance
 -> dli.rest (K : ℕ) (x : ℕ → ℕ) : ℕ :=
   6*dli.X K (x 4)*dli.Y K (x 2)+dli.X K (x 0)*dli.c K (x 3)+dli.X K (x 1)*dli.d K (x 3)
 -> dli.pass (K : ℕ) (x : ℕ → ℕ) : Prop :=
-  dli.lin K x ∧ dli.t K x = 5*K ∧ dli.r K x = 5*K
+  dli.lin K x ∧ dli.t K x = 5K ∧ dli.r K x = 5K
 -> dli.weight (K i u : ℕ) : ℕ :=
   if i < 2 then dbr.sq (dli.X K u)+dbr.sq (dli.Y K u) else
   if i = 2 then dbr.sq (dli.X K u)+2*dbr.sq (dli.Y K u) else
@@ -23,7 +23,7 @@ import dyadic.linear_balance
 -> dli.grade (K : ℕ) (x : ℕ → ℕ) : ℕ → ℕ := dwf.read (fun i => i) (dli.weight K) x
 
 + dli.bounds (K : ℕ) (x : ℕ → ℕ) (h : dli.box K x) :
-    dli.t K x < 10*K ∧ dli.r K x < 10*K
+    dli.t K x < 10K ∧ dli.r K x < 10K
   obtain ⟨a0,b0,c0⟩ := dli.range K 0 _ (h 0 (by decide))
   obtain ⟨a1,b1,c1⟩ := dli.range K 1 _ (h 1 (by decide))
   obtain ⟨a2,b2,c2⟩ := dli.range K 2 _ (h 2 (by decide))
@@ -44,7 +44,7 @@ import dyadic.linear_balance
   obtain ⟨u,v⟩ := dli.mean_cost _ 1 (by decide) g
   obtain ⟨s,w⟩ := dli.mean_cost _ 2 (by decide) m
   have e : dli.total (dli.grade K x) = dli.cost (fun i => dli.X K (x i)) 1 + dli.cost (fun i => dli.Y K (x i)) 2
-    have j : ∀ a b c d e f g h : ℕ, a+b+(c+d)+(e+2*f)+(3*g+4*h) = a+c+1*e+3*g+(b+d+2*f+4*h)
+    have j : ∀ a b c d e f g h : ℕ, a+b+(c+d)+(e+2f)+(3g+4h) = a+c+1*e+3g+(b+d+2f+4h)
       intro a b c d e f g h; omega
     exact j (dbr.sq (dli.X K (x 0))) (dbr.sq (dli.Y K (x 0))) (dbr.sq (dli.X K (x 1))) (dbr.sq (dli.Y K (x 1))) (dbr.sq (dli.X K (x 2))) (dbr.sq (dli.Y K (x 2))) (dbr.sq (dli.X K (x 3))) (dbr.sq (dli.Y K (x 3)))
   have f : dli.grade K x 4 = dli.charge (fun i => dli.X K (x i)) 1 + dli.charge (fun i => dli.Y K (x i)) 2 := by rfl

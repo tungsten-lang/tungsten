@@ -9,7 +9,7 @@ import finite.variable_residual
 + spn.contract (k r : ℕ) (a b : ℕ → ℕ) (h : symc.basis k r a b)
     (x : ℝ) (A : ℕ → ℕ → ℝ) (t i j : ℕ) (hi : i < k) (hj : j < k) :
     finite_l2.dot r (sqf.P a b A t) (fun s => sfm.kernel x x i j (a s) (b s)) =
-      2*x*A t i*A t j
+      2x*A t i*A t j
   let F := fun l m => A t l*A t m*sfm.kernel x x i j l m
   have u : ∀ l m, F l m = F m l
     intro l m; rw [F_def,spn.swap x i j l m]; ring
@@ -17,7 +17,7 @@ import finite.variable_residual
       ∑ l < k, ∑ m < k, F l m
     rw [←h.2.2 F u]; unfold finite_l2.dot
     apply sum_below.congr; intro s hs; unfold sqf.P; rw [F_def]; ring
-  have y : 2*x*A t i*A t j = A t i*(A t j*x)+A t j*(A t i*x) := by ring
+  have y : 2x*A t i*A t j = A t i*(A t j*x)+A t j*(A t i*x) := by ring
   rw [e,y,←alt.single k i j hi hj (A t) (A t) x,←alt.single k j i hj hi (A t) (A t) x,←sum_add.real]
   apply sum_below.congr; intro l hl; rw [←sum_const_mul.real,←sum_const_mul.real,←sum_add.real]
   apply sum_below.congr; intro m hm; rw [F_def]; unfold sfm.kernel
@@ -29,7 +29,7 @@ import finite.variable_residual
   rw [z]; ring
 
 -> spn.weight (k : ℕ) (x : ℝ) (A B : ℕ → ℕ → ℝ) (i j t : ℕ) : ℝ :=
-  (2*x/spn.gap k A B t)*A t i*A t j
+  (2x/spn.gap k A B t)*A t i*A t j
 
 -> spn.rest (k r : ℕ) (x : ℝ) (A B : ℕ → ℕ → ℝ) (i j l m : ℕ) : ℝ :=
   sfm.kernel x x i j l m-(∑ t < r, spn.weight k x A B i j t*(B t l*B t m))
@@ -47,5 +47,5 @@ import finite.variable_residual
       -(∑ t < r, spn.weight k x A B i j t)
   apply fvd.residual r _ _ _ (spn.gram k r a b h A B p) (spn.weight k x A B i j) (fun s => sfm.kernel x x i j (a s) (b s))
   · intro t ht; rw [spn.contract k r a b h x A t i j hi hj]; unfold spn.weight
-    linear_combination -(A t i*A t j)*(mul_div_cancel.real (2*x) _ (spn.nonzero k r A B p t ht))
+    linear_combination -(A t i*A t j)*(mul_div_cancel.real (2x) _ (spn.nonzero k r A B p t ht))
   · intro t ht; unfold spn.rest; unfold finite_l2.transform; unfold sqf.Q; trivial

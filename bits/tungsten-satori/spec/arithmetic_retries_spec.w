@@ -68,7 +68,7 @@ s.run_source("+ different (x : ℚ) : x ≤ x := by linarith\n")
 s.add_theorem("sq_nonneg.rat", s.theorems["different"])
 if prover.nl_square_rule(ty_rat, zero) != nil
   raise "accepted the wrong square lemma shape"
-s.run_source("axiom sq_nonneg.rat (x : ℚ) : 0 ≤ x^2\n")
+s.run_source("axiom sq_nonneg.rat (x : ℚ) : 0 ≤ x²\n")
 if prover.nl_square_rule(ty_rat, zero) != nil
   raise "selected a square axiom"
 s.run_source("+ fallback (x : ℚ) : 0 ≤ x*x := by nlinarith\n")

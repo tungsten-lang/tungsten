@@ -17,7 +17,7 @@ import finite.frame_fourth
   have q : fop.form k n A x x = fpr.value k n
     have z : a*(fop.form k n A x x-fpr.value k n) = 0 := by linarith
     obtain o | o := (mul_eq_zero.real _ _).mp z <;> linarith [h.2.1]
-  have b : (∑ i < n, (finite_l2.dot k (A i) x)^2) = fop.form k n A x x
+  have b : (∑ i < n, (finite_l2.dot k (A i) x)²) = fop.form k n A x x
     unfold fop.form; unfold finite_l2.dot; apply sum_below.congr; intro i hi; rw [fbi.map,pow_two.real,finite_l2.dot]
   rw [fqh.weight,sum_sub.real,b,q,fpr.value,sum_const.real]; ring
 
@@ -33,7 +33,7 @@ import finite.frame_fourth
     have z : a*(2*fop.form k n A y y-((k:ℝ)+1)*a*finite_l2.dot k y y) = 0
       linear_combination 2*f+finite_l2.dot k y y*v-((k:ℝ)+1)*finite_l2.dot k y y*h.2.2.1
     obtain o | o := (mul_eq_zero.real _ _).mp z <;> linarith [h.2.1]
-  have u : (∑ i < n, fqh.weight k A x i*(finite_l2.dot k (A i) y)^2) =
+  have u : (∑ i < n, fqh.weight k A x i*(finite_l2.dot k (A i) y)²) =
       fqm.product n (fqm.eval k A x) (fqm.eval k A x) (fqm.eval k A y) (fqm.eval k A y)-fop.form k n A y y
     unfold fqm.product; unfold fop.form; unfold finite_l2.dot; rw [←sum_sub.real]
     apply sum_below.congr; intro i hi; rw [fqh.weight,fbi.map,fqm.eval]; unfold finite_l2.dot; ring
@@ -44,17 +44,17 @@ import finite.frame_fourth
     finite_l2.dot n (fqh.weight k A x) (fqh.weight k A y) =
       ((k:ℝ)+1)*((finite_l2.dot k x y)^2-1)
   have b : finite_l2.dot n (fqh.weight k A x) (fqh.weight k A y) =
-      (∑ i < n, fqh.weight k A x i*(finite_l2.dot k (A i) y)^2)-(∑ i < n, fqh.weight k A x i)
+      (∑ i < n, fqh.weight k A x i*(finite_l2.dot k (A i) y)²)-(∑ i < n, fqh.weight k A x i)
     rw [←sum_sub.real]; apply sum_below.congr; intro i hi; ring
   rw [b,fqh.expand k n A a h x e y,fqh.total k n A a h x e]; ring
 
 + fqh.count_bound (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (h : fqm.data k n a A)
     (x : ℕ → ℝ) (e : finite_l2.dot k x x = a) (d : ℕ) (p : 1 < d) (b : fqh.distance k n A x = d) :
-    k+1 ≤ d ∧ (k+1 = d → ∃ i : ℕ, d+1 = 2*i)
+    k+1 ≤ d ∧ (k+1 = d → ∃ i : ℕ, d+1 = 2i)
   have r : ftd.roots k n A a 0 (-1)
     refine ⟨h.2.2.2.1,?_⟩
     intro i hi j hj v; rw [h.2.2.2.2 i hi j hj,fp.unit,if_neg (by omega)]; ring
-  have v : 1 < a^2 := by linarith [h.2.2.1,cast_nonneg.real k]
+  have v : 1 < a² := by linarith [h.2.2.1,cast_nonneg.real k]
   obtain ⟨l,t⟩ := fqh.support k n d A a r (fqh.weight k A x) x ((k:ℝ)+1) (by linarith [cast_nonneg.real k]) (fqh.expand k n A a h x e) p b v
   constructor
   · rw [←cast_le.real,cast_add.real,cast_one.real]; linarith [h.2.2.1]

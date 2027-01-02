@@ -194,7 +194,7 @@ axiom progress : ∀ x y, fast x y → y + 1 ≤ x
     ∃ m : α → ℕ × ℕ, ∀ x y, R x y → relation.lex relation.descending relation.descending (m x) (m y) := by auto
 
 + rank_fixed_batch (R : α → α → Prop) (p q : α → ℕ) (k : ℕ) (hk : 0 < k)
-    (step : ∀ x y, R x y → (p y + k = p x ∧ q y = q x + 17 * k) ∨
+    (step : ∀ x y, R x y → (p y + k = p x ∧ q y = q x + 17k) ∨
       (p y = p x ∧ q y < q x)) :
     ∃ m : α → ℕ, ∀ x y, R x y → m y < m x := by auto
 + rank_successor_batch (R : α → α → Prop) (p q t : α → ℕ)

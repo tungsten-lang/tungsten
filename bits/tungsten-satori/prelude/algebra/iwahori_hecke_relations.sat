@@ -2693,7 +2693,7 @@ private + iw_nsum_swap_adj (N a : ℕ) (ha1 : a + 1 < N) (g : ℕ → ℕ) :
     intro j; unfold tadic.choose2
     have h1 : (j + 1) * (j + 1 - 1) = (j + 1) * j := by congr 1; omega
     rw [h1]
-    have hstep_nat : ∀ k : ℕ, (k + 1) * (k + 1 - 1) = k * (k - 1) + 2 * k
+    have hstep_nat : ∀ k : ℕ, (k + 1) * (k + 1 - 1) = k * (k - 1) + 2k
       intro k; by_cases hk0 : k = 0; (rw [hk0]; decide)
       have hkm : k = (k - 1) + 1 := by omega
       have h3 : k + 1 - 1 = k := by omega
@@ -2703,7 +2703,7 @@ private + iw_nsum_swap_adj (N a : ℕ) (ha1 : a + 1 < N) (g : ℕ → ℕ) :
       apply nat.induct (fun k => 2 * (k * (k - 1) / 2) = k * (k - 1))
       · decide
       · intro k ihk; rw [hstep_nat k, ← ihk]
-        have hdiv := div_mod_unique.nat (2 * (k * (k - 1) / 2) + 2 * k) 2 (k * (k - 1) / 2 + k) 0 (by omega) (by omega)
+        have hdiv := div_mod_unique.nat (2 * (k * (k - 1) / 2) + 2k) 2 (k * (k - 1) / 2 + k) 0 (by omega) (by omega)
         rw [← hdiv.1]; ring
     have ha := heven (j + 1); have hb := heven j; have h3 := hstep_nat j
     rw [h1] at ha h3; omega

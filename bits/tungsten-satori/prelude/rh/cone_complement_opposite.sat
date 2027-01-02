@@ -7,7 +7,7 @@ import rh.cone_local_reduction
 + bp.complement.size (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (c : bp.cone D)
     (f : bp.four D p) (z q o : α) (h : bp.opposite D p (D.space.join z q) o)
     (s : bp.split D (D.space.join z q) o q) :
-    (bp.len D (D.space.join q o))^2=(bp.len D z)^2
+    (bp.len D (D.space.join q o))^2=(bp.len D z)²
   have e := (bp.opposite.sizes D p m c f _ _ h).2
   have w := bp.opposite.bound D p m f _ _ q h
   unfold bp.split at s

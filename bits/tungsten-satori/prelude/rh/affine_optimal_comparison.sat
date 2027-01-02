@@ -15,7 +15,7 @@ import rh.affine_optimal_reading
     (u : cz.cover S T q (hz.pull P E q))
     (H : ℕ → ℝ → σ → Prop) (L : ℕ → ℕ) (n : ℕ) (a : τ → ℕ → ℝ) (e : T=ez.build P E H L n a) :
     jz.best P E (cz.contact T) (jz.opt P E S q) ∧
-    jz.self E (jz.opt P E S q)=(q:ℝ)^2*cz.read S S.span (cz.pair S S.span)
+    jz.self E (jz.opt P E S q)=(q:ℝ)²*cz.read S S.span (cz.pair S S.span)
   have b : T.top=E.top := by rw [e];rfl
   have r : T.quot=ez.quotient P E := by rw [e];rfl
   have x := jz.reading P E S T h q l u b

@@ -24,10 +24,10 @@ import dyadic.exchange_limits
 + mkc.near : 571/310 < mkc.opt
   exact (mxp.lower 27 433 571 310 (by decide) (by decide) (by decide)).mpr (by decide)
 
-+ db.uniform_short (z N : ℕ) (h : mkc.accepted z N) (p : z ≤ 328) : 35*z ≤ 19*N
++ db.uniform_short (z N : ℕ) (h : mkc.accepted z N) (p : z ≤ 328) : 35z ≤ 19N
   have t := db.uniform_barrier z N h
   have y := mul_le_mul_of_nonneg_left.real (571/310) mkc.opt (z:ℝ) (by linarith [mkc.near]) (cast_nonneg.real z)
-  have r : 571*z < 310*N
+  have r : 571z < 310N
     rw [←cast_lt.real,cast_mul.real,cast_mul.real]
     have a : ((571:ℕ):ℝ) = 571 := by decide
     have b : ((310:ℕ):ℝ) = 310 := by decide

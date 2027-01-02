@@ -1,13 +1,13 @@
-+ decomp.cyclic : ∃ a b c : ℚ, a^2+2*b*c = 29 ∧ b^2+2*c*a = 74 ∧ c^2+2*a*b = -3
-+ decomp.four : ∃ a b c d : ℚ, a^2+2*b*d+c^2 = 83 ∧ 2*a*b+2*c*d = -22 ∧ 2*a*c+b^2+d^2 = 62 ∧ 2*a*d+2*b*c = -2
-+ decomp.fields : ∃ a b c d : ℚ, (a+c)^2-(b+d+c)^2 = 15 ∧ 2*(a+c)*(b+d+c) = 112 ∧ (a-c)^2+2*(2*b-d+c)^2 = 292 ∧ 2*(a-c)*(2*b-d+c) = -48
-+ decomp.space : ∃ x y z s : ℚ, x^2+y^2+z^2 = 7*s ∧ 7*(x-1)^2+7*y^2+7*z^2 = 46*s ∧ x^2+(y-1)^2+z^2 = 8*s ∧ 7*x^2+7*y^2+7*(z-1)^2 = 38*s
-+ decomp.oblique : ∃ x y s : ℚ, 2*x^2+3*x*y+4*y^2 = 18*s ∧ 2*(x-2)^2+3*(x-2)*y+4*y^2 = 8*s ∧ 2*x^2+3*x*(y-2)+4*(y-2)^2 = 27*s
-+ decomp.rational : ∃ a b c d : ℚ, ∀ x : ℚ, (-8*x+28)*(x-b)*(x-d) = (a*(x-d)+c*(x-b))*(4*x^2+4*x-3)
-+ decomp.three : ∃ a b c d e f : ℚ, ∀ x : ℚ, (a*(x-d)*(x-f)+c*(x-b)*(x-f)+e*(x-b)*(x-d))*(x+2)*(x-3)*(x-5) = (13*x^2-42*x-31)*(x-b)*(x-d)*(x-f)
-+ decomp.double : ∃ a b c d e : ℚ, ∀ x : ℚ, (a*(x-b)*(x-d)+c*(x-d)+e*(x-b)^2)*(x-3)^2*(x+4) = (9*x^2-35*x+59)*(x-b)^2*(x-d)
-+ decomp.improper : ∃ a b c d k : ℚ, ∀ x : ℚ, (k*(x-b)*(x-d)+a*(x-d)+c*(x-b))*(x^2-3*x-10) = (4*x^2-3*x-36)*(x-b)*(x-d)
-+ decomp.quartic : ∃ a b c d e f g h : ℚ, ∀ x : ℚ, (a*(x-d)*(x-f)*(x-h)+c*(x-b)*(x-f)*(x-h)+e*(x-b)*(x-d)*(x-h)+g*(x-b)*(x-d)*(x-f))*(x^4-15*x^2+10*x+24) = (16*x^3+24*x^2-138*x-38)*(x-b)*(x-d)*(x-f)*(x-h)
-+ decomp.guard : ∃ a b c : ℚ, a^2+2*b*c = 29 ∧ b^2+2*c*a = 74 ∧ c^2+2*a*b = -3 ∧ a+b=5
-+ decomp.triple : ∃ a b c d : ℚ, ∀ x : ℚ, (a*(x-b)^2+c*(x-b)+d)*(x^3-21*x^2+147*x-343) = (3*x^2-47*x+184)*(x-b)^3
-+ decomp.offset : ∃ x y r : ℚ, x^2+y^2 = r ∧ (x-4)^2+y^2 = r+48 ∧ (x+2)^2+(y-3)^2 = r-33
++ decomp.cyclic : ∃ a b c : ℚ, a²+2b*c = 29 ∧ b²+2c*a = 74 ∧ c²+2a*b = -3
++ decomp.four : ∃ a b c d : ℚ, a²+2b*d+c² = 83 ∧ 2a*b+2c*d = -22 ∧ 2a*c+b²+d² = 62 ∧ 2a*d+2b*c = -2
++ decomp.fields : ∃ a b c d : ℚ, (a+c)^2-(b+d+c)² = 15 ∧ 2*(a+c)*(b+d+c) = 112 ∧ (a-c)²+2*(2b-d+c)² = 292 ∧ 2*(a-c)*(2b-d+c) = -48
++ decomp.space : ∃ x y z s : ℚ, x²+y²+z² = 7s ∧ 7*(x-1)²+7y²+7z² = 46s ∧ x²+(y-1)²+z² = 8s ∧ 7x²+7y²+7*(z-1)² = 38s
++ decomp.oblique : ∃ x y s : ℚ, 2x²+3x*y+4y² = 18s ∧ 2*(x-2)²+3*(x-2)*y+4y² = 8s ∧ 2x²+3x*(y-2)+4*(y-2)² = 27s
++ decomp.rational : ∃ a b c d : ℚ, ∀ x : ℚ, (-8x+28)*(x-b)*(x-d) = (a*(x-d)+c*(x-b))*(4x²+4x-3)
++ decomp.three : ∃ a b c d e f : ℚ, ∀ x : ℚ, (a*(x-d)*(x-f)+c*(x-b)*(x-f)+e*(x-b)*(x-d))*(x+2)*(x-3)*(x-5) = (13x^2-42x-31)*(x-b)*(x-d)*(x-f)
++ decomp.double : ∃ a b c d e : ℚ, ∀ x : ℚ, (a*(x-b)*(x-d)+c*(x-d)+e*(x-b)²)*(x-3)²*(x+4) = (9x^2-35x+59)*(x-b)²*(x-d)
++ decomp.improper : ∃ a b c d k : ℚ, ∀ x : ℚ, (k*(x-b)*(x-d)+a*(x-d)+c*(x-b))*(x^2-3x-10) = (4x^2-3x-36)*(x-b)*(x-d)
++ decomp.quartic : ∃ a b c d e f g h : ℚ, ∀ x : ℚ, (a*(x-d)*(x-f)*(x-h)+c*(x-b)*(x-f)*(x-h)+e*(x-b)*(x-d)*(x-h)+g*(x-b)*(x-d)*(x-f))*(x^4-15x²+10x+24) = (16x³+24x^2-138x-38)*(x-b)*(x-d)*(x-f)*(x-h)
++ decomp.guard : ∃ a b c : ℚ, a²+2b*c = 29 ∧ b²+2c*a = 74 ∧ c²+2a*b = -3 ∧ a+b=5
++ decomp.triple : ∃ a b c d : ℚ, ∀ x : ℚ, (a*(x-b)²+c*(x-b)+d)*(x^3-21x²+147x-343) = (3x^2-47x+184)*(x-b)³
++ decomp.offset : ∃ x y r : ℚ, x²+y² = r ∧ (x-4)²+y² = r+48 ∧ (x+2)²+(y-3)² = r-33

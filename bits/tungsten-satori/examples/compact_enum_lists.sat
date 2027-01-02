@@ -11,7 +11,7 @@ inductive beat
   | [] => 0
   | rest :: xs => stretched k xs
   | short :: xs => k+stretched k xs
-  | long :: xs => 2*k+stretched k xs
+  | long :: xs => 2k+stretched k xs
 
 + stretch_duration (k : ℚ) (xs : list beat) : stretched k xs = k*duration xs
   auto

@@ -7,14 +7,14 @@ import rh.integer_pencil_count
   ∀ W m n s, 0<m → 0<n → bx.joint W m n s →
     ∃ o, O o ∧ K.join (bx.top Z A W m s) (K.join (bx.low Z A W n) o)=K.scale 0 o
 
--> bx.probe (q p m b : ℕ) : Prop := (m=q^6 ∧ (b=0 ∨ b=p)) ∨ (m=q^7 ∧ b=q^3)
+-> bx.probe (q p m b : ℕ) : Prop := (m=q⁶ ∧ (b=0 ∨ b=p)) ∨ (m=q⁷ ∧ b=q³)
 
 -> bx.pencil (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β) (O : β → Prop)
     (W : FiniteDraw GaussInt) (p q : ℕ) (a t e U B : ℝ) (w : β) : Prop :=
-  ∃ D g F, F 0=w ∧ D≤bx.fee (p:ℝ) a+a*e^2 ∧
-    (∀ i<p, bx.cap K O (F i) (U+B) ∧ g≤K.inner (F i) (bx.low Z A W (q^4))) ∧
+  ∃ D g F, F 0=w ∧ D≤bx.fee (p:ℝ) a+a*e² ∧
+    (∀ i<p, bx.cap K O (F i) (U+B) ∧ g≤K.inner (F i) (bx.low Z A W (q⁴))) ∧
     ((p:ℝ)*t*B+bx.hub (p:ℝ) a t+(p:ℝ)*a*U≤D+(p:ℝ)*t*g+
-      (∑ i<p, a*K.inner (F i) (bx.top Z A W (q^6) i))) ∧
+      (∑ i<p, a*K.inner (F i) (bx.top Z A W (q⁶) i))) ∧
     ∀ m b, bx.probe q p m b → (p:ℝ)*t*B+bx.hub (p:ℝ) a t+a*U≤D+(p:ℝ)*t*g+a*K.inner w (bx.top Z A W m b)
 
 + bx.cap.zero (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β) (O : β → Prop)
@@ -30,13 +30,13 @@ import rh.integer_pencil_count
     ∀ m b, bx.probe q p m b → U≤K.inner w (bx.top Z A W m b)+((p:ℝ)+2)*e
   obtain ⟨D,g,F,_,top,fib,all,one⟩ := pen
   intro m b j
-  have x : 0<q^6 := pow_pos.nat _ _ hq;have y : 0<q^4 := pow_pos.nat _ _ hq
-  have each : ∀ i<p, a*K.inner (F i) (bx.top Z A W (q^6) i)≤a*(U+B-g)
+  have x : 0<q⁶ := pow_pos.nat _ _ hq;have y : 0<q⁴ := pow_pos.nat _ _ hq
+  have each : ∀ i<p, a*K.inner (F i) (bx.top Z A W (q⁶) i)≤a*(U+B-g)
     intro i li
-    have u : bx.joint W (q^6) (q^4) i := by rw [eq];exact bx.joint.box V _ _ _ v x y
+    have u : bx.joint W (q⁶) (q⁴) i := by rw [eq];exact bx.joint.box V _ _ _ v x y
     obtain ⟨o,k,r⟩ := law W _ _ _ x y u
-    have d := bx.deficit K O h (F i) (bx.top Z A W (q^6) i) (bx.low Z A W (q^4)) (K.scale 0 o)
+    have d := bx.deficit K O h (F i) (bx.top Z A W (q⁶) i) (bx.low Z A W (q⁴)) (K.scale 0 o)
       (U+B) (fib i li).1 ⟨o,k,r⟩
     rw [h.1.2.1 0 (by linarith)] at d
     exact mul_le_mul_of_nonneg_left.real _ _ a (by linarith [(fib i li).2]) (by nlinarith)
-  exact bx.count p a t e D U B g _ (fun i => a*K.inner (F i) (bx.top Z A W (q^6) i)) p2 ht he small coord top all each (one m b j)
+  exact bx.count p a t e D U B g _ (fun i => a*K.inner (F i) (bx.top Z A W (q⁶) i)) p2 ht he small coord top all each (one m b j)

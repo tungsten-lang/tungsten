@@ -13,7 +13,7 @@ import algebra.shift_intertwiner
   intro i hi j hj; unfold fmat.flag_pack; by_cases free : fmat.flag_free k i j
   · rw [if_pos free]; exact hc i hi j hj
   rw [if_neg free]; by_cases low : fmat.grade k j<fmat.grade k i
-  · rw [if_pos low]; unfold fmat.advance; by_cases h : j<2*k ∧ i=j+1
+  · rw [if_pos low]; unfold fmat.advance; by_cases h : j<2k ∧ i=j+1
     · rw [if_pos h]; omega
     rw [if_neg h]; omega
   rw [if_neg low]; by_cases a : i=k
@@ -31,7 +31,7 @@ import algebra.shift_intertwiner
     rw [fmat.grade.middle k i h.1,fmat.grade.middle k j h.2] at low; omega
   unfold fmat.flag_pack; rw [if_neg no,if_pos low]
 
-+ fmat.flag_pack.chain (k : ℕ) (v z : ℕ → ℕ) (C : ℕ → ℕ → ℕ) (i : ℕ) (hi : i≤2*k) :
++ fmat.flag_pack.chain (k : ℕ) (v z : ℕ → ℕ) (C : ℕ → ℕ → ℕ) (i : ℕ) (hi : i≤2k) :
     fmat.flag_pack k v z C i i=v i
   have no : ¬ fmat.flag_free k i i := by intro h; obtain a | b := h <;> omega
   unfold fmat.flag_pack; rw [if_neg no,if_neg (by omega)]
@@ -39,27 +39,27 @@ import algebra.shift_intertwiner
   · rw [if_pos eq]
   rw [if_neg eq,if_neg eq]
 
-+ fmat.flag_pack.extra_col (k : ℕ) (v z : ℕ → ℕ) (C : ℕ → ℕ → ℕ) (i : ℕ) (hi : 2*k<i) :
++ fmat.flag_pack.extra_col (k : ℕ) (v z : ℕ → ℕ) (C : ℕ → ℕ → ℕ) (i : ℕ) (hi : 2k<i) :
     fmat.flag_pack k v z C k i=v i
   have a := fmat.grade.chain k k (by omega)
   have b := fmat.grade.middle k i hi
   have no : ¬ fmat.flag_free k k i := by intro h; obtain l | r := h <;> omega
   unfold fmat.flag_pack; rw [if_neg no,if_neg (by omega)]
 
-+ fmat.flag_pack.extra_row (k : ℕ) (v z : ℕ → ℕ) (C : ℕ → ℕ → ℕ) (i : ℕ) (hi : 2*k<i) :
++ fmat.flag_pack.extra_row (k : ℕ) (v z : ℕ → ℕ) (C : ℕ → ℕ → ℕ) (i : ℕ) (hi : 2k<i) :
     fmat.flag_pack k v z C i k=z i
   have a := fmat.grade.chain k k (by omega)
   have b := fmat.grade.middle k i hi
   have no : ¬ fmat.flag_free k i k := by intro h; obtain l | r := h <;> omega
   unfold fmat.flag_pack; rw [if_neg no,if_neg (by omega),if_neg (by omega)]
 
-+ fmat.flag_pack.read (n k : ℕ) (large : 2*k<n) (v z w y : ℕ → ℕ) (C D : ℕ → ℕ → ℕ)
++ fmat.flag_pack.read (n k : ℕ) (large : 2k<n) (v z w y : ℕ → ℕ) (C D : ℕ → ℕ → ℕ)
     (eq : fmat.eq_on n (fmat.flag_pack k v z C) (fmat.flag_pack k w y D)) :
-    (∀ i<n, v i=w i) ∧ (∀ i<n, 2*k<i → z i=y i) ∧
+    (∀ i<n, v i=w i) ∧ (∀ i<n, 2k<i → z i=y i) ∧
     (∀ i<n, ∀ j<n, fmat.flag_free k i j → C i j=D i j)
   have mid : k<n := by omega
   refine ⟨?_,?_,?_⟩
-  · intro i hi; by_cases in_chain : i≤2*k
+  · intro i hi; by_cases in_chain : i≤2k
     · have h := eq i hi i hi
       rw [fmat.flag_pack.chain k v z C i in_chain,fmat.flag_pack.chain k w y D i in_chain] at h; exact h
     have h := eq k mid i hi
@@ -80,8 +80,8 @@ prop_structure fmat.flag_family (q : ℕ) (add mul : ℕ → ℕ → ℕ) (n k :
   col : ∀ g, S g → ∀ i<n, v g i<q
   extend : ∀ g h, S g → S h → (∀ i<n, v g i=v h i) → v g=v h
   first : ∀ g t, S g → S t → v g=v t → ∀ i<n, C g t i 0=fmat.id i 0
-  last : ∀ g t, S g → S t → w g=w t → ∀ i<n, C g t (2*k) i=fmat.id (2*k) i
-  row : ∀ g h t, S g → S h → S t → (∀ i<n, C g t (2*k) i=C h t (2*k) i) → w g=w h
+  last : ∀ g t, S g → S t → w g=w t → ∀ i<n, C g t (2k) i=fmat.id (2k) i
+  row : ∀ g h t, S g → S h → S t → (∀ i<n, C g t (2k) i=C h t (2k) i) → w g=w h
   inj : ∀ g h t, S g → S h → S t → fmat.eq_on n (C g t) (C h t) → g=h
 
 -- Fix one frame for each first column, and one for each pair of endpoints.
@@ -100,10 +100,10 @@ prop_structure fmat.flag_family (q : ℕ) (add mul : ℕ → ℕ → ℕ) (n k :
   unfold fmat.pair_base; exact choice.spec (fun t => S t ∧ v t=v g ∧ w t=w g) ⟨g,hg,by rfl,by rfl⟩
 
 -> fmat.flag_table (k : ℕ) (S : ℕ → Prop) (C : ℕ → ℕ → ℕ → ℕ → ℕ) (v w : ℕ → ℕ → ℕ) (g : ℕ) : ℕ → ℕ → ℕ :=
-  fmat.flag_pack k (v g) (C g (fmat.col_base S v (v g)) (2*k)) (C g (fmat.pair_base S v w (v g) (w g)))
+  fmat.flag_pack k (v g) (C g (fmat.col_base S v (v g)) (2k)) (C g (fmat.pair_base S v w (v g) (w g)))
 
 + fmat.flag_table.valid (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
-    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2k<n)
     (S : ℕ → Prop) (B : ℕ → ℕ → ℕ → ℕ) (C : ℕ → ℕ → ℕ → ℕ → ℕ) (v w : ℕ → ℕ → ℕ)
     (H : fmat.flag_family q add mul n k S B C v w) (g : ℕ) (hg : S g) :
     fmat.valid q n (fmat.flag_table k S C v w g)
@@ -113,7 +113,7 @@ prop_structure fmat.flag_family (q : ℕ) (add mul : ℕ → ℕ → ℕ) (n k :
   exact fmat.flag_pack.valid q n k F.two_le _ _ _ (H.col g hg) (by intro i hi; exact H.change g _ hg a.1 _ large i hi) (H.change g _ hg b.1)
 
 + fmat.flag_table.inj (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
-    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2k<n)
     (S : ℕ → Prop) (B : ℕ → ℕ → ℕ → ℕ) (C : ℕ → ℕ → ℕ → ℕ → ℕ) (v w : ℕ → ℕ → ℕ)
     (H : fmat.flag_family q add mul n k S B C v w) (g h : ℕ) (hg : S g) (hh : S h)
     (eq : fmat.eq_on n (fmat.flag_table k S C v w g) (fmat.flag_table k S C v w h)) : g=h
@@ -151,7 +151,7 @@ prop_structure fmat.flag_family (q : ℕ) (add mul : ℕ → ℕ → ℕ) (n k :
 
 + fmat.shift_size.pos (q n k : ℕ) (hq : 2≤q) : 0<fmat.shift_size q n k
   have V : fmat.valid q n (fmat.advance k)
-    intro i hi j hj; unfold fmat.advance; by_cases ok : j<2*k ∧ i=j+1
+    intro i hi j hj; unfold fmat.advance; by_cases ok : j<2k ∧ i=j+1
     · rw [if_pos ok]; omega
     rw [if_neg ok]; omega
   have mem := fmat.shift_set.encoded q n k (by omega) _ V (by intro i hi j hj lt; rfl)
@@ -166,7 +166,7 @@ prop_structure fmat.flag_family (q : ℕ) (add mul : ℕ → ℕ → ℕ) (n k :
   rw [one,hf] at le; unfold fmat.shift_size; linarith
 
 + fmat.flag_table.count (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
-    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n)
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2k<n)
     (S : ℕ → Prop) (B : ℕ → ℕ → ℕ → ℕ) (C : ℕ → ℕ → ℕ → ℕ → ℕ) (v w : ℕ → ℕ → ℕ)
     (H : fmat.flag_family q add mul n k S B C v w) (N : ℕ) :
     (∑ g<N, if S g then 1 else 0)≤fmat.shift_size q n k

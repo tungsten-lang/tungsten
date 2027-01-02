@@ -44,7 +44,7 @@
 -- A guard can prove its own branch bound.
 + endpoints (a b c d e f x : ℕ) :
     (if x ≤ a then x else a) + (if x ≤ b then x else b) + (if x ≤ c then x else c) +
-    (if x ≤ d then x else d) + (if x ≤ e then x else e) + (if x ≤ f then x else f) ≤ 6*x
+    (if x ≤ d then x else d) + (if x ≤ e then x else e) + (if x ≤ f then x else f) ≤ 6x
   omega
 
 -- Only two choices are known. The first has incomparable alternatives.

@@ -42,7 +42,7 @@ prop_structure word_space (n d : ℕ) (B L : ℝ) (start : α) (push : ℕ → �
   have p := pow_pos.real B d bp
   by_cases nz : n=0
   · rw [nz,cast_zero.real]; linarith
-  apply word_box.rate (n : ℝ) (B^d) ((2*L+1)^d) p
+  apply word_box.rate (n : ℝ) (B^d) ((2L+1)^d) p
   intro t
   obtain ⟨f,small,apart⟩ := word_space.expand n d B L start push coord sep s (by omega) t
   have one := one_le_pow.real B t (by linarith [s.scale])
@@ -51,8 +51,8 @@ prop_structure word_space (n d : ℕ) (B L : ℝ) (start : α) (push : ℕ → �
     intro a ha b hb ne; exact s.detect _ _ (apart a ha b hb ne)
   have upper := word_box.card d (n^t) (fun a => coord (f a)) (L*(B^t-1)) pos small fine
   rw [cast_pow.real] at upper
-  have box : 2*(L*(B^t-1))+1≤(2*L+1)*B^t := by linarith [s.bound]
-  have le := pow_le_pow_left.real (2*(L*(B^t-1))+1) ((2*L+1)*B^t) d (by linarith) box
+  have box : 2*(L*(B^t-1))+1≤(2L+1)*B^t := by linarith [s.bound]
+  have le := pow_le_pow_left.real (2*(L*(B^t-1))+1) ((2L+1)*B^t) d (by linarith) box
   have eq : (B^t)^d=(B^d)^t
     have e : t*d=d*t := by ring
     rw [←pow_mul.real,e,pow_mul.real]

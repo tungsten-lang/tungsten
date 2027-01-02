@@ -515,7 +515,7 @@ private + cthj_of_real_nat_ne (m : ℕ) (hm : 1 ≤ m) : complex.of_real ((m : �
 
 + cthj.box_cut_big (rank t : ℕ) (h : 1 ≤ rank) : t ≤ gaussian.box_cut rank t
   unfold gaussian.box_cut
-  have p := pow_le_pow_right.nat (2*t+1) 1 rank (by omega) h
+  have p := pow_le_pow_right.nat (2t+1) 1 rank (by omega) h
   rw [pow_one.nat] at p; omega
 
 -- THE SPECIALIZATION.  Let T be a Schur theta family on a lattice chart (T.point k ∈ ℤ^dim in box order, T.frame

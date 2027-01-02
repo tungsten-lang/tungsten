@@ -6,15 +6,15 @@ import finite.triad_choice
     (w : ℕ → ℝ) (m h : ℝ) (mass : (∑ i < n, w i) = m)
     (tr : ∀ i < n, smq.tr d (R i) = h) (e : ∀ i < n, N i = stq.mix 1 (-1) fp.unit (R i)) :
     smq.inner d (fov.combo n R w) (fov.combo n R w) =
-      smq.inner d (fov.combo n N w) (fov.combo n N w)+m*(m*(2*h-(d:ℝ)))
-  have pair : ∀ i < n, ∀ j < n, smq.inner d (R i) (R j) = smq.inner d (N i) (N j)+(2*h-(d:ℝ))
+      smq.inner d (fov.combo n N w) (fov.combo n N w)+m*(m*(2h-(d:ℝ)))
+  have pair : ∀ i < n, ∀ j < n, smq.inner d (R i) (R j) = smq.inner d (N i) (N j)+(2h-(d:ℝ))
     intro i hi j hj
     rw [e i hi,e j hj,stq.linear,stq.identity,stq.trace,smq.swap d (stq.mix 1 (-1) fp.unit (R i)) (R j),stq.linear,stq.identity,
       fov.id,tr i hi,tr j hj,smq.swap d (R j) (R i)]; ring
   rw [fov.combine,fov.combine,←mass,←sum_mul_const.real,←sum_mul_const.real,←sum_add.real]
   apply sum_below.congr; intro i hi
   have a : smq.inner d (fov.combo n R w) (R i) =
-      smq.inner d (fov.combo n N w) (N i)+(∑ j < n, w j*(2*h-(d:ℝ)))
+      smq.inner d (fov.combo n N w) (N i)+(∑ j < n, w j*(2h-(d:ℝ)))
     rw [smq.swap,smq.swap d _ (N i),fov.combine,fov.combine,←sum_add.real]
     apply sum_below.congr; intro j hj; rw [pair i hi j hj]; ring
   rw [a]; ring

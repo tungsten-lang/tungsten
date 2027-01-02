@@ -24,7 +24,7 @@ import rh.integer_pencil_marks
   · use 0;intro i hi;omega
   obtain ⟨m,h⟩ := ih
   set x := V.run j with e
-  use m+nat_of_int (x^2+1);intro i hi
+  use m+nat_of_int (x²+1);intro i hi
   rw [cast_add.int,int_of_nat_of_int _ (by nlinarith)]
   by_cases b : i=j
   · rw [b,←e];constructor <;> nlinarith [cast_nonneg.int m]
@@ -35,7 +35,7 @@ import rh.integer_pencil_marks
     ∃ N : ℕ, ∀ k : ℕ, N<k → bx.small V (p^k)
   obtain ⟨m,h⟩ := pl.size V V.size
   use m;intro k large i hi
-  have t : m≤(p^k)^5
+  have t : m≤(p^k)⁵
     have a := pow_le_pow_left.nat 2 p k (by omega) (by omega)
     have u := pow_pos.nat p k (by omega)
     have b := pow_le_pow_right.nat (p^k) 1 5 (by omega) (by omega)

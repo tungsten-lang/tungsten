@@ -5,7 +5,7 @@ import finite.parity_rank
 import symmetric_frame
 
 + fpar.diagonal (r z : ℝ) (u : ℕ) (a : z ≠ 0)
-    (h : r^2 = (2*(u:ℝ))^2*z^2) : fpar.rem (1+(1/z)*r) 1
+    (h : r² = (2*(u:ℝ))²z²) : fpar.rem (1+(1/z)*r) 1
   have g : (r-2*(u:ℝ)*z)*(r+2*(u:ℝ)*z) = 0 := by linarith
   have e := mul_div_cancel.real 1 z a
   obtain q | q := (mul_eq_zero.real _ _).mp g
@@ -19,7 +19,7 @@ import symmetric_frame
     change 1+1/z*(-(2*(u:ℝ)*z)) = 1+2*(0-(u:ℝ))
     linear_combination (-(2*(u:ℝ)))*e
 
-+ fpar.side (r z : ℝ) (a : z ≠ 0) (h : r^2 = z^2) :
++ fpar.side (r z : ℝ) (a : z ≠ 0) (h : r² = z²) :
     fpar.rem (1+(1/z)*r) 0
   have g : (r-z)*(r+z) = 0 := by linarith
   obtain q | q := (mul_eq_zero.real _ _).mp g
@@ -31,8 +31,8 @@ import symmetric_frame
 
 + sqf.even_rank (k n : ℕ) (b : 1 < n) (A B : ℕ → ℕ → ℝ)
     (d e : ℝ) (p : sqf.frame k n A B d e) (f : 0 < e)
-    (u : ℕ) (m : d+e = (2*(u:ℝ))^2*e) : n ≤ k+1
-  have z : (finite_l2.dot k (A 0) (B 1))^2 = e
+    (u : ℕ) (m : d+e = (2*(u:ℝ))²e) : n ≤ k+1
+  have z : (finite_l2.dot k (A 0) (B 1))² = e
     rw [p 0 (by omega) 1 b]; unfold fp.unit; ring
   have a : finite_l2.dot k (A 0) (B 1) ≠ 0
     intro g; rw [g] at z; linarith

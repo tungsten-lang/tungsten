@@ -18,7 +18,7 @@ import rh.pencil_constant_comparison
   have k := j.1
   have q : U.U.dist y (mz.low C c)≤U.U.dist x (mz.low C c)
     linarith [mz.embedding U m h x (mz.low C c)]
-  have v : (U.U.dist y (mz.low C c))^2≤(U.U.dist x (mz.low C c))^2
+  have v : (U.U.dist y (mz.low C c))²≤(U.U.dist x (mz.low C c))²
     nlinarith [k.2.2 y (mz.low C c)]
   have r0 := k.1.1
   rw [r0.2.2.1,r0.2.2.1,r0.1 y,r0.1 x] at v

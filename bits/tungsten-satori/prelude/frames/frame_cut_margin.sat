@@ -2,7 +2,7 @@
 import frames.bessel_capped_orbit
 
 + bframe.cut_margin (r : ℕ) (b : ℝ) (base : 16≤b) (big : (r:ℝ)≤b) :
-    2*sqrt (r:ℝ)*b+1≤b^2
+    2*sqrt (r:ℝ)*b+1≤b²
   have h : 4*sqrt (r:ℝ)≤b+4
     nlinarith [sq_sqrt (r:ℝ) (cast_nonneg.real r),sq_nonneg.real (sqrt (r:ℝ)-2)]
   have le : 2*sqrt (r:ℝ)+1≤b := by linarith

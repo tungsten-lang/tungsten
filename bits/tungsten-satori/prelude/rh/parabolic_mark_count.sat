@@ -28,7 +28,7 @@ import rh.parabolic_pencil_transfer
 
 + hn.few (p q n : ℕ) (s : ℕ → ℕ) (a : pl.apart n s)
     (b : ∀ i<n, pl.listed p q (s i+1)) : (n:ℝ)+1≤(p:ℝ)+3
-  have l : ∀ i<n, s i≤p ∨ s i=q^3
+  have l : ∀ i<n, s i≤p ∨ s i=q³
     intro i hi;obtain z | h := b i hi
     · omega
     obtain ⟨k,e,hk⟩ := h;have u : s i=k := by omega

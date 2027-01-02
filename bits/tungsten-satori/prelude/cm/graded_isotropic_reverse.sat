@@ -2,7 +2,7 @@
 -- its coefficient matrix describes the rows of the inverse product.
 import cm.graded_isotropic_basis
 
-+ cuwa.isotropic_pair.project (n b k p : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
++ cuwa.isotropic_pair.project (n b k p : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ)
     (pair : cuwa.paired_flag n b k H) (i j : ℕ) (hi : i<k+1) (hj : j<p+k) :
     cmat.mul n H (cuwa.isotropic_pair b p A) (b+i) j=
       if j<p then cuwa.frame_product n b H A i j else complex.zero
@@ -16,7 +16,7 @@ import cm.graded_isotropic_basis
     rw [row _ (by omega)]; unfold cmat.id; rw [if_neg (by omega),complex.mul_zero]
   unfold cmat.mul at e; exact e
 
-+ cuwa.pair_coordinates.reverse (E : ℂ → Prop) (n b k p : ℕ) (len : n=b+(2*k+1))
++ cuwa.pair_coordinates.reverse (E : ℂ → Prop) (n b k p : ℕ) (len : n=b+(2k+1))
     (H A D Q : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (coord : cuwa.pair_coordinates E n b k p A D Q) :
     let Z := cuwa.frame_product n b H A in
     ∀ i<k+1, ∀ j<k, Z i j=cmat.mul p Z Q i j

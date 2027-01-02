@@ -46,21 +46,21 @@ import algebra.orbital_fourier
 -> hua.box_count (n p b f : ℕ) : ℕ := (((n*n)^p)^b)^f
 
 + hua.mesh.product (r b k p d e n f m : ℕ) (room : b+k<r) (dim : p≤k+1) (width : p≤e) (active : p≤d)
-    (h : ℝ) (hp : 0<h^2) (small : h^2≤1) (s : ℕ → ℕ → ℝ) (pos : ∀ i<f, ∀ j<p, 0<s i j)
+    (h : ℝ) (hp : 0<h²) (small : h²≤1) (s : ℕ → ℕ → ℝ) (pos : ∀ i<f, ∀ j<p, 0<s i j)
     (L : ℕ → ℕ → ℕ → ℂ) (flag : ∀ i<f, cuwa.string_block r b k (L i))
     (A : ℕ → ℕ → ℕ → ℂ) (F : ℕ → ℕ → ℕ → ℕ → ℂ)
     (pick : ℕ → ℕ) (bound : ∀ t<m, pick t<hua.box_count n p b f)
     (inj : ∀ t<m, ∀ u<m, pick t=pick u → t=u)
     (read : ∀ t<m, ∀ i<f, ∀ u<b, ∀ j<p,
       F t i u j=complex.add (A i u j) (cmat.mul p (hua.places n p b f h s (pick t) i) (cmat.adj (cuwa.scaled_flag b (s i) (L i))) u j)) :
-    (h^2)^(p*b*f)*(∑ t<m, hua.weight b d (b+e) f (F t))≤(64:ℝ)^(p*b*f)
+    (h²)^(p*b*f)*(∑ t<m, hua.weight b d (b+e) f (F t))≤(64:ℝ)^(p*b*f)
   set Q := fun i t u j => complex.add (A i u j) (cmat.mul p (hua.mesh n p b h (s i) t) (cmat.adj (cuwa.scaled_flag b (s i) (L i))) u j) with hQ
-  have local : ∀ i<f, ((h^2)^p)^b*(∑ t<((n*n)^p)^b, cuwa.hua_kernel b p (b+e) (Q i t))≤((64:ℝ)^p)^b
+  have local : ∀ i<f, ((h²)^p)^b*(∑ t<((n*n)^p)^b, cuwa.hua_kernel b p (b+e) (Q i t))≤((64:ℝ)^p)^b
     intro i hi
     apply hua.mesh.sum r b k p p e n room dim width (by omega) h hp small (s i) (pos i hi) (L i) (flag i hi) (A i) (Q i)
     intro t ht u hu j hj; rw [hQ]
   have v := pow_pos.real _ b (pow_pos.real _ p hp)
   unfold hua.box_count at bound
-  rw [pow_mul.real (h^2) (p*b) f,pow_mul.real 64 (p*b) f,pow_mul.real (h^2) p b,pow_mul.real 64 p b]
+  rw [pow_mul.real (h²) (p*b) f,pow_mul.real 64 (p*b) f,pow_mul.real (h²) p b,pow_mul.real 64 p b]
   apply hua.weight.grid b p d (b+e) f (((n*n)^p)^b) m active _ _ v Q F local pick bound inj
   intro t ht i hi u hu j hj; rw [hQ]; exact read t ht i hi u hu j hj

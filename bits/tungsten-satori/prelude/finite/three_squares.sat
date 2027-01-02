@@ -4,17 +4,17 @@ import power
 import arith
 
 -> fts.eq (a b X Y Z : ℝ) : Prop :=
-  (a*X-b*Y-b*Z)^2 = 4*b^2*Y*Z
+  (a*X-b*Y-b*Z)^2 = 4b²*Y*Z
 
 + fts.swap (a b X Y Z : ℝ) (p : fts.eq a b X Y Z) : fts.eq a b X Z Y
   unfold fts.eq at p ⊢; linarith
 
 + fts.square (a b x y z u v w : ℝ)
-    (p : u^2 = a) (q : v^2 = b) (r : w^2 = b) (s : x*u+y*v+z*w = 0) :
-    fts.eq a b (x^2) (y^2) (z^2)
-  have h : a*x^2-b*y^2-b*z^2 = 2*y*v*z*w
+    (p : u² = a) (q : v² = b) (r : w² = b) (s : x*u+y*v+z*w = 0) :
+    fts.eq a b (x²) (y²) (z²)
+  have h : a*x^2-b*y^2-b*z² = 2y*v*z*w
     rw [←p]
-    linear_combination (x*u-y*v-z*w)*s+(y^2)*q+(z^2)*r
+    linear_combination (x*u-y*v-z*w)*s+(y²)*q+(z²)*r
   unfold fts.eq; rw [h]; simp only [mul_pow.real]; rw [q,r]; ring
 
 + fts.least (a b X Y Z : ℝ) (l : 0 < a) (g : a < b)
@@ -22,19 +22,19 @@ import arith
     (p : fts.eq a b X Y Z) (q : fts.eq a b Y X Z) (r : fts.eq a b Z X Y) :
     False
   unfold fts.eq at p q r
-  have t : (a-b)*((X-Y)*((a+b)*(X+Y)-2*b*Z)) = 0
+  have t : (a-b)*((X-Y)*((a+b)*(X+Y)-2b*Z)) = 0
     linear_combination p-q
-  have v : 0 < (a+b)*(X+Y)-2*b*Z
-    linarith [mul_pos.real a (X+Y) l (by linarith),mul_nonneg.real b (X+Y-2*Z) (by linarith) (by linarith)]
+  have v : 0 < (a+b)*(X+Y)-2b*Z
+    linarith [mul_pos.real a (X+Y) l (by linarith),mul_nonneg.real b (X+Y-2Z) (by linarith) (by linarith)]
   have e : X = Y
     obtain c | c := (mul_eq_zero.real _ _).mp t
     · linarith
     · obtain d | d := (mul_eq_zero.real _ _).mp c <;> linarith
   rw [e] at r p
-  have w : (a*Z)*(a*Z-4*b*Y) = 0 := by linarith
+  have w : (a*Z)*(a*Z-4b*Y) = 0 := by linarith
   have y : 0 < Y := by linarith
-  have z : a*Z < 4*b*Y
-    linarith [mul_nonneg.real a (Y-Z) (by linarith) (by linarith),mul_pos.real (4*b-a) Y (by linarith) y]
+  have z : a*Z < 4b*Y
+    linarith [mul_nonneg.real a (Y-Z) (by linarith) (by linarith),mul_pos.real (4b-a) Y (by linarith) y]
   have s : Z = 0
     obtain c | c := (mul_eq_zero.real _ _).mp w
     · obtain d | d := (mul_eq_zero.real _ _).mp c <;> linarith

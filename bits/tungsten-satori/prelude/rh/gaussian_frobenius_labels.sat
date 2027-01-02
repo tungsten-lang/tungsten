@@ -41,10 +41,10 @@ import rh.gaussian_additive_basis
     have e : gi.mul (gi.conj gi.I) gi.I=gi.one := by ext <;> (unfold gi.mul gi.I gi.conj gi.one;simp;ring)
     have v : sernau.rpow_n r1 M (f gi.I) 4=M (sernau.rpow_n r1 M (f gi.I) 3) (f gi.I) := by rfl
     rw [v,pow3,←mul,e,one]
-  have period : ∀ n : ℕ, sernau.rpow_n r1 M (f gi.I) (4*n)=r1
+  have period : ∀ n : ℕ, sernau.rpow_n r1 M (f gi.I) (4n)=r1
     intro n;induction n with j ih
     · rw [mul_zero.nat];rfl
-    have e : 4*(j+1)=4*j+4 := by omega
+    have e : 4*(j+1)=4j+4 := by omega
     rw [succ_eq_add_one.nat,e,plus,ih,pow4,left]
   have red : sernau.rpow_n r1 M (f gi.I) k=sernau.rpow_n r1 M (f gi.I) (k%4)
     have h := plus (f gi.I) (4*(k/4)) (k%4)

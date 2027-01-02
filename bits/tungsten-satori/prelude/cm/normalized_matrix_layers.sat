@@ -79,7 +79,7 @@ import cm.packing_chart_operations
     (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (x : α) (unit : cmat.is_indef_unitary n s (F x))
     (compact : cmat.is_unitary m cmat.id (G x)) (β : ℝ) (dim : (n : ℝ)+(m : ℝ)≤β)
     (base : fcoord.ball n F x) :
-    1≤(fcoord.together n m F G).size x ∧ (fcoord.together n m F G).size x≤2*β
+    1≤(fcoord.together n m F G).size x ∧ (fcoord.together n m F G).size x≤2β
   rw [fcoord.together.size,cmat.radius.unitary m (G x) compact]
   unfold fcoord.ball at base
   have h := fcoord.root n hn; have k := fcoord.root m hm

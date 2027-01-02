@@ -21,7 +21,7 @@ import frame_odd_square
     have z : finite_l2.dot k (A i) (B j) = 0 := by nlinarith
     rw [if_neg g,z]; ring
 
-+ sqf.side_positive (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1))
++ sqf.side_positive (k n : ℕ) (a : 1 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (d e : ℝ) (v : d ≠ 0) (h : sqf.frame k n A B d e) :
     0 < e
   have b := fsg.large k n a y
@@ -35,7 +35,7 @@ import frame_odd_square
   have w := mul_le_mul_left.nat k 3 (k+1) (by omega)
   linarith
 
-+ sqf.separated (k n : ℕ) (a : 2 < k) (y : 2*n = k*(k+1))
++ sqf.separated (k n : ℕ) (a : 2 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (d e : ℝ) (v : d ≠ 0) (h : sqf.frame k n A B d e) :
     0 < d ∧ 0 < e
   have l := sqf.side_positive k n (by omega) y A B d e v h

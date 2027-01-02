@@ -31,7 +31,7 @@ import sum_support
   exact le_trans.nat _ _ _ h u
 
 + sel.dense (n m k : ℕ) (P : ℕ → Prop) (Q : ℕ → ℕ → Prop)
-    (p : 0 < m) (v : ∀ i < n, P i → m ≤ 2*sel.count m (Q i)) (h : 2*k ≤ sel.count n P) :
+    (p : 0 < m) (v : ∀ i < n, P i → m ≤ 2*sel.count m (Q i)) (h : 2k ≤ sel.count n P) :
     ∃ j < m, k ≤ sel.count n (fun i => P i ∧ Q i j)
   apply sel.large m k p
   have e : m*sel.count n P ≤ 2*(∑ j < m, sel.count n (fun i => P i ∧ Q i j))

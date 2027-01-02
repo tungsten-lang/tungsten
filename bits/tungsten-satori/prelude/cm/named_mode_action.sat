@@ -2,9 +2,9 @@
 import cm.gluing_mode_balance
 
 + cpadic_place.square_row_product (p r : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (X : ℕ → ℕ → ℂ) (a A : ℕ → ℕ → ℕ) (i j : ℕ)
-    (row : ∀ l<r, w (complex.sub (X i l) (cmat.nat_entry (a i l)))≤(1/(p : ℝ))^2) :
+    (row : ∀ l<r, w (complex.sub (X i l) (cmat.nat_entry (a i l)))≤(1/(p : ℝ))²) :
     let R := fun l j => cmat.nat_entry (A l j) in let m := ∑ l<r, a i l*A l j in
-    w (complex.sub (cmat.mul r X R i j) (cmat.nat_entry (m%(p*p))))≤(1/(p : ℝ))^2
+    w (complex.sub (cmat.mul r X R i j) (cmat.nat_entry (m%(p*p))))≤(1/(p : ℝ))²
   set q := (1/(p : ℝ))^2 with hq; set D := fun i l => cmat.nat_entry (a i l) with hD; set R := fun l j => cmat.nat_entry (A l j) with hR
   set m := ∑ l<r, a i l*A l j with hm
   have id : cmat.mul r D R i j=cmat.nat_entry m

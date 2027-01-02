@@ -30,7 +30,7 @@ import rh.analytic_logarithmic_pole
   have e : z≠complex.one := by intro eq;rw [eq] at gt;simp at gt
   exact (pcount.D.eq Q h z (by linarith) e).symm
 
-+ pcount.D.cleared (q : ℝ) (Q : ℕ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (h : 2≤Q)
++ pcount.D.cleared (q : ℝ) (Q : ℕ) (p : 2≤q) (cut : (2q)²≤(Q:ℝ)) (h : 2≤Q)
     (s : ℂ) (hs : 1<complex.re s) :
     complex.mul (complex.sub (mellin.btransform q s) (complex.mul (complex.sub s complex.one) (pcount.transform q Q s))) (pcount.D Q s)=
     complex.mul (complex.mul (mellin.btransform q s) (complex.sub s complex.one)) (cderiv_at (pcount.D Q) s)

@@ -125,7 +125,7 @@ import moran_wkb
       0 < eta_an ∧
       (1 / 10 : ℝ) * (1 / 10) ≤ qQ ∧ (1 / 10 : ℝ) * (1 + 1 / 10) ≤ mH ∧ (1 / 10 : ℝ) * (1 / 100) ≤ mJ ∧
       mJ < mG ∧ mH + mb < mU ∧ mJ < 2 * mb - mK ∧ mJ < mK - 2 * mH ∧ mK < mU ∧ mU ≤ a ∧
-      a + qQ + mG < cw ∧ eta_an < 1 - 2 * cw - 2 * a - qQ - mG ∧
+      a + qQ + mG < cw ∧ eta_an < 1 - 2 * cw - 2a - qQ - mG ∧
       a < 1 / 4 ∧ mH + mJ < mEta ∧ mEta < 3 / 4 ∧ mH < a + cw ∧ a + cw < 1 ∧ mH < 1 ∧ (1 / 10 : ℝ) + qQ < a
   exact moran_wkb.kept_lp_exists_feasible (1 / 10) (1 / 10) (1 / 100)
       (by norm_num) (by norm_num) (by norm_num) (by norm_num)
@@ -196,13 +196,13 @@ import moran_wkb
 + spec.cutoff_and_sig1_witness :
     (1 / (2 + (1 / 2 : ℝ)) ≤ 1 / 2 - (1 / 2) / (2 * 2) + 1 * ((1 / 2) * (1 / 2)) / (2 * 2)) ∧
     0 < 324 * (1 + (2 : ℝ) * (1 + 2 / 6) * (1 + 2 / 6)) ^ 3 -
-        (1 / 16) * (1 + 2) ^ 2 * (9 + 2) ^ 4 * 2 * (1 + 2 / 6) ^ 2
+        (1 / 16) * (1 + 2)² * (9 + 2)⁴ * 2 * (1 + 2 / 6)²
   exact ⟨(moran_wkb.cutoff_jensen_envelope 1 2 (1 / 2) (by norm_num) (by norm_num) (by norm_num)).1 (by norm_num),
          moran_wkb.sig1_d2_poly_sos_pos 2 (by norm_num)⟩
 
 -- 4.3 Concrete 4D eroded-slab volume bound (d = 3 => d + 1 = 4) and 2D Hat-Box simplex partition witness.
 + spec.eroded_slab_4d_witness :
-    (1 : ℝ) ^ 4 - 2 * 1 * ((1 : ℝ) ^ 3) * (1 / 10) * (∑ i < 4, (1 / 4 : ℝ)) ≤
+    (1 : ℝ) ^ 4 - 2 * 1 * ((1 : ℝ)³) * (1 / 10) * (∑ i < 4, (1 / 4 : ℝ)) ≤
       ∏ i < 4, (1 - 2 * 1 * (1 / 10) * (1 / 4 : ℝ))
   exact moran_wkb.eroded_slab_volume_lower 3 1 1 (1 / 10) (fun _ => (1 / 4 : ℝ))
       (by norm_num) (by norm_num) (by norm_num)

@@ -8,12 +8,12 @@ import dyadic.book_frontier
   intro H h; exact db.book_price d hd 1 H h
 
 + db.book_exact (d k b q t : ℕ) :
-    db.oldBelow d (db.diagonal_wire q t) (db.book d k b) ↔ q+t ≤ d*k+b ∧ (d = 0 ∨ q ≤ 2*k)
+    db.oldBelow d (db.diagonal_wire q t) (db.book d k b) ↔ q+t ≤ d*k+b ∧ (d = 0 ∨ q ≤ 2k)
   by_cases z : 2 ≤ d
   · exact (db.book_universal d z).mp (db.all_tight d z) k b q t
   · exact db.book_compare d k b q t (by left; omega)
 
-+ db.book_max_wire (d k b q : ℕ) (a : q ≤ d*k+b) (u : d = 0 ∨ q ≤ 2*k) :
++ db.book_max_wire (d k b q : ℕ) (a : q ≤ d*k+b) (u : d = 0 ∨ q ≤ 2k) :
     db.oldBelow d (db.diagonal_wire q (d*k+b-q)) (db.book d k b) ∧
     ¬db.oldBelow d (db.diagonal_wire q (d*k+b-q+1)) (db.book d k b)
   rw [db.book_exact,db.book_exact]

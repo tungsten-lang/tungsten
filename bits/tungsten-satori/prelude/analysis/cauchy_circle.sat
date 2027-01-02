@@ -232,8 +232,8 @@ import number_theory.minkowski_lattice
     have hL_pos : 0 < L := by rw [hL]; linarith
     have hcc := continuous_at.cos x0; unfold continuous_at at hcc
     have hcs := continuous_at.sin x0; unfold continuous_at at hcs
-    obtain ⟨d1, hd1_pos, hd1⟩ := hcc (dg / (4 * L)) (div_pos.real dg (4 * L) hdg_pos (by linarith))
-    obtain ⟨d2, hd2_pos, hd2⟩ := hcs (dg / (4 * L)) (div_pos.real dg (4 * L) hdg_pos (by linarith))
+    obtain ⟨d1, hd1_pos, hd1⟩ := hcc (dg / (4L)) (div_pos.real dg (4L) hdg_pos (by linarith))
+    obtain ⟨d2, hd2_pos, hd2⟩ := hcs (dg / (4L)) (div_pos.real dg (4L) hdg_pos (by linarith))
     set d := min (dg / 4) (min d1 d2) with hd_def
     have hd_pos : 0 < d := by rw [hd_def]; exact lt_min.real (dg / 4) (min d1 d2) 0 (by linarith) (lt_min.real d1 d2 0 hd1_pos hd2_pos)
     use d; constructor; exact hd_pos
@@ -255,13 +255,13 @@ import number_theory.minkowski_lattice
     have hexp_re : complex.re (complex.sub (complex.exp (complex.mk 0 y)) (complex.exp (complex.mk 0 x0))) = cos y - cos x0 := by simp [exp_zero]
     have hexp_im : complex.im (complex.sub (complex.exp (complex.mk 0 y)) (complex.exp (complex.mk 0 x0))) = sin y - sin x0 := by simp [exp_zero]
     rw [hexp_re, hexp_im] at hexp_le
-    have he_lt : complex.abs (complex.sub (complex.exp (complex.mk 0 y)) (complex.exp (complex.mk 0 x0))) ≤ dg / (2 * L)
-      have hd_add : dg / (4 * L) + dg / (4 * L) = dg / (2 * L) := by field_simp
+    have he_lt : complex.abs (complex.sub (complex.exp (complex.mk 0 y)) (complex.exp (complex.mk 0 x0))) ≤ dg / (2L)
+      have hd_add : dg / (4L) + dg / (4L) = dg / (2L) := by field_simp
       linarith [hd1 y hy1, hd2 y hy2]
-    have hm1 := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub (complex.exp (complex.mk 0 y)) (complex.exp (complex.mk 0 x0)))) (dg / (2 * L)) t0 he_lt ht0
+    have hm1 := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub (complex.exp (complex.mk 0 y)) (complex.exp (complex.mk 0 x0)))) (dg / (2L)) t0 he_lt ht0
     have ht0_L : t0 ≤ L := by rw [hL]; linarith
-    have hm2 := mul_le_mul_of_nonneg_right.real t0 L (dg / (2 * L)) ht0_L (by linarith [div_pos.real dg (2 * L) hdg_pos (by linarith)])
-    have hcL : L * (dg / (2 * L)) = dg / 2 := by field_simp
+    have hm2 := mul_le_mul_of_nonneg_right.real t0 L (dg / (2L)) ht0_L (by linarith [div_pos.real dg (2L) hdg_pos (by linarith)])
+    have hcL : L * (dg / (2L)) = dg / 2 := by field_simp
     exact hdg (circle_pt z0 s y) (by linarith)
   constructor
   · unfold continuous_within_box; intro e he
@@ -857,7 +857,7 @@ import number_theory.minkowski_lattice
       c_has_integral (fun x => cpow_real x (complex.neg (complex.add s complex.one))) ((n + 1 : ℕ) : ℝ) ((n + 2 : ℕ) : ℝ) (abel_unit_int s n) ∧
       complex.abs (abel_unit_int s n) ≤ pseries.term (1 + R) (n + 1)
     intro s n hs
-    have hs_re : 2 * R < complex.re s
+    have hs_re : 2R < complex.re s
       have h1 := complex.re_abs_le (complex.sub s s0); simp at h1
       rw [hR] at hs ⊢; linarith [neg_le_abs.real (complex.re s - complex.re s0)]
     set a := ((n + 1 : ℕ) : ℝ) with ha
@@ -950,8 +950,8 @@ import number_theory.minkowski_lattice
       have hexp_rp : exp (R * log x) * rpow x (-complex.re s0 - 1) ≤ rpow a (-R - 1)
         unfold rpow; rw [← exp_add]
         have hla : log a ≤ log x := (log_le_log a x (by linarith) (by linarith)).mpr hx1
-        have h1 : R * log x + (-complex.re s0 - 1) * log x = (-2 * R - 1) * log x := by rw [hR]; ring
-        have h2 : (-2 * R - 1) * log x ≤ (-R - 1) * log x := by nlinarith
+        have h1 : R * log x + (-complex.re s0 - 1) * log x = (-2R - 1) * log x := by rw [hR]; ring
+        have h2 : (-2R - 1) * log x ≤ (-R - 1) * log x := by nlinarith
         have h3 : (-R - 1) * log x ≤ (-R - 1) * log a := by nlinarith
         exact (exp_le_exp (R * log x + (-complex.re s0 - 1) * log x) ((-R - 1) * log a)).mpr (by linarith)
       have hm2 := mul_le_mul_of_nonneg_right.real (log x ^ k / ((fact k : ℕ) : ℝ)) ((1 / R ^ k) * exp (R * log x)) (rpow x (-complex.re s0 - 1)) (by linarith) (by linarith [rpow.pos x (-complex.re s0 - 1)])
@@ -1098,8 +1098,8 @@ import number_theory.minkowski_lattice
           have hexp_rp : exp (R * log x) * rpow x (-complex.re s0 - 1) ≤ rpow a (-R - 1)
             unfold rpow; rw [← exp_add]
             have hla : log a ≤ log x := (log_le_log a x (by linarith) (by linarith)).mpr hx1
-            have h1 : R * log x + (-complex.re s0 - 1) * log x = (-2 * R - 1) * log x := by rw [hR]; ring
-            have h2 : (-2 * R - 1) * log x ≤ (-R - 1) * log x := by nlinarith
+            have h1 : R * log x + (-complex.re s0 - 1) * log x = (-2R - 1) * log x := by rw [hR]; ring
+            have h2 : (-2R - 1) * log x ≤ (-R - 1) * log x := by nlinarith
             have h3 : (-R - 1) * log x ≤ (-R - 1) * log a := by nlinarith
             exact (exp_le_exp (R * log x + (-complex.re s0 - 1) * log x) ((-R - 1) * log a)).mpr (by linarith)
           have hm1 := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub (complex.exp w) (cexp_taylor K w))) (qr ^ K * exp (R * log x)) (rpow x (-complex.re s0 - 1)) hrem (by linarith [rpow.pos x (-complex.re s0 - 1)])
@@ -1293,7 +1293,7 @@ import number_theory.minkowski_lattice
     ∃ C : ℝ, 0 ≤ C ∧ ∀ (q : ℕ) (chi : DChar) (s : ℂ),
       1 ≤ q → dchar.valid chi → chi.level = q → ¬ dchar.is_trivial chi →
       complex.abs (complex.sub s complex.one) ≤ r →
-      complex.abs (classical_L.l_fn chi s) ≤ C * rpow (q : ℝ) (2 * r)
+      complex.abs (classical_L.l_fn chi s) ≤ C * rpow (q : ℝ) (2r)
   set C := 5 + 1 / r with hC_def
   use C
   constructor; (rw [hC_def]; linarith [one_div_pos.real r hr_pos])
@@ -1313,12 +1313,12 @@ import number_theory.minkowski_lattice
   have hM_ge1 : 1 ≤ M := by rw [hM_def]; nlinarith
   have hq_r_pos : 0 < (q : ℝ) := (cast_pos.real q).mpr (by omega)
   have hM_cast : (M : ℝ) = (q : ℝ) * (q : ℝ) := by rw [hM_def, cast_mul.real q q]
-  have hM_rpow : rpow (M : ℝ) r = rpow (q : ℝ) (2 * r)
+  have hM_rpow : rpow (M : ℝ) r = rpow (q : ℝ) (2r)
     rw [hM_cast]; unfold rpow; rw [log_mul (q : ℝ) (q : ℝ) hq_r_pos hq_r_pos]
-    have he : r * (log (q : ℝ) + log (q : ℝ)) = 2 * r * log (q : ℝ) := by ring
+    have he : r * (log (q : ℝ) + log (q : ℝ)) = 2r * log (q : ℝ) := by ring
     rw [he]
   -- Prefix bound: |csum M (dchar_dseries_term chi s)| <= (1 + 1 / r) * rpow q (2 * r)!
-  have hpref : complex.abs (csum M (dchar_dseries_term chi s)) ≤ (1 + 1 / r) * rpow (q : ℝ) (2 * r)
+  have hpref : complex.abs (csum M (dchar_dseries_term chi s)) ≤ (1 + 1 / r) * rpow (q : ℝ) (2r)
     have htri := csum.abs_le_sum M (dchar_dseries_term chi s)
     -- Bound each n = 0 separately, and for j >= 1 bound (j + 1)^(-(1 - r)) <= (1 / r) * ((j + 1)^r - j^r)!
     have hstep_r : ∀ j : ℕ, 1 ≤ j → rpow ((j + 1 : ℕ) : ℝ) (r - 1) ≤ (1 / r) * (rpow ((j + 1 : ℕ) : ℝ) r - rpow (j : ℝ) r)
@@ -1367,16 +1367,16 @@ import number_theory.minkowski_lattice
         have h1 := hterm_le (j + 1); rw [hj2] at h1
         have h2 := hstep_r (j + 1) (by omega); rw [hj2] at h2; linarith
       rw [htele_r (M - 1), hM_pred] at hle1; exact hle1
-    have hq2r_ge1 : 1 ≤ rpow (q : ℝ) (2 * r)
-      unfold rpow; have h1 := (exp_le_exp 0 (2 * r * log (q : ℝ))).mpr (mul_nonneg.real (2 * r) (log (q : ℝ)) (by linarith) (log_nonneg (q : ℝ) ((cast_le.real 1 q).mpr hq1)))
+    have hq2r_ge1 : 1 ≤ rpow (q : ℝ) (2r)
+      unfold rpow; have h1 := (exp_le_exp 0 (2r * log (q : ℝ))).mpr (mul_nonneg.real (2r) (log (q : ℝ)) (by linarith) (log_nonneg (q : ℝ) ((cast_le.real 1 q).mpr hq1)))
       rw [exp_zero] at h1; exact h1
     rw [hM_rpow] at hsum_j
     have h1r_pos : 0 ≤ 1 / r := by linarith [one_div_pos.real r hr_pos]
-    have hexp_lhs : (1 + 1 / r) * rpow (q : ℝ) (2 * r) = rpow (q : ℝ) (2 * r) + (1 / r) * rpow (q : ℝ) (2 * r) := by ring
-    have hexp_rhs : (1 / r) * (rpow (q : ℝ) (2 * r) - 1) = (1 / r) * rpow (q : ℝ) (2 * r) - 1 / r := by ring
+    have hexp_lhs : (1 + 1 / r) * rpow (q : ℝ) (2r) = rpow (q : ℝ) (2r) + (1 / r) * rpow (q : ℝ) (2r) := by ring
+    have hexp_rhs : (1 / r) * (rpow (q : ℝ) (2r) - 1) = (1 / r) * rpow (q : ℝ) (2r) - 1 / r := by ring
     linarith
   -- Tail bound for any d : N: |csum (M + d) ... - csum M ...| <= 4 * rpow q (2 * r)!
-  have htail : ∀ d : ℕ, complex.abs (csum d (fun j => dchar_dseries_term chi s (M + j))) ≤ 4 * rpow (q : ℝ) (2 * r)
+  have htail : ∀ d : ℕ, complex.abs (csum d (fun j => dchar_dseries_term chi s (M + j))) ≤ 4 * rpow (q : ℝ) (2r)
     intro d
     rw [dchar_dseries.abel_identity chi s M d]
     have htri1 := complex.abs_add_le (complex.sub (complex.mul (S_chi chi (M + d)) (cpow_real ((M + d + 1 : ℕ) : ℝ) (complex.neg s))) (complex.mul (S_chi chi M) (cpow_real ((M + 1 : ℕ) : ℝ) (complex.neg s)))) (csum d (fun j => complex.mul (S_chi chi (M + j + 1)) (abel_step_diff s (M + j))))
@@ -1394,26 +1394,26 @@ import number_theory.minkowski_lattice
         have hm := mul_le_mul_of_nonneg_left.real (log (M : ℝ)) (log ((M + k + 1 : ℕ) : ℝ)) (1 - r) hl1 (by linarith)
         linarith
       exact (exp_le_exp (-complex.re s * log ((M + k + 1 : ℕ) : ℝ)) ((r - 1) * log (M : ℝ))).mpr (by linarith)
-    have hq_Mr : (q : ℝ) * rpow (M : ℝ) (r - 1) ≤ rpow (q : ℝ) (2 * r)
-      have hMr1 : rpow (M : ℝ) (r - 1) = rpow (q : ℝ) (2 * r - 2)
+    have hq_Mr : (q : ℝ) * rpow (M : ℝ) (r - 1) ≤ rpow (q : ℝ) (2r)
+      have hMr1 : rpow (M : ℝ) (r - 1) = rpow (q : ℝ) (2r - 2)
         rw [hM_cast]; unfold rpow; rw [log_mul (q : ℝ) (q : ℝ) hq_r_pos hq_r_pos]
-        have he : (r - 1) * (log (q : ℝ) + log (q : ℝ)) = (2 * r - 2) * log (q : ℝ) := by ring
+        have he : (r - 1) * (log (q : ℝ) + log (q : ℝ)) = (2r - 2) * log (q : ℝ) := by ring
         rw [he]
       have hq1_rp : (q : ℝ) = rpow (q : ℝ) 1 := (rpow.one_eq_m44 (q : ℝ) hq_r_pos).symm
-      have h1 : (q : ℝ) * rpow (M : ℝ) (r - 1) = rpow (q : ℝ) (2 * r - 1)
+      have h1 : (q : ℝ) * rpow (M : ℝ) (r - 1) = rpow (q : ℝ) (2r - 1)
         rw [hMr1]
-        have hadd := rpow.add (q : ℝ) 1 (2 * r - 2)
+        have hadd := rpow.add (q : ℝ) 1 (2r - 2)
         rw [← hq1_rp] at hadd
-        have he : 1 + (2 * r - 2) = 2 * r - 1 := by ring
+        have he : 1 + (2r - 2) = 2r - 1 := by ring
         rw [he] at hadd; exact hadd.symm
       rw [h1]; unfold rpow
-      exact (exp_le_exp ((2 * r - 1) * log (q : ℝ)) (2 * r * log (q : ℝ))).mpr (mul_le_mul_of_nonneg_right.real (2 * r - 1) (2 * r) (log (q : ℝ)) (by linarith) (log_nonneg (q : ℝ) ((cast_le.real 1 q).mpr hq1)))
-    have hb1 : complex.abs (complex.mul (S_chi chi (M + d)) (cpow_real ((M + d + 1 : ℕ) : ℝ) (complex.neg s))) ≤ rpow (q : ℝ) (2 * r)
+      exact (exp_le_exp ((2r - 1) * log (q : ℝ)) (2r * log (q : ℝ))).mpr (mul_le_mul_of_nonneg_right.real (2r - 1) (2r) (log (q : ℝ)) (by linarith) (log_nonneg (q : ℝ) ((cast_le.real 1 q).mpr hq1)))
+    have hb1 : complex.abs (complex.mul (S_chi chi (M + d)) (cpow_real ((M + d + 1 : ℕ) : ℝ) (complex.neg s))) ≤ rpow (q : ℝ) (2r)
       rw [complex.abs_mul, cpow_real.abs_neg]
       have hm1 := mul_le_mul_of_nonneg_right.real (complex.abs (S_chi chi (M + d))) (q : ℝ) (rpow ((M + d + 1 : ℕ) : ℝ) (-complex.re s)) (hS_bd (M + d)) (by linarith [rpow.pos ((M + d + 1 : ℕ) : ℝ) (-complex.re s)])
       have hm2 := mul_le_mul_of_nonneg_left.real (rpow ((M + d + 1 : ℕ) : ℝ) (-complex.re s)) (rpow (M : ℝ) (r - 1)) (q : ℝ) (hrp_M d) (by linarith)
       linarith
-    have hb2 : complex.abs (complex.mul (S_chi chi M) (cpow_real ((M + 1 : ℕ) : ℝ) (complex.neg s))) ≤ rpow (q : ℝ) (2 * r)
+    have hb2 : complex.abs (complex.mul (S_chi chi M) (cpow_real ((M + 1 : ℕ) : ℝ) (complex.neg s))) ≤ rpow (q : ℝ) (2r)
       rw [complex.abs_mul, cpow_real.abs_neg]
       have hm1 := mul_le_mul_of_nonneg_right.real (complex.abs (S_chi chi M)) (q : ℝ) (rpow ((M + 1 : ℕ) : ℝ) (-complex.re s)) (hS_bd M) (by linarith [rpow.pos ((M + 1 : ℕ) : ℝ) (-complex.re s)])
       have h0M : M + 0 + 1 = M + 1 := by omega
@@ -1454,7 +1454,7 @@ import number_theory.minkowski_lattice
       · rw [succ_eq_add_one.nat, sum_below_succ, ihk]
         have hk1 : M + (k + 1) + 1 = M + k + 2 := by omega
         rw [hk1]; ring
-    have hsum_d : complex.abs (csum d (fun j => complex.mul (S_chi chi (M + j + 1)) (abel_step_diff s (M + j)))) ≤ 2 * rpow (q : ℝ) (2 * r)
+    have hsum_d : complex.abs (csum d (fun j => complex.mul (S_chi chi (M + j + 1)) (abel_step_diff s (M + j)))) ≤ 2 * rpow (q : ℝ) (2r)
       have htri_d := csum.abs_le_sum d (fun j => complex.mul (S_chi chi (M + j + 1)) (abel_step_diff s (M + j)))
       have hle_d : (∑ j < d, complex.abs (complex.mul (S_chi chi (M + j + 1)) (abel_step_diff s (M + j)))) ≤ ∑ j < d, 2 * (q : ℝ) * (rpow ((M + j + 1 : ℕ) : ℝ) (r - 1) - rpow ((M + j + 2 : ℕ) : ℝ) (r - 1))
         apply sum_le.real; intro j _; rw [complex.abs_mul]
@@ -1477,13 +1477,13 @@ import number_theory.minkowski_lattice
   have hsh_lim : ctends_to (fun d => csum (M + d) (dchar_dseries_term chi s)) (classical_L.l_fn chi s)
     unfold ctends_to at hlim ⊢; intro e he; obtain ⟨N0, hN0⟩ := hlim e he; use N0; intro d hd; exact hN0 (M + d) (by omega)
   have habs_lim := ctends_to.abs _ (classical_L.l_fn chi s) hsh_lim
-  have hMd_bd : ∀ d : ℕ, complex.abs (csum (M + d) (dchar_dseries_term chi s)) ≤ C * rpow (q : ℝ) (2 * r)
+  have hMd_bd : ∀ d : ℕ, complex.abs (csum (M + d) (dchar_dseries_term chi s)) ≤ C * rpow (q : ℝ) (2r)
     intro d; rw [csum.split_add M d]
     have ht := complex.abs_add_le (csum M (dchar_dseries_term chi s)) (csum d (fun j => dchar_dseries_term chi s (M + j)))
     rw [hC_def]; linarith [hpref, htail d]
   by_contra hgt
   unfold tends_to at habs_lim
-  obtain ⟨d0, hd0⟩ := habs_lim ((complex.abs (classical_L.l_fn chi s) - C * rpow (q : ℝ) (2 * r)) / 2) (by linarith)
+  obtain ⟨d0, hd0⟩ := habs_lim ((complex.abs (classical_L.l_fn chi s) - C * rpow (q : ℝ) (2r)) / 2) (by linarith)
   have h1 := hd0 d0 (by omega)
   have h2 := hMd_bd d0
   linarith [neg_le_abs.real (complex.abs (csum (M + d0) (dchar_dseries_term chi s)) - complex.abs (classical_L.l_fn chi s))]

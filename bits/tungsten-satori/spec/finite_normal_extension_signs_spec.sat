@@ -4,8 +4,8 @@ import finite.normal_extension_signs
 -- on two coordinates is the symmetric matrix with rows (2,3) and (3,5).
 -> jtq.S (x : ℝ) : ℕ → ℝ := fdj.scale x (fp.unit 0)
 -> jtq.H : ℝ → (ℕ → ℝ) → ℕ → ℝ :=
-  fjb.extend 2 jtq.S (fun i x => 2*i*x) (fun v => v 0) (fp.unit 1)
-    (fun i x => 3*i*x) (fun i => 3*i) (fun i => 5*i)
+  fjb.extend 2 jtq.S (fun i x => 2i*x) (fun v => v 0) (fp.unit 1)
+    (fun i x => 3i*x) (fun i => 3i) (fun i => 5i)
 
 + jtq.entries : jtq.H 1 (fp.unit 0) 0 = 2 ∧ jtq.H 1 (fp.unit 1) 0 = 3 ∧
     jtq.H 1 (fp.unit 0) 1 = 3 ∧ jtq.H 1 (fp.unit 1) 1 = 5

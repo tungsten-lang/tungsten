@@ -9,7 +9,7 @@ import rh.cone_opposite_pairings
   apply bp.defect D p m f;linarith [f.1 y x]
 
 + bp.inner_first (D : GaussianDigits α) (m : bp.radial D) (c : bp.cone D) (x y : α) :
-    D.inner x (D.space.join x y)=(bp.len D x)^2+D.inner x y
+    D.inner x (D.space.join x y)=(bp.len D x)²+D.inner x y
   have h := m.2.2.2.2.2 x (D.space.join x y)
   rw [(c x y).1,(c x y).2.2] at h;linarith
 

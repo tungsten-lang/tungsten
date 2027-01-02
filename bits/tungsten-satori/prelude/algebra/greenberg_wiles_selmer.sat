@@ -2229,7 +2229,7 @@ private + gws_eq_prime_pow_of_only_prime (n l : ℕ) (hn : 1 ≤ n) (hl : is_pri
       rw [hv0, zero_add.nat, pow_one.nat] at h1; exact h1 hq_dvd
     have hSq_ge2 : 2 ≤ fin_sub.card nH Sq := by
       rw [hSq_card]
-      have h1 : q ^ 1 ≤ q ^ vp q nH := by
+      have h1 : q¹ ≤ q ^ vp q nH := by
         have heq : vp q nH = 1 + (vp q nH - 1) := by omega
         rw [heq, pow_add.nat, pow_one.nat]
         have hp : 0 < q ^ (vp q nH - 1) := pow_pos.nat q (vp q nH - 1) (by omega)
@@ -2333,7 +2333,7 @@ private + gws_eq_prime_pow_of_only_prime (n l : ℕ) (hn : 1 ≤ n) (hl : is_pri
               have hev : p2 * ((v - 1) + 1) = p2 * (v - 1) + p2 := by ring
               rw [← hv'] at hev
               have hp1' : p1 = (p1 - 2) + 2 := by omega
-              have heu : ((p1 - 2) + 2) * u = (p1 - 2) * u + 2 * u := by ring
+              have heu : ((p1 - 2) + 2) * u = (p1 - 2) * u + 2u := by ring
               rw [← hp1'] at heu; omega
       exact hgen k hdvd
     have hrl := hprime_dvd_pow r_p l i hr_prime hl hr_dvd_l
@@ -2443,7 +2443,7 @@ private + gws_eq_prime_pow_of_only_prime (n l : ℕ) (hn : 1 ≤ n) (hl : is_pri
                       have hev : l * ((v - 1) + 1) = l * (v - 1) + l := by ring
                       rw [← hv'] at hev
                       have hr' : r_o = (r_o - 2) + 2 := by omega
-                      have heu : ((r_o - 2) + 2) * u = (r_o - 2) * u + 2 * u := by ring
+                      have heu : ((r_o - 2) + 2) * u = (r_o - 2) * u + 2u := by ring
                       rw [← hr'] at heu; omega
               exact hgen (vp l nH) hrl_pow
             rw [hprime_eq] at hrd
@@ -3643,7 +3643,7 @@ private + gws_base_encode_decode (M c k : ℕ) (hM : 1 ≤ M) (hc : c < M ^ k) :
       rw [hmod0, hactC_def]; change actA oneG x = x; exact hA_mod.act_one x (hK_sub.sub x hx)
     have hPC_sub : gcoh.GrpSub PC 0 mulC invC PC :=
       ⟨fun _ h => h, hC_grp.one_mem, hC_grp.mul_mem, hC_grp.inv_mem⟩
-    have hkill_K : ∀ x, K x → gcoh.AbGrp.nsmul zA addA (l ^ 1) x = zA := by
+    have hkill_K : ∀ x, K x → gcoh.AbGrp.nsmul zA addA (l¹) x = zA := by
       intro x hx
       have h1 : (1 : ℕ) = 0 + 1 := by omega
       rw [h1, pow_succ.nat, pow_zero.nat, one_mul.nat]; exact hkill x (hK_sub.sub x hx)
@@ -4021,7 +4021,7 @@ private + gws_base_encode_decode (M c k : ℕ) (hM : 1 ≤ M) (hc : c < M ^ k) :
         rw [← hv'] at hev
         have hp2 := hp.1
         have hp' : p = (p - 2) + 2 := by omega
-        have heu : ((p - 2) + 2) * u = (p - 2) * u + 2 * u := by ring
+        have heu : ((p - 2) + 2) * u = (p - 2) * u + 2u := by ring
         rw [← hp'] at heu; omega
     obtain ⟨gd, hgd_pos, hgd_n, hgd_l, _, hbez⟩ := nat.bezout n l (by omega)
     have hg1 : gd = 1 := hcop gd (by omega) hgd_n hgd_l
@@ -4954,7 +4954,7 @@ private + gws_fkfi_of_iso (PG : α → Prop) (PA : β → Prop) (zA : β) (addA 
   have htw : ∀ PM addM negM actM,
       gcoh.AbGrp PM 0 addM negM →
       gcoh.GMod PH oneH mulH invH OpenH PM 0 addM negM actM →
-      gws.FiniteKilledFixedInj PM 0 addM negM actM (l ^ 1) Q_H oneH 0 →
+      gws.FiniteKilledFixedInj PM 0 addM negM actM (l¹) Q_H oneH 0 →
       gws.FiniteKilledFixedInj PM 0 addM negM (fun g b => actM (s0 g) b) l U z 1 →
       gws.FiniteKilledFixedInj PM 0 addM negM (fun g b => actM (s1 g) b) l U z 1 →
       φ PM addM negM (fun g b => actM (s0 g) b) = φ PM addM negM (fun g b => actM (s1 g) b) := by
@@ -4987,7 +4987,7 @@ private + gws_fkfi_of_iso (PG : α → Prop) (PA : β → Prop) (zA : β) (addA 
         gcoh.AbGrp P2 0 add2 neg2 → gcoh.GMod PH oneH mulH invH OpenH P2 0 add2 neg2 act2 →
         gcoh.AbGrp P3 0 add3 neg3 → gcoh.GMod PH oneH mulH invH OpenH P3 0 add3 neg3 act3 →
         gws.IsShortExact PH P1 0 add1 neg1 act1 P2 0 add2 neg2 act2 P3 0 add3 neg3 act3 ι π →
-        gws.FiniteKilledFixedInj P2 0 add2 neg2 act2 (l ^ 1) Q_H oneH 0 →
+        gws.FiniteKilledFixedInj P2 0 add2 neg2 act2 (l¹) Q_H oneH 0 →
         (gws.FiniteKilledFixedInj P1 0 add1 neg1 (fun g b => act1 (s0 g) b) l U z 1 →
          gws.FiniteKilledFixedInj P1 0 add1 neg1 (fun g b => act1 (s1 g) b) l U z 1 →
          φ P1 add1 neg1 (fun g b => act1 (s0 g) b) = φ P1 add1 neg1 (fun g b => act1 (s1 g) b)) →
@@ -5501,7 +5501,7 @@ private + gws_fkfi_of_iso (PG : α → Prop) (PA : β → Prop) (zA : β) (addA 
             have hker := (hπD_ker g (hU_gs.sub g hg)).mpr hg
             rw [hker, hπQ_hom.map_one, FinGroup.inv_one nQ oneQ mulQ invQ hFGQ, hFA0.act_one v hv]
           rw [hgi_act]; exact hM11.2.2.1 g _ hg (hdecH_lt c v)
-    have hBH_fk : gws.FiniteKilledFixedInj (fun c => c < nM ^ nK) 0 addBH negBH actBH (l ^ 1) Q_H oneH 0 := by
+    have hBH_fk : gws.FiniteKilledFixedInj (fun c => c < nM ^ nK) 0 addBH negBH actBH (l¹) Q_H oneH 0 := by
       have hnsBH : ∀ t : ℕ, ∀ c < nM ^ nK, ∀ v < nK, decH (gcoh.AbGrp.nsmul 0 addBH t c) v = gcoh.AbGrp.nsmul 0 addM t (decH c v) := by
         intro t c hc v hv; induction t with s ihs
         · exact hdecH_0 v
@@ -5724,7 +5724,7 @@ private + gws_fkfi_of_iso (PG : α → Prop) (PA : β → Prop) (zA : β) (addA 
             have hg2 : 2 ≤ g := by omega
             have hu' : u = (u - l) + l := by omega
             have hg' : g = (g - 2) + 2 := by omega
-            have he : ((g - 2) + 2) * ((u - l) + l) = (g - 2) * (u - l) + (g - 2) * l + 2 * (u - l) + 2 * l := by ring
+            have he : ((g - 2) + 2) * ((u - l) + l) = (g - 2) * (u - l) + (g - 2) * l + 2 * (u - l) + 2l := by ring
             rw [← hu', ← hg'] at he; omega
         rw [hg1] at hxy
         obtain h1 | h2 := hxy
@@ -5811,7 +5811,7 @@ private + gws_fkfi_of_iso (PG : α → Prop) (PA : β → Prop) (zA : β) (addA 
           have hg2 : 2 ≤ g := by omega
           have hu' : u = (u - l) + l := by omega
           have hg' : g = (g - 2) + 2 := by omega
-          have he : ((g - 2) + 2) * ((u - l) + l) = (g - 2) * (u - l) + (g - 2) * l + 2 * (u - l) + 2 * l := by ring
+          have he : ((g - 2) + 2) * ((u - l) + l) = (g - 2) * (u - l) + (g - 2) * l + 2 * (u - l) + 2l := by ring
           rw [← hu', ← hg'] at he; omega
       rw [hg1] at hxy
       obtain h1 | h2 := hxy
@@ -6483,22 +6483,22 @@ private + gws_fkfi_of_iso (PG : α → Prop) (PA : β → Prop) (zA : β) (addA 
   · refine ⟨0, by omega, ?_, ?_⟩
     · have hEq : ∀ c : ℕ, (c < l ^ (r * m) ∧ ∀ g < nD, ∀ j < r, ∀ a < m,
           ff.sum (gws.fp_add l) r (fun k => gws.fp_mul l (gws.int_to_fp l (R g k j)) (fvec.decode l (r * m) c (k * m + a))) =
-          ff.sum (gws.fp_add l) m (fun b => gws.fp_mul l (S g a b) (fvec.decode l (r * m) c (j * m + b)))) ↔ c < l ^ 0 := by
+          ff.sum (gws.fp_add l) m (fun b => gws.fp_mul l (S g a b) (fvec.decode l (r * m) c (j * m + b)))) ↔ c < l⁰ := by
         intro c; rw [hm0, mul_zero.nat]; constructor
         · intro h; exact h.1
         · intro h; exact ⟨h, fun _ _ _ _ a ha => by omega⟩
-      apply gcoh.HasCard.congr (fun c => c < l ^ 0)
+      apply gcoh.HasCard.congr (fun c => c < l⁰)
       · intro c; exact (hEq c).symm
-      · exact gcoh.HasCard.of_fin_range (l ^ 0)
+      · exact gcoh.HasCard.of_fin_range (l⁰)
     · have hEq : ∀ c : ℕ, (c < l ^ (r * m) ∧ ∀ g < nD, ∀ z < nZ, ∀ a < m,
           fvec.decode l (r * m) c (actZ g z * m + a) =
-          ff.sum (gws.fp_add l) m (fun b => gws.fp_mul l (S g a b) (fvec.decode l (r * m) c (z * m + b)))) ↔ c < l ^ 0 := by
+          ff.sum (gws.fp_add l) m (fun b => gws.fp_mul l (S g a b) (fvec.decode l (r * m) c (z * m + b)))) ↔ c < l⁰ := by
         intro c; rw [hm0, mul_zero.nat]; constructor
         · intro h; exact h.1
         · intro h; exact ⟨h, fun _ _ _ _ a ha => by omega⟩
-      apply gcoh.HasCard.congr (fun c => c < l ^ 0)
+      apply gcoh.HasCard.congr (fun c => c < l⁰)
       · intro c; exact (hEq c).symm
-      · exact gcoh.HasCard.of_fin_range (l ^ 0)
+      · exact gcoh.HasCard.of_fin_range (l⁰)
   have hm_pos : 0 < m := by omega
   set fadd := gws.fp_add l with hfadd_def
   set fneg := gws.fp_neg l with hfneg_def
@@ -7974,7 +7974,7 @@ private + gws_fkfi_of_iso (PG : α → Prop) (PA : β → Prop) (zA : β) (addA 
     rw [hV.zero_add zV hV.zero_mem] at h0
     have hlt := hcoord_lt zV hV.zero_mem a ha
     unfold gws.fp_add at h0
-    have hlt2 : coordV zV a + coordV zV a < 2 * l := by omega
+    have hlt2 : coordV zV a + coordV zV a < 2l := by omega
     by_cases hc0 : coordV zV a = 0
     · exact hc0
     · by_cases hlt1 : coordV zV a + coordV zV a < l
@@ -10216,7 +10216,7 @@ private + gws_fkfi_of_iso (PG : α → Prop) (PA : β → Prop) (zA : β) (addA 
       gws.FiniteKilledFixedInj PM 0 addM negM actM l U z 1 →
       gws.HasFewCocycles B mulG OpenB PX actX IB PM 0 addM actM (k + 1) := by
     intro PM addM negM actM hM_ab hM_mod hM_fk
-    have hM_fk1 : gws.FiniteKilledFixedInj PM 0 addM negM actM (l ^ 1) U z 1 := by rw [pow_one.nat]; exact hM_fk
+    have hM_fk1 : gws.FiniteKilledFixedInj PM 0 addM negM actM (l¹) U z 1 := by rw [pow_one.nat]; exact hM_fk
     apply gws.devissage_induction B oneG mulG invG hGB OpenB l 1 hl P U hP_gsB hP_norm_B hU_le_B hP_unip z hBz 1 0 (fun PM1 add1 neg1 act1 => gws.HasFewCocycles B mulG OpenB PX actX IB PM1 0 add1 act1 (k + 1))
     · intro PM1 add1 neg1 act1 h1_ab h1_mod h1_fk
       have h1_hig := gws.FiniteKilledFixedInj.is_higman_projective_of_coprime B oneG mulG invG hGB OpenB P nBP repBP hC_BP PM1 0 add1 neg1 h1_ab act1 h1_mod l z 1 h1_fk hcop_nBP

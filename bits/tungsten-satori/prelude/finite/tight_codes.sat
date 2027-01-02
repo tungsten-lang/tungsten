@@ -20,7 +20,7 @@ import finite.tight_moments
     (v w : ℕ → ℝ) (a b : ℝ) (p q : ℕ → ℝ)
     (e : ftd.code k m X v a p) (f : ftd.code k m X w b q) :
     4*finite_l2.dot m p q = r*finite_l2.dot k v w+(m:ℝ)*a*b
-  have t : (∑ j < m, a*b-2*b*p j-2*a*q j+4*(p j*q j)) = r*finite_l2.dot k v w
+  have t : (∑ j < m, a*b-2b*p j-2a*q j+4*(p j*q j)) = r*finite_l2.dot k v w
     rw [←ftd.second k m X r h.2 v w]; apply sum_below.congr; intro j hj; rw [e j hj,f j hj]; ring
   rw [sum_add.real,sum_sub.real,sum_sub.real,sum_const.real,sum_const_mul.real,sum_const_mul.real,sum_const_mul.real] at t
   have x := ftd.mean k m X r h v a p e

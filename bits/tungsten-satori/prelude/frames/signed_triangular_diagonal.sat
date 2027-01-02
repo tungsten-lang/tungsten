@@ -9,9 +9,9 @@ import analysis.zeta_continuation
   rw [bframe.opposite.inner]; by_cases a : i=0
   · have u : i+0=0 := by omega
     rw [if_pos a,g i 0 (by omega) (by intro e; omega),if_pos u,complex.mul_one,complex.abs_conj]
-  have u : i+(2*k+2-i)≠0 := by omega
-  have v : i+(2*k+2-i)=2*k+2 := by omega
-  rw [if_neg a,g i (2*k+2-i) (by omega) (by intro e; constructor <;> omega),if_neg u,if_pos v]
+  have u : i+(2k+2-i)≠0 := by omega
+  have v : i+(2k+2-i)=2k+2 := by omega
+  rw [if_neg a,g i (2k+2-i) (by omega) (by intro e; constructor <;> omega),if_neg u,if_pos v]
   have e : complex.mul (complex.conj (z i)) (complex.neg complex.one)=complex.neg (complex.conj (z i)) := by ring
   rw [e,complex.abs_neg,complex.abs_conj]
 

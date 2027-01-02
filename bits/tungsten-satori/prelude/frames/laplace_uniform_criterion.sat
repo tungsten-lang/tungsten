@@ -20,7 +20,7 @@ import cm.matrix_patch_limits
       cmat.tends (P.d+P.r) (fun t => P.first j (X t)) A → ctends_to (fun t => v (X t)) z) :
     P.uniform C j move v
   intro B ε pos p; by_contra fail
-  set R := fun (t : ℕ) (x y : β) => C x ∧ C y ∧ (P.both j).size x≤B ∧ P.patch j (200*(P.extent t)^5) (move x y) ∧ ε<complex.abs (complex.sub (v x) (v y)) with r
+  set R := fun (t : ℕ) (x y : β) => C x ∧ C y ∧ (P.both j).size x≤B ∧ P.patch j (200*(P.extent t)⁵) (move x y) ∧ ε<complex.abs (complex.sub (v x) (v y)) with r
   have bad : ∀ N : ℕ, ∃ t, N≤t ∧ ∃ x y, R t x y
     intro N; by_contra no; apply fail; refine ⟨N,?_⟩
     intro t ht x y c d m h; by_contra big

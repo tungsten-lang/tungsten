@@ -10,7 +10,7 @@ import simple.walsh_residue
     (x*y)^2 = 1 ∧
     1+finite_l2.dot k (fdj.scale x (spm.row k A B p q i)) (fdj.scale y (B j)) =
       x*y*finite_l2.dot k (A i) (B j)
-  have v : (x*y)^2 = 1
+  have v : (x*y)² = 1
     rw [s,t,mul_pow.real,mul_pow.real,(h i f q b).mpr c,(h p a q b).mpr u,(h p a j g).mpr (by omega)]; ring
   refine ⟨v,?_⟩
   rw [fdj.mul]
@@ -29,7 +29,7 @@ import simple.walsh_residue
   let y := fun j => finite_l2.dot k (A p) (B (S j))
   let X := fun i => fdj.scale (x i) (spm.row k A B p q (S i))
   let Y := fun j => fdj.scale (y j) (B (S j))
-  have v : ∀ i < m, ∀ j < m, (x i*y j)^2 = 1 ∧
+  have v : ∀ i < m, ∀ j < m, (x i*y j)² = 1 ∧
       1+finite_l2.dot k (X i) (Y j) = x i*y j*finite_l2.dot k (A (S i)) (B (S j))
     intro i hi j hj
     rw [X_def,Y_def]

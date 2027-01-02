@@ -12,7 +12,7 @@ import binomial_convolution
   rw [choose.square_sum 6]
   decide
 
-+ central_bound_cases : ∀ s ≤ 8, (3*s+1) * (choose (2*s) s)^2 ≤ (4^s)^2 := by decide
++ central_bound_cases : ∀ s ≤ 8, (3s+1) * (choose (2s) s)² ≤ (4^s)² := by decide
 
 #axioms choose.shifted_sum
 #axioms choose.central_sq

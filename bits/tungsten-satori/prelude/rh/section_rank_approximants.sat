@@ -22,18 +22,18 @@ import rh.section_rank_distance
 
 + hz.control (E : SectionFamily τ η) (m : hz.modular E) (R : τ → ℕ → τ)
     (h : hz.family E R) (x y t : τ) (e : ℝ) (a : hz.stage E R y e t) (i : ℕ) :
-    hz.gap E (R x i) t≤hz.gap E x y+2*e
+    hz.gap E (R x i) t≤hz.gap E x y+2e
   obtain ⟨z,j,p,d,v⟩ := a;rw [v]
   linarith [hz.common E m R h x z i j,hz.triangle E m x y z,p.1]
 
 + hz.compare (E : SectionFamily τ η) (m : hz.modular E) (R : τ → ℕ → τ)
     (h : hz.family E R) (x y s t : τ) (e d : ℝ) (a : hz.stage E R x e s) (b : hz.stage E R y d t) :
-    hz.gap E s t≤hz.gap E x y+e+2*d
+    hz.gap E s t≤hz.gap E x y+e+2d
   obtain ⟨z,i,p,w,v⟩ := a;rw [v]
   linarith [hz.control E m R h z y t d b i,hz.triangle E m z x y,p.2]
 
 + hz.approx_rank (E : SectionFamily τ η) (m : hz.modular E) (R : τ → ℕ → τ)
     (h : hz.family E R) (x t : τ) (e : ℝ) (a : hz.stage E R x e t) :
-    E.rank x-2*e≤E.rank t ∧ E.rank t≤E.rank x+e
+    E.rank x-2e≤E.rank t ∧ E.rank t≤E.rank x+e
   obtain ⟨z,i,p,w,v⟩ := a;rw [v]
   constructor <;> linarith [p.1,p.2,h.1 z i,hz.lower E m z x,hz.lower E m x z]

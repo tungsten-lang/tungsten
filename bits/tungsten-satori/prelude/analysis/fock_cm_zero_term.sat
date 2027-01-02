@@ -4426,7 +4426,7 @@ private theorem fczt_hyp_levi_place_list (N0 d s n : ℕ) (hP : cm_params N0 d)
   obtain ⟨b3, h3b⟩ := r_a'd.restricted
   obtain ⟨b4, h4b⟩ := r_md.restricted
   let B := b1 + b2 + b3 + b4
-  obtain ⟨M0, pr, w0, finite, cover⟩ := cnf.places_below E (2 * euler_totient N) nf (2 * N)
+  obtain ⟨M0, pr, w0, finite, cover⟩ := cnf.places_below E (2 * euler_totient N) nf (2N)
     (fun i => zmod.is_unit N (i % N)) (cm_full_gal d N) G B
   let bad : (ℂ → ℝ) → Prop := fun v =>
     ¬ (cmat.is_val_int v n a ∧ cmat.is_val_int v n (cmat.adj a) ∧

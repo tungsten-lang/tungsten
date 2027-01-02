@@ -29,7 +29,7 @@ import frames.graded_scalar_frame_budget
 + cmat.prefix_diag.index (N0 d s n k g : ℕ) (par : cm_params N0 d) (le : k≤n) (pg : 1≤g) :
     let N := cm_N1 N0 s in let E := cm_field d N in let D := fun (_ : ℂ → ℝ) => cmat.prefix_diag k (ccm_box.den g) in
     fher.frame E n n D ∧ frame_ring.matrix E n n D ∧
-      ∃ x, clmn.frame_index E n D x ∧ x≤(g:ℝ)^(2*k*euler_totient N)
+      ∃ x, clmn.frame_index E n D x ∧ x≤(g:ℝ)^(2k*euler_totient N)
   have F := ctf.field_ok_of_params N0 d s par
   have nf := cm_field.cnf _ _ F.prime F.d4 F.N1_pos F.not_dvd
   obtain ⟨gl,fr,int⟩ := cmat.prefix_diag.frame _ _ n k nf le (ccm_box.den g) (cnf_int.of_nat _ nf.1 g) (csbe.den_ne g pg)
@@ -42,7 +42,7 @@ import frames.graded_scalar_frame_budget
     rw [cfield_aut.of_nat _ aut,complex.abs_of_real,abs_of_nonneg.real _ (cast_nonneg.real g)]
     linarith
   have ord := ccm_norm.uniform_le (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) (cmat.det n (cmat.prefix_diag k (ccm_box.den g))) ((g:ℝ)^k) bound
-  have e : k*(2*euler_totient (cm_N1 N0 s))=2*k*euler_totient (cm_N1 N0 s) := by ring
+  have e : k*(2*euler_totient (cm_N1 N0 s))=2k*euler_totient (cm_N1 N0 s) := by ring
   rw [←pow_mul.real] at ord
   refine ⟨fr,int,ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) (cmat.det n (cmat.prefix_diag k (ccm_box.den g))),idx,?_⟩
   rw [←e]; exact ord

@@ -56,6 +56,6 @@ import cm.accretive_factor_shift
     (split : dsnear.splitting n s l) (time : 1≤T) :
     dsnear.matching n s l T
   intro g hg near
-  have lo : (1/(10 : ℝ)^13)/T<1/10000
+  have lo : (1/(10 : ℝ)¹³)/T<1/10000
     apply (div_lt_iff.real _ _ _ (by linarith)).mpr; linarith
   exact dsnear.local.of_splitting n s l g dim sign reg dom split hg (by linarith)

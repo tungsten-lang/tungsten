@@ -9,8 +9,8 @@ import interval_ties
 -> min_test.b : sc.Expr := sc_sum (ic.copies min_test.xx 9) (ic.integer 15)
 
 + min_test.gap (q : ℝ) :
-    ic.at min_test.b q - ic.at min_test.a q = (3*q-4)*(3*q-4)
-  change db.poly (ic.copies min_test.xx 9) q + ic.at (ic.integer 15) q - db.poly (ic.copies min_test.x 24) q = (3*q-4)*(3*q-4)
+    ic.at min_test.b q - ic.at min_test.a q = (3q-4)*(3q-4)
+  change db.poly (ic.copies min_test.xx 9) q + ic.at (ic.integer 15) q - db.poly (ic.copies min_test.x 24) q = (3q-4)*(3q-4)
   rw [db.copies_eval _ 9 (by decide),db.copies_eval _ 24 (by decide),ic.integer_eval]
   simp only [db.poly,min_test.xx,min_test.x,sc.eval]; ring
 
@@ -19,7 +19,7 @@ import interval_ties
   have cell := mesh.thirds (4/3) n 1 2 (by decide) (by decide)
   apply ic.tie_obstruction _ _ (4/3) (by decide) n 1 2 cell
   intro q lo hi
-  have p := mul_pos.real (4-3*q) (4-3*q) (by linarith) (by linarith)
+  have p := mul_pos.real (4-3q) (4-3q) (by linarith) (by linarith)
   have e := min_test.gap q; nlinarith
 
 + min_test.exact : db.wire_argmin min_test.a min_test.b 1 = 4/3

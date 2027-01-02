@@ -40,7 +40,7 @@ import finite.cross_count
   have h := g47.validate 959 B g47.band p
   have w : ∀ i < 959, ∀ j < 165, 4/5-2*B i j = finite_l2.dot 44 (g47.vectors X B i) (X j)
     intro i hi j hj; rw [g47.vectors,finite_l2.dot_comm,g47.incidence _ X t _ (h.1 i hi).2 j hj]
-  obtain ⟨d,R,S,b,g,a⟩ := fcx.sample 44 959 165 B (g47.vectors X B) X (fun x => 4/5-2*x) w
+  obtain ⟨d,R,S,b,g,a⟩ := fcx.sample 44 959 165 B (g47.vectors X B) X (fun x => 4/5-2x) w
   refine ⟨d,R,S,fcx.mask d R S B,⟨b,?_,?_⟩,?_⟩
   · unfold g47.centered; exact g
   · intro i hi j hj; rw [fcx.mask]

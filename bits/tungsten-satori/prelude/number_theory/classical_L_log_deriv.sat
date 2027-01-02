@@ -312,30 +312,30 @@ import analysis.shifted_poisson_theta
   -- Exponential bound on u >= 1: |theta_char psi u| <= C0 * exp(-2*c1*u) and |u^w| <= M * exp(c1*u)!
   set c1 := pi / (4 * (psi.level : ℝ)) with hc1
   have hc1_pos : 0 < c1 := by rw [hc1]; exact div_pos.real pi (4 * (psi.level : ℝ)) hpi_pos (by linarith)
-  set r0 := exp (-(2 * c1)) with hr0
-  have hr0_lt1 : r0 < 1 := by rw [hr0]; have h := (exp_lt_exp (-(2 * c1)) 0).mpr (by linarith); rw [exp_zero] at h; exact h
-  set C0 := (1 + 1 / (2 * c1)) / (1 - r0) with hC0
-  have hC0_pos : 0 < C0 := by rw [hC0]; exact div_pos.real (1 + 1 / (2 * c1)) (1 - r0) (by linarith [one_div_pos.real (2 * c1) (by linarith)]) (by linarith)
-  have hth_bd : ∀ u : ℝ, 1 ≤ u → complex.abs (theta_char psi u) ≤ C0 * exp (-(2 * c1) * u)
+  set r0 := exp (-(2c1)) with hr0
+  have hr0_lt1 : r0 < 1 := by rw [hr0]; have h := (exp_lt_exp (-(2c1)) 0).mpr (by linarith); rw [exp_zero] at h; exact h
+  set C0 := (1 + 1 / (2c1)) / (1 - r0) with hC0
+  have hC0_pos : 0 < C0 := by rw [hC0]; exact div_pos.real (1 + 1 / (2c1)) (1 - r0) (by linarith [one_div_pos.real (2c1) (by linarith)]) (by linarith)
+  have hth_bd : ∀ u : ℝ, 1 ≤ u → complex.abs (theta_char psi u) ≤ C0 * exp (-(2c1) * u)
     intro u hu
-    set ru := exp (-(2 * c1) * u) with hru
-    have hru_pos : 0 < ru := by rw [hru]; exact exp_pos (-(2 * c1) * u)
-    have hru_le : ru ≤ r0 := by rw [hru, hr0]; exact (exp_le_exp (-(2 * c1) * u) (-(2 * c1))).mpr (by nlinarith)
-    have hru_pow : ∀ m : ℕ, ru ^ m = exp (-(2 * c1) * u * (m : ℝ))
+    set ru := exp (-(2c1) * u) with hru
+    have hru_pos : 0 < ru := by rw [hru]; exact exp_pos (-(2c1) * u)
+    have hru_le : ru ≤ r0 := by rw [hru, hr0]; exact (exp_le_exp (-(2c1) * u) (-(2c1))).mpr (by nlinarith)
+    have hru_pow : ∀ m : ℕ, ru ^ m = exp (-(2c1) * u * (m : ℝ))
       intro m; induction m with j ihj
       · rw [pow_zero.real]; simp [exp_zero]
       · rw [succ_eq_add_one.nat, pow_succ.real, ihj, hru, ← exp_add, cast_add.real j 1]; simp
-        have h1 : -(2 * c1) * u * (j : ℝ) + -(2 * c1) * u = -(2 * c1) * u * ((j : ℝ) + 1) := by ring
+        have h1 : -(2c1) * u * (j : ℝ) + -(2c1) * u = -(2c1) * u * ((j : ℝ) + 1) := by ring
         rw [h1]
-    set A := 1 + 1 / (2 * c1) with hA
-    have hA_pos : 0 < A := by rw [hA]; linarith [one_div_pos.real (2 * c1) (by linarith)]
+    set A := 1 + 1 / (2c1) with hA
+    have hA_pos : 0 < A := by rw [hA]; linarith [one_div_pos.real (2c1) (by linarith)]
     have hterm_le : ∀ n : ℕ, complex.abs (theta_char_term psi u n) ≤ A * ru ^ (n + 1)
       intro n
       unfold theta_char_term
       set m := ((n + 1 : ℕ) : ℝ) with hm
       have hm_ge1 : 1 ≤ m := by rw [hm]; exact (cast_le.real 1 (n + 1)).mpr (by omega)
-      have h2c : 2 * c1 = pi / (2 * (psi.level : ℝ)) := by rw [hc1]; field_simp
-      have hsplit : -pi * m * m * u / (psi.level : ℝ) = -(2 * c1) * u * (m * m) + -(2 * c1) * u * (m * m) := by rw [h2c]; field_simp
+      have h2c : 2c1 = pi / (2 * (psi.level : ℝ)) := by rw [hc1]; field_simp
+      have hsplit : -pi * m * m * u / (psi.level : ℝ) = -(2c1) * u * (m * m) + -(2c1) * u * (m * m) := by rw [h2c]; field_simp
       have hsc_abs : ∀ (sc : ℝ) (z : ℂ), 0 ≤ sc → complex.abs (complex.smul sc z) = sc * complex.abs z
         intro sc z hsc
         have h1 : complex.smul sc z = complex.mul (complex.of_real sc) z
@@ -346,12 +346,12 @@ import analysis.shifted_poisson_theta
             rw [complex.abs_sq]; unfold complex.norm_sq complex.of_real; simp
           exact eq_of_sq_eq_nonneg (complex.abs (complex.of_real sc)) sc (complex.abs_nonneg (complex.of_real sc)) hsc hsq
         rw [hof]
-      have he_half : exp (-(2 * c1) * u * (m * m)) ≤ ru ^ (n + 1)
+      have he_half : exp (-(2c1) * u * (m * m)) ≤ ru ^ (n + 1)
         rw [hru_pow (n + 1), ← hm]
         have hle : m ≤ m * m := by nlinarith
-        have h2cu : 0 < (2 * c1) * u := mul_pos.real (2 * c1) u (by linarith) (by linarith)
-        have hmul := mul_le_mul_of_nonneg_left.real m (m * m) ((2 * c1) * u) hle (by linarith)
-        exact (exp_le_exp (-(2 * c1) * u * (m * m)) (-(2 * c1) * u * m)).mpr (by linarith)
+        have h2cu : 0 < (2c1) * u := mul_pos.real (2c1) u (by linarith) (by linarith)
+        have hmul := mul_le_mul_of_nonneg_left.real m (m * m) ((2c1) * u) hle (by linarith)
+        exact (exp_le_exp (-(2c1) * u * (m * m)) (-(2c1) * u * m)).mpr (by linarith)
       have hchi := dchar.abs_le_one psi hval (n + 1)
       by_cases hp1 : dchar.parity psi = 1
       · rw [if_pos hp1]
@@ -359,36 +359,36 @@ import analysis.shifted_poisson_theta
         rw [hsc_abs (m * exp (-pi * m * m * u / (psi.level : ℝ))) (psi.val (n + 1)) hnn]
         have hm1 := mul_le_mul_of_nonneg_left.real (complex.abs (psi.val (n + 1))) 1 (m * exp (-pi * m * m * u / (psi.level : ℝ))) hchi hnn
         rw [hsplit, exp_add] at hm1 ⊢
-        have hme : m * exp (-(2 * c1) * u * (m * m)) ≤ 1 / (2 * c1)
-          have hle1 : 2 * c1 * m ≤ 2 * c1 * u * (m * m)
+        have hme : m * exp (-(2c1) * u * (m * m)) ≤ 1 / (2c1)
+          have hle1 : 2c1 * m ≤ 2c1 * u * (m * m)
             have h1 : m ≤ m * m := by nlinarith
             have h2 := mul_le_mul_of_nonneg_right.real 1 u (m * m) hu (by nlinarith)
-            have h3 := mul_le_mul_of_nonneg_left.real m (u * (m * m)) (2 * c1) (by linarith) (by linarith)
+            have h3 := mul_le_mul_of_nonneg_left.real m (u * (m * m)) (2c1) (by linarith) (by linarith)
             linarith
-          have hle2 : 2 * c1 * m ≤ exp (2 * c1 * u * (m * m)) := by linarith [exp_ge_one_add (2 * c1 * u * (m * m))]
-          have hinv : exp (-(2 * c1) * u * (m * m)) * exp (2 * c1 * u * (m * m)) = 1
-            rw [← exp_add]; have h0 : -(2 * c1) * u * (m * m) + 2 * c1 * u * (m * m) = 0 := by ring
+          have hle2 : 2c1 * m ≤ exp (2c1 * u * (m * m)) := by linarith [exp_ge_one_add (2c1 * u * (m * m))]
+          have hinv : exp (-(2c1) * u * (m * m)) * exp (2c1 * u * (m * m)) = 1
+            rw [← exp_add]; have h0 : -(2c1) * u * (m * m) + 2c1 * u * (m * m) = 0 := by ring
             rw [h0, exp_zero]
-          have h3 := mul_le_mul_of_nonneg_right.real (2 * c1 * m) (exp (2 * c1 * u * (m * m))) (exp (-(2 * c1) * u * (m * m))) hle2 (by linarith [exp_pos (-(2 * c1) * u * (m * m))])
-          have h4 := mul_le_mul_of_nonneg_right.real ((2 * c1 * m) * exp (-(2 * c1) * u * (m * m))) 1 (1 / (2 * c1)) (by linarith) (by linarith [one_div_pos.real (2 * c1) (by linarith)])
-          have hc2 := mul_inv_cancel.real (2 * c1) (by linarith)
-          have hre : (2 * c1 * m) * exp (-(2 * c1) * u * (m * m)) * (1 / (2 * c1)) = m * exp (-(2 * c1) * u * (m * m))
-            linear_combination (m * exp (-(2 * c1) * u * (m * m))) * hc2
+          have h3 := mul_le_mul_of_nonneg_right.real (2c1 * m) (exp (2c1 * u * (m * m))) (exp (-(2c1) * u * (m * m))) hle2 (by linarith [exp_pos (-(2c1) * u * (m * m))])
+          have h4 := mul_le_mul_of_nonneg_right.real ((2c1 * m) * exp (-(2c1) * u * (m * m))) 1 (1 / (2c1)) (by linarith) (by linarith [one_div_pos.real (2c1) (by linarith)])
+          have hc2 := mul_inv_cancel.real (2c1) (by linarith)
+          have hre : (2c1 * m) * exp (-(2c1) * u * (m * m)) * (1 / (2c1)) = m * exp (-(2c1) * u * (m * m))
+            linear_combination (m * exp (-(2c1) * u * (m * m))) * hc2
           linarith
-        have h2 := mul_le_mul_of_nonneg_right.real (m * exp (-(2 * c1) * u * (m * m))) A (exp (-(2 * c1) * u * (m * m))) (by rw [hA]; linarith) (by linarith [exp_pos (-(2 * c1) * u * (m * m))])
-        have h3 := mul_le_mul_of_nonneg_left.real (exp (-(2 * c1) * u * (m * m))) (ru ^ (n + 1)) A he_half (by linarith)
+        have h2 := mul_le_mul_of_nonneg_right.real (m * exp (-(2c1) * u * (m * m))) A (exp (-(2c1) * u * (m * m))) (by rw [hA]; linarith) (by linarith [exp_pos (-(2c1) * u * (m * m))])
+        have h3 := mul_le_mul_of_nonneg_left.real (exp (-(2c1) * u * (m * m))) (ru ^ (n + 1)) A he_half (by linarith)
         linarith
       · rw [if_neg hp1]
         have hnn : 0 ≤ exp (-pi * m * m * u / (psi.level : ℝ)) := by linarith [exp_pos (-pi * m * m * u / (psi.level : ℝ))]
         rw [hsc_abs (exp (-pi * m * m * u / (psi.level : ℝ))) (psi.val (n + 1)) hnn]
         have hm1 := mul_le_mul_of_nonneg_left.real (complex.abs (psi.val (n + 1))) 1 (exp (-pi * m * m * u / (psi.level : ℝ))) hchi hnn
         rw [hsplit, exp_add] at hm1 ⊢
-        have he1_le1 : exp (-(2 * c1) * u * (m * m)) ≤ 1
-          have hpos_arg : 0 ≤ (2 * c1) * u * (m * m) := mul_nonneg.real ((2 * c1) * u) (m * m) (mul_nonneg.real (2 * c1) u (by linarith) (by linarith)) (by nlinarith)
-          have h := (exp_le_exp (-(2 * c1) * u * (m * m)) 0).mpr (by linarith)
+        have he1_le1 : exp (-(2c1) * u * (m * m)) ≤ 1
+          have hpos_arg : 0 ≤ (2c1) * u * (m * m) := mul_nonneg.real ((2c1) * u) (m * m) (mul_nonneg.real (2c1) u (by linarith) (by linarith)) (by nlinarith)
+          have h := (exp_le_exp (-(2c1) * u * (m * m)) 0).mpr (by linarith)
           rw [exp_zero] at h; exact h
-        have h2 := mul_le_mul_of_nonneg_right.real (exp (-(2 * c1) * u * (m * m))) A (exp (-(2 * c1) * u * (m * m))) (by rw [hA]; linarith [one_div_pos.real (2 * c1) (by linarith)]) (by linarith [exp_pos (-(2 * c1) * u * (m * m))])
-        have h3 := mul_le_mul_of_nonneg_left.real (exp (-(2 * c1) * u * (m * m))) (ru ^ (n + 1)) A he_half (by linarith)
+        have h2 := mul_le_mul_of_nonneg_right.real (exp (-(2c1) * u * (m * m))) A (exp (-(2c1) * u * (m * m))) (by rw [hA]; linarith [one_div_pos.real (2c1) (by linarith)]) (by linarith [exp_pos (-(2c1) * u * (m * m))])
+        have h3 := mul_le_mul_of_nonneg_left.real (exp (-(2c1) * u * (m * m))) (ru ^ (n + 1)) A he_half (by linarith)
         linarith
     -- Sum geometric series and pass N -> infty:
     have hfin : ∀ N : ℕ, complex.abs (csum N (theta_char_term psi u)) ≤ A * ru / (1 - ru)
@@ -429,8 +429,8 @@ import analysis.shifted_poisson_theta
       linarith
     have hm_den := mul_le_mul_of_nonneg_left.real (1 / (1 - ru)) (1 / (1 - r0)) (A * ru) hden_le (mul_nonneg.real A ru (by linarith) (by linarith))
     have hre1 : A * ru * (1 / (1 - ru)) = A * ru / (1 - ru) := by rw [div_def.real (A * ru) (1 - ru)]
-    have hre2 : A * ru * (1 / (1 - r0)) = C0 * exp (-(2 * c1) * u)
-      rw [hC0, hA, hru, div_def.real (1 + 1 / (2 * c1)) (1 - r0)]; ring
+    have hre2 : A * ru * (1 / (1 - r0)) = C0 * exp (-(2c1) * u)
+      rw [hC0, hA, hru, div_def.real (1 + 1 / (2c1)) (1 - r0)]; ring
     rw [← hru] at hre2; linarith
   -- Bound |u^w| <= M * exp(c1 * u) on u >= 1:
   obtain ⟨K0, hK0⟩ := exists_nat_gt.real (max 1 (complex.re w))
@@ -463,12 +463,12 @@ import analysis.shifted_poisson_theta
       rw [hpow_exp]; unfold rpow
       exact (exp_le_exp (complex.re w * log u) ((K0 : ℝ) * log u)).mpr (mul_le_mul_of_nonneg_right.real (complex.re w) (K0 : ℝ) (log u) hre_lt_K hlu_nn)
     have h2 : complex.abs (cpow_real u w) ≤ M * exp (c1 * u) := by rw [hap]; linarith [hM u (by linarith)]
-    have hm1 := mul_le_mul_of_nonneg_right.real (complex.abs (theta_char psi u)) (C0 * exp (-(2 * c1) * u)) (complex.abs (cpow_real u w)) h1 (complex.abs_nonneg (cpow_real u w))
-    have hm2 := mul_le_mul_of_nonneg_left.real (complex.abs (cpow_real u w)) (M * exp (c1 * u)) (C0 * exp (-(2 * c1) * u)) h2 (mul_nonneg.real C0 (exp (-(2 * c1) * u)) (by linarith) (by linarith [exp_pos (-(2 * c1) * u)]))
-    have hexp_mul : exp (-(2 * c1) * u) * exp (c1 * u) = exp (-c1 * u)
-      rw [← exp_add]; have h1a : -(2 * c1) * u + c1 * u = -c1 * u := by ring
+    have hm1 := mul_le_mul_of_nonneg_right.real (complex.abs (theta_char psi u)) (C0 * exp (-(2c1) * u)) (complex.abs (cpow_real u w)) h1 (complex.abs_nonneg (cpow_real u w))
+    have hm2 := mul_le_mul_of_nonneg_left.real (complex.abs (cpow_real u w)) (M * exp (c1 * u)) (C0 * exp (-(2c1) * u)) h2 (mul_nonneg.real C0 (exp (-(2c1) * u)) (by linarith) (by linarith [exp_pos (-(2c1) * u)]))
+    have hexp_mul : exp (-(2c1) * u) * exp (c1 * u) = exp (-c1 * u)
+      rw [← exp_add]; have h1a : -(2c1) * u + c1 * u = -c1 * u := by ring
       rw [h1a]
-    have hre : C0 * exp (-(2 * c1) * u) * (M * exp (c1 * u)) = (C0 * M) * (exp (-(2 * c1) * u) * exp (c1 * u)) := by ring
+    have hre : C0 * exp (-(2c1) * u) * (M * exp (c1 * u)) = (C0 * M) * (exp (-(2c1) * u) * exp (c1 * u)) := by ring
     rw [hre, hexp_mul] at hm2; linarith
   have himp := improper_cint.of_exp_bound (nt_mellin_integrand psi s) (C0 * M) c1 (mul_nonneg.real C0 M (by linarith) (by linarith)) hc1_pos (by intro u hu; exact (hcont u hu).1) (by intro u hu; exact (hcont u hu).2) hbd
   unfold nt_mellin_int
@@ -1206,8 +1206,8 @@ import analysis.shifted_poisson_theta
     unfold ctends_to; intro e he
     set D := SA + SB + 1 with hD
     unfold tends_to at hSA hSB
-    obtain ⟨K1, hK1⟩ := hSA (e / (2 * D)) (div_pos.real e (2 * D) he (by linarith))
-    obtain ⟨K2, hK2⟩ := hSB (e / (2 * D)) (div_pos.real e (2 * D) he (by linarith))
+    obtain ⟨K1, hK1⟩ := hSA (e / (2D)) (div_pos.real e (2D) he (by linarith))
+    obtain ⟨K2, hK2⟩ := hSB (e / (2D)) (div_pos.real e (2D) he (by linarith))
     use K1 + K2 + 1; intro K hK
     have hsub0 : complex.sub (complex.sub (complex.mul (csum (K * K) A) (csum (K * K) B)) (csum (K * K) C)) complex.zero = complex.sub (complex.mul (csum (K * K) A) (csum (K * K) B)) (csum (K * K) C)
       apply complex.ext <;> simp <;> ring
@@ -1303,28 +1303,28 @@ import analysis.shifted_poisson_theta
           rw [h1a, sum_below_succ, sum_below_succ, ihl, if_pos hge]; ring
       have hKK : K * K = K + (K * K - K) := by omega
       rw [hKK]; exact hgen (K * K - K)
-    have hA_err : SA - ∑ j < K, complex.abs (A j) < e / (2 * D)
+    have hA_err : SA - ∑ j < K, complex.abs (A j) < e / (2D)
       have h1 := hK1 K (by omega)
       have h2 := neg_le_abs.real ((∑ j < K, complex.abs (A j)) - SA)
       linarith
-    have hB_err : SB - ∑ k < K, complex.abs (B k) < e / (2 * D)
+    have hB_err : SB - ∑ k < K, complex.abs (B k) < e / (2D)
       have h1 := hK2 K (by omega)
       have h2 := neg_le_abs.real ((∑ k < K, complex.abs (B k)) - SB)
       linarith
-    have h1_le : (∑ j < K * K, if K ≤ j then complex.abs (A j) else 0) * SB ≤ (e / (2 * D)) * SB
-      have hta : (∑ j < K * K, if K ≤ j then complex.abs (A j) else 0) ≤ e / (2 * D) := by rw [htail_A]; linarith [hps_le_SA (K * K)]
-      exact mul_le_mul_of_nonneg_right.real (∑ j < K * K, if K ≤ j then complex.abs (A j) else 0) (e / (2 * D)) SB hta hSB_nn
-    have h2_le : (∑ j < K * K, complex.abs (A j)) * (SB - ∑ k < K, complex.abs (B k)) ≤ SA * (e / (2 * D))
+    have h1_le : (∑ j < K * K, if K ≤ j then complex.abs (A j) else 0) * SB ≤ (e / (2D)) * SB
+      have hta : (∑ j < K * K, if K ≤ j then complex.abs (A j) else 0) ≤ e / (2D) := by rw [htail_A]; linarith [hps_le_SA (K * K)]
+      exact mul_le_mul_of_nonneg_right.real (∑ j < K * K, if K ≤ j then complex.abs (A j) else 0) (e / (2D)) SB hta hSB_nn
+    have h2_le : (∑ j < K * K, complex.abs (A j)) * (SB - ∑ k < K, complex.abs (B k)) ≤ SA * (e / (2D))
       have hm1 := mul_le_mul_of_nonneg_right.real (∑ j < K * K, complex.abs (A j)) SA (SB - ∑ k < K, complex.abs (B k)) (hps_le_SA (K * K)) (by linarith [hps_le_SB K])
-      have hm2 := mul_le_mul_of_nonneg_left.real (SB - ∑ k < K, complex.abs (B k)) (e / (2 * D)) SA (by linarith) hSA_nn
+      have hm2 := mul_le_mul_of_nonneg_left.real (SB - ∑ k < K, complex.abs (B k)) (e / (2D)) SA (by linarith) hSA_nn
       linarith
-    have hfin_lt : (e / (2 * D)) * SB + SA * (e / (2 * D)) < e
-      have hsum_D : (e / (2 * D)) * SB + SA * (e / (2 * D)) = (e / (2 * D)) * (SA + SB) := by ring
-      have h1 : (e / (2 * D)) * (SA + SB) < (e / (2 * D)) * (2 * D)
-        exact mul_lt_mul_of_pos_left.real (SA + SB) (2 * D) (e / (2 * D)) (by rw [hD]; linarith) (div_pos.real e (2 * D) he (by linarith))
-      have hcD := mul_inv_cancel.real (2 * D) (by linarith)
-      have hre : (e / (2 * D)) * (2 * D) = e
-        rw [div_def.real e (2 * D)]; linear_combination e * hcD
+    have hfin_lt : (e / (2D)) * SB + SA * (e / (2D)) < e
+      have hsum_D : (e / (2D)) * SB + SA * (e / (2D)) = (e / (2D)) * (SA + SB) := by ring
+      have h1 : (e / (2D)) * (SA + SB) < (e / (2D)) * (2D)
+        exact mul_lt_mul_of_pos_left.real (SA + SB) (2D) (e / (2D)) (by rw [hD]; linarith) (div_pos.real e (2D) he (by linarith))
+      have hcD := mul_inv_cancel.real (2D) (by linarith)
+      have hre : (e / (2D)) * (2D) = e
+        rw [div_def.real e (2D)]; linear_combination e * hcD
       linarith
     linarith
   -- Pass to N = K * K subsequence on hLA * hLB - hLC -> LA * LB - LC!

@@ -9,7 +9,7 @@ import frames.bessel_matrix_displacement
 + bframe.ambient.vanish (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : Mat n n → ℂ) (Q : LaplacePair (Mat n n)) (h : bframe.model n d k a N p l K Q)
     (W : Mat n n) (g : bframe.ambient n d k N W K Q)
-    (size : n=d+(2*k+2)) (pos : 1≤N) : uhaar.vanish n (bframe.metric d k N) K
+    (size : n=d+(2k+2)) (pos : 1≤N) : uhaar.vanish n (bframe.metric d k N) K
   obtain ⟨q,b,f,geom⟩ := bframe.model.geometry n d k a N p l K Q h
   have signs := (LaplacePair.factors.bounds Q l (dsnear.axis.test Q.m d a) f).hs
   have dim := h.factors.dim

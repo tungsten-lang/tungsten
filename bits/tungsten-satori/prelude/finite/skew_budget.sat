@@ -17,7 +17,7 @@ import finite.variance_completion
   have t : d*(d-1) ≤ 16*15 := by nlinarith
   exact ⟨by omega,by omega⟩
 
-+ fja.cast (k d : ℕ) (b : fja.room k d) (a : ℝ) (z : a^2 = (k:ℝ)+2) (l : 16 < d) :
++ fja.cast (k d : ℕ) (b : fja.room k d) (a : ℝ) (z : a² = (k:ℝ)+2) (l : 16 < d) :
     (d:ℝ)*((d:ℝ)-1) < 8*(a^2-1)
   have t := (cast_lt.real _ _).mpr b.2
   have c : ((8:ℕ):ℝ) = 8 := by decide
@@ -28,9 +28,9 @@ import finite.variance_completion
   simp only [cast_mul.real,cast_add.real,cast_one.real,c,y] at t; linarith
 
 + fja.budget (d : ℕ) (r c : ℝ) (l : 16 < d) (p : 0 < r)
-    (b : (d:ℝ)*((d:ℝ)-1) < 8*r) (t : c*(r+(d:ℝ)) ≤ (d:ℝ)*((d:ℝ)-1)) :
+    (b : (d:ℝ)*((d:ℝ)-1) < 8r) (t : c*(r+(d:ℝ)) ≤ (d:ℝ)*((d:ℝ)-1)) :
     ∃ j m : ℕ, j+1 < d ∧ c < ((j+1:ℕ):ℝ)+1 ∧ 3*(j+1) < d ∧ j ≤ m+m+1 ∧
-      3*(j+j+(m+1)) < 2*d ∧ 2*(j+j+(m+1)+2)+j+2 < 2*d
+      3*(j+j+(m+1)) < 2d ∧ 2*(j+j+(m+1)+2)+j+2 < 2d
   have y := cast_nonneg.real d
   by_cases q : d ≤ 25
   · have h := (cast_le.real _ _).mpr q

@@ -7,17 +7,17 @@ import mixed_frame_basis
 
 + fmx.bound (k n : ℕ) (A B : ℕ → ℕ → ℝ) (c x : ℝ)
     (h : mxf.law k n A B c x) (p : 0 < c) (v : ℕ → ℝ) :
-    0 ≤ fmx.H k n A B v v+2*x*fop.form k n A v v
+    0 ≤ fmx.H k n A B v v+2x*fop.form k n A v v
   let z := mxf.mix k A B v (fop.act k n A v)
   have e := h v v (fop.act k n A v) (fop.act k n A v)
   rw [fop.right] at e
-  have l : 0 ≤ fop.form k n A v v*(fmx.H k n A B v v+2*x*fop.form k n A v v)
+  have l : 0 ≤ fop.form k n A v v*(fmx.H k n A B v v+2x*fop.form k n A v v)
     have g := mul_nonneg.real c (finite_l2.dot n z z) (by linarith) (fp.norm n z)
     rw [z_def,e] at g; unfold fmx.H; linarith
   by_cases u : fop.form k n A v v = 0
   · rw [u]; unfold fmx.H; linarith [fop.nonneg k n B (fop.act k n A v)]
   · by_contra bad
-    have w := mul_pos.real (fop.form k n A v v) (-(fmx.H k n A B v v+2*x*fop.form k n A v v)) (by linarith [fop.nonneg k n A v]) (by linarith)
+    have w := mul_pos.real (fop.form k n A v v) (-(fmx.H k n A B v v+2x*fop.form k n A v v)) (by linarith [fop.nonneg k n A v]) (by linarith)
     linarith
 
 + fmx.cross (n : ℕ) (a b : ℕ → ℝ) :

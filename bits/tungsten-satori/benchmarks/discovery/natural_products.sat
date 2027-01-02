@@ -1,12 +1,12 @@
 import arith
 
-+ problem.ratio (a b : ℕ) (h : a^2 = 2*b^2) : b=0
++ problem.ratio (a b : ℕ) (h : a² = 2b²) : b=0
 
-+ problem.ratio_v (a b : ℕ) (h : 5*b^2 = 3*a^2) : 0=b
++ problem.ratio_v (a b : ℕ) (h : 5b² = 3a²) : 0=b
 
-+ problem.irrational (p q : ℕ) (h : p*p=q^2*23) : p=0
++ problem.irrational (p q : ℕ) (h : p*p=q²*23) : p=0
 
-+ problem.composite (x y : ℕ) (h : 7*(x+2)^2=9*y^2) : y=0
++ problem.composite (x y : ℕ) (h : 7*(x+2)²=9y²) : y=0
 
 + problem.gap (n d q r : ℕ) (h : n = d*q) (k : n+1=d*r) : d=1
 

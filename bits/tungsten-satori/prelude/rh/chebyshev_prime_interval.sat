@@ -55,32 +55,32 @@ import analysis.classical_landau_osc
 + chebyshev.prime_interval (y : ℝ) (hy : 4000000≤y) :
     ∃ p : ℕ, prime p ∧ y<(p:ℝ) ∧ log (p:ℝ)≤2*log y
   obtain ⟨k,a,b⟩ := nat_floor.exists y (by linarith)
-  obtain ⟨n,l,h⟩ := nat_floor.exists (y^2/4) (by nlinarith)
+  obtain ⟨n,l,h⟩ := nat_floor.exists (y²/4) (by nlinarith)
   rw [cast_succ.real] at b;rw [cast_succ.real] at h
   have ctwo : ((2:ℕ):ℝ)=2 := by norm_num
-  have kn : k≤2*n
+  have kn : k≤2n
     apply (cast_le.real _ _).mp;rw [cast_mul.real,ctwo];nlinarith
   have hn : 1≤n
     apply (cast_le.real _ _).mp;rw [cast_one.real];nlinarith
-  have up : ∀ i : ℕ, 0<i → i≤2*n+1 → log (i:ℝ)≤2*log y
+  have up : ∀ i : ℕ, 0<i → i≤2n+1 → log (i:ℝ)≤2*log y
     intro i pi hi
     have v := (cast_le.real _ _).mpr hi
     rw [cast_succ.real,cast_mul.real,ctwo] at v
-    have w := (log_le_log _ (y^2) ((cast_pos.real _).mpr pi) (by nlinarith)).mpr (by nlinarith)
+    have w := (log_le_log _ (y²) ((cast_pos.real _).mpr pi) (by nlinarith)).mpr (by nlinarith)
     rw [log_pow y 2 (by linarith),ctwo] at w;exact w
   by_contra bad
-  have gap : ∀ p, prime p → p≤2*n → p≤k
+  have gap : ∀ p, prime p → p≤2n → p≤k
     intro p pp le
     by_contra no
     have v := (cast_le.real (k+1) p).mpr (by omega);rw [cast_succ.real] at v
     have two := pp.1
     exact bad ⟨p,pp,by linarith,up p (by omega) (by omega)⟩
-  have bound := chebyshev.gap (2*n) k (by omega) kn gap
+  have bound := chebyshev.gap (2n) k (by omega) kn gap
   have low := chebyshev.psi_lower_bound n hn
   have half := log_le_sub_one ((1:ℝ)/4) (by linarith)
   rw [log_div _ _ (by linarith) (by linarith),log_one] at half
   have small := chebyshev.log_small y hy
-  have lim : log ((2*n:ℕ):ℝ)≤y/320 := by linarith [up (2*n) (by omega) (by omega)]
+  have lim : log ((2n:ℕ):ℝ)≤y/320 := by linarith [up (2n) (by omega) (by omega)]
   have cap := mul_le_mul_of_nonneg_left.real _ _ ((k:ℝ)+1) lim (by linarith [cast_nonneg.real k])
   have base : 3*(n:ℝ)/4≤(n:ℝ)*log 4 := by nlinarith [cast_nonneg.real n]
-  nlinarith [up (2*n+1) (by omega) (by omega)]
+  nlinarith [up (2n+1) (by omega) (by omega)]

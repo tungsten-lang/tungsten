@@ -499,7 +499,7 @@ import factorial
       ∀ i < n, ∀ j < n, A i j = complex.zero
     apply nat.induct (fun m => ∀ A : ℕ → ℕ → ℂ, (∀ i < n, ∀ j < n, cmat.mul n A (hmat.conj_trans complex.conj A) i j = cmat.mul n (hmat.conj_trans complex.conj A) A i j) → (∀ i < n, ∀ j < n, th90.mat_pow complex.zero complex.one complex.add complex.mul n A (2 ^ m) i j = complex.zero) → ∀ i < n, ∀ j < n, A i j = complex.zero)
     · intro A _ h1 i hi j hj
-      have h20 : (2 : ℕ) ^ 0 = 0 + 1 := by rw [pow_zero.nat]; omega
+      have h20 : (2 : ℕ)⁰ = 0 + 1 := by rw [pow_zero.nat]; omega
       have h := h1 i hi j hj; rw [h20, th90.mat_pow.succ, th90.mat_pow.zero, rmat.id_mul _ _ _ _ _ _ hC_ring n A (fun _ _ _ _ => trivial) i hi j hj] at h
       exact h
     · intro m ihm A hAn hA2m
@@ -508,11 +508,11 @@ import factorial
           fun a b _ _ => complex.conj_add a b, fun a b _ _ => complex.conj_mul a b, complex.conj_one⟩
       set A2 : ℕ → ℕ → ℂ := cmat.mul n A A with hA2_def
       have hA2_pow : ∀ r, th90.mat_eq n (th90.mat_pow complex.zero complex.one complex.add complex.mul n A2 r)
-          (th90.mat_pow complex.zero complex.one complex.add complex.mul n A (2 * r))
-        intro r; apply nat.induct (fun r => th90.mat_eq n (th90.mat_pow complex.zero complex.one complex.add complex.mul n A2 r) (th90.mat_pow complex.zero complex.one complex.add complex.mul n A (2 * r)))
+          (th90.mat_pow complex.zero complex.one complex.add complex.mul n A (2r))
+        intro r; apply nat.induct (fun r => th90.mat_eq n (th90.mat_pow complex.zero complex.one complex.add complex.mul n A2 r) (th90.mat_pow complex.zero complex.one complex.add complex.mul n A (2r)))
         · have h20 : 2 * 0 = 0 := by omega
           rw [h20, th90.mat_pow.zero, th90.mat_pow.zero]; intro _ _ _ _; rfl
-        · intro s ihs; have h2s : 2 * (s + 1) = (2 * s) + 2 := by omega
+        · intro s ihs; have h2s : 2 * (s + 1) = (2s) + 2 := by omega
           rw [h2s, th90.mat_pow.succ]
           have hA_sq : th90.mat_eq n (th90.mat_pow complex.zero complex.one complex.add complex.mul n A 2) A2
             have h21 : (2 : ℕ) = (0 + 1) + 1 := by omega
@@ -521,7 +521,7 @@ import factorial
             intro i hi j hj; rw [h21, th90.mat_pow.succ, th90.mat_pow.succ, th90.mat_pow.zero, hA2_def, ← hrm_eq]
             exact bcm.mat_mul_congr_l complex.zero complex.add complex.mul n _ A A hIA i hi j hj
           intro i hi j hj
-          rw [th90.mat_pow_add _ _ _ _ _ _ hC_ring n A (fun _ _ _ _ => trivial) (2 * s) 2 i hi j hj]
+          rw [th90.mat_pow_add _ _ _ _ _ _ hC_ring n A (fun _ _ _ _ => trivial) (2s) 2 i hi j hj]
           exact bcm.mat_mul_congr complex.zero complex.add complex.mul n _ _ _ _ ihs (bcm.mat_eq_symm n _ _ hA_sq) i hi j hj
       have hA2_norm : ∀ i < n, ∀ j < n, cmat.mul n A2 (hmat.conj_trans complex.conj A2) i j = cmat.mul n (hmat.conj_trans complex.conj A2) A2 i j
         have hct2 : th90.mat_eq n (hmat.conj_trans complex.conj A2) (cmat.mul n (hmat.conj_trans complex.conj A) (hmat.conj_trans complex.conj A))
@@ -1702,7 +1702,7 @@ def bcm.IsIntegrallyClosedIn
 -- Section 1C: Splitting tower & integral coefficients of monic divisors
 -- =============================================================================
 
-def bcm.pair (a b : ℕ) : ℕ := (a + b) * (a + b + 1) + 2 * b
+def bcm.pair (a b : ℕ) : ℕ := (a + b) * (a + b + 1) + 2b
 
 theorem bcm.pair_inj (a1 b1 a2 b2 : ℕ) (h : bcm.pair a1 b1 = bcm.pair a2 b2) :
     a1 = a2 ∧ b1 = b2
@@ -2538,8 +2538,8 @@ theorem bcm.charpoly_zero (R : α → Prop) (r0 r1 : α) (radd : α → α → �
           SubCommRing.mul_zero _ _ _ _ _ _ hRu _ (scr.sign_mem _ _ _ _ _ _ hRu (m + j))]
     rw [hsing, hcm0 m m, if_pos (by rfl)]
     have heven : (m + m) % 2 = 0
-      have h2m : m + m = 2 * m := by omega
-      rw [h2m]; have hdm := div_add_mod.nat (2 * m) 2; have hml := mod_lt.nat (2 * m) 2 (by omega); omega
+      have h2m : m + m = 2m := by omega
+      rw [h2m]; have hdm := div_add_mod.nat (2m) 2; have hml := mod_lt.nat (2m) 2 (by omega); omega
     have hsgn1 : scr.sign (upoly.one r0 r1) (upoly.neg rneg) (m + m) = upoly.one r0 r1 := by unfold scr.sign; rw [if_pos heven]
     have hmin_eq : rmat.det (upoly.zero r0) (upoly.one r0 r1) (upoly.add radd) (upoly.neg rneg) (upoly.mul r0 radd rmul) m (rmat.minor (th90.charpoly_mat r0 r1 radd rneg (th90.mat_zero r0)) m m) =
         th90.charpoly r0 r1 radd rneg rmul m (th90.mat_zero r0)

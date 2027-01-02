@@ -3,14 +3,14 @@ import polygon_delete
 
 -> dhc.rim (n i j : ℕ) : Prop := i+1 = j ∨ (i = 0 ∧ j+1 = n)
 -> dhc.dist (L : ℝ) (x : ℕ → ℝ) (i j : ℕ) : ℝ :=
-  min (x j-x i) (2*L-(x j-x i))
+  min (x j-x i) (2L-(x j-x i))
 
 + dhc.near (L : ℝ) (x : ℕ → ℝ) (i j : ℕ) (h : x j-x i ≤ L) :
     dhc.dist L x i j = x j-x i
   exact min_eq_left.real _ _ (by linarith)
 
 + dhc.far (L : ℝ) (x : ℕ → ℝ) (i j : ℕ) (h : L ≤ x j-x i) :
-    dhc.dist L x i j = 2*L-(x j-x i)
+    dhc.dist L x i j = 2L-(x j-x i)
   exact min_eq_right.real _ _ (by linarith)
 
 + dhc.keep (n r i j : ℕ) (a : i < j) (b : j < n+1) (c : r < n+1)
@@ -52,7 +52,7 @@ import polygon_delete
   unfold dhc.cut
   by_cases F : r = 0
   · have l := dhc.near L x 0 1 (w 0 1 (by decide) (by omega))
-    refine ⟨1,n,x 1-x 0,2*L-(x n-x 0),by omega,by omega,by omega,by omega,?_,by linarith,?_,?_,?_⟩
+    refine ⟨1,n,x 1-x 0,2L-(x n-x 0),by omega,by omega,by omega,by omega,?_,by linarith,?_,?_,?_⟩
     · linarith [s 0 1 (by decide) (by omega)]
     · rw [dhc.far L x 1 n (y F)]; ring
     · unfold dhc.rim; unfold dhc.slot
@@ -65,7 +65,7 @@ import polygon_delete
         right; rw [K]; exact ⟨by omega,m⟩
   · by_cases G : r = n
     · have l := dhc.near L x (n-1) n (w (n-1) n (by omega) (by omega))
-      refine ⟨0,n-1,2*L-(x n-x 0),x n-x (n-1),by omega,by omega,by omega,by omega,by linarith,?_,?_,?_,?_⟩
+      refine ⟨0,n-1,2L-(x n-x 0),x n-x (n-1),by omega,by omega,by omega,by omega,by linarith,?_,?_,?_,?_⟩
       · linarith [s (n-1) n (by omega) (by omega)]
       · rw [dhc.far L x 0 (n-1) (z (by omega))]; ring
       · unfold dhc.rim; unfold dhc.slot

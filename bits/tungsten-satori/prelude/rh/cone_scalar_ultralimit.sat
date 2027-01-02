@@ -39,7 +39,7 @@ import choice
     (x : ℕ → ℝ) (a : ℝ) (t : tx.tends F x a) : lz.lim F x=a
   have e0 : ∃ z, tx.tends F x z := ⟨a,t⟩
   have l : tx.tends F x (lz.lim F x) := by unfold lz.lim;exact choice.spec _ e0
-  have v : ∀ e : ℝ, 0<e → a≤lz.lim F x+2*e ∧ lz.lim F x≤a+2*e
+  have v : ∀ e : ℝ, 0<e → a≤lz.lim F x+2e ∧ lz.lim F x≤a+2e
     intro e p
     obtain ⟨i,b,c⟩ := f.2.2.2 _ (tx.both F f _ _ (t e p) (l e p))
     exact ⟨by linarith [b.1,c.2],by linarith [b.2,c.1]⟩

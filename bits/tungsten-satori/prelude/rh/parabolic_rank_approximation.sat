@@ -19,7 +19,7 @@ import rh.parabolic_stage_limit
   obtain ⟨z,cz,dz⟩ := near T.up
   obtain ⟨r,k,o,n⟩ := zx.solve_both P m pro ex empty V (zx.replace T x y z) d i l
   obtain ⟨norm,chart⟩ := q x y z cx cy cz r o
-  have eq := az.integral D P V m pro con a b units H R (B^2) F (zx.replace T x y z) i r k o n t (chart k n)
+  have eq := az.integral D P V m pro con a b units H R (B²) F (zx.replace T x y z) i r k o n t (chart k n)
   have loss := az.defect P m pro V v T x y z i g w r k s u o n norm eq
   unfold zx.error at loss;linarith
 

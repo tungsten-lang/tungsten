@@ -3,7 +3,7 @@ import finite.plane_moments
 + pxt.margin47 : (14-3)*(14-1) < 3*(47+2) ∧ ¬((14-2)*(14-1) < 2*(47+2))
   decide
 
-+ pxt.tight : ¬(((8:ℝ)-3)*5 < 5^2)
++ pxt.tight : ¬(((8:ℝ)-3)*5 < 5²)
   decide
 
 + pxt.repair : ∃ u v c e, fsq.faithful 3 (stq.mix 1 e (stq.mix 1 c (smq.dyad (fp.unit 0)) (smq.dyad u)) (smq.dyad v))

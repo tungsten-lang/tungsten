@@ -115,7 +115,7 @@ prop_structure factor.Natural (g : ℝ → ℝ → γ → γ → γ) (zero : γ)
 -- A rule prices an arbitrary full matrix action by its minimum
 -- dimension and the two isometry cases by their highest tensor slots.
 -> factor.rule (k bound : ℕ) : Prop :=
-  ∃ t, ((k = 5 ∧ t = 7) ∨ 2*t ≤ k+2) ∧ bound+1 ≤ t*t ∧
+  ∃ t, ((k = 5 ∧ t = 7) ∨ 2t ≤ k+2) ∧ bound+1 ≤ t*t ∧
     ∀ d, carrier.slot d k → bound ≤ d
 
 + factor.degree5 : factor.rule 5 36
@@ -158,7 +158,7 @@ prop_structure factor.Natural (g : ℝ → ℝ → γ → γ → γ) (zero : γ)
 -- A concrete classical action supplies an actual tensor slot. Keep it
 -- separate from the dimension-52 fallback for unclassified quotients.
 -> factor.classical (k bound : ℕ) : Prop :=
-  ∃ t, ((k = 5 ∧ t = 7) ∨ 2*t ≤ k+2) ∧ bound+1 ≤ t*t ∧
+  ∃ t, ((k = 5 ∧ t = 7) ∨ 2t ≤ k+2) ∧ bound+1 ≤ t*t ∧
     ∀ d, carrier.slotData d k → bound ≤ d
 
 + factor.convert (k bound : ℕ) (law : factor.rule k bound) : factor.classical k bound

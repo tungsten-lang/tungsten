@@ -331,8 +331,8 @@ prop_structure dyn.Data (q : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
 
 -> dyn.price (q s r : ℕ) : Prop :=
   (s = 0 ∧ q+1 = r*r) ∨
-  (s = 1 ∧ (r*r = 2*q+r ∨ (r = 7 ∧ q = 14))) ∨
-  (s = 2 ∧ r*r+r = 2*q)
+  (s = 1 ∧ (r*r = 2q+r ∨ (r = 7 ∧ q = 14))) ∨
+  (s = 2 ∧ r*r+r = 2q)
 
 -- Select directly from the rank formulas. This needs no enumeration
 -- of possible dimensions or assumption about the sign in types B/C.
@@ -367,7 +367,7 @@ prop_structure dyn.Data (q : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
     exact ⟨1,7,w,by rw [cost]; decide,by omega,by omega⟩
   obtain ⟨one,last⟩ | ⟨one,two,lo,hi⟩ := arms
   · obtain ⟨cost,w⟩ := D.fork branch one last
-    have sub : 2*(c+3)-1 = 2*c+5 := by omega
+    have sub : 2*(c+3)-1 = 2c+5 := by omega
     have price : dyn.price q 1 (2*(c+3)) := by
       right; left; refine ⟨rfl,?_⟩; left; rw [cost,sub]; ring
     exact ⟨1,2*(c+3),w,price,by omega,cap _ _ price⟩
@@ -565,13 +565,13 @@ prop_structure dyn.Data (q : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
   · rw [sum_below_zero]; ring
   rw [succ_eq_add_one.nat,sum_below_succ,ih]; ring
 
-+ dyn.signed (l : ℕ) : dyn.layers 4 2 l = 2*l*l
++ dyn.signed (l : ℕ) : dyn.layers 4 2 l = 2l*l
   unfold dyn.layers
   induction l with l ih
   · rw [sum_below_zero]; ring
   rw [succ_eq_add_one.nat,sum_below_succ,ih]; ring
 
-+ dyn.even (l : ℕ) : dyn.layers 4 0 l + 2*l = 2*l*l
++ dyn.even (l : ℕ) : dyn.layers 4 0 l + 2l = 2l*l
   unfold dyn.layers
   induction l with l ih
   · rw [sum_below_zero]; ring
@@ -592,8 +592,8 @@ prop_structure dyn.Inventory (l m t a b c : ℕ) :=
 -- Only the construction of a defining action uses the dimension cap.
 prop_structure dyn.Models (l : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
   chain : t = 1 → W 0 (a+1)
-  double : t = 2 → a = 1 → W 1 (2*l+1) ∨ W 2 (2*l)
-  fork : t = 0 → a = 1 → b = 1 → W 1 (2*l)
+  double : t = 2 → a = 1 → W 1 (2l+1) ∨ W 2 (2l)
+  fork : t = 0 → a = 1 → b = 1 → W 1 (2l)
   triple : t = 3 → a = 1 → b = 1 → W 1 7
 
 + dyn.account (l m q : ℕ) (cost : q = m+l) (W : ℕ → ℕ → Prop) (t a b c : ℕ)
@@ -622,7 +622,7 @@ prop_structure dyn.Models (l : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :
     have model := V.fork z x y
     rw [rank] at model
     refine ⟨?_,model⟩
-    have eq : 2*(c+3)-1 = 2*c+5 := by omega
+    have eq : 2*(c+3)-1 = 2c+5 := by omega
     have count := dyn.even l
     rw [cost,roots,eq,rank]
     rw [rank] at count
@@ -663,10 +663,10 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
   by_cases fork : t = 0
   · simp only [if_pos fork]
     have h := dyn.even l
-    have prod : 2*(l-1)*l + 2*l = 2*l*l := by
+    have prod : 2*(l-1)*l + 2l = 2l*l := by
       calc
-        2*(l-1)*l + 2*l = 2*(l-1+1)*l := by ring
-        _ = 2*l*l := by rw [eq]
+        2*(l-1)*l + 2l = 2*(l-1+1)*l := by ring
+        _ = 2l*l := by rw [eq]
     omega
   simp only [if_neg fork,dyn.signed]
 
@@ -780,7 +780,7 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
     rw [dyn.measure l j order.1,if_neg (by omega),dyn.signed] at cost
     by_contra bad
     have bound := carrier.square l 5 (by omega)
-    have eq : 2*l*l = 2*(l*l) := by ring
+    have eq : 2l*l = 2*(l*l) := by ring
     omega
   refine ⟨?_,?_,?_,?_⟩
   · intro hit
@@ -809,7 +809,7 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
     have hi : l ≤ 5 := by
       by_contra bad
       have bound := carrier.square l 6 (by omega)
-      have eq : 2*l*l = 2*(l*l) := by ring
+      have eq : 2l*l = 2*(l*l) := by ring
       omega
     exact hw.even l _ (by omega) hi order
   intro hit one last

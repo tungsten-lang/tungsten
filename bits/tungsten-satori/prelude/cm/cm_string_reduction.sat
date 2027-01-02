@@ -4,11 +4,11 @@ import cm.cm_string_cap_step
 import cm.graded_archimedean_action
 
 + cuwa.capped.all (p N M n b k : ℕ) (H L : Mat n n)
-    (ok : ctp.field_ok p N) (dual : cuwa.duality n (2*k) (cuwa.string_grade b k) H L)
+    (ok : ctp.field_ok p N) (dual : cuwa.duality n (2k) (cuwa.string_grade b k) H L)
     (l : cmat.entries_in (cm_field p N) n L)
     (fix : ∀ s<euler_totient N, cmat.eq_on n (ckgp.emb_fam p N L s) L)
     (early : cuwa.early_inverse n b k L) (pos : 1≤M)
-    (len : n=b+(2*k+1)) (B K : ℝ) (price : ((2*M : ℕ) : ℝ)*ctp.round_radius p N≤B) (nn : 0≤B) (one : 1≤K) (t : ℕ) :
+    (len : n=b+(2k+1)) (B K : ℝ) (price : ((2M : ℕ) : ℝ)*ctp.round_radius p N≤B) (nn : 0≤B) (one : 1≤K) (t : ℕ) :
     ∃ C : ℝ, 1≤C ∧ ∀ G : (Mat n n) → Prop,
       (∀ A, G A → cmat.entries_in (cm_field p N) n A) →
       (∀ A, G A → ∀ r, 0<r → ∀ z : ℕ → ℂ, (∀ j, cuwa.multiple (cm_field p N) M (z j)) →

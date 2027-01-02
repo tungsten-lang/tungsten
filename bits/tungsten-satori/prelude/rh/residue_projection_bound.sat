@@ -5,15 +5,15 @@ import rh.residue_cone_kernel
 
 -> rc.cone (K : ResidueCone β) : Prop :=
   (∀ x, K.dist x x=0) ∧
-  (∀ x y, (K.len (K.join x y))^2=(K.len x)^2+(K.len y)^2+2*K.inner x y) ∧
+  (∀ x y, (K.len (K.join x y))²=(K.len x)²+(K.len y)²+2*K.inner x y) ∧
   ∀ x y z, K.inner x z+K.inner y z≤K.inner (K.join x y) z
 
 + rc.diag (K : ResidueCone β) (k : rc.metric K) (c : rc.cone K) (x : β) :
-    K.inner x x=(K.len x)^2
+    K.inner x x=(K.len x)²
   have a := k.2.2.1 x x;rw [c.1] at a;linarith
 
 + rc.young (K : ResidueCone β) (k : rc.metric K) (c : rc.cone K) (x y z : β) :
-    4*(K.inner x z-K.inner y z)≤4*(K.len z)^2+(K.dist x y)^2
+    4*(K.inner x z-K.inner y z)≤4*(K.len z)²+(K.dist x y)²
   have dbl : ∀ b : β, K.inner b (K.scale 2 z)=2*K.inner b z := by intro b;exact k.2.1 2 (by linarith) b z
   have nil : ∀ b : β, K.inner b (K.scale 0 z)=0
     intro b;rw [k.2.1 0 (by linarith),zero_mul.real]
@@ -41,7 +41,7 @@ import rh.residue_cone_kernel
     (m : bp.radial D) (c : bp.cone D) (k : rc.metric K) (kc : rc.cone K) (a : rc.map D K A)
     (ge : ∀ x y, D.inner x y≤rc.pull K A x y) (x y copy : α) (z : β)
     (ex : rc.pull K A x y-D.inner x y≤rc.pull K A copy y)
-    (foot : K.inner (A x) z=(K.len z)^2)
+    (foot : K.inner (A x) z=(K.len z)²)
     (carry : rc.pull K A copy y≤K.inner (A y) z)
     (center : K.inner (A (D.space.join x y)) z≤0) : rc.pull K A x y≤D.inner x y
   have d := rc.defect D K A m c k kc a ge x y

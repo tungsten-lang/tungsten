@@ -11,7 +11,7 @@ import symmetric_frame_projection
   rw [finite_l2.dot_comm,h j hj i hi] at b
   by_contra t; exact mul_ne_zero.real c (M i j-M j i) (by linarith) (by linarith) (by linarith)
 
-+ fpr.unit (a x : ℝ) (p : 0 < a) (b : x^2 = a^2) : (1/a)*x = 1 ∨ (1/a)*x = -1
++ fpr.unit (a x : ℝ) (p : 0 < a) (b : x² = a²) : (1/a)*x = 1 ∨ (1/a)*x = -1
   have h : (x-a)*(x+a) = 0 := by linarith
   have u := mul_div_cancel.real 1 a (by linarith)
   obtain t | t := (mul_eq_zero.real _ _).mp h
@@ -20,12 +20,12 @@ import symmetric_frame_projection
   · have e : x = -a := by linarith
     right; rw [e]; linarith
 
-+ fpr.encode (k n : ℕ) (y : 2*n = k*(k+1)) (a c : ℝ) (p : 0 < a)
-    (z : a^2 = (k:ℝ)+2) (q : a*c = fpr.value k n)
++ fpr.encode (k n : ℕ) (y : 2n = k*(k+1)) (a c : ℝ) (p : 0 < a)
+    (z : a² = (k:ℝ)+2) (q : a*c = fpr.value k n)
     (A B : ℕ → ℕ → ℝ) (h : sqf.frame k n A B ((k:ℝ)+1) 1) :
     fpr.signs n a c (fun i => fdj.scale (1/a) (fpr.matrix k (mxf.correct k A B) B i))
   have t := sqf.normalize k n y A B ((k:ℝ)+1) 1 (by linarith [cast_nonneg.real k]) (by decide) h
-  have b : (k:ℝ)+1+1 = a^2 := by linarith
+  have b : (k:ℝ)+1+1 = a² := by linarith
   rw [b,mul_one.real] at t
   have r := t.2.2.2.1
   have v := t.2.2.2.2.2

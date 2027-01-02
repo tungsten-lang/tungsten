@@ -7,7 +7,7 @@ import cm.matrix_double_coset_quotient
 
 + cmat.column_ball.left_entry (n : ℕ) (A B : Mat n n) (i j : ℕ) (hi : i<n)
     (R : ℝ) (a : cmat.radius n A≤R) (b : cmat.column_ball n B j R) :
-    complex.abs (cmat.mul n A B i j)≤R^2
+    complex.abs (cmat.mul n A B i j)≤R²
   have r := cmat.radius.nn n A
   have col : cmat.column_ball n (cmat.adj A) i R
     unfold cmat.column_ball cmat.col
@@ -38,7 +38,7 @@ import cm.matrix_double_coset_quotient
     (C R : ℝ) (r : 0≤R) (cut : cmat.radius n (bframe.orbit n W Z A)≤C)
     (box : cuwa.boxed_columns n b (k+1) R (cmat.mul n W (cmat.inv n Z))) (T : ℝ)
     (le : R≤T) (prod : cmat.radius n (cmat.inv n W)*C≤T) :
-    cuwa.string_cap n b k A (T^2)
+    cuwa.string_cap n b k A (T²)
   have e := bframe.orbit.recover n W Z A w z
   have bound := le_trans.real _ _ _ (cmat.radius.mul n (cmat.inv n W) (bframe.orbit n W Z A)) (mul_le_mul_of_nonneg_left.real _ _ _ cut (cmat.radius.nn n (cmat.inv n W)))
   intro j hj i hi

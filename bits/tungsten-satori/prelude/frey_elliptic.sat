@@ -88,7 +88,7 @@ structure WeierstrassChange :=
 -- divides both |c4| and |Delta| (strict semistability!), then |u| = 1 (global minimality!)!
 + wc.minimal_of_semistable (c4 c4' disc disc' u : ℤ) (hu : u ≠ 0)
     (hc4_nz : c4 ≠ 0) (hdisc_nz : disc ≠ 0)
-    (hc4_scale : u ^ 4 * c4' = c4) (hdisc_scale : u ^ 12 * disc' = disc)
+    (hc4_scale : u⁴ * c4' = c4) (hdisc_scale : u¹² * disc' = disc)
     (hcop : nat.coprime_primes (nat_of_int (|c4|)) (nat_of_int (|disc|))) :
     |u| = 1
   unfold nat.coprime_primes at hcop
@@ -113,9 +113,9 @@ structure WeierstrassChange :=
   have hp0_ge2 : 2 ≤ p0 := hp0_ge2_raw
   obtain ⟨qu, hqu⟩ := (dvd.iff_exists p0 nu (by omega)).mp hp_nu
   have habs_c4 : |c4| = |u| ^ 4 * |c4'|
-    rw [← hc4_scale, int.abs_mul_eq (u ^ 4) c4', int.abs_pow_eq 4 u]
+    rw [← hc4_scale, int.abs_mul_eq (u⁴) c4', int.abs_pow_eq 4 u]
   have habs_disc : |disc| = |u| ^ 12 * |disc'|
-    rw [← hdisc_scale, int.abs_mul_eq (u ^ 12) disc', int.abs_pow_eq 12 u]
+    rw [← hdisc_scale, int.abs_mul_eq (u¹²) disc', int.abs_pow_eq 12 u]
   have hp_c4 : p0 ∣ nat_of_int (|c4|)
     have hnc4' : ((nat_of_int (|c4'|) : ℕ) : ℤ) = |c4'| := int_of_nat_of_int (|c4'|) (abs_nonneg.int c4')
     set nc4' := nat_of_int (|c4'|)
@@ -141,10 +141,10 @@ structure WeierstrassChange :=
 -- ====================================================================================
 
 -> frey.curve (u v A : ℤ) : WeierstrassCurve :=
-  WeierstrassCurve.mk 1 (u - 4 * v) 0 (-(A * v)) 0
+  WeierstrassCurve.mk 1 (u - 4v) 0 (-(A * v)) 0
 
 + frey.curve_invariants (A B C u v : ℤ)
-    (hsum : A + B + C = 0) (hA : A = 4 * u + 1) (hC : C = 16 * v) :
+    (hsum : A + B + C = 0) (hA : A = 4u + 1) (hC : C = 16v) :
     wc.c4 (frey.curve u v A) = A * A + A * C + C * C ∧
     2 * wc.c6 (frey.curve u v A) = -(A - B) * (B - C) * (C - A) ∧
     256 * wc.disc (frey.curve u v A) = (A * B * C) * (A * B * C)
@@ -171,7 +171,7 @@ structure WeierstrassChange :=
     exact (cast_inj.int (nat_of_int (|x|)) (p * nq)).mp hce
   exact (dvd.iff_exists p (nat_of_int (|x|)) hp).mpr ⟨nq, hnat_eq⟩
 
-+ int.pow_sq_comm (n : ℕ) (x : ℤ) : (x ^ n) ^ 2 = (x ^ 2) ^ n
++ int.pow_sq_comm (n : ℕ) (x : ℤ) : (x ^ n)² = (x²) ^ n
   induction n with j ihj
   · rw [pow_zero.int, pow_zero.int]; ring
   · rw [succ_eq_add_one.nat, pow_succ.int, pow_succ.int, ← ihj]; ring
@@ -191,7 +191,7 @@ structure WeierstrassChange :=
 + frey.globally_semistable (p : ℕ) (hp : 5 ≤ p)
     (a b c u v : ℤ)
     (hsum : a ^ p + b ^ p + c ^ p = 0)
-    (hA : a ^ p = 4 * u + 1) (hC : c ^ p = 16 * v)
+    (hA : a ^ p = 4u + 1) (hC : c ^ p = 16v)
     (hcop_ab : nat.coprime_primes (nat_of_int (|a|)) (nat_of_int (|b|)))
     (hcop_ac : nat.coprime_primes (nat_of_int (|a|)) (nat_of_int (|c|)))
     (hcop_bc : nat.coprime_primes (nat_of_int (|b|)) (nat_of_int (|c|))) :
@@ -213,13 +213,13 @@ structure WeierstrassChange :=
   · rw [he2] at hell_c4
     obtain ⟨qc, hqc⟩ := (dvd.iff_exists 2 (nat_of_int (|c4|)) (by decide)).mp hell_c4
     have hnc4 : (nat_of_int (|c4|) : ℤ) = |c4| := hnc4_raw
-    set K := 8 * u^2 + 4 * u + 32 * u * v + 8 * v + 128 * v^2 with hK_def
-    have hc4_odd : c4 = 1 + 2 * K
+    set K := 8u² + 4u + 32u * v + 8v + 128v^2 with hK_def
+    have hc4_odd : c4 = 1 + 2K
       rw [hinv.1, hA, hC, hK_def]; ring
     have hev : |c4| = 0 + 2 * (qc : ℤ)
       rw [← hnc4, hqc, cast_mul.int]; simp
     obtain ⟨ec, _⟩ | ⟨ec, _⟩ := abs_cases.int c4
-    · have hm : (1 + 2 * K) % 2 = (0 + 2 * (qc : ℤ)) % 2 := by rw [← hc4_odd, ← ec, hev]
+    · have hm : (1 + 2K) % 2 = (0 + 2 * (qc : ℤ)) % 2 := by rw [← hc4_odd, ← ec, hev]
       rw [add_mul_mod.int 1 K 2 (by decide), add_mul_mod.int 0 (qc : ℤ) 2 (by decide)] at hm
       have hne10 : (1 : ℤ) % 2 ≠ (0 : ℤ) % 2 := by decide
       exact hne10 hm
@@ -240,8 +240,8 @@ structure WeierstrassChange :=
     set nb := nat_of_int (|b|) with nb_def
     set nc := nat_of_int (|c|) with nc_def
     have hell_abc : ell ∣ (na * nb * nc)
-      have h256_eq : 256 * nat_of_int (|disc|) = (na ^ p * nb ^ p * nc ^ p) ^ 2
-        have hce : ((256 * nat_of_int (|disc|) : ℕ) : ℤ) = (((na ^ p * nb ^ p * nc ^ p) ^ 2 : ℕ) : ℤ)
+      have h256_eq : 256 * nat_of_int (|disc|) = (na ^ p * nb ^ p * nc ^ p)²
+        have hce : ((256 * nat_of_int (|disc|) : ℕ) : ℤ) = (((na ^ p * nb ^ p * nc ^ p)² : ℕ) : ℤ)
           rw [cast_mul.int, hnd]
           have h256c : ((256 : ℕ) : ℤ) = 256 := by decide
           rw [h256c]
@@ -256,19 +256,19 @@ structure WeierstrassChange :=
             · exact ez
             · nlinarith
           rw [hsq_abs (a ^ p * b ^ p * c ^ p)]
-          have hsq2 : ∀ z : ℤ, |z| ^ 2 = z ^ 2
+          have hsq2 : ∀ z : ℤ, |z| ^ 2 = z²
             intro z
             obtain ⟨ez, _⟩ | ⟨ez, _⟩ := abs_cases.int z
             · rw [ez]
             · rw [ez]; ring
           rw [cast_pow.int, cast_mul.int, cast_mul.int, cast_pow.int, cast_pow.int, cast_pow.int, hna_c, hnb_c, hnc_c]
-          have hpow_sq : (|a| ^ p * |b| ^ p * |c| ^ p) ^ 2 = (|a| ^ 2) ^ p * (|b| ^ 2) ^ p * (|c| ^ 2) ^ p
+          have hpow_sq : (|a| ^ p * |b| ^ p * |c| ^ p)² = (|a| ^ 2) ^ p * (|b| ^ 2) ^ p * (|c| ^ 2) ^ p
             calc (|a| ^ p * |b| ^ p * |c| ^ p) ^ 2
-              = (|a| ^ p) ^ 2 * (|b| ^ p) ^ 2 * (|c| ^ p) ^ 2 := by ring
+              = (|a| ^ p)² * (|b| ^ p)² * (|c| ^ p)² := by ring
               _ = (|a| ^ 2) ^ p * (|b| ^ 2) ^ p * (|c| ^ 2) ^ p := by rw [int.pow_sq_comm p (|a|), int.pow_sq_comm p (|b|), int.pow_sq_comm p (|c|)]
           rw [hpow_sq, hsq2 a, hsq2 b, hsq2 c, ← int.pow_sq_comm p a, ← int.pow_sq_comm p b, ← int.pow_sq_comm p c]; ring
-        exact (cast_inj.int (256 * nat_of_int (|disc|)) ((na ^ p * nb ^ p * nc ^ p) ^ 2)).mp hce
-      have hd_rhs : ell ∣ ((na ^ p * nb ^ p * nc ^ p) ^ 2)
+        exact (cast_inj.int (256 * nat_of_int (|disc|)) ((na ^ p * nb ^ p * nc ^ p)²)).mp hce
+      have hd_rhs : ell ∣ ((na ^ p * nb ^ p * nc ^ p)²)
         rw [← h256_eq, hqd]
         exact (dvd.iff_exists ell (256 * (ell * qd)) (by omega)).mpr ⟨256 * qd, by ring⟩
       have hd_p := prime_dvd_of_dvd_pow.nat ell (na ^ p * nb ^ p * nc ^ p) 2 hell_pr hd_rhs
@@ -309,32 +309,32 @@ structure WeierstrassChange :=
     obtain hell_ab | hell_c := hell.2 (na * nb) nc hell_abc
     · obtain hell_a | hell_b := hell.2 na nb hell_ab
       · obtain ⟨ka, hka⟩ := hdiv_int_of_nat a (by rw [← na_def]; exact hell_a)
-        have hc2_eq : (c ^ p) ^ 2 = (ell : ℤ) * (kc4 - ka * (a ^ p + c ^ p))
-          have hid : (c ^ p) ^ 2 = c4 - a ^ p * (a ^ p + c ^ p) := by rw [hinv.1]; ring
+        have hc2_eq : (c ^ p)² = (ell : ℤ) * (kc4 - ka * (a ^ p + c ^ p))
+          have hid : (c ^ p)² = c4 - a ^ p * (a ^ p + c ^ p) := by rw [hinv.1]; ring
           rw [hid, hkc4, hka]; ring
-        have hell_cp2 := nat.dvd_abs_of_int_mul ell ((c ^ p) ^ 2) (kc4 - ka * (a ^ p + c ^ p)) (by omega) hc2_eq
-        have heq_cp2 : nat_of_int (|(c ^ p) ^ 2|) = (nc ^ p) ^ 2
+        have hell_cp2 := nat.dvd_abs_of_int_mul ell ((c ^ p)²) (kc4 - ka * (a ^ p + c ^ p)) (by omega) hc2_eq
+        have heq_cp2 : nat_of_int (|(c ^ p) ^ 2|) = (nc ^ p)²
           rw [int.abs_pow_nat 2 (c ^ p), int.abs_pow_nat p c, ← nc_def]
         rw [heq_cp2] at hell_cp2
         have hell_ncp := prime_dvd_of_dvd_pow.nat ell (nc ^ p) 2 hell_pr hell_cp2
         exact hcop_ac ell hell ⟨hell_a, prime_dvd_of_dvd_pow.nat ell nc p hell_pr hell_ncp⟩
       · obtain ⟨kb, hkb⟩ := hdiv_int_of_nat b (by rw [← nb_def]; exact hell_b)
-        have hc2_eq : (c ^ p) ^ 2 = (ell : ℤ) * (kc4 - kb * (b ^ p + c ^ p))
+        have hc2_eq : (c ^ p)² = (ell : ℤ) * (kc4 - kb * (b ^ p + c ^ p))
           have hB : b ^ p = -(a ^ p + c ^ p) := by linarith
-          have hid : (c ^ p) ^ 2 = c4 - b ^ p * (b ^ p + c ^ p) := by rw [hinv.1, hB]; ring
+          have hid : (c ^ p)² = c4 - b ^ p * (b ^ p + c ^ p) := by rw [hinv.1, hB]; ring
           rw [hid, hkc4, hkb]; ring
-        have hell_cp2 := nat.dvd_abs_of_int_mul ell ((c ^ p) ^ 2) (kc4 - kb * (b ^ p + c ^ p)) (by omega) hc2_eq
-        have heq_cp2 : nat_of_int (|(c ^ p) ^ 2|) = (nc ^ p) ^ 2
+        have hell_cp2 := nat.dvd_abs_of_int_mul ell ((c ^ p)²) (kc4 - kb * (b ^ p + c ^ p)) (by omega) hc2_eq
+        have heq_cp2 : nat_of_int (|(c ^ p) ^ 2|) = (nc ^ p)²
           rw [int.abs_pow_nat 2 (c ^ p), int.abs_pow_nat p c, ← nc_def]
         rw [heq_cp2] at hell_cp2
         have hell_ncp := prime_dvd_of_dvd_pow.nat ell (nc ^ p) 2 hell_pr hell_cp2
         exact hcop_bc ell hell ⟨hell_b, prime_dvd_of_dvd_pow.nat ell nc p hell_pr hell_ncp⟩
     · obtain ⟨kc, hkc⟩ := hdiv_int_of_nat c (by rw [← nc_def]; exact hell_c)
-      have ha2_eq : (a ^ p) ^ 2 = (ell : ℤ) * (kc4 - kc * (a ^ p + c ^ p))
-        have hid : (a ^ p) ^ 2 = c4 - c ^ p * (a ^ p + c ^ p) := by rw [hinv.1]; ring
+      have ha2_eq : (a ^ p)² = (ell : ℤ) * (kc4 - kc * (a ^ p + c ^ p))
+        have hid : (a ^ p)² = c4 - c ^ p * (a ^ p + c ^ p) := by rw [hinv.1]; ring
         rw [hid, hkc4, hkc]; ring
-      have hell_ap2 := nat.dvd_abs_of_int_mul ell ((a ^ p) ^ 2) (kc4 - kc * (a ^ p + c ^ p)) (by omega) ha2_eq
-      have heq_ap2 : nat_of_int (|(a ^ p) ^ 2|) = (na ^ p) ^ 2
+      have hell_ap2 := nat.dvd_abs_of_int_mul ell ((a ^ p)²) (kc4 - kc * (a ^ p + c ^ p)) (by omega) ha2_eq
+      have heq_ap2 : nat_of_int (|(a ^ p) ^ 2|) = (na ^ p)²
         rw [int.abs_pow_nat 2 (a ^ p), int.abs_pow_nat p a, ← na_def]
       rw [heq_ap2] at hell_ap2
       have hell_nap := prime_dvd_of_dvd_pow.nat ell (na ^ p) 2 hell_pr hell_ap2
@@ -494,7 +494,7 @@ structure WeierstrassChange :=
 + weierstrass.mod_prime_points_le (ell : ℕ) (f : ℕ → ℕ) (hell : is_prime_nat ell) :
     1 + (∑ x < ell, ∑ y < ell, if (y * y) % ell = (f x) % ell then (1 : ℕ) else 0) ≤ 2 * ell + 1
   have hsum_le : ∀ m : ℕ, m ≤ ell →
-      (∑ x < m, ∑ y < ell, if (y * y) % ell = (f x) % ell then (1 : ℕ) else 0) ≤ 2 * m
+      (∑ x < m, ∑ y < ell, if (y * y) % ell = (f x) % ell then (1 : ℕ) else 0) ≤ 2m
     intro m hjle; induction m with j ihj
     · rw [sum_below_zero]; omega
     · rw [succ_eq_add_one.nat] at hjle ⊢
@@ -508,29 +508,29 @@ structure WeierstrassChange :=
 -- The arithmetic at two excludes p as a divisor of either 3 or
 -- 2*p*k-8. An application to torsion needs a separate local theorem.
 + frey.no_rational_p_torsion_at_2 (p k : ℕ) (hp : is_prime_nat p) (hp5 : 5 ≤ p) (hk : 1 ≤ k) :
-    ¬ (p ∣ 3) ∧ ¬ (p ∣ (2 * p * k - 8))
+    ¬ (p ∣ 3) ∧ ¬ (p ∣ (2p * k - 8))
   constructor
   · intro hd3
     obtain ⟨q, hq⟩ := (dvd.iff_exists p 3 (by omega)).mp hd3
     by_cases hq0 : q = 0; (rw [hq0] at hq; omega)
     have hm := mul_le_mul_of_nonneg_left.nat 1 q p (by omega) (by omega); omega
   · intro hdv
-    obtain ⟨q, hq⟩ := (dvd.iff_exists p (2 * p * k - 8) (by omega)).mp hdv
-    have h2pk_ge : 10 ≤ 2 * p * k := by nlinarith
-    have h8 : p * (2 * k - q) = 8
-      have hle_q : q ≤ 2 * k
+    obtain ⟨q, hq⟩ := (dvd.iff_exists p (2p * k - 8) (by omega)).mp hdv
+    have h2pk_ge : 10 ≤ 2p * k := by nlinarith
+    have h8 : p * (2k - q) = 8
+      have hle_q : q ≤ 2k
         by_contra hgt
-        have hm := mul_le_mul_of_nonneg_left.nat (2 * k + 1) q p (by omega) (by omega)
-        have he : p * (2 * k + 1) = 2 * p * k + p := by ring
+        have hm := mul_le_mul_of_nonneg_left.nat (2k + 1) q p (by omega) (by omega)
+        have he : p * (2k + 1) = 2p * k + p := by ring
         omega
-      have he : p * (2 * k - q) + p * q = p * (2 * k)
-        have hs : (2 * k - q) + q = 2 * k := by omega
-        calc p * (2 * k - q) + p * q = p * ((2 * k - q) + q) := by ring
-          _ = p * (2 * k) := by rw [hs]
+      have he : p * (2k - q) + p * q = p * (2k)
+        have hs : (2k - q) + q = 2k := by omega
+        calc p * (2k - q) + p * q = p * ((2k - q) + q) := by ring
+          _ = p * (2k) := by rw [hs]
       omega
-    by_cases hd0 : 2 * k - q = 0
+    by_cases hd0 : 2k - q = 0
     · rw [hd0] at h8; have hp0 : p * 0 = 0 := by ring; rw [hp0] at h8; omega
-    · by_cases hd1 : 2 * k - q = 1
+    · by_cases hd1 : 2k - q = 1
       · rw [hd1] at h8; have hp1 : p * 1 = p := by ring; rw [hp1] at h8
         have h88 : p ∣ (4 * 2) := by rw [h8]; exact (dvd.iff_exists 8 (4 * 2) (by decide)).mpr ⟨1, by decide⟩
         obtain hp4 | hp2_d := hp.2 4 2 h88
@@ -542,28 +542,28 @@ structure WeierstrassChange :=
           by_cases hw0 : w = 0; (rw [hw0] at hw; have h0 : p * 0 = 0 := by ring; rw [h0] at hw; omega)
           have hm := mul_le_mul_of_nonneg_left.nat 1 w p (by omega) (by omega)
           have hp1' : p * 1 = p := by ring; rw [hp1'] at hm; omega
-      · have hge2 : 2 ≤ 2 * k - q := by omega
-        have hm := mul_le_mul_of_nonneg_left.nat 2 (2 * k - q) p hge2 (by omega)
+      · have hge2 : 2 ≤ 2k - q := by omega
+        have hm := mul_le_mul_of_nonneg_left.nat 2 (2k - q) p hge2 (by omega)
         omega
 
 -- The lower bound h_inj contradicts the number of points in a cubic
 -- model over the residue field. Deriving h_inj from reducibility is open.
 + frey.case1_irreducible_zero_mazur (p : ℕ) (hp5 : 5 ≤ p) (f_mod_p : ℕ → ℕ)
     (hp_pr : is_prime_nat p)
-    (h_inj : 4 * p ≤ 1 + (∑ x < p, ∑ y < p, if (y * y) % p = (f_mod_p x) % p then (1 : ℕ) else 0)) :
+    (h_inj : 4p ≤ 1 + (∑ x < p, ∑ y < p, if (y * y) % p = (f_mod_p x) % p then (1 : ℕ) else 0)) :
     False
   have hle := weierstrass.mod_prime_points_le p f_mod_p hp_pr
   omega
 
 + frey.good_odd_prime_ge_2p (p ell : ℕ) (hell : is_prime_nat ell) (f_mod_ell : ℕ → ℕ)
-    (h_inj : 4 * p ≤ 1 + (∑ x < ell, ∑ y < ell, if (y * y) % ell = (f_mod_ell x) % ell then (1 : ℕ) else 0)) :
-    2 * p ≤ ell
+    (h_inj : 4p ≤ 1 + (∑ x < ell, ∑ y < ell, if (y * y) % ell = (f_mod_ell x) % ell then (1 : ℕ) else 0)) :
+    2p ≤ ell
   have hle := weierstrass.mod_prime_points_le ell f_mod_ell hell
   omega
 
 -- At three, the same conditional argument uses 2*3+1 < 4*p.
 + frey.irreducible_of_three_ndvd (p : ℕ) (hp5 : 5 ≤ p) (f_mod_3 : ℕ → ℕ)
-    (h_inj : 4 * p ≤ 1 + (∑ x < 3, ∑ y < 3, if (y * y) % 3 = (f_mod_3 x) % 3 then (1 : ℕ) else 0)) :
+    (h_inj : 4p ≤ 1 + (∑ x < 3, ∑ y < 3, if (y * y) % 3 = (f_mod_3 x) % 3 then (1 : ℕ) else 0)) :
     False
   have hge := frey.good_odd_prime_ge_2p p 3 is_prime_nat_three f_mod_3 h_inj
   omega
@@ -666,9 +666,9 @@ structure ZSqrtNeg2 := (a : ℤ) (b : ℤ)
     rw [hnc, hrc] at hm; unfold zsn2.norm at hm ⊢; simp at hm; linarith
   have hsu := int.sq_le_of_two_bounds u d hahi halo
   have hsv := int.sq_le_of_two_bounds v d hbhi hblo
-  have h43 : 4 * zsn2.norm r ≤ 3 * d
+  have h43 : 4 * zsn2.norm r ≤ 3d
     by_contra hgt
-    have hm := mul_lt_mul_of_pos_right.int (3 * d) (4 * zsn2.norm r) d (by linarith) hy
+    have hm := mul_lt_mul_of_pos_right.int (3d) (4 * zsn2.norm r) d (by linarith) hy
     linarith
   have hnn : 0 ≤ zsn2.norm r := by unfold zsn2.norm; nlinarith
   have heq_r : x = zsn2.add (zsn2.mul y q) r
@@ -726,19 +726,19 @@ structure ZSqrt2 := (a : ℤ) (b : ℤ)
     obtain h1 | hm1 := hs_pm
     · rw [h1]; ring
     · rw [hm1]; ring
-  have hnm : zs2.norm r * d = s * (u * u - 2 * v * v)
+  have hnm : zs2.norm r * d = s * (u * u - 2v * v)
     have hm := zs2.norm_mul r cy
     have hncy : zs2.norm cy = s * d
       rw [hcy_def]; unfold zs2.norm; simp
       calc (s * y.a) * (s * y.a) - 2 * (-s * y.b) * (-s * y.b)
         = s * (s * (y.a * y.a - 2 * y.b * y.b)) := by ring
         _ = s * d := by unfold zs2.norm at hsd; rw [hsd]
-    have hnuv : zs2.norm (ZSqrt2.mk u v) = u * u - 2 * v * v := by unfold zs2.norm; simp
+    have hnuv : zs2.norm (ZSqrt2.mk u v) = u * u - 2v * v := by unfold zs2.norm; simp
     rw [hncy, hrc, hnuv] at hm
     calc zs2.norm r * d = 1 * (zs2.norm r * d) := by ring
       _ = (s * s) * (zs2.norm r * d) := by rw [← hs2]
       _ = s * (zs2.norm r * (s * d)) := by ring
-      _ = s * (u * u - 2 * v * v) := by rw [← hm]
+      _ = s * (u * u - 2v * v) := by rw [← hm]
   have hsu := int.sq_le_of_two_bounds u d hahi halo
   have hsv := int.sq_le_of_two_bounds v d hbhi hblo
   have hu_nn : 0 ≤ u * u := by nlinarith
@@ -865,12 +865,12 @@ structure ZSqrt2 := (a : ℤ) (b : ℤ)
     (hx : x % (p : ℤ) ≠ 0) (hy : y % (p : ℤ) ≠ 0)
     (hdiag : ∀ j : ℕ, j < p →
       ((if j = 1 then x else (0 : ℤ)) + (if j = 2 then y else (0 : ℤ)) -
-       (if j = (2 * r) % p then y else (0 : ℤ)) - (if j = (2 * r + 1) % p then x else (0 : ℤ))) % (p : ℤ) = c % (p : ℤ)) :
+       (if j = (2r) % p then y else (0 : ℤ)) - (if j = (2r + 1) % p then x else (0 : ℤ))) % (p : ℤ) = c % (p : ℤ)) :
     x % (p : ℤ) = y % (p : ℤ)
-  have ha_lt_raw : (2 * r) % p < p := mod_lt.nat (2 * r) p (by omega)
-  have hb_lt_raw : (2 * r + 1) % p < p := mod_lt.nat (2 * r + 1) p (by omega)
-  set a := (2 * r) % p with ha_def
-  set b := (2 * r + 1) % p with hb_def
+  have ha_lt_raw : (2r) % p < p := mod_lt.nat (2r) p (by omega)
+  have hb_lt_raw : (2r + 1) % p < p := mod_lt.nat (2r + 1) p (by omega)
+  set a := (2r) % p with ha_def
+  set b := (2r + 1) % p with hb_def
   have ha_lt : a < p := ha_lt_raw
   have hb_lt : b < p := hb_lt_raw
   have hp_pos : (0 : ℤ) < (p : ℤ) := (cast_lt.int 0 p).mpr (by omega)
@@ -913,7 +913,7 @@ structure ZSqrt2 := (a : ℤ) (b : ℤ)
   -- Note b = (a + 1) % p!
   have hb_succ : b = (a + 1) % p
     rw [hb_def, ha_def]
-    rw [add_mod.nat ((2 * r) % p) 1 p, zmod.mod_mod (2 * r) p, ← add_mod.nat (2 * r) 1 p]
+    rw [add_mod.nat ((2r) % p) 1 p, zmod.mod_mod (2r) p, ← add_mod.nat (2r) 1 p]
   obtain h1a | h1b := h1_hit
   · -- Case 2A: 1 = a => b = 2! At j = 1: (x - y) % p = 0 => x % p = y % p!
     have hb2 : b = 2
@@ -961,10 +961,10 @@ structure ZSqrt2 := (a : ℤ) (b : ℤ)
     (hsum : (x + y + z) % (p : ℤ) = 0)
     (hdiag_xy : ∀ j : ℕ, j < p →
       ((if j = 1 then x else (0 : ℤ)) + (if j = 2 then y else (0 : ℤ)) -
-       (if j = (2 * r1) % p then y else (0 : ℤ)) - (if j = (2 * r1 + 1) % p then x else (0 : ℤ))) % (p : ℤ) = c1 % (p : ℤ))
+       (if j = (2r1) % p then y else (0 : ℤ)) - (if j = (2r1 + 1) % p then x else (0 : ℤ))) % (p : ℤ) = c1 % (p : ℤ))
     (hdiag_xz : ∀ j : ℕ, j < p →
       ((if j = 1 then x else (0 : ℤ)) + (if j = 2 then z else (0 : ℤ)) -
-       (if j = (2 * r2) % p then z else (0 : ℤ)) - (if j = (2 * r2 + 1) % p then x else (0 : ℤ))) % (p : ℤ) = c2 % (p : ℤ)) :
+       (if j = (2r2) % p then z else (0 : ℤ)) - (if j = (2r2 + 1) % p then x else (0 : ℤ))) % (p : ℤ) = c2 % (p : ℤ)) :
     False
   have hp_pos : (0 : ℤ) < (p : ℤ) := (cast_lt.int 0 p).mpr (by omega)
   have hxy := kummer.shell_pair_congruence p r1 x y c1 hp hp5 hx hy hdiag_xy
@@ -1015,15 +1015,15 @@ structure ZSqrt2 := (a : ℤ) (b : ℤ)
 -- equals `3 * c_4(E)`, while the squared cubic-shell volume defect `(A^3 + B^3 + C^3)^2`
 -- equals `2304 * Delta(E)`!
 + frey.shell_A2_invariants_bridge (A B C u v : ℤ)
-    (hsum : A + B + C = 0) (hA : A = 4 * u + 1) (hC : C = 16 * v) :
+    (hsum : A + B + C = 0) (hA : A = 4u + 1) (hC : C = 16v) :
     eis.norm (eis.shell_proj A B C) = 3 * wc.c4 (frey.curve u v A) ∧
-    2304 * wc.disc (frey.curve u v A) = (A ^ 3 + B ^ 3 + C ^ 3) ^ 2
+    2304 * wc.disc (frey.curve u v A) = (A³ + B³ + C³)²
   have hinv := frey.curve_invariants A B C u v hsum hA hC
   have hB : B = -(A + C) := by linarith
   constructor
   · unfold eis.norm eis.shell_proj; simp; rw [hinv.1, hB]; ring
   · have hd9 : 9 * (256 * wc.disc (frey.curve u v A)) = 9 * ((A * B * C) * (A * B * C)) := by rw [hinv.2.2]
-    have hcub : A ^ 3 + B ^ 3 + C ^ 3 = 3 * (A * B * C) := by rw [hB]; ring
+    have hcub : A³ + B³ + C³ = 3 * (A * B * C) := by rw [hB]; ring
     rw [hcub]; linarith
 
 -- THEOREM 6B (MOD-2 NON-SPLIT MULTIPLICATIVE TANGENT CONE WHEN u % 2 = 1 — 0 CUSTOM AXIOMS!):
@@ -1044,7 +1044,7 @@ structure ZSqrt2 := (a : ℤ) (b : ℤ)
   · unfold frey.curve; simp
   · constructor
     · unfold frey.curve; simp
-      have ha2 : u - 4 * v = 1 + 2 * (qu - 4 * qv) := by rw [hu_eq, hv_eq]; ring
+      have ha2 : u - 4v = 1 + 2 * (qu - 4 * qv) := by rw [hu_eq, hv_eq]; ring
       rw [ha2, add_mul_mod.int 1 (qu - 4 * qv) 2 (by decide)]; decide
     · constructor
       · unfold frey.curve; simp
@@ -1055,7 +1055,7 @@ structure ZSqrt2 := (a : ℤ) (b : ℤ)
 -- Divisibility obstruction for a proposed local bound 2*(ell+1).
 + frey.nonsplit_tamagawa_no_odd_p (p ell : ℕ)
     (hp : is_prime_nat p) (hp5 : 5 ≤ p)
-    (hell2 : 2 ≤ ell) (hle : ell ≤ 2 * p - 3) (hne : ell ≠ p - 1) :
+    (hell2 : 2 ≤ ell) (hle : ell ≤ 2p - 3) (hne : ell ≠ p - 1) :
     ¬ (p ∣ (2 * (ell + 1)))
   intro hdvd
   obtain hp2 | hp_e1 := hp.2 2 (ell + 1) hdvd
@@ -1076,7 +1076,7 @@ structure ZSqrt2 := (a : ℤ) (b : ℤ)
 -- `ell != p - 1` holds AUTOMATICALLY because p - 1 is even while ell is odd (or ell = 2 < 4 <= p - 1)!
 + frey.nonsplit_odd_or_two_kills_p (p ell : ℕ)
     (hp : is_prime_nat p) (hp5 : 5 ≤ p)
-    (hcase : ell = 2 ∨ (3 ≤ ell ∧ ell % 2 = 1 ∧ ell ≤ 2 * p - 3)) :
+    (hcase : ell = 2 ∨ (3 ≤ ell ∧ ell % 2 = 1 ∧ ell ≤ 2p - 3)) :
     ¬ (p ∣ (2 * (ell + 1)))
   obtain he2 | ⟨he3, he_odd, he_le⟩ := hcase
   · rw [he2]
@@ -1101,7 +1101,7 @@ structure ZSqrt2 := (a : ℤ) (b : ℤ)
 -- Relating them to ramification and the conductor requires local data.
 + frey.serre_minimal_level2_valuations (p k_odd k2 : ℕ)
     (hp : is_prime_nat p) (hp5 : 5 ≤ p) (hk2 : 1 ≤ k2) :
-    (p ∣ (2 * p * k_odd)) ∧ ¬ (p ∣ (2 * p * k2 - 8))
+    (p ∣ (2p * k_odd)) ∧ ¬ (p ∣ (2p * k2 - 8))
   constructor
-  · exact (dvd.iff_exists p (2 * p * k_odd) (by omega)).mpr ⟨2 * k_odd, by ring⟩
+  · exact (dvd.iff_exists p (2p * k_odd) (by omega)).mpr ⟨2 * k_odd, by ring⟩
   · exact (frey.no_rational_p_torsion_at_2 p k2 hp hp5 hk2).2

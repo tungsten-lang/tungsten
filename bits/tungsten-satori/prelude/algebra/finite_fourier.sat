@@ -275,7 +275,7 @@ import factorial
 
 -> inert_cm.odd_sum (p : ℕ) : ℕ → ℕ → ℕ
   | 0 => fun _ => 0
-  | L + 1 => fun a => a / (p ^ (2 * L + 1)) + inert_cm.odd_sum p L a
+  | L + 1 => fun a => a / (p ^ (2L + 1)) + inert_cm.odd_sum p L a
 
 -- Helper: p * (a / p^(e + 1)) <= a / p^e for all p >= 2, e, a : ℕ.
 + nat_div_pow_step (p e a : ℕ) (hp : 2 ≤ p) : p * (a / p ^ (e + 1)) ≤ a / p ^ e
@@ -295,11 +295,11 @@ import factorial
 + inert_cm.odd_upper_bound (p L a : ℕ) (hp : 2 ≤ p) :
     (p * p - 1) * inert_cm.odd_sum p L a ≤ p * a
   have hp2 : 4 ≤ p * p := by nlinarith
-  have htel : ∀ r : ℕ, (p * p - 1) * inert_cm.odd_sum p r a + p * p * (a / p ^ (2 * r + 1)) ≤ p * a
+  have htel : ∀ r : ℕ, (p * p - 1) * inert_cm.odd_sum p r a + p * p * (a / p ^ (2r + 1)) ≤ p * a
     intro r
     induction r with k ih
     · simp [inert_cm.odd_sum]
-      have h1 : p ^ 1 = p
+      have h1 : p¹ = p
         have h0 : (1 : ℕ) = 0 + 1 := by decide
         rw [h0, pow_succ.nat, pow_zero.nat]; ring
       rw [h1]
@@ -310,19 +310,19 @@ import factorial
       omega
     · rw [succ_eq_add_one.nat]
       simp [inert_cm.odd_sum]
-      have h2k3 : 2 * (k + 1) + 1 = (2 * k + 1 + 1) + 1 := by ring
-      have hs1 := nat_div_pow_step p (2 * k + 1 + 1) a hp
-      have hs2 := nat_div_pow_step p (2 * k + 1) a hp
-      have hsq_le : p * p * (a / p ^ (2 * (k + 1) + 1)) ≤ a / p ^ (2 * k + 1)
+      have h2k3 : 2 * (k + 1) + 1 = (2k + 1 + 1) + 1 := by ring
+      have hs1 := nat_div_pow_step p (2k + 1 + 1) a hp
+      have hs2 := nat_div_pow_step p (2k + 1) a hp
+      have hsq_le : p * p * (a / p ^ (2 * (k + 1) + 1)) ≤ a / p ^ (2k + 1)
         rw [h2k3]
-        have hmul := mul_le_mul_left.nat p (p * (a / p ^ (2 * k + 1 + 1 + 1))) (a / p ^ (2 * k + 1 + 1)) hs1
-        have hassoc : p * (p * (a / p ^ (2 * k + 1 + 1 + 1))) = p * p * (a / p ^ (2 * k + 1 + 1 + 1)) := by ring
+        have hmul := mul_le_mul_left.nat p (p * (a / p ^ (2k + 1 + 1 + 1))) (a / p ^ (2k + 1 + 1)) hs1
+        have hassoc : p * (p * (a / p ^ (2k + 1 + 1 + 1))) = p * p * (a / p ^ (2k + 1 + 1 + 1)) := by ring
         omega
-      have hcomb : (p * p - 1) * (a / p ^ (2 * k + 1) + inert_cm.odd_sum p k a) + a / p ^ (2 * k + 1) = (p * p - 1) * inert_cm.odd_sum p k a + p * p * (a / p ^ (2 * k + 1))
+      have hcomb : (p * p - 1) * (a / p ^ (2k + 1) + inert_cm.odd_sum p k a) + a / p ^ (2k + 1) = (p * p - 1) * inert_cm.odd_sum p k a + p * p * (a / p ^ (2k + 1))
         have hpp1 : p * p = (p * p - 1) + 1 := by omega
-        calc (p * p - 1) * (a / p ^ (2 * k + 1) + inert_cm.odd_sum p k a) + a / p ^ (2 * k + 1)
-          = (p * p - 1) * inert_cm.odd_sum p k a + ((p * p - 1) + 1) * (a / p ^ (2 * k + 1)) := by ring
-          _ = (p * p - 1) * inert_cm.odd_sum p k a + p * p * (a / p ^ (2 * k + 1)) := by rw [← hpp1]
+        calc (p * p - 1) * (a / p ^ (2k + 1) + inert_cm.odd_sum p k a) + a / p ^ (2k + 1)
+          = (p * p - 1) * inert_cm.odd_sum p k a + ((p * p - 1) + 1) * (a / p ^ (2k + 1)) := by ring
+          _ = (p * p - 1) * inert_cm.odd_sum p k a + p * p * (a / p ^ (2k + 1)) := by rw [← hpp1]
       omega
   have ht := htel L
   omega
@@ -330,26 +330,26 @@ import factorial
 -- THEOREM 2B (Real Lower Bound for Inert-CM Odd-Power Sum, `remark.pdf` item 2):
 --   sum_{j < L} (a / p^(2j+1)) - L <= v_p^odd(L, a)   in ℝ!
 + inert_cm.odd_lower_bound_real (p L a : ℕ) (hp : 2 ≤ p) :
-    (∑ j < L, (a : ℝ) / ((p ^ (2 * j + 1) : ℕ) : ℝ)) - (L : ℝ) ≤ (inert_cm.odd_sum p L a : ℝ)
+    (∑ j < L, (a : ℝ) / ((p ^ (2j + 1) : ℕ) : ℝ)) - (L : ℝ) ≤ (inert_cm.odd_sum p L a : ℝ)
   induction L with k ih
   · simp [inert_cm.odd_sum]
   · rw [succ_eq_add_one.nat]
     simp [inert_cm.odd_sum]
-    have hpk_pos : 0 < p ^ (2 * k + 1) := pow_pos.nat p (2 * k + 1) (by omega)
-    have hpk_rpos : (0 : ℝ) < ((p ^ (2 * k + 1) : ℕ) : ℝ)
-      have h1 : p ^ (2 * k + 1) = (p ^ (2 * k + 1) - 1) + 1 := by omega
-      rw [h1]; simp; linarith [cast_nonneg.real (p ^ (2 * k + 1) - 1)]
-    have hterm : (a : ℝ) / ((p ^ (2 * k + 1) : ℕ) : ℝ) - 1 ≤ ((a / p ^ (2 * k + 1) : ℕ) : ℝ)
-      have hdiv := div_add_mod.nat a (p ^ (2 * k + 1))
-      have hm := mod_lt.nat a (p ^ (2 * k + 1)) hpk_pos
-      have hlt_nat : a < p ^ (2 * k + 1) * (a / p ^ (2 * k + 1) + 1)
-        have hdist : p ^ (2 * k + 1) * (a / p ^ (2 * k + 1) + 1) = p ^ (2 * k + 1) * (a / p ^ (2 * k + 1)) + p ^ (2 * k + 1) := by ring
+    have hpk_pos : 0 < p ^ (2k + 1) := pow_pos.nat p (2k + 1) (by omega)
+    have hpk_rpos : (0 : ℝ) < ((p ^ (2k + 1) : ℕ) : ℝ)
+      have h1 : p ^ (2k + 1) = (p ^ (2k + 1) - 1) + 1 := by omega
+      rw [h1]; simp; linarith [cast_nonneg.real (p ^ (2k + 1) - 1)]
+    have hterm : (a : ℝ) / ((p ^ (2k + 1) : ℕ) : ℝ) - 1 ≤ ((a / p ^ (2k + 1) : ℕ) : ℝ)
+      have hdiv := div_add_mod.nat a (p ^ (2k + 1))
+      have hm := mod_lt.nat a (p ^ (2k + 1)) hpk_pos
+      have hlt_nat : a < p ^ (2k + 1) * (a / p ^ (2k + 1) + 1)
+        have hdist : p ^ (2k + 1) * (a / p ^ (2k + 1) + 1) = p ^ (2k + 1) * (a / p ^ (2k + 1)) + p ^ (2k + 1) := by ring
         omega
-      have hlt_r : (a : ℝ) ≤ ((p ^ (2 * k + 1) : ℕ) : ℝ) * (((a / p ^ (2 * k + 1) : ℕ) : ℝ) + 1)
-        have hle_nat : a ≤ p ^ (2 * k + 1) * (a / p ^ (2 * k + 1) + 1) := by omega
-        have hcast := (cast_le.real a (p ^ (2 * k + 1) * (a / p ^ (2 * k + 1) + 1))).mpr hle_nat
+      have hlt_r : (a : ℝ) ≤ ((p ^ (2k + 1) : ℕ) : ℝ) * (((a / p ^ (2k + 1) : ℕ) : ℝ) + 1)
+        have hle_nat : a ≤ p ^ (2k + 1) * (a / p ^ (2k + 1) + 1) := by omega
+        have hcast := (cast_le.real a (p ^ (2k + 1) * (a / p ^ (2k + 1) + 1))).mpr hle_nat
         simp at hcast
         linarith
-      have hdiv_le := (div_le_iff.real (a : ℝ) (((a / p ^ (2 * k + 1) : ℕ) : ℝ) + 1) ((p ^ (2 * k + 1) : ℕ) : ℝ) hpk_rpos).mpr (by linarith)
+      have hdiv_le := (div_le_iff.real (a : ℝ) (((a / p ^ (2k + 1) : ℕ) : ℝ) + 1) ((p ^ (2k + 1) : ℕ) : ℝ) hpk_rpos).mpr (by linarith)
       linarith
     linarith

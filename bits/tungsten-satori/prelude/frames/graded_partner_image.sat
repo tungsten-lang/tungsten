@@ -12,7 +12,7 @@ import frames.graded_saturation_image
       complex.mul (ccm_box.den g) (cmat.mul n (cuwa.frame_head n b H A) (X w) i j)=Y w i j
 
 + cuwa.partner_lift.image (E : ℂ → Prop) (F : frame_ring.base E) (n b k g h m l q : ℕ)
-    (len : n=b+(2*k+1)) (H A Z : ℕ → ℕ → ℂ)
+    (len : n=b+(2k+1)) (H A Z : ℕ → ℕ → ℂ)
     (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
     (eq : cmat.eq_on (k+1) (cuwa.frame_product n b H A) Z)
     (J Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) (fr : fher.frame E n n J) (s : ℝ)

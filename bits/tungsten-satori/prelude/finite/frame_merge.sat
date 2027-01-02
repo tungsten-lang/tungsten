@@ -5,7 +5,7 @@ import finite.detecting_rows
 
 + sqf.merge (k n m : ℕ) (A B : ℕ → ℕ → ℝ) (d e : ℝ) (h : sqf.frame k n A A d e)
     (p : sqf.frame k m B B d e)
-    (q : ∀ i < n, ∀ j < m, (finite_l2.dot k (A i) (B j))^2 = e) :
+    (q : ∀ i < n, ∀ j < m, (finite_l2.dot k (A i) (B j))² = e) :
     sqf.frame k (n+m) (fbi.stack n A B) (fbi.stack n A B) d e
   intro i hi j hj; unfold fbi.stack
   by_cases u : i < n
@@ -21,7 +21,7 @@ import finite.detecting_rows
 
 + sqf.check (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ)
     (h : ∀ i < n, finite_l2.dot k (A i) (A i) = a)
-    (p : ∀ i < n, ∀ j < n, i ≠ j → (finite_l2.dot k (A i) (A j))^2 = 1) :
+    (p : ∀ i < n, ∀ j < n, i ≠ j → (finite_l2.dot k (A i) (A j))² = 1) :
     sqf.frame k n A A (a^2-1) 1
   intro i hi j hj; unfold fp.unit; by_cases v : i = j
   · rw [v,h j hj,if_pos (by rfl)]; ring

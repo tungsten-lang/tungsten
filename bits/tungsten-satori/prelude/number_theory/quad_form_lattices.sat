@@ -66,16 +66,16 @@ import analysis.cm_isogeny_classes
   ring
 
 + qfl.b_odd (d : ℕ) (hd4 : d % 4 = 3) (Q : QuadForm) (hdisc : sernau.qf_disc Q = -(d : ℤ)) :
-    ∃ k : ℤ, Q.B = 2 * k + 1
+    ∃ k : ℤ, Q.B = 2k + 1
   unfold sernau.qf_disc at hdisc
   obtain ⟨q, hq⟩ := parity_quotient.int Q.B
   obtain h | h := hq
   · exfalso
     rw [h] at hdisc
     set t := Q.A * Q.C - q * q with ht
-    have e : (d : ℤ) = 4 * t := by rw [ht]; linarith
+    have e : (d : ℤ) = 4t := by rw [ht]; linarith
     set m := d / 4 with hm
-    have hd : d = 4 * m + 3 := by omega
+    have hd : d = 4m + 3 := by omega
     have hc : (d : ℤ) = 4 * (m : ℤ) + 3
       rw [hd]; simp
     omega
@@ -86,10 +86,10 @@ import analysis.cm_isogeny_classes
   have e : sqrt x * sqrt x = sqrt x ^ 2 := by ring
   rw [e, h]
 
-+ qfl.mul_half (a b : ℝ) (ha : a ≠ 0) : a * (b / (2 * a)) = b / 2
++ qfl.mul_half (a b : ℝ) (ha : a ≠ 0) : a * (b / (2a)) = b / 2
   field_simp
 
-+ qfl.omega_one (d : ℕ) (Q : QuadForm) (hA : 1 ≤ Q.A) (k : ℤ) (hk : Q.B = 2 * k + 1) :
++ qfl.omega_one (d : ℕ) (Q : QuadForm) (hA : 1 ≤ Q.A) (k : ℤ) (hk : Q.B = 2k + 1) :
     complex.mul (quad_c0 d) complex.one
       = complex.add (complex.mul (c_of_int (-k)) complex.one) (complex.mul (c_of_int Q.A) (sernau.tau_of_qf d Q))
   have hAr : ((Q.A : ℤ) : ℝ) ≠ 0
@@ -106,7 +106,7 @@ import analysis.cm_isogeny_classes
     rw [qfl.mul_half ((Q.A : ℤ) : ℝ) (sqrt (d : ℝ)) hAr]
 
 + qfl.omega_tau (d : ℕ) (Q : QuadForm) (hA : 1 ≤ Q.A) (hdisc : sernau.qf_disc Q = -(d : ℤ))
-    (k : ℤ) (hk : Q.B = 2 * k + 1) :
+    (k : ℤ) (hk : Q.B = 2k + 1) :
     complex.mul (quad_c0 d) (sernau.tau_of_qf d Q)
       = complex.add (complex.mul (c_of_int (-Q.C)) complex.one) (complex.mul (c_of_int (k + 1)) (sernau.tau_of_qf d Q))
   have hAr : ((Q.A : ℤ) : ℝ) ≠ 0
@@ -174,9 +174,9 @@ import analysis.cm_isogeny_classes
 -- The core computation: for Q' = Q ∘ [[p, q], [r, s]] (det 1) the point τ' = (B' + i√d)/(2A')
 -- satisfies (p + r τ) τ' = q + s τ.
 + qfl.act_core (d : ℕ) (A B C A2 B2 p q r s : ℤ) (hA : A ≠ 0) (hA2 : A2 ≠ 0)
-    (hdisc : B * B - 4 * A * C = -(d : ℤ)) (hdet : p * s - q * r = 1)
+    (hdisc : B * B - 4A * C = -(d : ℤ)) (hdet : p * s - q * r = 1)
     (hA2e : A2 = A * p * p + B * p * r + C * r * r)
-    (hB2e : B2 = 2 * A * p * q + B * (p * s + q * r) + 2 * C * r * s) :
+    (hB2e : B2 = 2A * p * q + B * (p * s + q * r) + 2C * r * s) :
     complex.mul (complex.add (complex.mul (c_of_int p) complex.one)
         (complex.mul (c_of_int r) (complex.mk ((B : ℝ) / (2 * (A : ℝ))) (sqrt (d : ℝ) / (2 * (A : ℝ))))))
         (complex.mk ((B2 : ℝ) / (2 * (A2 : ℝ))) (sqrt (d : ℝ) / (2 * (A2 : ℝ))))
@@ -184,11 +184,11 @@ import analysis.cm_isogeny_classes
         (complex.mul (c_of_int s) (complex.mk ((B : ℝ) / (2 * (A : ℝ))) (sqrt (d : ℝ) / (2 * (A : ℝ)))))
   have hd_nn : (0 : ℝ) ≤ (d : ℝ) := (cast_le.real 0 d).mpr (by omega)
   have h1 := qfl.sqrt_sq (d : ℝ) hd_nn
-  have hz : B * B + (d : ℤ) = 4 * A * C := by linarith
-  have hc : ((B * B + (d : ℤ) : ℤ) : ℝ) = ((4 * A * C : ℤ) : ℝ) := by rw [hz]
+  have hz : B * B + (d : ℤ) = 4A * C := by linarith
+  have hc : ((B * B + (d : ℤ) : ℤ) : ℝ) = ((4A * C : ℤ) : ℝ) := by rw [hz]
   have h2 : (B : ℝ) * (B : ℝ) + (d : ℝ) = 4 * (A : ℝ) * (C : ℝ)
     have hl : ((B * B + (d : ℤ) : ℤ) : ℝ) = (B : ℝ) * (B : ℝ) + (d : ℝ) := by ring
-    have hr : ((4 * A * C : ℤ) : ℝ) = 4 * (A : ℝ) * (C : ℝ) := by ring
+    have hr : ((4A * C : ℤ) : ℝ) = 4 * (A : ℝ) * (C : ℝ) := by ring
     linarith
   have hc3 : ((p * s - q * r : ℤ) : ℝ) = ((1 : ℤ) : ℝ) := by rw [hdet]
   have h3 : (p : ℝ) * (s : ℝ) - (q : ℝ) * (r : ℝ) = 1
@@ -369,14 +369,14 @@ import analysis.cm_isogeny_classes
 -- SECTION 4: UNIQUENESS OF THE REDUCED FORM
 -- ====================================================================================
 
-+ qfl.div_cancel (t x y : ℝ) (ht : t ≠ 0) (hx : x ≠ 0) (hy : y ≠ 0) (h : t / (2 * x) = t / (2 * y)) : x = y
-  have e1 : t / (2 * x) * (2 * x) = t := by field_simp
-  have e2 : t / (2 * y) * (2 * y) = t := by field_simp
++ qfl.div_cancel (t x y : ℝ) (ht : t ≠ 0) (hx : x ≠ 0) (hy : y ≠ 0) (h : t / (2x) = t / (2y)) : x = y
+  have e1 : t / (2x) * (2x) = t := by field_simp
+  have e2 : t / (2y) * (2y) = t := by field_simp
   rw [h] at e1
-  have hw : t / (2 * y) ≠ 0
+  have hw : t / (2y) ≠ 0
     intro h0; rw [h0] at e2; apply ht; linarith
-  have e3 : t / (2 * y) * (2 * (x - y)) = 0 := by linarith
-  obtain c | c := (mul_eq_zero.real (t / (2 * y)) (2 * (x - y))).mp e3
+  have e3 : t / (2y) * (2 * (x - y)) = 0 := by linarith
+  obtain c | c := (mul_eq_zero.real (t / (2y)) (2 * (x - y))).mp e3
   · exfalso; exact hw c
   · linarith
 
@@ -1039,7 +1039,7 @@ import analysis.cm_isogeny_classes
   rw [e] at ci
   omega
 
-+ qfl.idx_A (d n : ℕ) : (sernau.qf_of_idx d n).A = (((n / ((2 * d + 1) * d)) + 1 : ℕ) : ℤ)
++ qfl.idx_A (d n : ℕ) : (sernau.qf_of_idx d n).A = (((n / ((2d + 1) * d)) + 1 : ℕ) : ℤ)
   unfold sernau.qf_of_idx; simp
 
 -- The principal form has the smallest index among the reduced forms (it is the only reduced form
@@ -1057,24 +1057,24 @@ import analysis.cm_isogeny_classes
   have hi00 : i0 = 0
     by_contra hne
     obtain ⟨idx, hlt, hr, _⟩ := qfl.cnt_exists d (qfl.ridx d i0) 0 (by omega)
-    have hW : 0 < (2 * d + 1) * d
+    have hW : 0 < (2d + 1) * d
       have hd1 : 1 ≤ d := by omega
-      have k := mul_le_mul_of_nonneg_left.nat 1 d (2 * d + 1) hd1 (by omega)
+      have k := mul_le_mul_of_nonneg_left.nat 1 d (2d + 1) hd1 (by omega)
       omega
     have hA0 : (sernau.qf_of_idx d (qfl.ridx d i0)).A = 1
       rw [hf1]; simp
     rw [qfl.idx_A] at hA0
-    have hq0 : qfl.ridx d i0 / ((2 * d + 1) * d) = 0
-      have k : ((qfl.ridx d i0 / ((2 * d + 1) * d) + 1 : ℕ) : ℤ) = ((1 : ℕ) : ℤ) := by rw [hA0]; simp
+    have hq0 : qfl.ridx d i0 / ((2d + 1) * d) = 0
+      have k : ((qfl.ridx d i0 / ((2d + 1) * d) + 1 : ℕ) : ℤ) = ((1 : ℕ) : ℤ) := by rw [hA0]; simp
       have k2 := (cast_inj.int _ _).mp k
       omega
-    have hdm := div_add_mod.nat (qfl.ridx d i0) ((2 * d + 1) * d)
+    have hdm := div_add_mod.nat (qfl.ridx d i0) ((2d + 1) * d)
     rw [hq0] at hdm
-    have hml := mod_lt.nat (qfl.ridx d i0) ((2 * d + 1) * d) hW
-    have hidxW : idx < (2 * d + 1) * d
-      have k3 : (2 * d + 1) * d * 0 = 0 := by ring
+    have hml := mod_lt.nat (qfl.ridx d i0) ((2d + 1) * d) hW
+    have hidxW : idx < (2d + 1) * d
+      have k3 : (2d + 1) * d * 0 = 0 := by ring
       omega
-    have hq : idx / ((2 * d + 1) * d) = 0 := (div_mod_of_lt.nat idx ((2 * d + 1) * d) hidxW).1
+    have hq : idx / ((2d + 1) * d) = 0 := (div_mod_of_lt.nat idx ((2d + 1) * d) hidxW).1
     have hA : (sernau.qf_of_idx d idx).A = 1
       rw [qfl.idx_A, hq]; simp
     have e := qfl.reduced_A_one d hd4 (sernau.qf_of_idx d idx) hr hA

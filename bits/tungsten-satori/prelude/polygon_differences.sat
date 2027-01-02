@@ -4,24 +4,24 @@ import difference_table
 import polygon_coordinates
 
 -> dcb.forward (L : ℝ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ :=
-  if i+1 = j then min (min (2*L) (2*L-b i j)) (min L (u i))
-  else min (2*L) (2*L-b i j)
+  if i+1 = j then min (min (2L) (2L-b i j)) (min L (u i))
+  else min (2L) (2L-b i j)
 
 -> dcb.back (n : ℕ) (L : ℝ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ :=
-  if i = 0 ∧ j+1 = n then min (min 0 (-(b i j))) (min (-L) (u j-2*L))
+  if i = 0 ∧ j+1 = n then min (min 0 (-(b i j))) (min (-L) (u j-2L))
   else min 0 (-(b i j))
 
 -> dcb.matrix (n : ℕ) (L : ℝ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ :=
   if i < j then dcb.forward L u b i j else if j < i then dcb.back n L u b j i else 0
 
 -> dcb.room (n : ℕ) (L : ℝ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (i j : ℕ) : Prop :=
-  x i ≤ x j ∧ x j-x i ≤ 2*L ∧ b i j ≤ dhc.dist L x i j ∧
+  x i ≤ x j ∧ x j-x i ≤ 2L ∧ b i j ≤ dhc.dist L x i j ∧
   (i+1 = j → x j-x i ≤ L ∧ x j-x i ≤ u i) ∧
-  (i = 0 → j+1 = n → L ≤ x j-x i ∧ 2*L-(x j-x i) ≤ u j)
+  (i = 0 → j+1 = n → L ≤ x j-x i ∧ 2L-(x j-x i) ≤ u j)
 
 + dcb.upper (L : ℝ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (i j : ℕ) :
     x j-x i ≤ dcb.forward L u b i j ↔
-      x j-x i ≤ 2*L ∧ b i j ≤ 2*L-(x j-x i) ∧ (i+1 = j → x j-x i ≤ L ∧ x j-x i ≤ u i)
+      x j-x i ≤ 2L ∧ b i j ≤ 2L-(x j-x i) ∧ (i+1 = j → x j-x i ≤ L ∧ x j-x i ≤ u i)
   unfold dcb.forward
   by_cases e : i+1 = j
   · rw [if_pos e,le_min_iff.real,le_min_iff.real,le_min_iff.real]
@@ -35,7 +35,7 @@ import polygon_coordinates
 
 + dcb.lower (n : ℕ) (L : ℝ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (i j : ℕ) :
     x i-x j ≤ dcb.back n L u b i j ↔
-      x i ≤ x j ∧ b i j ≤ x j-x i ∧ (i = 0 → j+1 = n → L ≤ x j-x i ∧ 2*L-(x j-x i) ≤ u j)
+      x i ≤ x j ∧ b i j ≤ x j-x i ∧ (i = 0 → j+1 = n → L ≤ x j-x i ∧ 2L-(x j-x i) ≤ u j)
   unfold dcb.back
   by_cases e : i = 0 ∧ j+1 = n
   · rw [if_pos e,le_min_iff.real,le_min_iff.real,le_min_iff.real]

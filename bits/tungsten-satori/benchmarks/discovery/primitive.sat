@@ -14,7 +14,7 @@
 
 + problem.nonlinear_separator :
     ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
-      (∀ x y : ℚ, p (x+k^2*y) - y = u x y * (x^2-3) + v x y * (y^2-3)) ∧ 0 < k
+      (∀ x y : ℚ, p (x+k²*y) - y = u x y * (x^2-3) + v x y * (y^2-3)) ∧ 0 < k
 
 + problem.excluded_separator :
     ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,

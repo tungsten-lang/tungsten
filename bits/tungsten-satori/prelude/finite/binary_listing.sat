@@ -44,7 +44,7 @@ import sum_support
         · rw [if_neg (by intro s; exact v (u l hl j hj s.symm)),if_neg v]; ring
       rw [f]; linarith
     · have f : sel.multiplicity m T i = 0
-        apply sum_below.eq_zero.real; intro j hj; rw [if_neg (by intro e; exact a ⟨j,hj,e.symm⟩)]
+        apply sum_below.eq_zero.real; intro j hj; rw [fp.unit,if_neg (by intro e; exact a ⟨j,hj,e.symm⟩)]
       rw [f]; obtain e | e := b i hi <;> linarith
   have y := sel.transfer n m T (by intro j hj; exact (g j hj).1) (fun i => 1)
   have w : (∑ i < n, sel.multiplicity m T i*1) = ∑ i < n, sel.multiplicity m T i

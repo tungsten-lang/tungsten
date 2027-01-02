@@ -13,7 +13,7 @@ import rh.pencil_saturated_sample
   rw [n] at t
   have l := h.2.1.1.1.2.2.1 w g
   rw [h.2.1.1.1.1 w g] at l
-  have a : (P.B.len w)^2≤(P.B.len g)^2+2*P.X.contact i (yx.third P v) g+(P.U.len (yx.third P v))^2
+  have a : (P.B.len w)²≤(P.B.len g)²+2*P.X.contact i (yx.third P v) g+(P.U.len (yx.third P v))²
     linarith [b.2.1,q.2.2 w b.1,sq_nonneg.real (P.B.dist w g-P.U.len (yx.third P v))]
   rw [tx.len _ h.1 _ _ (by linarith),e] at p
   refine ⟨e,?_⟩

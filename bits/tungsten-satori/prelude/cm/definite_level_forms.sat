@@ -892,7 +892,7 @@ private + df_block_pairing_expand (k : ℕ) (M : ℕ → ℕ → ℂ) (x y : ℕ
     intro m c; induction m with q ihq
     · rw [sum_below_zero, cast_zero.real]; ring
     · rw [succ_eq_add_one.nat, sum_below_succ, ihq, cast_add.real, cast_one.real]; ring
-  have htot : (∑ g1 < C, ∑ g2 < C, B * B) = ((C : ℝ) * B) ^ 2 := by
+  have htot : (∑ g1 < C, ∑ g2 < C, B * B) = ((C : ℝ) * B)² := by
     have h1 : (∑ g1 < C, ∑ g2 < C, B * B) = ∑ _ < C, (C : ℝ) * (B * B) := by
       apply df_sum_below_congr; intro _ _; exact hconst C (B * B)
     rw [h1, hconst]; ring

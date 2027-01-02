@@ -57,7 +57,7 @@ import cm.column_residue_kernel
 -- The extra column and tame conditions may be imposed by taking a subgroup.
 -> SplitPrincipalPlaces.fixes_stacked_rows (V : SplitPrincipalPlaces) (n e : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e n) (K : (ℂ → ℝ) → Mat n n) : Prop :=
   (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_int w n (K w)) ∧ ∀ k<V.count, ∀ j<n,
-    let w := V.place k in cmat.congruent_products (e+n) n w ((1/(V.prime k : ℝ))^2) (cmat.stack_uniformizer e (s w) (complex.conj piG)) (K w) cmat.id j
+    let w := V.place k in cmat.congruent_products (e+n) n w ((1/(V.prime k : ℝ))²) (cmat.stack_uniformizer e (s w) (complex.conj piG)) (K w) cmat.id j
 
 + SplitPrincipalPlaces.stacked_trace_divides (V : SplitPrincipalPlaces) (n e d N : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e n) (G K : (ℂ → ℝ) → Mat n n) (U : Mat n n)
     (split : V.at_split d N piG) (rows : V.fixes_stacked_rows n e piG s K)
@@ -112,7 +112,7 @@ import cm.column_residue_kernel
     (s : (ℂ → ℝ) → Mat e (B.large)) (K : (ℂ → ℝ) → Mat (B.large) (B.large)) : Prop :=
   V.fixes_stacked_rows B.large e piG s K ∧ cm_adelic.left_unitary B.large K ∧
     (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w B.large (K w)) ∧ ∀ j<B.large, (∀ t<B.columns, B.fixed t≠j) → ∀ i<B.large,
-      (∀ k<V.count, V.place k (complex.sub (K (V.place k) i j) (cmat.id i j))≤(1/(V.prime k : ℝ))^2) ∧
+      (∀ k<V.count, V.place k (complex.sub (K (V.place k) i j) (cmat.id i j))≤(1/(V.prime k : ℝ))²) ∧
       (∀ k<Q.count, Q.place k (complex.sub (K (Q.place k) i j) (cmat.id i j))<1)
 
 + DividedBlock.identity_row_level (B : DividedBlock) (V : SplitPrincipalPlaces) (Q : TamePlaceList) (e d N : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → Mat e (B.large))
@@ -156,7 +156,7 @@ import cm.column_residue_kernel
 
 -> SplitPrincipalPlaces.square_level (V : SplitPrincipalPlaces) (n : ℕ) (K : (ℂ → ℝ) → Mat n n) : Prop :=
   cm_adelic.left_unitary n K ∧ (∀ w : ℂ → ℝ, cfin_place w → cmat.is_val_gl w n (K w)) ∧
-    ∀ k<V.count, ∀ i<n, ∀ j<n, V.place k (complex.sub (K (V.place k) i j) (cmat.id i j))≤(1/(V.prime k : ℝ))^2
+    ∀ k<V.count, ∀ i<n, ∀ j<n, V.place k (complex.sub (K (V.place k) i j) (cmat.id i j))≤(1/(V.prime k : ℝ))²
 
 + SplitPrincipalPlaces.square_level_rows (V : SplitPrincipalPlaces) (n d N : ℕ) (piG : ℂ) (split : V.at_split d N piG) :
     V.square_level n (fun _ => cmat.id) ∧ ∀ K : (ℂ → ℝ) → Mat n n, V.square_level n K →

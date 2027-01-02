@@ -160,12 +160,12 @@ import sum_range
   have scaled : a*((u+v)*z) = a*(u*x+v*y) := by rw [hz]
   linarith
 
-+ convex_interval.square.real (lo hi : ℝ) : convex_interval.real lo hi (fun x => x^2)
++ convex_interval.square.real (lo hi : ℝ) : convex_interval.real lo hi (fun x => x²)
   unfold convex_interval.real
   intro x y z a b hx0 hx1 hy0 hy1 ha hb hab hz
   have center : z*((a+b)*z) = z*(a*x+b*y) := by rw [hz]
-  have left := mul_nonneg.real a ((x-z)^2) ha (by nlinarith)
-  have right := mul_nonneg.real b ((y-z)^2) hb (by nlinarith)
+  have left := mul_nonneg.real a ((x-z)²) ha (by nlinarith)
+  have right := mul_nonneg.real b ((y-z)²) hb (by nlinarith)
   nlinarith
 
 + convex_interval.affine.rat (lo hi a b : ℚ) : convex_interval.rat lo hi (fun x => a*x+b)
@@ -180,10 +180,10 @@ import sum_range
   have scaled : a*((u+v)*z) = a*(u*x+v*y) := by rw [hz]
   linarith
 
-+ convex_interval.square.rat (lo hi : ℚ) : convex_interval.rat lo hi (fun x => x^2)
++ convex_interval.square.rat (lo hi : ℚ) : convex_interval.rat lo hi (fun x => x²)
   unfold convex_interval.rat
   intro x y z a b hx0 hx1 hy0 hy1 ha hb hab hz
   have center : z*((a+b)*z) = z*(a*x+b*y) := by rw [hz]
-  have left := mul_nonneg.rat a ((x-z)^2) ha (by nlinarith)
-  have right := mul_nonneg.rat b ((y-z)^2) hb (by nlinarith)
+  have left := mul_nonneg.rat a ((x-z)²) ha (by nlinarith)
+  have right := mul_nonneg.rat b ((y-z)²) hb (by nlinarith)
   nlinarith

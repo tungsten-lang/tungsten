@@ -4,23 +4,23 @@
 import arith
 
 + quadscale.le (v a b : ℝ) (na : 0≤a) (nb : 0≤b)
-    (h : ∀ t : ℝ, 0≤t → 2*t*v≤(t*a)^2+b^2) : v≤a*b
+    (h : ∀ t : ℝ, 0≤t → 2t*v≤(t*a)²+b²) : v≤a*b
   by_contra bad
   have pos : 0<v := by linarith [mul_nonneg.real _ _ na nb]
   by_cases z : a=0
-  · have d : 0<b^2+1 := by nlinarith
-    have q := h ((b^2+1)/v) (by linarith [div_pos.real _ _ d pos])
-    have e : (b^2+1)/v*v=b^2+1 := by field_simp <;> linarith
+  · have d : 0<b²+1 := by nlinarith
+    have q := h ((b²+1)/v) (by linarith [div_pos.real _ _ d pos])
+    have e : (b²+1)/v*v=b²+1 := by field_simp <;> linarith
     rw [z] at q;nlinarith
-  have p : 0<a^2 := by nlinarith
+  have p : 0<a² := by nlinarith
   set t := v/a^2 with et
   have pt : 0<t := by rw [et];exact div_pos.real _ _ pos p
-  have e : t*a^2=v := by rw [et];field_simp <;> linarith
+  have e : t*a²=v := by rw [et];field_simp <;> linarith
   have l : b<t*a
     by_contra no
     have c := mul_le_mul_of_nonneg_right.real (t*a) b a (by linarith) na
     nlinarith
-  have w : (t*a)^2≤b^2
-    have f : t*(t*a^2)=t*v := by rw [e]
+  have w : (t*a)²≤b²
+    have f : t*(t*a²)=t*v := by rw [e]
     nlinarith [h t (by linarith)]
   nlinarith

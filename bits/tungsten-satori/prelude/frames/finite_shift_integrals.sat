@@ -31,14 +31,14 @@ import frames.covered_window_packing
     exact ⟨s,fun t ht x y cx cy => q t ht x y cx.1 cy.1⟩
   rw [e];apply ltest.mean.agree;apply AmpRule.rescale.transport R c
   intro ε hp
-  set δ := ε/(8*K) with hd
+  set δ := ε/(8K) with hd
   have dp : 0<δ := by rw [hd];exact div_pos.real _ _ hp (by linarith)
   obtain ⟨i,hi⟩ := packing.uniform_test.transport C D E T f g iso.forward iso.reflect eq lhs ug δ dp
   obtain ⟨j,hj⟩ := packing.uniform_test.transport C D E U g f iso.backward iso.reverse right rhs tf δ dp
   refine ⟨i+j,?_⟩;intro t ht
   have cmp := packing.windowed.compare C A D E R h sym t K (d t) T U f g δ dp (hi t (by omega)) (hj t (by omega))
   have q : ∀ x, complex.sub x complex.zero=x := by intro x;ring
-  have v : δ*(8*K)=ε := by rw [hd,mul_div_cancel.real _ _ (by linarith)]
+  have v : δ*(8K)=ε := by rw [hd,mul_div_cancel.real _ _ (by linarith)]
   rw [q];linarith
 
 

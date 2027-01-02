@@ -21,7 +21,7 @@ import matching_floor_minimum
     exact mxp.bracket _ mfl.curve mfl.pos mkc.sep 22 26 33 (by decide) (by decide) (by decide) mfl.first e mfl.last _ (mkc.at k a) q
   linarith [mkc.below]
 
-+ mfl.inner : ∀ k < 33, 23 ≤ k → (mfl.cost (k:ℝ))^310 < (k:ℝ)^571
++ mfl.inner : ∀ k < 33, 23 ≤ k → (mfl.cost (k:ℝ))³¹⁰ < (k:ℝ)⁵⁷¹
   decide
 
 + mfl.low : ((571:ℕ):ℝ)/((310:ℕ):ℝ) < mkc.opt

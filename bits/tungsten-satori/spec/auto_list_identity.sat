@@ -4,7 +4,7 @@
   | x :: xs => x+items.nat xs
 -> twice.nat : list ℕ → ℕ
   | [] => 0
-  | x :: xs => 2*x+twice.nat xs
+  | x :: xs => 2x+twice.nat xs
 -> weighted.nat (c : ℕ) : list ℕ → ℕ
   | [] => 0
   | x :: xs => c*x+weighted.nat c xs
@@ -48,7 +48,7 @@
   | x :: xs => x+items.int xs
 -> twice.int : list ℤ → ℤ
   | [] => 0
-  | x :: xs => 2*x+twice.int xs
+  | x :: xs => 2x+twice.int xs
 -> weighted.int (c : ℤ) : list ℤ → ℤ
   | [] => 0
   | x :: xs => c*x+weighted.int c xs
@@ -92,7 +92,7 @@
   | x :: xs => x+items.rat xs
 -> twice.rat : list ℚ → ℚ
   | [] => 0
-  | x :: xs => 2*x+twice.rat xs
+  | x :: xs => 2x+twice.rat xs
 -> weighted.rat (c : ℚ) : list ℚ → ℚ
   | [] => 0
   | x :: xs => c*x+weighted.rat c xs
@@ -136,7 +136,7 @@
   | x :: xs => x+items.real xs
 -> twice.real : list ℝ → ℝ
   | [] => 0
-  | x :: xs => 2*x+twice.real xs
+  | x :: xs => 2x+twice.real xs
 -> weighted.real (c : ℝ) : list ℝ → ℝ
   | [] => 0
   | x :: xs => c*x+weighted.real c xs
@@ -187,7 +187,7 @@
   | x :: xs => fst x*snd x^2+data_energy xs
 -> pair_energy (x : ℚ × ℚ) : list (ℚ × ℚ) → ℚ
   | [] => 0
-  | y :: ys => fst x*fst y*(snd x+snd y)^2+pair_energy x ys
+  | y :: ys => fst x*fst y*(snd x+snd y)²+pair_energy x ys
 -> tensor_energy (ys : list (ℚ × ℚ)) : list (ℚ × ℚ) → ℚ
   | [] => 0
   | x :: xs => pair_energy x ys+tensor_energy ys xs

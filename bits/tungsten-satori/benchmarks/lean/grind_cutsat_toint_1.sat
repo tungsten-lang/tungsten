@@ -40,7 +40,7 @@
   omega
 + grind_cutsat_toint_1_62 (a b : ℕ) (ha : a < 15) (hb : b < 15) : a = 0 → b = 1 → (a + b) % 15 > 2 → False := by intros; omega
 + grind_cutsat_toint_1_65 (a b c : ℕ) (ha : a < 4294967296) (hb : b < 4294967296) (hc : c < 4294967296) :
-    (2*4294967296 - a - c) % 4294967296 > 1 → (a + 2*b) % 4294967296 = 0 → (4294967296 - c + 2*b) % 4294967296 = 0 → False
+    (2*4294967296 - a - c) % 4294967296 > 1 → (a + 2b) % 4294967296 = 0 → (4294967296 - c + 2b) % 4294967296 = 0 → False
   intros; omega
 + grind_cutsat_toint_1_71 (a b : ℕ) (ha : a < 15) (hb : b < 15) : a = 0 → b = 1 → (a + b) % 15 = 1 := by intros; omega
 + grind_cutsat_toint_1_74 (a b : ℕ) (ha : a < 2) (hb : b < 2) : (a + b) % 2 ≠ 0 → (a + b) % 2 ≠ 1 → False := by intros; omega

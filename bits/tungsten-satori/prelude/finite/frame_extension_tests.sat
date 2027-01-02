@@ -18,11 +18,11 @@ import finite.equiangular_completion
   obtain u | u := (mul_eq_zero.real _ _).mp z <;> linarith
 
 + fqm.signs (k n : ℕ) (y : 2*(n+1) = k*(k+1)) (a : ℝ) (A : ℕ → ℕ → ℝ)
-    (p : 0 < a) (z : a^2 = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1)
+    (p : 0 < a) (z : a² = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1)
     (i j : ℕ) (hi : i < n) (hj : j < n) :
     (fqm.scale k a*finite_l2.dot k (A i) (A j)-fop.form k n A (A i) (A j))^2 = 1
   obtain ⟨v,g⟩ := fqm.complete k n y a A p z h
-  have b : ∀ t < n, (finite_l2.dot k v (A t))^2 = 1
+  have b : ∀ t < n, (finite_l2.dot k v (A t))² = 1
     intro t ht; have w := g.2.2.2.2 n (by omega) t (by omega)
     rw [fbi.more,if_pos (by rfl),if_neg (by omega),fp.unit,if_neg (by omega)] at w; linarith
   rw [←fqm.test k n a A v g]

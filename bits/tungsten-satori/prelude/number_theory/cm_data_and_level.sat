@@ -86,7 +86,7 @@ private + dl_mod_mod_left (x a b : ℕ) (ha : 0 < a) (hb : 0 < b) : x % (a * b) 
   rw [add_mul_mod.nat] at h2; exact h2.symm
 
 private + dl_mod_mod_right (x a b : ℕ) (ha : 0 < a) (hb : 0 < b) : x % (a * b) % b = x % b
-  have hc : a * b = b * a := by ring
+  have hc : a * b = ba := by ring
   rw [hc]; exact dl_mod_mod_left x b a hb ha
 
 private + dl_exp_le_exp (a b : ℝ) : exp a ≤ exp b ↔ a ≤ b
@@ -583,29 +583,29 @@ private + dl_rpow_one (x : ℝ) (hx : 0 < x) : rpow x 1 = x
     cm_splitting_unit N1 = complex.mul (zeta_q N1) (complex.conj (cm_splitting_unit N1))
   unfold cm_splitting_unit
   set m := N1 / 4 with hm_def
-  have hN1_4m : N1 = 4 * m := by
+  have hN1_4m : N1 = 4m := by
     have hdm := div_add_mod.nat N1 4
     have hm0 : N1 % 4 = 0 := (dl_dvd_iff_mod_zero 4 N1 (by decide)).mp h4
     omega
   have hm_pos : 1 ≤ m := by omega
-  have hzeta_half : cpow_nat (zeta_q N1) (2 * m) = complex.neg complex.one := by
-    have hsq : complex.mul (cpow_nat (zeta_q N1) (2 * m)) (cpow_nat (zeta_q N1) (2 * m)) = complex.one := by
+  have hzeta_half : cpow_nat (zeta_q N1) (2m) = complex.neg complex.one := by
+    have hsq : complex.mul (cpow_nat (zeta_q N1) (2m)) (cpow_nat (zeta_q N1) (2m)) = complex.one := by
       rw [← cpow_nat.add]
-      have h4m : 2 * m + 2 * m = N1 := by omega
+      have h4m : 2m + 2m = N1 := by omega
       rw [h4m]; exact zeta_q.pow_eq_one N1 hN1
-    have hfac : complex.mul (complex.sub (cpow_nat (zeta_q N1) (2 * m)) complex.one)
-                            (complex.add (cpow_nat (zeta_q N1) (2 * m)) complex.one) = complex.zero := by
-      have hd : complex.mul (complex.sub (cpow_nat (zeta_q N1) (2 * m)) complex.one)
-                            (complex.add (cpow_nat (zeta_q N1) (2 * m)) complex.one) =
-          complex.sub (complex.mul (cpow_nat (zeta_q N1) (2 * m)) (cpow_nat (zeta_q N1) (2 * m))) complex.one := by ring
+    have hfac : complex.mul (complex.sub (cpow_nat (zeta_q N1) (2m)) complex.one)
+                            (complex.add (cpow_nat (zeta_q N1) (2m)) complex.one) = complex.zero := by
+      have hd : complex.mul (complex.sub (cpow_nat (zeta_q N1) (2m)) complex.one)
+                            (complex.add (cpow_nat (zeta_q N1) (2m)) complex.one) =
+          complex.sub (complex.mul (cpow_nat (zeta_q N1) (2m)) (cpow_nat (zeta_q N1) (2m))) complex.one := by ring
       rw [hd, hsq, complex.sub_self]
     obtain h1 | h2 := dl_mul_eq_zero _ _ hfac
     · exfalso
-      have heq1 : cpow_nat (zeta_q N1) (2 * m) = cpow_nat (zeta_q N1) 0 := by rw [dl_cpow_zero]; exact dl_eq_of_sub_zero _ _ h1
-      have h0 := zeta_q.pow_inj N1 hN1 (2 * m) 0 (by omega) (by omega) heq1; omega
+      have heq1 : cpow_nat (zeta_q N1) (2m) = cpow_nat (zeta_q N1) 0 := by rw [dl_cpow_zero]; exact dl_eq_of_sub_zero _ _ h1
+      have h0 := zeta_q.pow_inj N1 hN1 (2m) 0 (by omega) (by omega) heq1; omega
     · apply dl_eq_of_sub_zero
-      have hd : complex.sub (cpow_nat (zeta_q N1) (2 * m)) (complex.neg complex.one) =
-          complex.add (cpow_nat (zeta_q N1) (2 * m)) complex.one := by ring
+      have hd : complex.sub (cpow_nat (zeta_q N1) (2m)) (complex.neg complex.one) =
+          complex.add (cpow_nat (zeta_q N1) (2m)) complex.one := by ring
       rw [hd]; exact h2
   have hcn : ∀ z : ℂ, complex.conj (complex.neg z) = complex.neg (complex.conj z) := fun z => by unfold complex.conj complex.neg; simp; congr; ring
   have hconj_sub : complex.conj (complex.sub (zeta_q N1) complex.one) = complex.sub (complex.conj (zeta_q N1)) complex.one := by
@@ -632,8 +632,8 @@ private + dl_rpow_one (x : ℝ) (hx : 0 < x) : rpow x 1 = x
     apply dl_mul_cancel_left (cpow_nat (zeta_q N1) m) _ _ hnz
     rw [hzm_mul_conj]
     have h1 : complex.mul (cpow_nat (zeta_q N1) m) (complex.neg (cpow_nat (zeta_q N1) m)) =
-        complex.neg (cpow_nat (zeta_q N1) (2 * m)) := by
-      have h2m : 2 * m = m + m := by omega
+        complex.neg (cpow_nat (zeta_q N1) (2m)) := by
+      have h2m : 2m = m + m := by omega
       rw [h2m, cpow_nat.add]; ring
     rw [h1, hzeta_half]; ring
   rw [complex.conj_mul, hconj_pow m, hconj_sub, hzm_conj]
@@ -1541,7 +1541,7 @@ private + dl_nat_le_of_cast_le (a b : ℕ) (h : (a : ℝ) ≤ (b : ℝ)) : a ≤
 -- Concrete `Data` predicate over `E = ℚ(√-d)(ζ_{N₁})` (`AdmissibleData.lean:22-45`):
 prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop) :=
   params : cm_params N0 d
-  c_P_ge : ((2 * d + 6 + N0 : ℕ) : ℝ) + cm_phi0_deriv_log_sum N0 ≤ c_P
+  c_P_ge : ((2d + 6 + N0 : ℕ) : ℝ) + cm_phi0_deriv_log_sum N0 ≤ c_P
   logB_pos : 0 < logB
   s_le : (s : ℝ) ≤ 32 * logX
   scale_c : (1000000 : ℝ) * (1000000 : ℝ) * c_P ≤ log logB
@@ -1556,7 +1556,7 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
   m_pow : ∃ e : ℕ, m = 2 ^ (e + 1) ∧ s = (e + 1) * 22
   r_pow : ∃ e : ℕ, r = 3 ^ (e + 1)
   thick_eq_neg_one_mod : ∀ v : ℕ, thick v → v < cm_N1 N0 s ∧ zmod.is_unit (cm_N1 N0 s) v ∧ (v + 1) % (N0 * 3 ^ (cm_log3 s + 5)) = 0
-  three_term : ∀ i j : ℕ, 0 < i → i < j → j ≤ 324 * s →
+  three_term : ∀ i j : ℕ, 0 < i → i < j → j ≤ 324s →
     ∀ v1 v2 v3 : ℕ, thick v1 → thick v2 → thick v3 →
     (v2 ^ j * v1 ^ i) % (2 ^ (s + 1)) = (v3 ^ i * v1 ^ j) % (2 ^ (s + 1)) → v2 % (2 ^ (s + 1)) = v1 % (2 ^ (s + 1))
   g0_prime : is_prime_nat g0
@@ -1576,11 +1576,11 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
 -- Concrete derived ranks, rounding, weights, row parameter, and level target (`AdmissibleData.lean:69-135`, `IndexTypes.lean:126-135`):
 -> cm_data.f (N0 s : ℕ) : ℕ := euler_totient (cm_N1 N0 s)
 -> cm_data.k (r m : ℕ) : ℕ := r + 1 - m
--> cm_data.t (r : ℕ) : ℕ := 5 * r
+-> cm_data.t (r : ℕ) : ℕ := 5r
 -> cm_data.h2 (r : ℕ) : ℕ := r ^ 8
--> cm_data.h (r : ℕ) : ℕ := 2 * r ^ 8
--> cm_data.reduced_half_gap (r : ℕ) : ℕ := r ^ 8 - (5 * r + 1) / 2
--> cm_data.n_rank (r m j : ℕ) : ℕ := (r + 1 - m) + j * (5 * r + 1)
+-> cm_data.h (r : ℕ) : ℕ := 2r⁸
+-> cm_data.reduced_half_gap (r : ℕ) : ℕ := r ^ 8 - (5r + 1) / 2
+-> cm_data.n_rank (r m j : ℕ) : ℕ := (r + 1 - m) + j * (5r + 1)
 -> cm_data.pos_rank (r m j : ℕ) : ℕ := (r + 1 - m) + j - 1
 -> cm_data.g_prod (g0 g1 : ℕ) : ℕ := g0 * g1
 
@@ -1599,12 +1599,12 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
   (cm_data.a N0 s logX logB : ℝ) / (if thick v then exp logX else exp logX1)
 
 -> cm_data.w (N0 s : ℕ) (logX logB logX1 : ℝ) (r : ℕ) (thick : ℕ → Prop) (j v : ℕ) : ℕ :=
-  (if thick v then cm_data.b1 N0 s logX logB else cm_data.b2 N0 s logX logB logX1) + j * (2 * r ^ 8) + r ^ 8
+  (if thick v then cm_data.b1 N0 s logX logB else cm_data.b2 N0 s logX logB logX1) + j * (2r⁸) + r⁸
 
 -> cm_data.row_param (N0 s : ℕ) (logX logB logX1 : ℝ) (r m : ℕ) (thick : ℕ → Prop) (v i : ℕ) : ℤ :=
   if i + 1 < cm_data.k r m
   then ((cm_data.k r m / 2 : ℕ) : ℤ) - 1 - (i : ℤ)
-  else ((r ^ 8 : ℕ) : ℤ) - ((cm_data.w N0 s logX logB logX1 r thick (i + 2 - cm_data.k r m) v : ℕ) : ℤ)
+  else ((r⁸ : ℕ) : ℤ) - ((cm_data.w N0 s logX logB logX1 r thick (i + 2 - cm_data.k r m) v : ℕ) : ℤ)
 
 -> cm_data.log_level_target (N0 d s m g0 g1 : ℕ) (logX logB logX1 : ℝ) (thick : ℕ → Prop) : ℝ :=
   (m : ℝ) * ((∑ v < cm_N1 N0 s, if zmod.is_unit (cm_N1 N0 s) v then log (cm_data.nominal_weight N0 s logX logB logX1 thick v) else 0) / (euler_totient (cm_N1 N0 s) : ℝ))
@@ -1675,7 +1675,7 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
 
 + cm_data.rank_ineqs (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
     (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
-    10000 ≤ m ∧ 100 * m ≤ cm_data.k r m ∧ cm_data.k r m + cm_data.t r + 1 ≤ cm_data.h2 r ∧
+    10000 ≤ m ∧ 100m ≤ cm_data.k r m ∧ cm_data.k r m + cm_data.t r + 1 ≤ cm_data.h2 r ∧
     cm_data.k r m + m = r + 1
   have hsc := cm_data.scales_basic N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
   have hlX : (64000000 : ℝ) * (1000000 : ℝ) ≤ logX := hsc.2.2.2.2.2.2.2.1
@@ -1684,8 +1684,8 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
     have h1 := dl_le_exp (logX / 2)
     have h2 := hD.m_lo
     linarith
-  have h101m_le_r : 101 * m ≤ r := by
-    apply dl_nat_le_of_cast_le (101 * m) r
+  have h101m_le_r : 101m ≤ r := by
+    apply dl_nat_le_of_cast_le (101m) r
     rw [cast_mul.real]
     have h202 : (202 : ℝ) ≤ exp 202 := dl_le_exp 202
     have h1 : (101 : ℝ) * (m : ℝ) ≤ 202 * exp (logX / 2) := by linarith [hD.m_hi]
@@ -1695,16 +1695,16 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
     have h4 : exp (202 + logX / 2) ≤ exp (5 * logX) := (dl_exp_le_exp _ _).mpr (by linarith)
     linarith [hD.r_lo]
   have hk_eq : cm_data.k r m + m = r + 1 := by unfold cm_data.k; omega
-  have h100m : 100 * m ≤ cm_data.k r m := by unfold cm_data.k; omega
+  have h100m : 100m ≤ cm_data.k r m := by unfold cm_data.k; omega
   have hr_ge : 10000 ≤ r := by omega
   have hkt : cm_data.k r m + cm_data.t r + 1 ≤ cm_data.h2 r := by
     unfold cm_data.k cm_data.t cm_data.h2
-    have hr2 : r ^ 2 ≤ r ^ 8 := by
+    have hr2 : r² ≤ r⁸ := by
       have h8 : (8 : ℕ) = 2 + 6 := by decide
       rw [h8, pow_add.nat]
-      have h6 : 1 ≤ r ^ 6 := by have h := pow_pos.nat r 6 (by omega); omega
+      have h6 : 1 ≤ r⁶ := by have h := pow_pos.nat r 6 (by omega); omega
       nlinarith
-    have hsq : r ^ 2 = r * r := by have h2 : (2 : ℕ) = 1 + 1 := rfl; rw [h2, pow_succ.nat, pow_one.nat]
+    have hsq : r² = r * r := by have h2 : (2 : ℕ) = 1 + 1 := rfl; rw [h2, pow_succ.nat, pow_one.nat]
     have hkr : r + 1 - m ≤ r := by omega
     nlinarith
   exact ⟨hm_ge, h100m, hkt, hk_eq⟩
@@ -1712,7 +1712,7 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
 -- Tower degree `cm_tower_deg s`, `f = φ(N₁)`, `N₁`, and `M_ω` bounds (`Magnitudes.lean:148-156`, `ChosenPlaceLevels.lean:92`):
 + cm_data.two_pow_s_eq_m_pow_22 (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
     (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
-    2 ^ s = m ^ 22
+    2 ^ s = m²²
   obtain ⟨e, hm, hs⟩ := hD.m_pow
   rw [hm, hs, dl_npow_pow]
 
@@ -1732,13 +1732,13 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
     have h11 : 11 * logX = ((22 : ℕ) : ℝ) * (logX / 2) := by rw [hc22r]; ring
     rw [h11, exp_nat_mul (logX / 2) 22]
     exact dl_rpow_nat_le (exp (logX / 2)) (m : ℝ) 22 (exp_nonneg _) hD.m_lo
-  have h2s_hi : ((2 ^ s : ℕ) : ℝ) ≤ ((2 ^ 22 : ℕ) : ℝ) * exp (11 * logX) := by
+  have h2s_hi : ((2 ^ s : ℕ) : ℝ) ≤ ((2²² : ℕ) : ℝ) * exp (11 * logX) := by
     rw [h2s_eq, dl_cast_pow_real]
     have h1 := dl_rpow_nat_le (m : ℝ) (2 * exp (logX / 2)) 22 (cast_nonneg.real m) hD.m_hi
     rw [dl_rpow_nat_mul 2 (exp (logX / 2)) 22, ← exp_nat_mul (logX / 2) 22] at h1
     have hc22r : ((22 : ℕ) : ℝ) = 22 := by norm_num
     have h11 : ((22 : ℕ) : ℝ) * (logX / 2) = 11 * logX := by rw [hc22r]; ring
-    have hc22 : ((2 ^ 22 : ℕ) : ℝ) = (2 : ℝ) ^ 22 := dl_cast_pow_real 2 22
+    have hc22 : ((2²² : ℕ) : ℝ) = (2 : ℝ)²² := dl_cast_pow_real 2 22
     rw [h11, ← hc22] at h1; exact h1
   constructor
   · unfold cm_tower_deg; rw [cast_mul.real]
@@ -1756,24 +1756,24 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
     have hX1_le_exp : logX1 ≤ exp (log logB / 6) := by
       rw [← exp_log logX1 (by linarith)]
       exact (dl_exp_le_exp _ _).mpr (by linarith [hD.scale_logX1])
-    have hC_val : (243 * 32 : ℝ) * ((2 ^ 22 : ℕ) : ℝ) ≤ (40000 : ℝ) * (1000000 : ℝ) := by
-      have h22 : (2 ^ 22 : ℕ) = 4194304 := by decide
+    have hC_val : (243 * 32 : ℝ) * ((2²² : ℕ) : ℝ) ≤ (40000 : ℝ) * (1000000 : ℝ) := by
+      have h22 : (2²² : ℕ) = 4194304 := by decide
       rw [h22]; norm_num
     have hC_exp : (40000 : ℝ) * (1000000 : ℝ) ≤ exp (log logB / 30) := by
       have h1 := dl_le_exp (log logB / 30); linarith
     have hprod_le : ((3 ^ (cm_log3 s + 5) : ℕ) : ℝ) * ((2 ^ s : ℕ) : ℝ) ≤
-        ((243 * 32 : ℝ) * ((2 ^ 22 : ℕ) : ℝ)) * logX1 * exp (11 * logX) := by
+        ((243 * 32 : ℝ) * ((2²² : ℕ) : ℝ)) * logX1 * exp (11 * logX) := by
       have h3_nn : (0 : ℝ) ≤ ((3 ^ (cm_log3 s + 5) : ℕ) : ℝ) := cast_nonneg.real _
       have h2s_nn : (0 : ℝ) ≤ ((2 ^ s : ℕ) : ℝ) := cast_nonneg.real _
       have h1 : ((3 ^ (cm_log3 s + 5) : ℕ) : ℝ) * ((2 ^ s : ℕ) : ℝ) ≤
-          ((243 * 32 : ℝ) * logX1) * (((2 ^ 22 : ℕ) : ℝ) * exp (11 * logX)) := by nlinarith
+          ((243 * 32 : ℝ) * logX1) * (((2²² : ℕ) : ℝ) * exp (11 * logX)) := by nlinarith
       linarith
-    have hmerge : ((243 * 32 : ℝ) * ((2 ^ 22 : ℕ) : ℝ)) * logX1 * exp (11 * logX) ≤
+    have hmerge : ((243 * 32 : ℝ) * ((2²² : ℕ) : ℝ)) * logX1 * exp (11 * logX) ≤
         exp (log logB / 30) * exp (log logB / 6) * exp (11 * logX) := by
       have he1 := exp_pos (11 * logX)
       have he2 := exp_pos (log logB / 6)
       have hX1_nn : 0 ≤ logX1 := by linarith
-      have hstep1 : ((243 * 32 : ℝ) * ((2 ^ 22 : ℕ) : ℝ)) * logX1 ≤ exp (log logB / 30) * exp (log logB / 6) := by nlinarith
+      have hstep1 : ((243 * 32 : ℝ) * ((2²² : ℕ) : ℝ)) * logX1 ≤ exp (log logB / 30) * exp (log logB / 6) := by nlinarith
       nlinarith
     have hexp_eq : exp (log logB / 30) * exp (log logB / 6) * exp (11 * logX) = exp (11 * logX + log logB / 5) := by
       rw [← exp_add, ← exp_add]
@@ -1952,10 +1952,10 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
     cm_data.nominal_weight N0 s logX logB logX1 thick v ≤ ((cm_data.a N0 s logX logB : ℕ) : ℝ) / exp logX ∧
     (1 : ℝ) ≤ cm_data.nominal_weight N0 s logX logB logX1 thick v ∧
     cm_data.nominal_weight N0 s logX logB logX1 thick v ≤ exp (2 * logB) ∧
-    cm_data.nominal_weight N0 s logX logB logX1 thick v + (exp logX) ^ 42 ≤ 2 * exp logB ∧
-    cm_data.nominal_weight N0 s logX logB logX1 thick v ≤ ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) - ((r ^ 8 : ℕ) : ℝ) ∧
-    (j ≤ 2 * m →
-      ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤ cm_data.nominal_weight N0 s logX logB logX1 thick v + (exp logX) ^ 42 ∧
+    cm_data.nominal_weight N0 s logX logB logX1 thick v + (exp logX)⁴² ≤ 2 * exp logB ∧
+    cm_data.nominal_weight N0 s logX logB logX1 thick v ≤ ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) - ((r⁸ : ℕ) : ℝ) ∧
+    (j ≤ 2m →
+      ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤ cm_data.nominal_weight N0 s logX logB logX1 thick v + (exp logX)⁴² ∧
       ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤ 2 * exp logB ∧
       log ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤ log (cm_data.nominal_weight N0 s logX logB logX1 thick v) + 1 / exp logX)
   have hsc := cm_data.scales_basic N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
@@ -2001,11 +2001,11 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
       rw [← exp_zero]; exact (dl_exp_le_exp 0 _).mpr (by linarith [hD.scale_B])
     linarith
   -- `nominal_weight + (exp logX)^42 ≤ 2 * exp logB`:
-  have hexp42 : (exp logX) ^ 42 = exp (42 * logX) := by
+  have hexp42 : (exp logX)⁴² = exp (42 * logX) := by
     have hc42 : ((42 : ℕ) : ℝ) = 42 := by norm_num
     have h42 : ((42 : ℕ) : ℝ) * logX = 42 * logX := by rw [hc42]
     rw [← exp_nat_mul logX 42, h42]
-  have hnw_add_le : cm_data.nominal_weight N0 s logX logB logX1 thick v + (exp logX) ^ 42 ≤ 2 * exp logB := by
+  have hnw_add_le : cm_data.nominal_weight N0 s logX logB logX1 thick v + (exp logX)⁴² ≤ 2 * exp logB := by
     have ha_div : ((cm_data.a N0 s logX logB : ℕ) : ℝ) / exp logX ≤ exp logB + ((cm_N1 N0 s : ℕ) : ℝ) := by
       apply dl_div_le_of_le_mul _ (exp logX) _ heX
       have hge1 : (1 : ℝ) ≤ exp logX := by rw [← exp_zero]; exact (dl_exp_le_exp 0 logX).mpr (by linarith)
@@ -2024,14 +2024,14 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
       have h1 : (2 : ℝ) ≤ exp logB := by linarith [dl_le_exp logB]
       have h2b : 2 * logB = logB + logB := by ring
       rw [h2b, exp_add]; nlinarith
-    have hp42 : 0 ≤ (exp logX) ^ 42 := pow_nonneg.real _ 42 (by linarith)
+    have hp42 : 0 ≤ (exp logX)⁴² := pow_nonneg.real _ 42 (by linarith)
     linarith
   -- `nominal_weight ≤ w j v - h2`:
   have hnw_le_wsub : cm_data.nominal_weight N0 s logX logB logX1 thick v ≤
-      ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) - ((r ^ 8 : ℕ) : ℝ) := by
+      ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) - ((r⁸ : ℕ) : ℝ) := by
     unfold cm_data.w cm_data.nominal_weight
     rw [cast_add.real, cast_add.real]
-    have hj_nn : (0 : ℝ) ≤ ((j * (2 * r ^ 8) : ℕ) : ℝ) := cast_nonneg.real _
+    have hj_nn : (0 : ℝ) ≤ ((j * (2r⁸) : ℕ) : ℝ) := cast_nonneg.real _
     by_cases ht : thick v
     · rw [if_pos ht, if_pos ht]; unfold cm_data.b1
       have hb1 := (cm_data.round_up_mem_Icc (cm_N1 N0 s) (((cm_data.a N0 s logX logB : ℕ) : ℝ) / exp logX) hN1_pos (by have h := dl_div_mul ((cm_data.a N0 s logX logB : ℕ) : ℝ) (exp logX) (by linarith); nlinarith)).1
@@ -2040,30 +2040,30 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
       have hb2 := (cm_data.round_up_mem_Icc (cm_N1 N0 s) (((cm_data.a N0 s logX logB : ℕ) : ℝ) / exp logX1) hN1_pos (by have h := dl_div_mul ((cm_data.a N0 s logX logB : ℕ) : ℝ) (exp logX1) (by linarith); nlinarith)).1
       linarith
   -- Upper bounds when `j ≤ 2 * m`:
-  have hj_bounds : j ≤ 2 * m →
-      ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤ cm_data.nominal_weight N0 s logX logB logX1 thick v + (exp logX) ^ 42 ∧
+  have hj_bounds : j ≤ 2m →
+      ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤ cm_data.nominal_weight N0 s logX logB logX1 thick v + (exp logX)⁴² ∧
       ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤ 2 * exp logB ∧
       log ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤ log (cm_data.nominal_weight N0 s logX logB logX1 thick v) + 1 / exp logX := by
     intro hj
     have hw_le_add : ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤
-        cm_data.nominal_weight N0 s logX logB logX1 thick v + (exp logX) ^ 42 := by
+        cm_data.nominal_weight N0 s logX logB logX1 thick v + (exp logX)⁴² := by
       -- First bound `w j v ≤ nominal_weight v + N1 + (4 * m + 1) * r^8`:
       have hw_split : ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤
-          cm_data.nominal_weight N0 s logX logB logX1 thick v + ((cm_N1 N0 s : ℕ) : ℝ) + (4 * (m : ℝ) + 1) * ((r ^ 8 : ℕ) : ℝ) := by
+          cm_data.nominal_weight N0 s logX logB logX1 thick v + ((cm_N1 N0 s : ℕ) : ℝ) + (4 * (m : ℝ) + 1) * ((r⁸ : ℕ) : ℝ) := by
         unfold cm_data.w cm_data.nominal_weight
         rw [cast_add.real, cast_add.real, cast_mul.real, cast_mul.real]
         have hj_r : (j : ℝ) ≤ 2 * (m : ℝ) := by
-          have h := (cast_le.real j (2 * m)).mpr hj; rw [cast_mul.real] at h
+          have h := (cast_le.real j (2m)).mpr hj; rw [cast_mul.real] at h
           have h2 : ((2 : ℕ) : ℝ) = 2 := by norm_num
           linarith
         have h2r : ((2 : ℕ) : ℝ) = 2 := by norm_num
-        have hr8_nn : (0 : ℝ) ≤ ((r ^ 8 : ℕ) : ℝ) := cast_nonneg.real _
-        have hjm : (j : ℝ) * (((2 : ℕ) : ℝ) * ((r ^ 8 : ℕ) : ℝ)) + ((r ^ 8 : ℕ) : ℝ) ≤ (4 * (m : ℝ) + 1) * ((r ^ 8 : ℕ) : ℝ) := by
+        have hr8_nn : (0 : ℝ) ≤ ((r⁸ : ℕ) : ℝ) := cast_nonneg.real _
+        have hjm : (j : ℝ) * (((2 : ℕ) : ℝ) * ((r⁸ : ℕ) : ℝ)) + ((r⁸ : ℕ) : ℝ) ≤ (4 * (m : ℝ) + 1) * ((r⁸ : ℕ) : ℝ) := by
           rw [h2r]
-          have hstep : (j : ℝ) * ((r ^ 8 : ℕ) : ℝ) ≤ (2 * (m : ℝ)) * ((r ^ 8 : ℕ) : ℝ) :=
-            mul_le_mul_of_nonneg_right.real (j : ℝ) (2 * (m : ℝ)) ((r ^ 8 : ℕ) : ℝ) hj_r hr8_nn
-          have hlhs : (j : ℝ) * (2 * ((r ^ 8 : ℕ) : ℝ)) + ((r ^ 8 : ℕ) : ℝ) = 2 * ((j : ℝ) * ((r ^ 8 : ℕ) : ℝ)) + ((r ^ 8 : ℕ) : ℝ) := by ring
-          have hrhs : (4 * (m : ℝ) + 1) * ((r ^ 8 : ℕ) : ℝ) = 2 * ((2 * (m : ℝ)) * ((r ^ 8 : ℕ) : ℝ)) + ((r ^ 8 : ℕ) : ℝ) := by ring
+          have hstep : (j : ℝ) * ((r⁸ : ℕ) : ℝ) ≤ (2 * (m : ℝ)) * ((r⁸ : ℕ) : ℝ) :=
+            mul_le_mul_of_nonneg_right.real (j : ℝ) (2 * (m : ℝ)) ((r⁸ : ℕ) : ℝ) hj_r hr8_nn
+          have hlhs : (j : ℝ) * (2 * ((r⁸ : ℕ) : ℝ)) + ((r⁸ : ℕ) : ℝ) = 2 * ((j : ℝ) * ((r⁸ : ℕ) : ℝ)) + ((r⁸ : ℕ) : ℝ) := by ring
+          have hrhs : (4 * (m : ℝ) + 1) * ((r⁸ : ℕ) : ℝ) = 2 * ((2 * (m : ℝ)) * ((r⁸ : ℕ) : ℝ)) + ((r⁸ : ℕ) : ℝ) := by ring
           rw [hlhs, hrhs]; linarith
         by_cases ht : thick v
         · rw [if_pos ht, if_pos ht]; unfold cm_data.b1
@@ -2080,32 +2080,32 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
       have hm_le : 4 * (m : ℝ) + 1 ≤ 9 * exp (logX / 2) := by
         have h1 : (1 : ℝ) ≤ exp (logX / 2) := by rw [← exp_zero]; exact (dl_exp_le_exp 0 _).mpr (by linarith)
         linarith [hD.m_hi]
-      have hr8_le : ((r ^ 8 : ℕ) : ℝ) ≤ ((3 ^ 8 : ℕ) : ℝ) * exp (40 * logX) := by
+      have hr8_le : ((r⁸ : ℕ) : ℝ) ≤ ((3⁸ : ℕ) : ℝ) * exp (40 * logX) := by
         rw [dl_cast_pow_real]
         have h1 := dl_rpow_nat_le (r : ℝ) (3 * exp (5 * logX)) 8 (cast_nonneg.real r) hD.r_hi
         rw [dl_rpow_nat_mul 3 (exp (5 * logX)) 8, ← exp_nat_mul (5 * logX) 8] at h1
         have hc8 : ((8 : ℕ) : ℝ) = 8 := by norm_num
         have h40 : ((8 : ℕ) : ℝ) * (5 * logX) = 40 * logX := by rw [hc8]; ring
-        have h38 : ((3 ^ 8 : ℕ) : ℝ) = (3 : ℝ) ^ 8 := dl_cast_pow_real 3 8
+        have h38 : ((3⁸ : ℕ) : ℝ) = (3 : ℝ)⁸ := dl_cast_pow_real 3 8
         rw [h40, ← h38] at h1; exact h1
-      have hterm2 : (4 * (m : ℝ) + 1) * ((r ^ 8 : ℕ) : ℝ) ≤ exp (41 * logX) := by
-        have hC : 9 * ((3 ^ 8 : ℕ) : ℝ) ≤ (60000 : ℝ) := by have h38 : (3 ^ 8 : ℕ) = 6561 := by decide; rw [h38]; norm_num
+      have hterm2 : (4 * (m : ℝ) + 1) * ((r⁸ : ℕ) : ℝ) ≤ exp (41 * logX) := by
+        have hC : 9 * ((3⁸ : ℕ) : ℝ) ≤ (60000 : ℝ) := by have h38 : (3⁸ : ℕ) = 6561 := by decide; rw [h38]; norm_num
         have hC_exp : (60000 : ℝ) ≤ exp (logX / 2) := by linarith [dl_le_exp (logX / 2)]
-        have hr8_nn : (0 : ℝ) ≤ ((r ^ 8 : ℕ) : ℝ) := cast_nonneg.real _
+        have hr8_nn : (0 : ℝ) ≤ ((r⁸ : ℕ) : ℝ) := cast_nonneg.real _
         have hp1 := exp_pos (logX / 2); have hp2 := exp_pos (40 * logX)
-        have h1a : (4 * (m : ℝ) + 1) * ((r ^ 8 : ℕ) : ℝ) ≤ (9 * exp (logX / 2)) * ((r ^ 8 : ℕ) : ℝ) :=
+        have h1a : (4 * (m : ℝ) + 1) * ((r⁸ : ℕ) : ℝ) ≤ (9 * exp (logX / 2)) * ((r⁸ : ℕ) : ℝ) :=
           mul_le_mul_of_nonneg_right.real _ _ _ hm_le hr8_nn
-        have h1b : (9 * exp (logX / 2)) * ((r ^ 8 : ℕ) : ℝ) ≤ (9 * exp (logX / 2)) * (((3 ^ 8 : ℕ) : ℝ) * exp (40 * logX)) :=
+        have h1b : (9 * exp (logX / 2)) * ((r⁸ : ℕ) : ℝ) ≤ (9 * exp (logX / 2)) * (((3⁸ : ℕ) : ℝ) * exp (40 * logX)) :=
           mul_le_mul_of_nonneg_left.real _ _ _ hr8_le (by linarith)
-        have h1c : (9 * exp (logX / 2)) * (((3 ^ 8 : ℕ) : ℝ) * exp (40 * logX)) = (9 * ((3 ^ 8 : ℕ) : ℝ)) * (exp (logX / 2) * exp (40 * logX)) := by ring
+        have h1c : (9 * exp (logX / 2)) * (((3⁸ : ℕ) : ℝ) * exp (40 * logX)) = (9 * ((3⁸ : ℕ) : ℝ)) * (exp (logX / 2) * exp (40 * logX)) := by ring
         have hnn_ee : 0 ≤ exp (logX / 2) * exp (40 * logX) := by rw [← exp_add]; exact exp_nonneg _
-        have h9_le : 9 * ((3 ^ 8 : ℕ) : ℝ) ≤ exp (logX / 2) := by linarith
-        have h2 : (9 * ((3 ^ 8 : ℕ) : ℝ)) * (exp (logX / 2) * exp (40 * logX)) ≤ exp (logX / 2) * (exp (logX / 2) * exp (40 * logX)) :=
-          mul_le_mul_of_nonneg_right.real (9 * ((3 ^ 8 : ℕ) : ℝ)) (exp (logX / 2)) (exp (logX / 2) * exp (40 * logX)) h9_le hnn_ee
+        have h9_le : 9 * ((3⁸ : ℕ) : ℝ) ≤ exp (logX / 2) := by linarith
+        have h2 : (9 * ((3⁸ : ℕ) : ℝ)) * (exp (logX / 2) * exp (40 * logX)) ≤ exp (logX / 2) * (exp (logX / 2) * exp (40 * logX)) :=
+          mul_le_mul_of_nonneg_right.real (9 * ((3⁸ : ℕ) : ℝ)) (exp (logX / 2)) (exp (logX / 2) * exp (40 * logX)) h9_le hnn_ee
         have h3 : exp (logX / 2) * (exp (logX / 2) * exp (40 * logX)) = exp (41 * logX) := by
           rw [← exp_add, ← exp_add]; have ha : logX / 2 + (logX / 2 + 40 * logX) = 41 * logX := by ring; rw [ha]
         linarith
-      have hsum_le : ((cm_N1 N0 s : ℕ) : ℝ) + (4 * (m : ℝ) + 1) * ((r ^ 8 : ℕ) : ℝ) ≤ (exp logX) ^ 42 := by
+      have hsum_le : ((cm_N1 N0 s : ℕ) : ℝ) + (4 * (m : ℝ) + 1) * ((r⁸ : ℕ) : ℝ) ≤ (exp logX)⁴² := by
         rw [hexp42]
         have h12 : exp (12 * logX) ≤ exp (41 * logX) := (dl_exp_le_exp _ _).mpr (by linarith)
         have h2e : 2 * exp (41 * logX) ≤ exp (42 * logX) := by
@@ -2119,7 +2119,7 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
     have hlog_w : log ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) ≤
         log (cm_data.nominal_weight N0 s logX logB logX1 thick v) + 1 / exp logX := by
       have hw_pos : (0 : ℝ) < ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) := by
-        have hr8_nn : (0 : ℝ) ≤ ((r ^ 8 : ℕ) : ℝ) := cast_nonneg.real _; linarith
+        have hr8_nn : (0 : ℝ) ≤ ((r⁸ : ℕ) : ℝ) := cast_nonneg.real _; linarith
       have hnw_pos : 0 < cm_data.nominal_weight N0 s logX logB logX1 thick v := by linarith
       rw [← log_exp (log (cm_data.nominal_weight N0 s logX logB logX1 thick v) + 1 / exp logX)]
       apply (dl_log_le_log ((cm_data.w N0 s logX logB logX1 r thick j v : ℕ) : ℝ) (exp (log (cm_data.nominal_weight N0 s logX logB logX1 thick v) + 1 / exp logX)) hw_pos (exp_pos (log (cm_data.nominal_weight N0 s logX logB logX1 thick v) + 1 / exp logX))).mpr
@@ -2133,7 +2133,7 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
             cm_data.nominal_weight N0 s logX logB logX1 thick v / exp logX := by field_simp
         have hmul := mul_le_mul_of_nonneg_left.real (1 + 1 / exp logX) (exp (1 / exp logX)) (cm_data.nominal_weight N0 s logX logB logX1 thick v) h1add (by linarith)
         linarith
-      have hstep2 : (exp logX) ^ 42 ≤ cm_data.nominal_weight N0 s logX logB logX1 thick v / exp logX := by
+      have hstep2 : (exp logX)⁴² ≤ cm_data.nominal_weight N0 s logX logB logX1 thick v / exp logX := by
         rw [hexp42]
         apply dl_le_div_of_mul_le _ (exp logX) _ heX
         rw [← exp_add]
@@ -2307,7 +2307,7 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
     obtain ⟨q, hq⟩ := (dvd.iff_exists 4 (cm_N1 N0 s) (by decide)).mp h4N1
     have hmod := hN_sp.2.2.1
     rw [hq] at hmod
-    have hre : 4 * q * d = 4 * (q * d) := by ring
+    have hre : 4q * d = 4 * (q * d) := by ring
     rw [hre] at hmod
     have hq_pos : 0 < q := by by_contra h0; have hz : q = 0 := by omega; rw [hz, mul_zero.nat] at hq; omega
     have hqd_pos : 0 < q * d := mul_pos.nat q d hq_pos hd_pos
@@ -2505,29 +2505,29 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
     have henn : (0 : ℝ) ≤ (exp_nat : ℝ) := cast_nonneg.real exp_nat
     nlinarith
   -- Now bound `(exp_nat : ℝ) * (22 * logB) = 550 * r^4 * f * logB ≤ exp (32 * logX)`:
-  have hexp_val : (exp_nat : ℝ) * (22 * logB) = 550 * (r : ℝ) ^ 4 * ((cm_data.f N0 s : ℕ) : ℝ) * logB := by
+  have hexp_val : (exp_nat : ℝ) * (22 * logB) = 550 * (r : ℝ)⁴ * ((cm_data.f N0 s : ℕ) : ℝ) * logB := by
     rw [hexp_def, hrt_def]; unfold cm_data.t
     rw [cast_mul.real, cast_mul.real, cast_mul.real, cast_mul.real]
     have h5 : ((5 : ℕ) : ℝ) = 5 := by norm_num
     rw [h5]; ring
-  have hr4_le : (r : ℝ) ^ 4 ≤ 81 * exp (20 * logX) := by
+  have hr4_le : (r : ℝ)⁴ ≤ 81 * exp (20 * logX) := by
     have h1 := dl_rpow_nat_le (r : ℝ) (3 * exp (5 * logX)) 4 (cast_nonneg.real r) hD.r_hi
     rw [dl_rpow_nat_mul 3 (exp (5 * logX)) 4, ← exp_nat_mul (5 * logX) 4] at h1
     have hc4 : ((4 : ℕ) : ℝ) = 4 := by norm_num
     have h20 : ((4 : ℕ) : ℝ) * (5 * logX) = 20 * logX := by rw [hc4]; ring
-    have h81 : (3 : ℝ) ^ 4 = 81 := by norm_num
+    have h81 : (3 : ℝ)⁴ = 81 := by norm_num
     rw [h20, h81] at h1; exact h1
   have hlogB_eq : logB = exp (log logB) := (exp_log logB hD.logB_pos).symm
   have h44550_le : (44550 : ℝ) ≤ exp 44550 := dl_le_exp 44550
   have hprod_le : (exp_nat : ℝ) * (22 * logB) ≤ exp (44550 + 20 * logX + (11 * logX + log logB / 5 + c_P) + log logB) := by
     rw [hexp_val, hlogB_eq]
-    have hr4_nn : (0 : ℝ) ≤ (r : ℝ) ^ 4 := pow_nonneg.real _ 4 (cast_nonneg.real r)
+    have hr4_nn : (0 : ℝ) ≤ (r : ℝ)⁴ := pow_nonneg.real _ 4 (cast_nonneg.real r)
     have hf_nn : (0 : ℝ) ≤ ((cm_data.f N0 s : ℕ) : ℝ) := cast_nonneg.real _
     have hp1 := exp_pos (20 * logX)
     have hp2 := exp_pos (11 * logX + log logB / 5 + c_P)
     have hp3 := exp_pos (log logB)
-    have hs1 : 550 * (r : ℝ) ^ 4 ≤ 44550 * exp (20 * logX) := by linarith
-    have hs2 : (550 * (r : ℝ) ^ 4) * ((cm_data.f N0 s : ℕ) : ℝ) ≤ (44550 * exp (20 * logX)) * ((cm_data.f N0 s : ℕ) : ℝ) :=
+    have hs1 : 550 * (r : ℝ)⁴ ≤ 44550 * exp (20 * logX) := by linarith
+    have hs2 : (550 * (r : ℝ)⁴) * ((cm_data.f N0 s : ℕ) : ℝ) ≤ (44550 * exp (20 * logX)) * ((cm_data.f N0 s : ℕ) : ℝ) :=
       mul_le_mul_of_nonneg_right.real _ _ _ hs1 hf_nn
     have hs3 : (44550 * exp (20 * logX)) * ((cm_data.f N0 s : ℕ) : ℝ) ≤ (44550 * exp (20 * logX)) * exp (11 * logX + log logB / 5 + c_P) :=
       mul_le_mul_of_nonneg_left.real _ _ _ hfN.2.1 (by linarith)
@@ -2535,10 +2535,10 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
       mul_le_mul_of_nonneg_right.real 44550 (exp 44550) (exp (20 * logX)) h44550_le (by linarith)
     have hs4 : (44550 * exp (20 * logX)) * exp (11 * logX + log logB / 5 + c_P) ≤ (exp 44550 * exp (20 * logX)) * exp (11 * logX + log logB / 5 + c_P) :=
       mul_le_mul_of_nonneg_right.real (44550 * exp (20 * logX)) (exp 44550 * exp (20 * logX)) (exp (11 * logX + log logB / 5 + c_P)) hs4a (by linarith)
-    have hs5a : 550 * (r : ℝ) ^ 4 * ((cm_data.f N0 s : ℕ) : ℝ) ≤ (exp 44550 * exp (20 * logX)) * exp (11 * logX + log logB / 5 + c_P) := by linarith
-    have hs5 : (550 * (r : ℝ) ^ 4 * ((cm_data.f N0 s : ℕ) : ℝ)) * exp (log logB) ≤
+    have hs5a : 550 * (r : ℝ)⁴ * ((cm_data.f N0 s : ℕ) : ℝ) ≤ (exp 44550 * exp (20 * logX)) * exp (11 * logX + log logB / 5 + c_P) := by linarith
+    have hs5 : (550 * (r : ℝ)⁴ * ((cm_data.f N0 s : ℕ) : ℝ)) * exp (log logB) ≤
         ((exp 44550 * exp (20 * logX)) * exp (11 * logX + log logB / 5 + c_P)) * exp (log logB) :=
-      mul_le_mul_of_nonneg_right.real (550 * (r : ℝ) ^ 4 * ((cm_data.f N0 s : ℕ) : ℝ)) ((exp 44550 * exp (20 * logX)) * exp (11 * logX + log logB / 5 + c_P)) (exp (log logB)) hs5a (by linarith)
+      mul_le_mul_of_nonneg_right.real (550 * (r : ℝ)⁴ * ((cm_data.f N0 s : ℕ) : ℝ)) ((exp 44550 * exp (20 * logX)) * exp (11 * logX + log logB / 5 + c_P)) (exp (log logB)) hs5a (by linarith)
     have hcomb : exp 44550 * exp (20 * logX) * exp (11 * logX + log logB / 5 + c_P) * exp (log logB) =
         exp (44550 + 20 * logX + (11 * logX + log logB / 5 + c_P) + log logB) := by
       rw [← exp_add, ← exp_add, ← exp_add]
@@ -2554,13 +2554,13 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
 -- AND for every `1 ≤ k ≤ 8 * m`, `ω^k ≠ 1` (since `8 * m < N₁ * d ≤ M_ω`)!
 + cm_data.eight_mul_m_lt_M_omega (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
     (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
-    8 * m < cm_M_omega N0 d s
+    8m < cm_M_omega N0 d s
   have hsc := cm_data.scales_basic N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
   have hT := cm_data.tower_deg_bounds N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
   have hlX := hsc.2.2.2.2.2.2.2.1
-  have h8m_lt_T : 8 * m < cm_tower_deg s := by
-    have h1 : 8 * m + 1 ≤ cm_tower_deg s := by
-      apply dl_nat_le_of_cast_le (8 * m + 1) (cm_tower_deg s)
+  have h8m_lt_T : 8m < cm_tower_deg s := by
+    have h1 : 8m + 1 ≤ cm_tower_deg s := by
+      apply dl_nat_le_of_cast_le (8m + 1) (cm_tower_deg s)
       rw [cast_add.real, cast_mul.real, cast_one.real]
       have h8 : ((8 : ℕ) : ℝ) = 8 := by norm_num
       have h17 : (17 : ℝ) ≤ exp 17 := dl_le_exp 17
@@ -2611,7 +2611,7 @@ prop_structure cm_data (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : �
         (∀ x : ℂ, cm_int d (cm_N1 N0 s) x → ¬ cm_prime_ideal d (cm_N1 N0 s) v x →
           complex.abs (T x) = 1 ∧ cpow_nat (T x) (cm_M_omega N0 d s * cm_M_omega N0 d s) = complex.one ∧
           complex.abs (om x) = 1 ∧ cpow_nat (om x) (cm_M_omega N0 d s) = complex.one) ∧
-        (∀ k : ℕ, 1 ≤ k → k ≤ 8 * m → ∃ x : ℂ, cm_int d (cm_N1 N0 s) x ∧ ¬ cm_prime_ideal d (cm_N1 N0 s) v x ∧ cpow_nat (om x) k ≠ complex.one))
+        (∀ k : ℕ, 1 ≤ k → k ≤ 8m → ∃ x : ℂ, cm_int d (cm_N1 N0 s) x ∧ ¬ cm_prime_ideal d (cm_N1 N0 s) v x ∧ cpow_nat (om x) k ≠ complex.one))
   have hP := hD.params
   have hd4 := cm_params.d_mod4 N0 d hP
   have hN1_pos := cm_params.N1_pos N0 d s hP

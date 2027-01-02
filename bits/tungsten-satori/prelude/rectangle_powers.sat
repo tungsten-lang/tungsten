@@ -19,7 +19,7 @@ import rectangle_decision
   · by_cases z : i = 0
     · rw [z] at ok ⊢
       change bp.spaced k p k at ok
-      change ic.eval x a + y*br.value x y p = y^0 * (ic.eval x a + y^(k+1)*br.value x (y^(k+1)) (bp.select k p k))
+      change ic.eval x a + y*br.value x y p = y⁰ * (ic.eval x a + y^(k+1)*br.value x (y^(k+1)) (bp.select k p k))
       rw [pow_zero.real]
       rw [ih k ok,pow_succ.real]; ring
     · simp only [bp.spaced,if_neg z] at ok

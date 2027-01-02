@@ -4,11 +4,11 @@ import frames.graded_exterior_edge
 import frames.adjoint_inverse_metric
 import cm.bessel_level_separation
 
-+ bframe.member.exterior (n d k : ℕ) (size : n=d+(2*k+2)) (N : ℝ) (m : ℕ) (σ : ℕ → ℂ → ℂ)
++ bframe.member.exterior (n d k : ℕ) (size : n=d+(2k+2)) (N : ℝ) (m : ℕ) (σ : ℕ → ℂ → ℂ)
     (zero : ∀ t<m, σ t complex.zero=complex.zero) (H L X : Mat n n)
     (head : ∀ i<n, ∀ t<n, i<d+1 ∨ t<d+1 → H i t=cmat.id i t)
     (base : ∀ i<n, ∀ t<n, i<d+1 ∨ t<d+1 → L i t=cmat.id i t)
-    (dual : cuwa.duality n (2*k) (cuwa.string_grade (d+1) k) H L)
+    (dual : cuwa.duality n (2k) (cuwa.string_grade (d+1) k) H L)
     (u : cmat.is_unitary n H X) (ε : ℝ) (pos : 0≤ε)
     (disc : ∀ i<n, ∀ j<n, d+1≤j → j≤i →
       (∀ t<m, complex.abs (complex.sub (σ t (X i j)) (cmat.id i j))≤(n : ℝ)*((n : ℝ)*ε)) → X i j=cmat.id i j)

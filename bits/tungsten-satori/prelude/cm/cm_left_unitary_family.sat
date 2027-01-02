@@ -840,7 +840,7 @@ import cm.finite_place_representatives
     v (mv_jet (euler_totient (cm_N1 N0 s) * (N * n)) (boxes (euler_totient (cm_N1 N0 s)) N κ)
         (minor_prod (euler_totient (cm_N1 N0 s)) N n κ T yv) (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) (clus.act (N * n) (fun _ => A0) f))) ≤
       rpow (p : ℝ) (-(predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) κ N -
-        (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+        (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
   have hF := ctf.field_ok_of_params N0 d s hP
   have h1 : quad_int d complex.one := (quad_int.subring d hF.d4).2.1
   have st := cluf.std_data_act N0 d s (N * n) p hP v hv A0 hA M y hy κp complex.one h1 f hf

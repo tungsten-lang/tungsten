@@ -40,8 +40,8 @@ import interval_ties
   decide
 
 + cp_test.gap (x : ℝ) :
-    ic.at cp_test.v x - ic.at cp_test.u x = x*(3*x-4)*(3*x-4)
-  change db.poly (ic.copies cp_test.cube 9) x + db.poly (ic.copies cp_test.x 16) x - db.poly (ic.copies cp_test.xx 24) x = x*(3*x-4)*(3*x-4)
+    ic.at cp_test.v x - ic.at cp_test.u x = x*(3x-4)*(3x-4)
+  change db.poly (ic.copies cp_test.cube 9) x + db.poly (ic.copies cp_test.x 16) x - db.poly (ic.copies cp_test.xx 24) x = x*(3x-4)*(3x-4)
   rw [db.copies_eval _ 9 (by decide),db.copies_eval _ 16 (by decide),db.copies_eval _ 24 (by decide)]
   simp only [db.poly,cp_test.cube,cp_test.xx,cp_test.x,sc.eval]; ring
 
@@ -50,7 +50,7 @@ import interval_ties
   have no : ¬ic.check cp_test.u cp_test.v n 1 2
     apply ic.tie_obstruction _ _ (4/3) (by decide) n 1 2 cell
     intro q lo hi
-    have p := mul_pos.real (4-3*q) (4-3*q) (by linarith) (by linarith)
+    have p := mul_pos.real (4-3q) (4-3q) (by linarith) (by linarith)
     have z := mul_pos.real q _ (by linarith) p
     have e := cp_test.gap q; nlinarith
   have bad : ¬db.wire_check cp_test.u cp_test.v n 1 := by exact no

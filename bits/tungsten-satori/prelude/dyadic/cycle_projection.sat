@@ -49,7 +49,7 @@ import dyadic.cycle_labels
   simp [dc4.row,da.pair,dj.label,dj.ends,i,j,k,l]
 
 + dc4.realize (d K : ℕ) (x : ℕ → ℕ) (u v : ℕ) (hu : u < K) (hv : v < K)
-    (p : dc4.agree d x u v) : dc4.hit d K x u (u+v) (u+2*v) (u+3*v)
+    (p : dc4.agree d x u v) : dc4.hit d K x u (u+v) (u+2v) (u+3v)
   constructor
   · intro s hs; rw [p s hs]
     unfold dc4.good; rw [(db.pair_spec _ _).1,(db.pair_spec _ _).2]

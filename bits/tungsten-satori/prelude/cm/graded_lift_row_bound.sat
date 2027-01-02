@@ -23,7 +23,7 @@ import cm.graded_frame_index
     unfold cmat.mul at h; rw [h,complex.zero_mul]
   exact fher.lattice_volume.graph_le d N k p (k-p) ok (by omega) Q head (fun w => cmat.mul (k-p) (cmat.free_cols p Q) (D w)) D a int tail ker t v row idx
 
-+ cuwa.rows_index.free_le (d N n b k p : ℕ) (ok : ctp.field_ok d N) (len : n=b+(2*k+1)) (le : p≤k)
++ cuwa.rows_index.free_le (d N n b k p : ℕ) (ok : ctp.field_ok d N) (len : n=b+(2k+1)) (le : p≤k)
     (H A : ℕ → ℕ → ℂ) (c : ℂ) (reg : cmat.gl_over (cm_field d N) n (cuwa.lift n b k p H A c))
     (X B : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ret : ∀ w, cfin_place w → cuwa.flag_retraction n b k w (X w))
     (a : fher.frame (cm_field d N) (k-p) (k-p) B)

@@ -4,8 +4,8 @@
 import simple.pairing_classification
 import finite.sign_reconstruction
 
-+ spn.projector (k n : ℕ) (l : 4 ≤ k) (y : 2*n = k*(k+1)) (a c : ℝ)
-    (p : 0 < a) (z : a^2 = (k:ℝ)+2) (q : a*c = fpr.value k n) :
++ spn.projector (k n : ℕ) (l : 4 ≤ k) (y : 2n = k*(k+1)) (a c : ℝ)
+    (p : 0 < a) (z : a² = (k:ℝ)+2) (q : a*c = fpr.value k n) :
     sqf.exists_at k ↔ ∃ M, fpr.signs n a c M
   constructor
   · intro h
@@ -19,16 +19,16 @@ import finite.sign_reconstruction
     obtain ⟨A,t,g⟩ := fpr.decode k n y a c p z q M b
     exact ⟨n,A,A,(k:ℝ)+1,1,y,by linarith [cast_nonneg.real k],by decide,g⟩
 
-+ spn.euclidean (k n : ℕ) (l : 4 ≤ k) (y : 2*n = k*(k+1)) :
++ spn.euclidean (k n : ℕ) (l : 4 ≤ k) (y : 2n = k*(k+1)) :
     spn.exists_at k n ↔ ∃ A, sqf.frame k n A A ((k:ℝ)+1) 1
   rw [spn.equivalent k n l y]
   constructor
   · intro h
     obtain ⟨A,B,b⟩ := (spn.equivalent k n l y).mpr h
     obtain ⟨u,hu,r⟩ := (spn.forced k n l y A B b).1
-    let a := ((2*u+1:ℕ):ℝ)
+    let a := ((2u+1:ℕ):ℝ)
     have p : 0 < a := by rw [a_def,←cast_zero.real,cast_lt.real]; omega
-    have z : a^2 = (k:ℝ)+2
+    have z : a² = (k:ℝ)+2
       have t := congrArg (fun i : ℕ => (i:ℝ)) r
       have v : ((2:ℕ):ℝ) = 2 := by decide
       rw [cast_add.real,v,cast_pow.real] at t

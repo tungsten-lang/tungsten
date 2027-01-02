@@ -378,7 +378,7 @@ structure QuadForm :=
     7 ≤ d ∧ sernau.qf_is_reduced d (QuadForm.mk 1 1 (((d + 1) / 4 : ℕ) : ℤ)) ∧
     ∀ Q : QuadForm, sernau.qf_is_reduced d Q →
       Q.A + 1 ≤ Q.C ∧ 1 ≤ Q.A ∧ Q.A ≤ (d : ℤ) ∧ -(d : ℤ) ≤ Q.B ∧ Q.B ≤ (d : ℤ) ∧ 1 ≤ Q.C ∧ Q.C ≤ (d : ℤ) ∧
-      (∀ x y : ℤ, 3 * x * x ≤ 4 * sernau.qf_eval Q x y ∧ 3 * y * y ≤ 4 * sernau.qf_eval Q x y) ∧
+      (∀ x y : ℤ, 3x * x ≤ 4 * sernau.qf_eval Q x y ∧ 3y * y ≤ 4 * sernau.qf_eval Q x y) ∧
       (∀ x y : ℤ, ¬ (x = 0 ∧ y = 0) → ¬ (x = 1 ∧ y = 0) → ¬ (x = -1 ∧ y = 0) → Q.A + 1 ≤ sernau.qf_eval Q x y)
   have hd7 : 7 ≤ d := by have h := div_add_mod.nat d 8; omega
   have h4c : 4 * ((d + 1) / 4) = d + 1 := by have h := div_add_mod.nat (d + 1) 4; have h8 := div_add_mod.nat d 8; omega
@@ -427,7 +427,7 @@ structure QuadForm :=
         · have hx_e : ax = -x := (by rw [hax_def, if_neg hx0]); have hy_e : ay = -y := (by rw [hay_def, if_neg hy0]); rw [hx_e, hy_e]; have hm := mul_le_mul_of_nonneg_right.int (-Q.A) Q.B ((-x) * (-y)) (by omega) (mul_nonneg.int (-x) (-y) (by omega) (by omega)); have hr1 : (-Q.A) * ((-x) * (-y)) = -Q.A * (-x) * (-y) := (by ring); have hr2 : Q.B * ((-x) * (-y)) = Q.B * x * y := (by ring); rw [hr1, hr2] at hm; exact hm
     unfold sernau.qf_eval; exact ⟨ax, ay, hax_nn, hay_nn, hax_sq, hay_sq, by rw [hax_sq, hay_sq]; linarith⟩
   have hsq_nn : ∀ z : ℤ, 0 ≤ z * z := by intro z; by_cases h : 0 ≤ z; exact mul_nonneg.int z z h h; (have hm := mul_nonneg.int (-z) (-z) (by omega) (by omega); linarith)
-  have hquad_lo : ∀ x y : ℤ, 3 * x * x ≤ 4 * sernau.qf_eval Q x y ∧ 3 * y * y ≤ 4 * sernau.qf_eval Q x y
+  have hquad_lo : ∀ x y : ℤ, 3x * x ≤ 4 * sernau.qf_eval Q x y ∧ 3y * y ≤ 4 * sernau.qf_eval Q x y
     intro x y; obtain ⟨ax, ay, _, _, hax2, hay2, hlo⟩ := hbase_lo x y
     have hid1 : 4 * (ax * ax - ax * ay + ay * ay) = (2 * ax - ay) * (2 * ax - ay) + 3 * (y * y) := by rw [← hay2]; ring
     have hid2 : 4 * (ax * ax - ax * ay + ay * ay) = (ax - 2 * ay) * (ax - 2 * ay) + 3 * (x * x) := by rw [← hax2]; ring
@@ -450,9 +450,9 @@ structure QuadForm :=
       have hCy := mul_le_mul_of_nonneg_left.int 1 (y * y) (Q.C - Q.A) hy2_ge1 (by omega); omega
   exact ⟨hA_lt_C, hA1, by omega, by omega, by omega, by omega, hC_le_d, hquad_lo, hstrict⟩
 
--> sernau.qf_grid_len (d : ℕ) : ℕ := d * ((2 * d + 1) * d)
+-> sernau.qf_grid_len (d : ℕ) : ℕ := d * ((2d + 1) * d)
 -> sernau.qf_of_idx (d idx : ℕ) : QuadForm :=
-  QuadForm.mk (((idx / ((2 * d + 1) * d)) + 1 : ℕ) : ℤ) ((((idx / d) % (2 * d + 1)) : ℤ) - (d : ℤ)) (((idx % d) + 1 : ℕ) : ℤ)
+  QuadForm.mk (((idx / ((2d + 1) * d)) + 1 : ℕ) : ℤ) ((((idx / d) % (2d + 1)) : ℤ) - (d : ℤ)) (((idx % d) + 1 : ℕ) : ℤ)
 -> sernau.class_num_neg_d (d : ℕ) : ℕ :=
   ∑ idx < sernau.qf_grid_len d, if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then 1 else 0
 
@@ -460,17 +460,17 @@ structure QuadForm :=
     1 ≤ sernau.class_num_neg_d d ∧
     (∀ i1 < sernau.qf_grid_len d, ∀ i2 < sernau.qf_grid_len d, sernau.qf_of_idx d i1 = sernau.qf_of_idx d i2 → i1 = i2) ∧
     (∀ Q : QuadForm, sernau.qf_is_reduced d Q → ∃ idx < sernau.qf_grid_len d, sernau.qf_of_idx d idx = Q)
-  obtain ⟨hd7, hprinc, hprops⟩ := sernau.qf_reduced_props d hd_pr hd8; set W := (2 * d + 1) * d with hW
+  obtain ⟨hd7, hprinc, hprops⟩ := sernau.qf_reduced_props d hd_pr hd8; set W := (2d + 1) * d with hW
   have hinj : ∀ i1 < sernau.qf_grid_len d, ∀ i2 < sernau.qf_grid_len d, sernau.qf_of_idx d i1 = sernau.qf_of_idx d i2 → i1 = i2
     intro i1 hi1 i2 hi2 heq
     have hA : (sernau.qf_of_idx d i1).A = (sernau.qf_of_idx d i2).A := (by rw [heq]); have hB : (sernau.qf_of_idx d i1).B = (sernau.qf_of_idx d i2).B := (by rw [heq]); have hC : (sernau.qf_of_idx d i1).C = (sernau.qf_of_idx d i2).C := (by rw [heq])
     unfold sernau.qf_of_idx at hA hB hC; simp [← hW] at hA hB hC
     have hqA : i1 / W = i2 / W := (cast_inj.int (i1 / W) (i2 / W)).mp (by omega)
-    have hqB : (i1 / d) % (2 * d + 1) = (i2 / d) % (2 * d + 1) := (cast_inj.int _ _).mp (by omega)
+    have hqB : (i1 / d) % (2d + 1) = (i2 / d) % (2d + 1) := (cast_inj.int _ _).mp (by omega)
     have hqC : i1 % d = i2 % d := (cast_inj.int (i1 % d) (i2 % d)).mp (by omega)
-    have hdd1 : (i1 / d) / (2 * d + 1) = i1 / W := by rw [div_div.nat i1 d (2 * d + 1) (by omega) (by omega), hW]; have hc : d * (2 * d + 1) = (2 * d + 1) * d := (by ring); rw [hc]
-    have hdd2 : (i2 / d) / (2 * d + 1) = i2 / W := by rw [div_div.nat i2 d (2 * d + 1) (by omega) (by omega), hW]; have hc : d * (2 * d + 1) = (2 * d + 1) * d := (by ring); rw [hc]
-    have hm1 := div_add_mod.nat (i1 / d) (2 * d + 1); have hm2 := div_add_mod.nat (i2 / d) (2 * d + 1); rw [hdd1, hqA, hqB, ← hdd2] at hm1
+    have hdd1 : (i1 / d) / (2d + 1) = i1 / W := by rw [div_div.nat i1 d (2d + 1) (by omega) (by omega), hW]; have hc : d * (2d + 1) = (2d + 1) * d := (by ring); rw [hc]
+    have hdd2 : (i2 / d) / (2d + 1) = i2 / W := by rw [div_div.nat i2 d (2d + 1) (by omega) (by omega), hW]; have hc : d * (2d + 1) = (2d + 1) * d := (by ring); rw [hc]
+    have hm1 := div_add_mod.nat (i1 / d) (2d + 1); have hm2 := div_add_mod.nat (i2 / d) (2d + 1); rw [hdd1, hqA, hqB, ← hdd2] at hm1
     have hqi : i1 / d = i2 / d := (by omega)
     have hd1 := div_add_mod.nat i1 d; have hd2 := div_add_mod.nat i2 d; rw [hqi, hqC] at hd1; omega
   have hsurj : ∀ Q : QuadForm, sernau.qf_is_reduced d Q → ∃ idx < sernau.qf_grid_len d, sernau.qf_of_idx d idx = Q
@@ -479,14 +479,14 @@ structure QuadForm :=
     have ha_eq : (a : ℤ) = Q.A - 1 := by rw [ha_def]; exact int_of_nat_of_int _ (by omega)
     have hb_eq : (b : ℤ) = Q.B + (d : ℤ) := by rw [hb_def]; exact int_of_nat_of_int _ (by omega)
     have hc_eq : (c : ℤ) = Q.C - 1 := by rw [hc_def]; exact int_of_nat_of_int _ (by omega)
-    have ha_lt : a < d := (cast_lt.int a d).mp (by omega); have hb_lt : b < 2 * d + 1 := (cast_lt.int b (2 * d + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega); have hc_lt : c < d := (cast_lt.int c d).mp (by omega)
+    have ha_lt : a < d := (cast_lt.int a d).mp (by omega); have hb_lt : b < 2d + 1 := (cast_lt.int b (2d + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega); have hc_lt : c < d := (cast_lt.int c d).mp (by omega)
     set idx := a * W + (b * d + c) with hidx
-    have hbc_lt : b * d + c < W := by rw [hW]; have hm := mul_le_mul_of_nonneg_right.nat (b + 1) (2 * d + 1) d (by omega) (by omega); have hd : (b + 1) * d = b * d + d := (by ring); omega
+    have hbc_lt : b * d + c < W := by rw [hW]; have hm := mul_le_mul_of_nonneg_right.nat (b + 1) (2d + 1) d (by omega) (by omega); have hd : (b + 1) * d = b * d + d := (by ring); omega
     have hidx_lt : idx < sernau.qf_grid_len d := by unfold sernau.qf_grid_len; rw [← hW, hidx]; have hm := mul_le_mul_of_nonneg_right.nat (a + 1) d W (by omega) (by omega); have hd : (a + 1) * W = a * W + W := (by ring); omega
     use idx; constructor; exact hidx_lt
     have hdm_W := div_mod_unique.nat idx W a (b * d + c) (by rw [hidx]; ring) hbc_lt
-    have hdm_d := div_mod_unique.nat idx d (a * (2 * d + 1) + b) c (by rw [hidx, hW]; ring) hc_lt
-    have hb_mod : (idx / d) % (2 * d + 1) = b := by rw [← hdm_d.1]; have he : a * (2 * d + 1) + b = b + (2 * d + 1) * a := (by ring); rw [he, add_mul_mod.nat, (div_mod_of_lt.nat b (2 * d + 1) hb_lt).2]
+    have hdm_d := div_mod_unique.nat idx d (a * (2d + 1) + b) c (by rw [hidx, hW]; ring) hc_lt
+    have hb_mod : (idx / d) % (2d + 1) = b := by rw [← hdm_d.1]; have he : a * (2d + 1) + b = b + (2d + 1) * a := (by ring); rw [he, add_mul_mod.nat, (div_mod_of_lt.nat b (2d + 1) hb_lt).2]
     apply sernau.qf_ext <;> (unfold sernau.qf_of_idx; simp [← hW, ← hdm_W.1, hb_mod, ← hdm_d.2])
     · rw [ha_eq]; ring
     · rw [hb_eq]; ring
@@ -577,20 +577,20 @@ structure QuadForm :=
 -> sernau.int_coprime (x y : ℤ) : Prop := ∃ u v : ℤ, x * u - y * v = 1
 -> sernau.ok_poly (d t : ℕ) : ℕ := t * t + t + (d + 1) / 4
 -> sernau.ok_roots (d m : ℕ) : ℕ := ∑ t < m, if sernau.ok_poly d t % m = 0 then 1 else 0
--> sernau.ok_form (d m t : ℕ) : QuadForm := QuadForm.mk (m : ℤ) ((2 * t + 1 : ℕ) : ℤ) ((sernau.ok_poly d t / m : ℕ) : ℤ)
+-> sernau.ok_form (d m t : ℕ) : QuadForm := QuadForm.mk (m : ℤ) ((2t + 1 : ℕ) : ℤ) ((sernau.ok_poly d t / m : ℕ) : ℤ)
 -> sernau.rel_rep_root (d m : ℕ) (Q : QuadForm) (x y : ℤ) (t : ℕ) : Prop :=
   sernau.ok_poly d t % m = 0 ∧ ∃ u v : ℤ, x * u - y * v = 1 ∧ sernau.qf_act Q x v y u = sernau.ok_form d m t
 
 -> sernau.qf_prim_rep_count (d m : ℕ) : ℕ :=
   ∑ idx < sernau.qf_grid_len d, if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then
-    (∑ ix < 2 * m + 1, ∑ iy < 2 * m + 1,
+    (∑ ix < 2m + 1, ∑ iy < 2m + 1,
       if sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) = (m : ℤ) ∧
          sernau.int_coprime ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) then 1 else 0)
   else 0
 
 -> sernau.qf_rep_count (d n : ℕ) : ℕ :=
   ∑ idx < sernau.qf_grid_len d, if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then
-    (∑ ix < 2 * n + 1, ∑ iy < 2 * n + 1,
+    (∑ ix < 2n + 1, ∑ iy < 2n + 1,
       if sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (n : ℤ)) ((iy : ℤ) - (n : ℤ)) = (n : ℤ) then 1 else 0)
   else 0
 
@@ -600,7 +600,7 @@ structure QuadForm :=
     -(m : ℤ) ≤ x ∧ x ≤ (m : ℤ) ∧ -(m : ℤ) ≤ y ∧ y ≤ (m : ℤ)
   obtain ⟨_, _, hprops⟩ := sernau.qf_reduced_props d hd_pr hd8
   have hq := (hprops Q hred).2.2.2.2.2.2.2.1 x y; rw [hev] at hq
-  have hbd : ∀ z : ℤ, 3 * z * z ≤ 4 * (m : ℤ) → -(m : ℤ) ≤ z ∧ z ≤ (m : ℤ)
+  have hbd : ∀ z : ℤ, 3z * z ≤ 4 * (m : ℤ) → -(m : ℤ) ≤ z ∧ z ≤ (m : ℤ)
     intro z hz; constructor
     · by_contra hlt; have hm1 := mul_le_mul_of_nonneg_left.int ((m : ℤ) + 1) (-z) ((m : ℤ) + 1) (by omega) (by linarith [cast_nonneg.int m])
       have hm2 := mul_le_mul_of_nonneg_right.int ((m : ℤ) + 1) (-z) (-z) (by omega) (by linarith [cast_nonneg.int m])
@@ -619,10 +619,10 @@ structure QuadForm :=
     sernau.qf_prim_rep_count d m = 2 * sernau.ok_roots d m
   obtain ⟨hpos_cl, hinj, hsurj⟩ := sernau.qf_of_idx_bij_and_pos d hd_pr hd8
   have h4cd : 4 * ((d + 1) / 4) = d + 1 := by have h := div_add_mod.nat (d + 1) 4; have h8 := div_add_mod.nat d 8; omega
-  have hok_id : ∀ t : ℕ, 4 * ((sernau.ok_poly d t : ℕ) : ℤ) = ((2 * t + 1 : ℕ) : ℤ) * ((2 * t + 1 : ℕ) : ℤ) + (d : ℤ)
-    intro t; unfold sernau.ok_poly; have hn : 4 * (t * t + t + (d + 1) / 4) = (2 * t + 1) * (2 * t + 1) + d := (by have hd4 : 4 * (t * t + t + (d + 1) / 4) = 4 * (t * t) + 4 * t + 4 * ((d + 1) / 4) := (by ring); rw [hd4, h4cd]; ring)
-    have hc : ((4 * (t * t + t + (d + 1) / 4) : ℕ) : ℤ) = (((2 * t + 1) * (2 * t + 1) + d : ℕ) : ℤ) := (by rw [hn])
-    rw [cast_mul.int 4 (t * t + t + (d + 1) / 4), cast_add.int ((2 * t + 1) * (2 * t + 1)) d, cast_mul.int (2 * t + 1) (2 * t + 1)] at hc; simp at hc ⊢
+  have hok_id : ∀ t : ℕ, 4 * ((sernau.ok_poly d t : ℕ) : ℤ) = ((2t + 1 : ℕ) : ℤ) * ((2t + 1 : ℕ) : ℤ) + (d : ℤ)
+    intro t; unfold sernau.ok_poly; have hn : 4 * (t * t + t + (d + 1) / 4) = (2t + 1) * (2t + 1) + d := (by have hd4 : 4 * (t * t + t + (d + 1) / 4) = 4 * (t * t) + 4t + 4 * ((d + 1) / 4) := (by ring); rw [hd4, h4cd]; ring)
+    have hc : ((4 * (t * t + t + (d + 1) / 4) : ℕ) : ℤ) = (((2t + 1) * (2t + 1) + d : ℕ) : ℤ) := (by rw [hn])
+    rw [cast_mul.int 4 (t * t + t + (d + 1) / 4), cast_add.int ((2t + 1) * (2t + 1)) d, cast_mul.int (2t + 1) (2t + 1)] at hc; simp at hc ⊢
   have hrow : ∀ (Q : QuadForm) (x y : ℤ), sernau.qf_is_reduced d Q →
       (sernau.qf_eval Q x y = (m : ℤ) ∧ sernau.int_coprime x y) →
       (∑ t < m, if sernau.rel_rep_root d m Q x y t then 1 else 0) = 1
@@ -632,18 +632,18 @@ structure QuadForm :=
     have hF0_disc : sernau.qf_disc F0 = -(d : ℤ) := by rw [hF0_def, (sernau.qf_act_props Q x v0 y u0 0 0).2.1]; have hd1 : x * u0 - v0 * y = 1 := (by linarith); rw [hd1, hred.1]; ring
     set absB := nat_of_int (if 0 ≤ F0.B then F0.B else -F0.B) with habsB_def
     have habsB_ge : -(absB : ℤ) ≤ F0.B := by by_cases hb0 : 0 ≤ F0.B; (have he : (absB : ℤ) = F0.B := (by rw [habsB_def, if_pos hb0]; exact int_of_nat_of_int _ hb0); omega); (have he : (absB : ℤ) = -F0.B := (by rw [habsB_def, if_neg hb0]; exact int_of_nat_of_int _ (by omega)); omega)
-    set sh := nat_of_int (F0.B + ((2 * m : ℕ) : ℤ) * ((absB + 1 : ℕ) : ℤ)) with hsh_def
-    have hsh_nn : 0 ≤ F0.B + ((2 * m : ℕ) : ℤ) * ((absB + 1 : ℕ) : ℤ) := by rw [cast_mul.int, cast_add.int, cast_one.int]; simp; have hm1 := mul_le_mul_of_nonneg_left.int 1 (m : ℤ) ((absB : ℤ) + 1) ((cast_le.int 1 m).mpr hm) (by linarith [cast_nonneg.int absB]); linarith
-    have hsh_eq : (sh : ℤ) = F0.B + ((2 * m : ℕ) : ℤ) * ((absB + 1 : ℕ) : ℤ) := by rw [hsh_def]; exact int_of_nat_of_int _ hsh_nn
-    set q_shn := sh / (2 * m) with hqshn_def; set k_sh : ℤ := ((absB + 1 : ℕ) : ℤ) - (q_shn : ℤ) with hksh_def
-    set b_n := sh % (2 * m) with hbn_def
-    have hdm := div_add_mod.nat sh (2 * m); rw [← hqshn_def, ← hbn_def] at hdm; have hbn_lt := mod_lt.nat sh (2 * m) (by omega)
-    have hsh_z : (sh : ℤ) = ((2 * m : ℕ) : ℤ) * (q_shn : ℤ) + (b_n : ℤ) := by have hc : ((sh : ℕ) : ℤ) = (((2 * m) * q_shn + b_n : ℕ) : ℤ) := (by rw [hdm]); rw [cast_add.int, cast_mul.int] at hc; exact hc
+    set sh := nat_of_int (F0.B + ((2m : ℕ) : ℤ) * ((absB + 1 : ℕ) : ℤ)) with hsh_def
+    have hsh_nn : 0 ≤ F0.B + ((2m : ℕ) : ℤ) * ((absB + 1 : ℕ) : ℤ) := by rw [cast_mul.int, cast_add.int, cast_one.int]; simp; have hm1 := mul_le_mul_of_nonneg_left.int 1 (m : ℤ) ((absB : ℤ) + 1) ((cast_le.int 1 m).mpr hm) (by linarith [cast_nonneg.int absB]); linarith
+    have hsh_eq : (sh : ℤ) = F0.B + ((2m : ℕ) : ℤ) * ((absB + 1 : ℕ) : ℤ) := by rw [hsh_def]; exact int_of_nat_of_int _ hsh_nn
+    set q_shn := sh / (2m) with hqshn_def; set k_sh : ℤ := ((absB + 1 : ℕ) : ℤ) - (q_shn : ℤ) with hksh_def
+    set b_n := sh % (2m) with hbn_def
+    have hdm := div_add_mod.nat sh (2m); rw [← hqshn_def, ← hbn_def] at hdm; have hbn_lt := mod_lt.nat sh (2m) (by omega)
+    have hsh_z : (sh : ℤ) = ((2m : ℕ) : ℤ) * (q_shn : ℤ) + (b_n : ℤ) := by have hc : ((sh : ℕ) : ℤ) = (((2m) * q_shn + b_n : ℕ) : ℤ) := (by rw [hdm]); rw [cast_add.int, cast_mul.int] at hc; exact hc
     set u1 := u0 + y * k_sh with hu1_def; set v1 := v0 + x * k_sh with hv1_def
     set F1 := sernau.qf_act Q x v1 y u1 with hF1_def
     have hF1_step : F1 = sernau.qf_act F0 1 k_sh 0 1 := by rw [hF1_def, hF0_def, sernau.qf_act_comp, hu1_def, hv1_def]; unfold sernau.qf_act sernau.qf_eval; have e1 : Q.A * x * x + Q.B * x * y + Q.C * y * y = Q.A * (x * 1 + v0 * 0) * (x * 1 + v0 * 0) + Q.B * (x * 1 + v0 * 0) * (y * 1 + u0 * 0) + Q.C * (y * 1 + u0 * 0) * (y * 1 + u0 * 0) := (by ring); have e2 : 2 * Q.A * x * (v0 + x * k_sh) + Q.B * (x * (u0 + y * k_sh) + (v0 + x * k_sh) * y) + 2 * Q.C * y * (u0 + y * k_sh) = 2 * Q.A * (x * 1 + v0 * 0) * (x * k_sh + v0 * 1) + Q.B * ((x * 1 + v0 * 0) * (y * k_sh + u0 * 1) + (x * k_sh + v0 * 1) * (y * 1 + u0 * 0)) + 2 * Q.C * (y * 1 + u0 * 0) * (y * k_sh + u0 * 1) := (by ring); have e3 : Q.A * (v0 + x * k_sh) * (v0 + x * k_sh) + Q.B * (v0 + x * k_sh) * (u0 + y * k_sh) + Q.C * (u0 + y * k_sh) * (u0 + y * k_sh) = Q.A * (x * k_sh + v0 * 1) * (x * k_sh + v0 * 1) + Q.B * (x * k_sh + v0 * 1) * (y * k_sh + u0 * 1) + Q.C * (y * k_sh + u0 * 1) * (y * k_sh + u0 * 1) := (by ring); rw [e1, e2, e3]
     have hF1_A : F1.A = (m : ℤ) := by rw [hF1_step]; unfold sernau.qf_act sernau.qf_eval; simp [hF0_A]
-    have hF1_B : F1.B = (b_n : ℤ) := by rw [hF1_step]; unfold sernau.qf_act; simp; rw [hF0_A]; have h2m : ((2 * m : ℕ) : ℤ) = 2 * (m : ℤ) := (by rw [cast_mul.int]; simp); rw [h2m] at hsh_eq hsh_z; rw [hksh_def]; omega
+    have hF1_B : F1.B = (b_n : ℤ) := by rw [hF1_step]; unfold sernau.qf_act; simp; rw [hF0_A]; have h2m : ((2m : ℕ) : ℤ) = 2 * (m : ℤ) := (by rw [cast_mul.int]; simp); rw [h2m] at hsh_eq hsh_z; rw [hksh_def]; omega
     have hF1_disc : sernau.qf_disc F1 = -(d : ℤ) := by rw [hF1_step, (sernau.qf_act_props F0 1 k_sh 0 1 0 0).2.1]; have hd1 : (1 : ℤ) * 1 - k_sh * 0 = 1 := (by ring); rw [hd1, hF0_disc]; ring
     have hbn_odd : b_n % 2 = 1
       by_contra hev_b; obtain h0 | h1 := mod_two_cases.nat b_n
@@ -657,9 +657,9 @@ structure QuadForm :=
         have hd_m2 : d % 2 = 0 := (div_mod_unique.nat d 2 qd 0 hd_nat (by decide)).2.symm; have hd8_div := div_add_mod.nat d 8; omega
       · exact hev_b h1
     set t0 := b_n / 2 with ht0_def
-    have hbn_eq : b_n = 2 * t0 + 1 := by have h := div_add_mod.nat b_n 2; omega
+    have hbn_eq : b_n = 2t0 + 1 := by have h := div_add_mod.nat b_n 2; omega
     have ht0_lt : t0 < m := by omega
-    have h4ok_eq : 4 * ((sernau.ok_poly d t0 : ℕ) : ℤ) = 4 * (m : ℤ) * F1.C := by rw [hok_id t0, ← hbn_eq]; have hc_bn : ((2 * t0 + 1 : ℕ) : ℤ) = (b_n : ℤ) := (by rw [hbn_eq]); unfold sernau.qf_disc at hF1_disc; rw [hF1_A, hF1_B] at hF1_disc; omega
+    have h4ok_eq : 4 * ((sernau.ok_poly d t0 : ℕ) : ℤ) = 4 * (m : ℤ) * F1.C := by rw [hok_id t0, ← hbn_eq]; have hc_bn : ((2t0 + 1 : ℕ) : ℤ) = (b_n : ℤ) := (by rw [hbn_eq]); unfold sernau.qf_disc at hF1_disc; rw [hF1_A, hF1_B] at hF1_disc; omega
     have hok_eq : ((sernau.ok_poly d t0 : ℕ) : ℤ) = (m : ℤ) * F1.C := by omega
     have hC_nn : 0 ≤ F1.C := by by_contra hn; have hm_neg := mul_le_mul_of_nonneg_left.int F1.C (-1) (m : ℤ) (by omega) (cast_nonneg.int m); have hm1 : (1 : ℤ) ≤ (m : ℤ) := (cast_le.int 1 m).mpr hm; have hok_nn := cast_nonneg.int (sernau.ok_poly d t0); omega
     set c_n := nat_of_int F1.C with hcn_def; have hcn_eq : (c_n : ℤ) = F1.C := by rw [hcn_def]; exact int_of_nat_of_int _ hC_nn
@@ -697,7 +697,7 @@ structure QuadForm :=
       have hz0 : ∀ u ≤ t0, (∑ t < u, if sernau.rel_rep_root d m Q x y t then 1 else 0) = 0 := by intro u; induction u with _ j ihj hu; (rw [sum_below_zero]); (rw [succ_eq_add_one.nat] at hu ⊢; rw [sum_below_succ, ihj (by omega), if_neg (by intro hr; have he2 := huniq j (by omega) hr; omega)]; omega)
       rw [hz0 t0 (by omega)]; omega
     exact hsum1 m ht0_lt (by omega)
-  have hcol : ∀ t < m, (∑ idx < sernau.qf_grid_len d, (if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then (∑ ix < 2 * m + 1, ∑ iy < 2 * m + 1, if sernau.rel_rep_root d m (sernau.qf_of_idx d idx) ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t then 1 else 0) else 0)) = 2 * (if sernau.ok_poly d t % m = 0 then 1 else 0)
+  have hcol : ∀ t < m, (∑ idx < sernau.qf_grid_len d, (if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then (∑ ix < 2m + 1, ∑ iy < 2m + 1, if sernau.rel_rep_root d m (sernau.qf_of_idx d idx) ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t then 1 else 0) else 0)) = 2 * (if sernau.ok_poly d t % m = 0 then 1 else 0)
     intro t ht; by_cases hmod : sernau.ok_poly d t % m = 0
     · rw [if_pos hmod]; set Ft := sernau.ok_form d m t with hFt_def
       have hdm_ok := div_add_mod.nat (sernau.ok_poly d t) m; rw [hmod] at hdm_ok
@@ -734,10 +734,10 @@ structure QuadForm :=
       have hiy0_eq : (iy0 : ℤ) - (m : ℤ) = y0 := by have h := int_of_nat_of_int (y0 + (m : ℤ)) (by omega); rw [← hiy0_def] at h; omega
       have hix1_eq : (ix1 : ℤ) - (m : ℤ) = -x0 := by have h := int_of_nat_of_int (-x0 + (m : ℤ)) (by omega); rw [← hix1_def] at h; omega
       have hiy1_eq : (iy1 : ℤ) - (m : ℤ) = -y0 := by have h := int_of_nat_of_int (-y0 + (m : ℤ)) (by omega); rw [← hiy1_def] at h; omega
-      have hix0_lt : ix0 < 2 * m + 1 := (cast_lt.int ix0 (2 * m + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega)
-      have hiy0_lt : iy0 < 2 * m + 1 := (cast_lt.int iy0 (2 * m + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega)
-      have hix1_lt : ix1 < 2 * m + 1 := (cast_lt.int ix1 (2 * m + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega)
-      have hiy1_lt : iy1 < 2 * m + 1 := (cast_lt.int iy1 (2 * m + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega)
+      have hix0_lt : ix0 < 2m + 1 := (cast_lt.int ix0 (2m + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega)
+      have hiy0_lt : iy0 < 2m + 1 := (cast_lt.int iy0 (2m + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega)
+      have hix1_lt : ix1 < 2m + 1 := (cast_lt.int ix1 (2m + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega)
+      have hiy1_lt : iy1 < 2m + 1 := (cast_lt.int iy1 (2m + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega)
       have hne_idx_pair : ¬ (ix0 = ix1 ∧ iy0 = iy1) := by intro ⟨ex, ey⟩; apply hne_pair; rw [ex] at hix0_eq; rw [ey] at hiy0_eq; exact ⟨by omega, by omega⟩
       have hsingle : ∀ (N a : ℕ) (P : ℕ → Prop), a < N → P a → (∀ k < N, P k → k = a) → (∑ k < N, if P k then 1 else 0) = 1
         intro N a P; induction N with _ _ _ u ihu ha hPa hun; omega; rw [succ_eq_add_one.nat] at ha ⊢; rw [sum_below_succ]
@@ -747,8 +747,8 @@ structure QuadForm :=
         rw [hz a (by omega)]; omega
       have hzero_sum : ∀ (N : ℕ) (P : ℕ → Prop), (∀ k < N, ¬ P k) → (∑ k < N, if P k then 1 else 0) = 0
         intro N P; induction N with _ u ihu hall; (rw [sum_below_zero]); (rw [succ_eq_add_one.nat, sum_below_succ, ihu (by intro j hj; exact hall j (by omega)), if_neg (hall u (by omega))]; omega)
-      have hbox_Q0 : (∑ ix < 2 * m + 1, ∑ iy < 2 * m + 1, if sernau.rel_rep_root d m Q0 ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t then 1 else 0) = 2
-        have hiff : ∀ ix < 2 * m + 1, ∀ iy < 2 * m + 1, sernau.rel_rep_root d m Q0 ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t ↔ (ix = ix0 ∧ iy = iy0) ∨ (ix = ix1 ∧ iy = iy1)
+      have hbox_Q0 : (∑ ix < 2m + 1, ∑ iy < 2m + 1, if sernau.rel_rep_root d m Q0 ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t then 1 else 0) = 2
+        have hiff : ∀ ix < 2m + 1, ∀ iy < 2m + 1, sernau.rel_rep_root d m Q0 ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t ↔ (ix = ix0 ∧ iy = iy0) ∨ (ix = ix1 ∧ iy = iy1)
           intro ix _ iy _; constructor
           · intro hr; obtain ⟨_, hxy⟩ := honly Q0 _ _ hQ0_red hr
             obtain ⟨hx, hy⟩ | ⟨hx, hy⟩ := hxy
@@ -757,8 +757,8 @@ structure QuadForm :=
           · intro hc; obtain ⟨ex, ey⟩ | ⟨ex, ey⟩ := hc
             · rw [ex, ey, hix0_eq, hiy0_eq]; exact hrel_pos
             · rw [ex, ey, hix1_eq, hiy1_eq]; exact hrel_neg
-        have hcon : (∑ ix < 2 * m + 1, ∑ iy < 2 * m + 1, if sernau.rel_rep_root d m Q0 ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t then 1 else 0) =
-            (∑ ix < 2 * m + 1, ∑ iy < 2 * m + 1, if ix = ix0 ∧ iy = iy0 then 1 else 0) + (∑ ix < 2 * m + 1, ∑ iy < 2 * m + 1, if ix = ix1 ∧ iy = iy1 then 1 else 0)
+        have hcon : (∑ ix < 2m + 1, ∑ iy < 2m + 1, if sernau.rel_rep_root d m Q0 ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t then 1 else 0) =
+            (∑ ix < 2m + 1, ∑ iy < 2m + 1, if ix = ix0 ∧ iy = iy0 then 1 else 0) + (∑ ix < 2m + 1, ∑ iy < 2m + 1, if ix = ix1 ∧ iy = iy1 then 1 else 0)
           rw [← sum_add.nat]; apply sum_congr.nat; intro ix hix; rw [← sum_add.nat]; apply sum_congr.nat; intro iy hiy
           by_cases h0 : ix = ix0 ∧ iy = iy0
           · rw [if_pos ((hiff ix hix iy hiy).mpr (by left; exact h0)), if_pos h0, if_neg (by intro h1; exact hne_idx_pair ⟨by omega, by omega⟩)]; omega
@@ -769,27 +769,27 @@ structure QuadForm :=
                 · exact h0 c0
                 · exact h1 c1
               rw [if_neg hnr, if_neg h0, if_neg h1]; omega
-        have hp0 : (∑ ix < 2 * m + 1, ∑ iy < 2 * m + 1, if ix = ix0 ∧ iy = iy0 then 1 else 0) = 1
-          have hc0 : (∑ ix < 2 * m + 1, ∑ iy < 2 * m + 1, if ix = ix0 ∧ iy = iy0 then 1 else 0) = ∑ ix < 2 * m + 1, if ix = ix0 then 1 else 0
+        have hp0 : (∑ ix < 2m + 1, ∑ iy < 2m + 1, if ix = ix0 ∧ iy = iy0 then 1 else 0) = 1
+          have hc0 : (∑ ix < 2m + 1, ∑ iy < 2m + 1, if ix = ix0 ∧ iy = iy0 then 1 else 0) = ∑ ix < 2m + 1, if ix = ix0 then 1 else 0
             apply sum_congr.nat; intro ix _; by_cases ex : ix = ix0
-            · rw [if_pos ex]; exact hsingle (2 * m + 1) iy0 (fun iy => ix = ix0 ∧ iy = iy0) hiy0_lt ⟨ex, by rfl⟩ (by intro iy _ h; exact h.2)
-            · rw [if_neg ex]; exact hzero_sum (2 * m + 1) _ (by intro iy _ h; exact ex h.1)
-          rw [hc0]; exact hsingle (2 * m + 1) ix0 (fun ix => ix = ix0) hix0_lt (by rfl) (by intro ix _ h; exact h)
-        have hp1 : (∑ ix < 2 * m + 1, ∑ iy < 2 * m + 1, if ix = ix1 ∧ iy = iy1 then 1 else 0) = 1
-          have hc1 : (∑ ix < 2 * m + 1, ∑ iy < 2 * m + 1, if ix = ix1 ∧ iy = iy1 then 1 else 0) = ∑ ix < 2 * m + 1, if ix = ix1 then 1 else 0
+            · rw [if_pos ex]; exact hsingle (2m + 1) iy0 (fun iy => ix = ix0 ∧ iy = iy0) hiy0_lt ⟨ex, by rfl⟩ (by intro iy _ h; exact h.2)
+            · rw [if_neg ex]; exact hzero_sum (2m + 1) _ (by intro iy _ h; exact ex h.1)
+          rw [hc0]; exact hsingle (2m + 1) ix0 (fun ix => ix = ix0) hix0_lt (by rfl) (by intro ix _ h; exact h)
+        have hp1 : (∑ ix < 2m + 1, ∑ iy < 2m + 1, if ix = ix1 ∧ iy = iy1 then 1 else 0) = 1
+          have hc1 : (∑ ix < 2m + 1, ∑ iy < 2m + 1, if ix = ix1 ∧ iy = iy1 then 1 else 0) = ∑ ix < 2m + 1, if ix = ix1 then 1 else 0
             apply sum_congr.nat; intro ix _; by_cases ex : ix = ix1
-            · rw [if_pos ex]; exact hsingle (2 * m + 1) iy1 (fun iy => ix = ix1 ∧ iy = iy1) hiy1_lt ⟨ex, by rfl⟩ (by intro iy _ h; exact h.2)
-            · rw [if_neg ex]; exact hzero_sum (2 * m + 1) _ (by intro iy _ h; exact ex h.1)
-          rw [hc1]; exact hsingle (2 * m + 1) ix1 (fun ix => ix = ix1) hix1_lt (by rfl) (by intro ix _ h; exact h)
+            · rw [if_pos ex]; exact hsingle (2m + 1) iy1 (fun iy => ix = ix1 ∧ iy = iy1) hiy1_lt ⟨ex, by rfl⟩ (by intro iy _ h; exact h.2)
+            · rw [if_neg ex]; exact hzero_sum (2m + 1) _ (by intro iy _ h; exact ex h.1)
+          rw [hc1]; exact hsingle (2m + 1) ix1 (fun ix => ix = ix1) hix1_lt (by rfl) (by intro ix _ h; exact h)
         rw [hcon, hp0, hp1]; omega
       have hzero_fn : ∀ (N : ℕ) (f : ℕ → ℕ), (∀ k < N, f k = 0) → (∑ k < N, f k) = 0 := by intro N f; induction N with _ u ihu hall; (rw [sum_below_zero]); (rw [succ_eq_add_one.nat, sum_below_succ, ihu (by intro j hj; exact hall j (by omega)), hall u (by omega)]; omega)
-      have hidx_con : (∑ idx < sernau.qf_grid_len d, (if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then (∑ ix < 2 * m + 1, ∑ iy < 2 * m + 1, if sernau.rel_rep_root d m (sernau.qf_of_idx d idx) ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t then 1 else 0) else 0)) = 2 * (∑ idx < sernau.qf_grid_len d, if idx = idx0 then 1 else 0)
+      have hidx_con : (∑ idx < sernau.qf_grid_len d, (if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then (∑ ix < 2m + 1, ∑ iy < 2m + 1, if sernau.rel_rep_root d m (sernau.qf_of_idx d idx) ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t then 1 else 0) else 0)) = 2 * (∑ idx < sernau.qf_grid_len d, if idx = idx0 then 1 else 0)
         have hmul2 : ∀ (N : ℕ) (f : ℕ → ℕ), 2 * (∑ k < N, f k) = ∑ k < N, 2 * f k := by intro N f; induction N with u ihu; simp [sum_below_zero]; (rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ← ihu]; ring)
         rw [hmul2]; apply sum_congr.nat; intro idx hidx; by_cases he_idx : idx = idx0
         · rw [he_idx, hidx0_eq, if_pos hQ0_red, if_pos (by rfl), hbox_Q0]; omega
         · rw [if_neg he_idx]; by_cases hred_i : sernau.qf_is_reduced d (sernau.qf_of_idx d idx)
           · rw [if_pos hred_i]; have h20 : 2 * 0 = 0 := (by omega); rw [h20]
-            apply hzero_fn (2 * m + 1); intro ix _; apply hzero_sum (2 * m + 1); intro iy _ hr
+            apply hzero_fn (2m + 1); intro ix _; apply hzero_sum (2m + 1); intro iy _ hr
             have hQeq := (honly (sernau.qf_of_idx d idx) _ _ hred_i hr).1; rw [← hidx0_eq] at hQeq
             exact he_idx (hinj idx hidx idx0 hidx0_lt hQeq)
           · rw [if_neg hred_i]; omega
@@ -798,7 +798,7 @@ structure QuadForm :=
       have hzero_fn : ∀ (N : ℕ) (f : ℕ → ℕ), (∀ k < N, f k = 0) → (∑ k < N, f k) = 0 := by intro N f; induction N with _ u ihu hall; (rw [sum_below_zero]); (rw [succ_eq_add_one.nat, sum_below_succ, ihu (by intro j hj; exact hall j (by omega)), hall u (by omega)]; omega)
       apply hzero_fn (sernau.qf_grid_len d); intro idx _
       by_cases hred_i : sernau.qf_is_reduced d (sernau.qf_of_idx d idx)
-      · rw [if_pos hred_i]; apply hzero_fn (2 * m + 1); intro ix _; apply hzero_fn (2 * m + 1); intro iy _
+      · rw [if_pos hred_i]; apply hzero_fn (2m + 1); intro ix _; apply hzero_fn (2m + 1); intro iy _
         rw [if_neg (by intro hr; exact hmod hr.1)]
       · rw [if_neg hred_i]
   have hrel_implies_rep : ∀ (Q : QuadForm) (x y : ℤ) (t : ℕ), sernau.rel_rep_root d m Q x y t →
@@ -808,10 +808,10 @@ structure QuadForm :=
     unfold sernau.qf_act sernau.ok_form at hA; simp at hA; exact ⟨hA, u, v, hduv⟩
   have hmul2_sum : ∀ (N : ℕ) (f : ℕ → ℕ), (∑ k < N, 2 * f k) = 2 * (∑ k < N, f k) := by intro N f; induction N with u ihu; simp [sum_below_zero]; (rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ihu]; ring)
   unfold sernau.qf_prim_rep_count sernau.ok_roots
-  have hL : (∑ idx < sernau.qf_grid_len d, (if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then (∑ ix < 2 * m + 1, ∑ iy < 2 * m + 1, if sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) = (m : ℤ) ∧ sernau.int_coprime ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) then 1 else 0) else 0)) = ∑ t < m, ∑ idx < sernau.qf_grid_len d, (if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then (∑ ix < 2 * m + 1, ∑ iy < 2 * m + 1, if sernau.rel_rep_root d m (sernau.qf_of_idx d idx) ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t then 1 else 0) else 0)
+  have hL : (∑ idx < sernau.qf_grid_len d, (if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then (∑ ix < 2m + 1, ∑ iy < 2m + 1, if sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) = (m : ℤ) ∧ sernau.int_coprime ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) then 1 else 0) else 0)) = ∑ t < m, ∑ idx < sernau.qf_grid_len d, (if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then (∑ ix < 2m + 1, ∑ iy < 2m + 1, if sernau.rel_rep_root d m (sernau.qf_of_idx d idx) ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t then 1 else 0) else 0)
     rw [sum_swap.nat]; apply sum_congr.nat; intro idx _
     by_cases hred_i : sernau.qf_is_reduced d (sernau.qf_of_idx d idx)
-    · have hif : (∑ t < m, (if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then (∑ ix < 2 * m + 1, ∑ iy < 2 * m + 1, if sernau.rel_rep_root d m (sernau.qf_of_idx d idx) ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t then 1 else 0) else 0)) = ∑ t < m, ∑ ix < 2 * m + 1, ∑ iy < 2 * m + 1, if sernau.rel_rep_root d m (sernau.qf_of_idx d idx) ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t then 1 else 0 :=
+    · have hif : (∑ t < m, (if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then (∑ ix < 2m + 1, ∑ iy < 2m + 1, if sernau.rel_rep_root d m (sernau.qf_of_idx d idx) ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t then 1 else 0) else 0)) = ∑ t < m, ∑ ix < 2m + 1, ∑ iy < 2m + 1, if sernau.rel_rep_root d m (sernau.qf_of_idx d idx) ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t then 1 else 0 :=
         sum_congr.nat _ _ m (by intro t _; rw [if_pos hred_i])
       rw [if_pos hred_i, hif]; symm; rw [sum_swap.nat]; apply sum_congr.nat; intro ix _
       rw [sum_swap.nat]; apply sum_congr.nat; intro iy _; symm
@@ -822,7 +822,7 @@ structure QuadForm :=
         have hz : ∀ u ≤ m, (∑ t < u, if sernau.rel_rep_root d m (sernau.qf_of_idx d idx) ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t then 1 else 0) = 0 := by intro u; induction u with _ j ihj hu; (rw [sum_below_zero]); (rw [succ_eq_add_one.nat] at hu ⊢; rw [sum_below_succ, ihj (by omega), if_neg (by intro hr; exact hrep (hrel_implies_rep _ _ _ j hr))]; omega)
         exact hz m (by omega)
     · rw [if_neg hred_i]; symm
-      have hz : ∀ u : ℕ, (∑ t < u, (if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then (∑ ix < 2 * m + 1, ∑ iy < 2 * m + 1, if sernau.rel_rep_root d m (sernau.qf_of_idx d idx) ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t then 1 else 0) else 0)) = 0 := by intro u; induction u with j ihj; (rw [sum_below_zero]); (rw [succ_eq_add_one.nat, sum_below_succ, ihj, if_neg hred_i]; omega)
+      have hz : ∀ u : ℕ, (∑ t < u, (if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then (∑ ix < 2m + 1, ∑ iy < 2m + 1, if sernau.rel_rep_root d m (sernau.qf_of_idx d idx) ((ix : ℤ) - (m : ℤ)) ((iy : ℤ) - (m : ℤ)) t then 1 else 0) else 0)) = 0 := by intro u; induction u with j ihj; (rw [sum_below_zero]); (rw [succ_eq_add_one.nat, sum_below_succ, ihj, if_neg hred_i]; omega)
       exact hz m
   rw [hL, sum_congr.nat _ _ m hcol, hmul2_sum]
 
@@ -835,7 +835,7 @@ structure QuadForm :=
     by_cases hlt : a < k; (rw [ihk hlt (by intro j hj hne; exact hall j (by omega) hne), hall k (by omega) (by omega)]; omega)
     have he : k = a := (by omega); rw [he, hzero_fn a f (by intro j hj; exact hall j (by omega) (by omega))]; omega
   have hbox_decomp : ∀ Q : QuadForm, sernau.qf_is_reduced d Q →
-      (∑ ix < 2 * n + 1, ∑ iy < 2 * n + 1, if sernau.qf_eval Q ((ix : ℤ) - (n : ℤ)) ((iy : ℤ) - (n : ℤ)) = (n : ℤ) then 1 else 0) =
+      (∑ ix < 2n + 1, ∑ iy < 2n + 1, if sernau.qf_eval Q ((ix : ℤ) - (n : ℤ)) ((iy : ℤ) - (n : ℤ)) = (n : ℤ) then 1 else 0) =
       ∑ g < n + 1, if 1 ≤ g ∧ (g * g) ∣ n then
         (∑ jx < 2 * (n / (g * g)) + 1, ∑ jy < 2 * (n / (g * g)) + 1,
           if sernau.qf_eval Q ((jx : ℤ) - ((n / (g * g) : ℕ) : ℤ)) ((jy : ℤ) - ((n / (g * g) : ℕ) : ℤ)) = ((n / (g * g) : ℕ) : ℤ) ∧
@@ -849,7 +849,7 @@ structure QuadForm :=
       ((iy : ℤ) - (n : ℤ)) = (g : ℤ) * ((jy : ℤ) - ((n / (g * g) : ℕ) : ℤ)) with hR_def
     have hscale : ∀ (g : ℕ) (x0 y0 : ℤ), sernau.qf_eval Q ((g : ℤ) * x0) ((g : ℤ) * y0) = ((g * g : ℕ) : ℤ) * sernau.qf_eval Q x0 y0
       intro g x0 y0; rw [cast_mul.int]; unfold sernau.qf_eval; ring
-    have hrow_xy : ∀ ix < 2 * n + 1, ∀ iy < 2 * n + 1,
+    have hrow_xy : ∀ ix < 2n + 1, ∀ iy < 2n + 1,
         (if sernau.qf_eval Q ((ix : ℤ) - (n : ℤ)) ((iy : ℤ) - (n : ℤ)) = (n : ℤ) then 1 else 0) =
         ∑ g < n + 1, ∑ jx < 2 * (n / (g * g)) + 1, ∑ jy < 2 * (n / (g * g)) + 1, if R_rel ix iy g jx jy then 1 else 0
       intro ix hix iy hiy; set x := (ix : ℤ) - (n : ℤ) with hx_def; set y := (iy : ℤ) - (n : ℤ) with hy_def
@@ -871,8 +871,8 @@ structure QuadForm :=
         set jx0 := nat_of_int (x0 + (m0 : ℤ)) with hjx0_def; set jy0 := nat_of_int (y0 + (m0 : ℤ)) with hjy0_def
         have hjx0_eq : (jx0 : ℤ) - (m0 : ℤ) = x0 := by have h := int_of_nat_of_int (x0 + (m0 : ℤ)) (by omega); rw [← hjx0_def] at h; omega
         have hjy0_eq : (jy0 : ℤ) - (m0 : ℤ) = y0 := by have h := int_of_nat_of_int (y0 + (m0 : ℤ)) (by omega); rw [← hjy0_def] at h; omega
-        have hjx0_lt : jx0 < 2 * m0 + 1 := (cast_lt.int jx0 (2 * m0 + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega)
-        have hjy0_lt : jy0 < 2 * m0 + 1 := (cast_lt.int jy0 (2 * m0 + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega)
+        have hjx0_lt : jx0 < 2m0 + 1 := (cast_lt.int jx0 (2m0 + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega)
+        have hjy0_lt : jy0 < 2m0 + 1 := (cast_lt.int jy0 (2m0 + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega)
         have hR0 : R_rel ix iy g0 jx0 jy0 := by rw [hR_def]; rw [hm0_div, hjx0_eq, hjy0_eq, ← hx_def, ← hy_def, hg0_eq]; exact ⟨hg0_ge1, hg2_dvd, hjx0_lt, hjy0_lt, hm0_eq.symm, hcop0, hx0, hy0⟩
         have hun_R : ∀ g < n + 1, ∀ jx < 2 * (n / (g * g)) + 1, ∀ jy < 2 * (n / (g * g)) + 1, R_rel ix iy g jx jy → g = g0 ∧ jx = jx0 ∧ jy = jy0
           intro g _ jx _ jy _ hRg; rw [hR_def] at hRg; obtain ⟨hg1, hgd, _, _, _, ⟨ug, vg, hdetg⟩, hxg, hyg⟩ := hRg
@@ -902,7 +902,7 @@ structure QuadForm :=
         apply hzero_fn (n + 1); intro g _; apply hzero_fn; intro jx _; apply hzero_fn; intro jy _
         rw [if_neg (by intro hr; rw [hR_def] at hr; obtain ⟨hg1, hgd, _, _, hev0, _, hxg, hyg⟩ := hr; apply hev; rw [hx_def, hy_def, hxg, hyg, hscale, hev0]; have hdm := div_add_mod.nat n (g * g); unfold dvd at hgd; rw [hgd] at hdm; have hc : (((g * g) * (n / (g * g)) : ℕ) : ℤ) = (n : ℤ) := (by omega); rw [cast_mul.int] at hc; exact hc)]
     have hcol_g : ∀ g < n + 1, ∀ jx < 2 * (n / (g * g)) + 1, ∀ jy < 2 * (n / (g * g)) + 1,
-        (∑ ix < 2 * n + 1, ∑ iy < 2 * n + 1, if R_rel ix iy g jx jy then 1 else 0) =
+        (∑ ix < 2n + 1, ∑ iy < 2n + 1, if R_rel ix iy g jx jy then 1 else 0) =
         if 1 ≤ g ∧ (g * g) ∣ n ∧
            sernau.qf_eval Q ((jx : ℤ) - ((n / (g * g) : ℕ) : ℤ)) ((jy : ℤ) - ((n / (g * g) : ℕ) : ℤ)) = ((n / (g * g) : ℕ) : ℤ) ∧
            sernau.int_coprime ((jx : ℤ) - ((n / (g * g) : ℕ) : ℤ)) ((jy : ℤ) - ((n / (g * g) : ℕ) : ℤ)) then 1 else 0
@@ -922,25 +922,25 @@ structure QuadForm :=
         set ix0 := nat_of_int (x + (n : ℤ)) with hix0_def; set iy0 := nat_of_int (y + (n : ℤ)) with hiy0_def
         have hix0_eq : (ix0 : ℤ) - (n : ℤ) = x := by have h := int_of_nat_of_int (x + (n : ℤ)) (by omega); rw [← hix0_def] at h; omega
         have hiy0_eq : (iy0 : ℤ) - (n : ℤ) = y := by have h := int_of_nat_of_int (y + (n : ℤ)) (by omega); rw [← hiy0_def] at h; omega
-        have hix0_lt : ix0 < 2 * n + 1 := (cast_lt.int ix0 (2 * n + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega)
-        have hiy0_lt : iy0 < 2 * n + 1 := (cast_lt.int iy0 (2 * n + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega)
+        have hix0_lt : ix0 < 2n + 1 := (cast_lt.int ix0 (2n + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega)
+        have hiy0_lt : iy0 < 2n + 1 := (cast_lt.int iy0 (2n + 1)).mp (by rw [cast_add.int, cast_mul.int, cast_one.int]; simp; omega)
         have hR0 : R_rel ix0 iy0 g jx jy := by rw [hR_def, hix0_eq, hiy0_eq, ← hx_def, ← hy_def]; exact ⟨hg1, hgd, hjx, hjy, hev0, hcop0, by rfl, by rfl⟩
-        rw [hsingle (2 * n + 1) ix0 _ hix0_lt (by intro ix _ hne; apply hzero_fn; intro iy _; rw [if_neg (by intro hr; rw [hR_def] at hr; exact hne ((cast_inj.int ix ix0).mp (by omega)))])]
-        rw [hsingle (2 * n + 1) iy0 _ hiy0_lt (by intro iy _ hne; rw [if_neg (by intro hr; rw [hR_def] at hr; exact hne ((cast_inj.int iy iy0).mp (by omega)))]), if_pos hR0]
+        rw [hsingle (2n + 1) ix0 _ hix0_lt (by intro ix _ hne; apply hzero_fn; intro iy _; rw [if_neg (by intro hr; rw [hR_def] at hr; exact hne ((cast_inj.int ix ix0).mp (by omega)))])]
+        rw [hsingle (2n + 1) iy0 _ hiy0_lt (by intro iy _ hne; rw [if_neg (by intro hr; rw [hR_def] at hr; exact hne ((cast_inj.int iy iy0).mp (by omega)))]), if_pos hR0]
       · rw [if_neg hcond]; apply hzero_fn; intro ix _; apply hzero_fn; intro iy _; rw [if_neg (by intro hr; rw [hR_def] at hr; exact hcond ⟨hr.1, hr.2.1, hr.2.2.2.2.1, hr.2.2.2.2.2.1⟩)]
     have hsw1 : ∀ (M G : ℕ) (H : ℕ → ℕ → ℕ → ℕ), (∑ a < M, ∑ b < M, ∑ c < G, H a b c) = ∑ c < G, ∑ a < M, ∑ b < M, H a b c
       intro M G H; have hc : (∑ a < M, ∑ b < M, ∑ c < G, H a b c) = ∑ a < M, ∑ c < G, ∑ b < M, H a b c := sum_congr.nat _ _ M (by intro a _; exact sum_swap.nat (H a) M G)
       rw [hc, sum_swap.nat]
-    have hL1 : (∑ ix < 2 * n + 1, ∑ iy < 2 * n + 1, if sernau.qf_eval Q ((ix : ℤ) - (n : ℤ)) ((iy : ℤ) - (n : ℤ)) = (n : ℤ) then 1 else 0) =
-        ∑ g < n + 1, ∑ jx < 2 * (n / (g * g)) + 1, ∑ jy < 2 * (n / (g * g)) + 1, ∑ ix < 2 * n + 1, ∑ iy < 2 * n + 1, if R_rel ix iy g jx jy then 1 else 0
-      have hc1 : (∑ ix < 2 * n + 1, ∑ iy < 2 * n + 1, if sernau.qf_eval Q ((ix : ℤ) - (n : ℤ)) ((iy : ℤ) - (n : ℤ)) = (n : ℤ) then 1 else 0) =
-          ∑ ix < 2 * n + 1, ∑ iy < 2 * n + 1, ∑ g < n + 1, (∑ jx < 2 * (n / (g * g)) + 1, ∑ jy < 2 * (n / (g * g)) + 1, if R_rel ix iy g jx jy then 1 else 0)
+    have hL1 : (∑ ix < 2n + 1, ∑ iy < 2n + 1, if sernau.qf_eval Q ((ix : ℤ) - (n : ℤ)) ((iy : ℤ) - (n : ℤ)) = (n : ℤ) then 1 else 0) =
+        ∑ g < n + 1, ∑ jx < 2 * (n / (g * g)) + 1, ∑ jy < 2 * (n / (g * g)) + 1, ∑ ix < 2n + 1, ∑ iy < 2n + 1, if R_rel ix iy g jx jy then 1 else 0
+      have hc1 : (∑ ix < 2n + 1, ∑ iy < 2n + 1, if sernau.qf_eval Q ((ix : ℤ) - (n : ℤ)) ((iy : ℤ) - (n : ℤ)) = (n : ℤ) then 1 else 0) =
+          ∑ ix < 2n + 1, ∑ iy < 2n + 1, ∑ g < n + 1, (∑ jx < 2 * (n / (g * g)) + 1, ∑ jy < 2 * (n / (g * g)) + 1, if R_rel ix iy g jx jy then 1 else 0)
         apply sum_congr.nat; intro ix hix; apply sum_congr.nat; intro iy hiy; exact hrow_xy ix hix iy hiy
-      rw [hc1, hsw1 (2 * n + 1) (n + 1) (fun ix iy g => ∑ jx < 2 * (n / (g * g)) + 1, ∑ jy < 2 * (n / (g * g)) + 1, if R_rel ix iy g jx jy then 1 else 0)]
+      rw [hc1, hsw1 (2n + 1) (n + 1) (fun ix iy g => ∑ jx < 2 * (n / (g * g)) + 1, ∑ jy < 2 * (n / (g * g)) + 1, if R_rel ix iy g jx jy then 1 else 0)]
       apply sum_congr.nat; intro g _
-      rw [hsw1 (2 * n + 1) (2 * (n / (g * g)) + 1) (fun ix iy jx => ∑ jy < 2 * (n / (g * g)) + 1, if R_rel ix iy g jx jy then 1 else 0)]
+      rw [hsw1 (2n + 1) (2 * (n / (g * g)) + 1) (fun ix iy jx => ∑ jy < 2 * (n / (g * g)) + 1, if R_rel ix iy g jx jy then 1 else 0)]
       apply sum_congr.nat; intro jx _
-      exact hsw1 (2 * n + 1) (2 * (n / (g * g)) + 1) (fun ix iy jy => if R_rel ix iy g jx jy then 1 else 0)
+      exact hsw1 (2n + 1) (2 * (n / (g * g)) + 1) (fun ix iy jy => if R_rel ix iy g jx jy then 1 else 0)
     rw [hL1]; apply sum_congr.nat; intro g hg
     by_cases hgd : 1 ≤ g ∧ (g * g) ∣ n
     · rw [if_pos hgd]; apply sum_congr.nat; intro jx hjx; apply sum_congr.nat; intro jy hjy
@@ -952,7 +952,7 @@ structure QuadForm :=
     · rw [if_neg hgd]; apply hzero_fn; intro jx hjx; apply hzero_fn; intro jy hjy
       rw [hcol_g g hg jx hjx jy hjy, if_neg (by intro h; exact hgd ⟨h.1, h.2.1⟩)]
   unfold sernau.qf_rep_count sernau.qf_prim_rep_count
-  have hcon_idx : (∑ idx < sernau.qf_grid_len d, (if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then (∑ ix < 2 * n + 1, ∑ iy < 2 * n + 1, if sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (n : ℤ)) ((iy : ℤ) - (n : ℤ)) = (n : ℤ) then 1 else 0) else 0)) = ∑ idx < sernau.qf_grid_len d, ∑ g < n + 1, (if 1 ≤ g ∧ (g * g) ∣ n then (if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then (∑ jx < 2 * (n / (g * g)) + 1, ∑ jy < 2 * (n / (g * g)) + 1, if sernau.qf_eval (sernau.qf_of_idx d idx) ((jx : ℤ) - ((n / (g * g) : ℕ) : ℤ)) ((jy : ℤ) - ((n / (g * g) : ℕ) : ℤ)) = ((n / (g * g) : ℕ) : ℤ) ∧ sernau.int_coprime ((jx : ℤ) - ((n / (g * g) : ℕ) : ℤ)) ((jy : ℤ) - ((n / (g * g) : ℕ) : ℤ)) then 1 else 0) else 0) else 0)
+  have hcon_idx : (∑ idx < sernau.qf_grid_len d, (if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then (∑ ix < 2n + 1, ∑ iy < 2n + 1, if sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (n : ℤ)) ((iy : ℤ) - (n : ℤ)) = (n : ℤ) then 1 else 0) else 0)) = ∑ idx < sernau.qf_grid_len d, ∑ g < n + 1, (if 1 ≤ g ∧ (g * g) ∣ n then (if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then (∑ jx < 2 * (n / (g * g)) + 1, ∑ jy < 2 * (n / (g * g)) + 1, if sernau.qf_eval (sernau.qf_of_idx d idx) ((jx : ℤ) - ((n / (g * g) : ℕ) : ℤ)) ((jy : ℤ) - ((n / (g * g) : ℕ) : ℤ)) = ((n / (g * g) : ℕ) : ℤ) ∧ sernau.int_coprime ((jx : ℤ) - ((n / (g * g) : ℕ) : ℤ)) ((jy : ℤ) - ((n / (g * g) : ℕ) : ℤ)) then 1 else 0) else 0) else 0)
     apply sum_congr.nat; intro idx _; by_cases hred : sernau.qf_is_reduced d (sernau.qf_of_idx d idx)
     · rw [if_pos hred, hbox_decomp (sernau.qf_of_idx d idx) hred]
       apply sum_congr.nat; intro g _; by_cases hg : 1 ≤ g ∧ (g * g) ∣ n; rw [if_pos hg, if_pos hg, if_pos hred]; rw [if_neg hg, if_neg hg]

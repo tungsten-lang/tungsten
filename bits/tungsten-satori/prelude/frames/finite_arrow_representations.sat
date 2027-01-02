@@ -24,7 +24,7 @@ import cm.cm_weil_unitarity
 
 + cwct.columns.compact (a b : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (unit : cm_adelic.left_unitary a g)
     (w : ℂ → ℝ) (fw : cfin_place w) (kg : cmat.is_val_gl w a (g w)) :
-    cmat.is_val_gl w (b*a) (cwct.columns a g w)
+    cmat.is_val_gl w (ba) (cwct.columns a g w)
   obtain ⟨p,pw⟩ := fw
   have v := cpadic_place.ultrametric p w pw
   unfold cwct.columns cm_adelic.hom_action
@@ -99,19 +99,19 @@ import cm.cm_weil_unitarity
 
 + cwct.source.compact (a b c : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (unit : cm_adelic.left_unitary a g)
     (w : ℂ → ℝ) (fw : cfin_place w) (kg : cmat.is_val_gl w a (g w)) :
-    cmat.is_val_gl w (b*a+c*b) (cwct.source a b g w)
+    cmat.is_val_gl w (ba+c*b) (cwct.source a b g w)
   unfold cwct.source
   apply cwct.blocks.compact (b*a) (c*b) (cwct.columns a g) (fun _ => cmat.id) w fw (cwct.columns.compact a b g unit w fw kg)
   obtain ⟨p,pw⟩ := fw; exact cmat.is_val_gl_id w (cpadic_place.ultrametric p w pw) (c*b)
 
 + cwct.middle.compact (a b c : ℕ) (g : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (unit : cm_adelic.left_unitary b g)
     (w : ℂ → ℝ) (fw : cfin_place w) (kg : cmat.is_val_gl w b (g w)) :
-    cmat.is_val_gl w (b*a+c*b) (cwct.middle a b g w)
+    cmat.is_val_gl w (ba+c*b) (cwct.middle a b g w)
   unfold cwct.middle
-  exact cwct.blocks.compact (b*a) (c*b) (cwct.rows a g) (cwct.columns b g) w fw (cwct.rows.compact b a g w fw kg) (cwct.columns.compact b c g unit w fw kg)
+  exact cwct.blocks.compact (ba) (c*b) (cwct.rows a g) (cwct.columns b g) w fw (cwct.rows.compact b a g w fw kg) (cwct.columns.compact b c g unit w fw kg)
 
 + cwct.columns.rows (a b : ℕ) (ap : 0<a) (g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) :
-    cmat.eq_on (b*a) (frame_ring.prod (b*a) (cwct.columns a (ccpa.ginv g)) (cwct.rows a (ccpa.ginv h)) w)
+    cmat.eq_on (ba) (frame_ring.prod (ba) (cwct.columns a (ccpa.ginv g)) (cwct.rows a (ccpa.ginv h)) w)
       (chwp.pt a g h w)
   intro i hi j hj
   have r : cwct.rows a (ccpa.ginv h) w=cmat.kronecker a (ccpa.ginv h w) cmat.id

@@ -12,12 +12,12 @@ import rh.cone_scalar_projection
 
 + lz.four (F : (ℕ → Prop) → Prop) (u : lz.ultra F) (K : ResidueCone α) (k : tx.space K)
     (X Y : ℕ → α) (p : lz.radial F K X) (q : lz.radial F K Y)
-    (b : ℝ) (h : ∀ e : ℝ, 0<e → F (fun i => (K.dist (X i) (Y i))^2≤b+e)) (x y : α) :
-    2*(lz.form F K X x-lz.form F K X y-(lz.form F K Y x-lz.form F K Y y))≤(K.dist x y)^2+b
+    (b : ℝ) (h : ∀ e : ℝ, 0<e → F (fun i => (K.dist (X i) (Y i))²≤b+e)) (x y : α) :
+    2*(lz.form F K X x-lz.form F K X y-(lz.form F K Y x-lz.form F K Y y))≤(K.dist x y)²+b
   obtain ⟨a,s⟩ := p;obtain ⟨c,t⟩ := q
   have v := lz.pair F u K k X a s
   have w := lz.pair F u K k Y c t
-  have m : ∀ e : ℝ, 0<e → 2*(lz.form F K X x-lz.form F K X y-(lz.form F K Y x-lz.form F K Y y))≤(K.dist x y)^2+b+9*e
+  have m : ∀ e : ℝ, 0<e → 2*(lz.form F K X x-lz.form F K X y-(lz.form F K Y x-lz.form F K Y y))≤(K.dist x y)²+b+9e
     intro e l
     have z := tx.both F u.1 _ _ (v x e l) (v y e l)
     have r := tx.both F u.1 _ _ (w x e l) (w y e l)
@@ -28,7 +28,7 @@ import rh.cone_scalar_projection
 
 + lz.short (F : (ℕ → Prop) → Prop) (u : lz.ultra F) (K : ResidueCone α) (k : tx.space K)
     (c : kz.complete K) (X Y : ℕ → α) (p : lz.radial F K X) (q : lz.radial F K Y)
-    (b : ℝ) (h : ∀ e : ℝ, 0<e → F (fun i => (K.dist (X i) (Y i))^2≤b+e)) :
+    (b : ℝ) (h : ∀ e : ℝ, 0<e → F (fun i => (K.dist (X i) (Y i))²≤b+e)) :
     (K.dist (lz.output F K X) (lz.output F K Y))^2≤b
   have t := lz.four F u K k X Y p q b h
   obtain ⟨a,s⟩ := p;obtain ⟨d,r⟩ := q

@@ -10,7 +10,7 @@ import arith
 + flat (f : ℕ → ℝ) (i j : ℕ) (h : f i ≤ f j) : f i < f j := by auto
 + injective (f : ℕ → ℝ) (i j : ℕ) (h : f i ≤ f j)
     (sep : ∀ m n, m ≠ n → f m ≠ f n) : f i < f j := by auto [sep]
-+ square_tie (a b : ℝ) (h : a^2 ≤ b^2) : a^2 < b^2 := by auto
++ square_tie (a b : ℝ) (h : a² ≤ b²) : a² < b² := by auto
 
 -- The multiplication in the Hilbert limit-cycle slope estimate, allowing z = 0.
 + slope (z l d : ℝ) (hz : 0 ≤ z) (hX : d*(1+l) < l/z-1) : d*(1+l)*z < (l/z-1)*z := by auto

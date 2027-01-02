@@ -104,7 +104,7 @@ import analysis.series_congruences
 
 -- Lean `ramified_or_inert`: a prime p with χ_K(p) ≠ 1 is ramified (p = d, q_p = p) or inert (χ_K(p) = −1, q_p = p²).
 + chi_k.ramified_or_inert (d p : ℕ) (hd : is_prime_nat d) (hp : is_prime_nat p) (h : chi_k d p ≠ 1) :
-    (p = d ∧ prime_norm d p = p) ∨ (p ≠ d ∧ chi_k d p = -1 ∧ prime_norm d p = p ^ 2)
+    (p = d ∧ prime_norm d p = p) ∨ (p ≠ d ∧ chi_k d p = -1 ∧ prime_norm d p = p²)
   obtain h0 | hn := chi_k.cases d p hd hp
   · left
     have hni : chi_k d p ≠ -1
@@ -129,9 +129,9 @@ import analysis.series_congruences
     have hp2 := chi_k.ne_two_of_ne_one d p hd hd8 h
     have hp1 : 2 ≤ p := hp.1
     have hp3 : 3 ≤ p := by omega
-    have e : p ^ 2 = p * p := by ring
+    have e : p² = p * p := by ring
     rw [e]
-    have hm : 3 * p ≤ p * p := mul_le_mul_of_nonneg_right.nat 3 p p hp3 (by omega)
+    have hm : 3p ≤ p * p := mul_le_mul_of_nonneg_right.nat 3 p p hp3 (by omega)
     omega
 
 -- Lean `add_one_modEq_leastFlatDegree`: p + 1 ≡ i₀ (mod q_p − 1).
@@ -163,15 +163,15 @@ import analysis.series_congruences
   rw [h0, cpadic_place.zero p v hv] at hx
   linarith
 
-+ cex.r_cube (A : ℝ) (hA : 0 < A) : A ^ 3 * (1 / A ^ 2) = A
-  have hA2 : A ^ 2 ≠ 0
++ cex.r_cube (A : ℝ) (hA : 0 < A) : A³ * (1 / A²) = A
+  have hA2 : A² ≠ 0
     have k := pow_pos.real A 2 hA
     intro h0
     linarith
   field_simp
 
-+ cex.r_ram (A W2 : ℝ) (hA : 0 < A) (hW : 0 < W2) : A * W2 * (1 / (A ^ 2 * (A * W2 * (1 / A ^ 2)))) = 1
-  have hA2 : A ^ 2 ≠ 0
++ cex.r_ram (A W2 : ℝ) (hA : 0 < A) (hW : 0 < W2) : A * W2 * (1 / (A² * (A * W2 * (1 / A²)))) = 1
+  have hA2 : A² ≠ 0
     have k := pow_pos.real A 2 hA
     intro h0
     linarith
@@ -179,11 +179,11 @@ import analysis.series_congruences
     have k : 0 < A * W2 := by positivity
     intro h0
     linarith
-  have e : A ^ 2 * (A * W2 * (1 / A ^ 2)) = A * W2 := by field_simp
+  have e : A² * (A * W2 * (1 / A²)) = A * W2 := by field_simp
   rw [e]
   field_simp
 
-+ cex.r_inert (A X : ℝ) (hA : 0 < A) (hX : 0 < X) : A * X * (1 / (A ^ 2 * (X * (1 / A)))) = 1
++ cex.r_inert (A X : ℝ) (hA : 0 < A) (hX : 0 < X) : A * X * (1 / (A² * (X * (1 / A)))) = 1
   have hA0 : A ≠ 0
     intro h0
     linarith
@@ -191,7 +191,7 @@ import analysis.series_congruences
     have k : 0 < A * X := by positivity
     intro h0
     linarith
-  have e : A ^ 2 * (X * (1 / A)) = A * X := by field_simp
+  have e : A² * (X * (1 / A)) = A * X := by field_simp
   rw [e]
   field_simp
 
@@ -223,23 +223,23 @@ import analysis.series_congruences
   have hqc : 0 < v (complex.mul (complex.of_real ((prime_norm d p : ℕ) : ℝ)) (cm_exp_scale p vp))
     rw [cpadic_place.mul p v hv, hq, cm_exp_scale.val p v hv vp]
     have k1 : 0 < 1 / v (complex.of_real (p : ℝ)) := one_div_pos.real (v (complex.of_real (p : ℝ))) hP
-    have k2 : 0 < (v (pi_prime d p)) ^ 2 := pow_pos.real (v (pi_prime d p)) 2 hA
+    have k2 : 0 < (v (pi_prime d p))² := pow_pos.real (v (pi_prime d p)) 2 hA
     have k3 : 0 < (v vp) ^ (p + 1) * (1 / v (complex.of_real (p : ℝ))) :=
         (mul_pos_iff_of_pos_left.real ((v vp) ^ (p + 1)) (1 / v (complex.of_real (p : ℝ))) hWp).mpr k1
-    exact (mul_pos_iff_of_pos_left.real ((v (pi_prime d p)) ^ 2) ((v vp) ^ (p + 1) * (1 / v (complex.of_real (p : ℝ)))) k2).mpr k3
+    exact (mul_pos_iff_of_pos_left.real ((v (pi_prime d p))²) ((v vp) ^ (p + 1) * (1 / v (complex.of_real (p : ℝ)))) k2).mpr k3
   have hne := cex.ne_zero_of_pos p v hv _ hqc
   rw [cpadic_place.mul p v hv, cpadic_place.inv p v hv _ hne, cpadic_place.mul p v hv, cpadic_place.mul p v hv,
     cpadic_place.pow p v hv, hq, cm_exp_scale.val p v hv vp]
   obtain hr | hi := chi_k.ramified_or_inert d p hdp hv.1 h
   · rw [least_flat_deg.of_eq d p hr.1]
     rw [hr.2] at hvp
-    have hPA : v (complex.of_real (p : ℝ)) = (v (pi_prime d p)) ^ 2
+    have hPA : v (complex.of_real (p : ℝ)) = (v (pi_prime d p))²
       rw [← hq, hr.2]
-    have e : (v vp) ^ (p + 1) = v (pi_prime d p) * (v vp) ^ 2
+    have e : (v vp) ^ (p + 1) = v (pi_prime d p) * (v vp)²
       have e1 : p + 1 = (p - 1) + 2 := by omega
       rw [e1, pow_add.real, hvp]
     rw [hPA, e]
-    exact cex.r_ram (v (pi_prime d p)) ((v vp) ^ 2) hA (pow_pos.real (v vp) 2 hW)
+    exact cex.r_ram (v (pi_prime d p)) ((v vp)²) hA (pow_pos.real (v vp) 2 hW)
   · rw [least_flat_deg.of_ne d p hi.1]
     have hPA : v (complex.of_real (p : ℝ)) = v (pi_prime d p)
       rw [pi_prime.of_ne d p hi.1]
@@ -256,8 +256,8 @@ import analysis.series_congruences
   rw [cpadic_place.mul p v hv, cpadic_place.pow p v hv,
     cpadic_place.inv p v hv _ (complex.of_real_nat_ne_zero (prime_norm d p) (by omega)), prime_norm.val_eq_sq d p hdp v hv h]
   have k := pow_le_pow_of_le_one.real (v (pi_prime d p)) 3 n (by linarith) (by linarith) (by omega)
-  have hi : 0 ≤ 1 / (v (pi_prime d p)) ^ 2 := div_nonneg.real 1 ((v (pi_prime d p)) ^ 2) (by norm_num) (pow_nonneg.real (v (pi_prime d p)) 2 (by linarith))
-  have k2 := mul_le_mul_of_nonneg_right.real ((v (pi_prime d p)) ^ n) ((v (pi_prime d p)) ^ 3) (1 / (v (pi_prime d p)) ^ 2) k hi
+  have hi : 0 ≤ 1 / (v (pi_prime d p))² := div_nonneg.real 1 ((v (pi_prime d p))²) (by norm_num) (pow_nonneg.real (v (pi_prime d p)) 2 (by linarith))
+  have k2 := mul_le_mul_of_nonneg_right.real ((v (pi_prime d p)) ^ n) ((v (pi_prime d p))³) (1 / (v (pi_prime d p))²) k hi
   rw [cex.r_cube (v (pi_prime d p)) hA] at k2
   exact k2
 
@@ -994,7 +994,7 @@ import analysis.series_congruences
 + prime_power_series.pow_succ_of_coeff (d : ℕ) (hd : d % 8 = 7) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (Y : ℕ → ℂ)
     (hYi : cv_int v Y)
     (hY : ∀ n : ℕ, cv_edvd v (pi_prime d p) (complex.sub (Y n) (if (∃ j : ℕ, n = (prime_norm d p) ^ j) then complex.one else complex.zero)))
-    (hq : prime_norm d p = p ^ 2) :
+    (hq : prime_norm d p = p²) :
     cv_dvd v (pi_prime d p) (sernau.fps_sub (sernau.fps_pow Y (p + 1))
       (sernau.fps_mul (prime_power_series p odd) (prime_power_series p even)))
   have hd4 : d % 4 = 3 := by omega

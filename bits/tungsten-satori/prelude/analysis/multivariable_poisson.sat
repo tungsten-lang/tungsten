@@ -294,14 +294,14 @@ private theorem mpoi_quad_re_lower (α w : ℂ) (hα : 0 < complex.re α) :
   let b := complex.im α
   let u := complex.re w
   let v := complex.im w
-  have hre : complex.re (complex.mul α (complex.mul w w)) = a * (u * u - v * v) - 2 * b * u * v := by
+  have hre : complex.re (complex.mul α (complex.mul w w)) = a * (u * u - v * v) - 2b * u * v := by
     rw [a_def, b_def, u_def, v_def]; simp; ring
   rw [hre, ← a_def, ← b_def, ← u_def, ← v_def]
   have ha_pos : 0 < a := by rw [a_def]; exact hα
-  have hsq : 0 ≤ (a / 2) * ((u - (2 * b / a) * v) * (u - (2 * b / a) * v)) := by
+  have hsq : 0 ≤ (a / 2) * ((u - (2b / a) * v) * (u - (2b / a) * v)) := by
     exact mul_nonneg.real (a / 2) _ (by linarith) (by nlinarith)
-  have halg : a * (u * u - v * v) - 2 * b * u * v
-      = (a / 2) * (u * u) - (a + 2 * (b * b) / a) * (v * v) + (a / 2) * ((u - (2 * b / a) * v) * (u - (2 * b / a) * v)) := by
+  have halg : a * (u * u - v * v) - 2b * u * v
+      = (a / 2) * (u * u) - (a + 2 * (b * b) / a) * (v * v) + (a / 2) * ((u - (2b / a) * v) * (u - (2b / a) * v)) := by
     have hca : a * (1 / a) = 1 := mul_inv_cancel.real a (by linarith)
     field_simp; ring
   linarith
@@ -445,15 +445,15 @@ theorem mpoi.theta1_cderiv (α z0 : ℂ) (hα : 0 < complex.re α) :
   -- Quadratic remainder bound for |h| ≤ r0 where r0 = min(1, c0 / (8 * pi * (|α| + 1))):
   let A : ℝ := pi * (complex.abs α + 1)
   have hA_pos : 0 < A := by rw [A_def]; nlinarith [complex.abs_nonneg α]
-  let r0 : ℝ := min 1 (c0 / (8 * A))
+  let r0 : ℝ := min 1 (c0 / (8A))
   have hr0_pos : 0 < r0 := by
     rw [r0_def]
-    exact lt_min.real 1 (c0 / (8 * A)) 0 (by linarith) (div_pos.real c0 (8 * A) hc0 (by linarith))
-  have hr0_le1 : r0 ≤ 1 := by rw [r0_def]; exact min_le_left.real 1 (c0 / (8 * A))
-  have hr0_le2 : r0 ≤ c0 / (8 * A) := by rw [r0_def]; exact min_le_right.real 1 (c0 / (8 * A))
-  have h8Ar0 : 8 * A * r0 ≤ c0 := by
-    have hm := mul_le_mul_of_nonneg_left.real r0 (c0 / (8 * A)) (8 * A) hr0_le2 (by linarith)
-    have hcanc : (8 * A) * (c0 / (8 * A)) = c0 := by field_simp
+    exact lt_min.real 1 (c0 / (8A)) 0 (by linarith) (div_pos.real c0 (8A) hc0 (by linarith))
+  have hr0_le1 : r0 ≤ 1 := by rw [r0_def]; exact min_le_left.real 1 (c0 / (8A))
+  have hr0_le2 : r0 ≤ c0 / (8A) := by rw [r0_def]; exact min_le_right.real 1 (c0 / (8A))
+  have h8Ar0 : 8A * r0 ≤ c0 := by
+    have hm := mul_le_mul_of_nonneg_left.real r0 (c0 / (8A)) (8A) hr0_le2 (by linarith)
+    have hcanc : (8A) * (c0 / (8A)) = c0 := by field_simp
     linarith
   -- Uniform quadratic constant B2 for |g1(z0+h) - g1(z0) - dg*h| ≤ B2 * |h|²:
   let Kz : ℝ := 2 * complex.abs z0 + 1
@@ -544,9 +544,9 @@ theorem mpoi.theta1_cderiv (α z0 : ℂ) (hα : 0 < complex.re α) :
         have h1 : A * (2 * |(k : ℝ)| + Kz) * complex.abs h ≤ A * (2 * |(k : ℝ)| + Kz) * r0 := by
           have hnn : 0 ≤ A * (2 * |(k : ℝ)| + Kz) := by nlinarith [abs_nonneg.real (k : ℝ)]
           exact mul_le_mul_of_nonneg_left.real _ _ _ hh hnn
-        have h2 : 2 * A * r0 * |(k : ℝ)| ≤ (c0 / 4) * ((k : ℝ) * (k : ℝ)) := by
+        have h2 : 2A * r0 * |(k : ℝ)| ≤ (c0 / 4) * ((k : ℝ) * (k : ℝ)) := by
           have hk_sq := mpoi_int_abs_le_sq k
-          have h2a : 2 * A * r0 ≤ c0 / 4 := by linarith
+          have h2a : 2A * r0 ≤ c0 / 4 := by linarith
           nlinarith [abs_nonneg.real (k : ℝ)]
         have h3 : A * Kz * r0 ≤ A * Kz := by
           have hm := mul_le_mul_of_nonneg_left.real r0 1 (A * Kz) hr0_le1 (by nlinarith)
@@ -825,12 +825,12 @@ theorem mpoi.theta1_coeff (α : ℂ) (hα : 0 < complex.re α) (m : ℤ) :
         ≤ Ctot * exp (-(c0 / 2) * (N : ℝ)) := by
     intro N
     let idx : ℕ → ℤ := fun j => (j : ℤ) - (N : ℤ)
-    have hlist : cfam_list (fun k : ℤ => True) (2 * N) idx := by
+    have hlist : cfam_list (fun k : ℤ => True) (2N) idx := by
       refine ⟨by intro _ _; trivial, ?_⟩
       intro i hi j hj hij hEq
       rw [idx_def] at hEq
       apply hij; omega
-    let SN : ℝ → ℂ := fun x => csum (2 * N) (fun j => complex.mul (mpoi.g1 α (complex.mk x 0) (idx j)) (pfr.e (complex.neg (complex.mul (c_of_int m) (complex.mk x 0)))))
+    let SN : ℝ → ℂ := fun x => csum (2N) (fun j => complex.mul (mpoi.g1 α (complex.mk x 0) (idx j)) (pfr.e (complex.neg (complex.mul (c_of_int m) (complex.mk x 0)))))
     -- Step A: gst.cint SN 0 1 = cgi.cint phi (-N) N
     have hSN_int : gst.cint SN 0 1 = cgi.cint phi (-(N : ℝ)) (N : ℝ) := by
       have hG_cc : ∀ j : ℕ, ∀ t : ℝ, gst.ccurve (fun x => complex.mul (mpoi.g1 α (complex.mk x 0) (idx j)) (pfr.e (complex.neg (complex.mul (c_of_int m) (complex.mk x 0))))) t := by
@@ -847,9 +847,9 @@ theorem mpoi.theta1_coeff (α : ℂ) (hα : 0 < complex.re α) (m : ℤ) :
           · exact continuous_at.comp (fun u => complex.im (phi u)) (fun u => u + (idx j : ℝ)) t hcont_at.2 hlin
         exact hsh
       rw [SN_def]
-      rw [pfr.cint_csum (2 * N) (fun j x => complex.mul (mpoi.g1 α (complex.mk x 0) (idx j)) (pfr.e (complex.neg (complex.mul (c_of_int m) (complex.mk x 0))))) 0 1 (by linarith) (by intro j t _ _; exact hG_cc j t)]
-      have hcsum_eq : csum (2 * N) (fun j => gst.cint (fun x => complex.mul (mpoi.g1 α (complex.mk x 0) (idx j)) (pfr.e (complex.neg (complex.mul (c_of_int m) (complex.mk x 0))))) 0 1)
-          = csum (2 * N) (fun j => gst.cint phi (-(N : ℝ) + (j : ℝ)) (-(N : ℝ) + (j : ℝ) + 1)) := by
+      rw [pfr.cint_csum (2N) (fun j x => complex.mul (mpoi.g1 α (complex.mk x 0) (idx j)) (pfr.e (complex.neg (complex.mul (c_of_int m) (complex.mk x 0))))) 0 1 (by linarith) (by intro j t _ _; exact hG_cc j t)]
+      have hcsum_eq : csum (2N) (fun j => gst.cint (fun x => complex.mul (mpoi.g1 α (complex.mk x 0) (idx j)) (pfr.e (complex.neg (complex.mul (c_of_int m) (complex.mk x 0))))) 0 1)
+          = csum (2N) (fun j => gst.cint phi (-(N : ℝ) + (j : ℝ)) (-(N : ℝ) + (j : ℝ) + 1)) := by
         apply csum.congr
         intro j hj
         have hfn : (fun x => complex.mul (mpoi.g1 α (complex.mk x 0) (idx j)) (pfr.e (complex.neg (complex.mul (c_of_int m) (complex.mk x 0))))) = (fun x => phi (x + (idx j : ℝ))) := by
@@ -863,9 +863,9 @@ theorem mpoi.theta1_coeff (α : ℂ) (hα : 0 < complex.re α) (m : ℤ) :
         have ha : (0 : ℝ) + (idx j : ℝ) = -(N : ℝ) + (j : ℝ) := by rw [hidx_r]; ring
         have hb : (1 : ℝ) + (idx j : ℝ) = -(N : ℝ) + (j : ℝ) + 1 := by rw [hidx_r]; ring
         rw [ha, hb]
-      rw [hcsum_eq, mpoi_cint_telescoping phi hphi_cont (-(N : ℝ)) (2 * N)]
-      have hend : -(N : ℝ) + ((2 * N : ℕ) : ℝ) = (N : ℝ) := by
-        have h2N : 2 * N = N + N := by omega
+      rw [hcsum_eq, mpoi_cint_telescoping phi hphi_cont (-(N : ℝ)) (2N)]
+      have hend : -(N : ℝ) + ((2N : ℕ) : ℝ) = (N : ℝ) := by
+        have h2N : 2N = N + N := by omega
         rw [h2N, cast_add.real]; ring
       rw [hend]
       exact mpoi_gst_eq_cgi phi (-(N : ℝ)) (N : ℝ) (by linarith [cast_nonneg.real N]) (by intro t _ _; exact hphi_cont t)
@@ -885,10 +885,10 @@ theorem mpoi.theta1_coeff (α : ℂ) (hα : 0 < complex.re α) (m : ℤ) :
         cfam_sum.const_mul (fun k : ℤ => True) (mpoi.g1 α (complex.mk x 0)) (mpoi.theta1 α (complex.mk x 0)) ex (mpoi.theta1_sum α (complex.mk x 0) hα)
       have hf0_comm : f0 x = complex.mul ex (mpoi.theta1 α (complex.mk x 0)) := by
         rw [f0_def, ex_def]; exact complex.mul_comm _ _
-      have hSN_comm : SN x = csum (2 * N) (fun j => complex.mul ex (mpoi.g1 α (complex.mk x 0) (idx j))) := by
+      have hSN_comm : SN x = csum (2N) (fun j => complex.mul ex (mpoi.g1 α (complex.mk x 0) (idx j))) := by
         rw [SN_def]; apply csum.congr; intro j _; rw [ex_def]; exact complex.mul_comm _ _
       rw [hf0_comm, hSN_comm]
-      apply pfr.fam_approx (fun k : ℤ => True) (fun k => complex.mul ex (mpoi.g1 α (complex.mk x 0) k)) (complex.mul ex (mpoi.theta1 α (complex.mk x 0))) hsum_x (2 * N) idx hlist (Ctot * exp (-(c0 / 2) * (N : ℝ)))
+      apply pfr.fam_approx (fun k : ℤ => True) (fun k => complex.mul ex (mpoi.g1 α (complex.mk x 0) k)) (complex.mul ex (mpoi.theta1 α (complex.mk x 0))) hsum_x (2N) idx hlist (Ctot * exp (-(c0 / 2) * (N : ℝ)))
       intro K y hy hdisj
       -- Every y j is outside [-N, N-1], hence |y j| ≥ N!
       have hy_big : ∀ j < K, (N : ℝ) ≤ |(y j : ℝ)| := by
@@ -919,7 +919,7 @@ theorem mpoi.theta1_coeff (α : ℂ) (hα : 0 < complex.re α) (m : ℤ) :
             have hnn_int : 0 ≤ y j + (N : ℤ) := by omega
             let j0 : ℕ := nat_of_int (y j + (N : ℤ))
             have hj0_eq : (j0 : ℤ) = y j + (N : ℤ) := by rw [j0_def]; exact int_of_nat_of_int (y j + (N : ℤ)) hnn_int
-            have hj0_lt : j0 < 2 * N := by omega
+            have hj0_lt : j0 < 2N := by omega
             have heq_idx : y j = idx j0 := by rw [idx_def]; omega
             exact hdisj j hj j0 hj0_lt heq_idx
           have hd : 0 ≤ y j - (N : ℤ) := by omega
@@ -971,7 +971,7 @@ theorem mpoi.theta1_coeff (α : ℂ) (hα : 0 < complex.re α) (m : ℤ) :
     have hSN_cc : ∀ t : ℝ, gst.ccurve SN t := by
       intro t
       rw [SN_def]
-      apply pfr.ccurve_csum (2 * N) (fun j x => complex.mul (mpoi.g1 α (complex.mk x 0) (idx j)) (pfr.e (complex.neg (complex.mul (c_of_int m) (complex.mk x 0))))) t
+      apply pfr.ccurve_csum (2N) (fun j x => complex.mul (mpoi.g1 α (complex.mk x 0) (idx j)) (pfr.e (complex.neg (complex.mul (c_of_int m) (complex.mk x 0))))) t
       intro j
       have hfn : (fun x => complex.mul (mpoi.g1 α (complex.mk x 0) (idx j)) (pfr.e (complex.neg (complex.mul (c_of_int m) (complex.mk x 0))))) = (fun x => phi (x + (idx j : ℝ))) := by
         funext x; exact hterm_eq (idx j) x
@@ -1301,13 +1301,13 @@ private theorem mpoi_cauchy_schwarz_real (n : ℕ) (a x : ℕ → ℝ) :
     have hAX : S * S ≤ A * X := by rw [S_def, A_def, X_def]; exact ihm
     -- Show 2 * S * (a m * x m) ≤ A * (x m)^2 + X * (a m)^2:
     -- Since (S * (a m * x m))^2 = S^2 * a_m^2 * x_m^2 ≤ (A * x_m^2) * (X * a_m^2)
-    have hcross : 2 * S * (a m * x m) ≤ A * (x m * x m) + X * (a m * a m) := by
+    have hcross : 2S * (a m * x m) ≤ A * (x m * x m) + X * (a m * a m) := by
       have hsq : 0 ≤ (A * (x m * x m) + X * (a m * a m)) := by nlinarith
-      by_cases hneg : 2 * S * (a m * x m) ≤ 0
+      by_cases hneg : 2S * (a m * x m) ≤ 0
       · linarith
-      · have hpos : 0 < 2 * S * (a m * x m) := by linarith
+      · have hpos : 0 < 2S * (a m * x m) := by linarith
         -- Square both sides: 4 S^2 a_m^2 x_m^2 ≤ (A x_m^2 + X a_m^2)^2
-        have h1 : (2 * S * (a m * x m)) * (2 * S * (a m * x m)) = 4 * (S * S) * ((a m * a m) * (x m * x m)) := by ring
+        have h1 : (2S * (a m * x m)) * (2S * (a m * x m)) = 4 * (S * S) * ((a m * a m) * (x m * x m)) := by ring
         have h2 : 4 * (S * S) * ((a m * a m) * (x m * x m)) ≤ 4 * (A * X) * ((a m * a m) * (x m * x m)) := by
           have hnn : 0 ≤ (a m * a m) * (x m * x m) := by nlinarith
           have hm := mul_le_mul_of_nonneg_right.real (S * S) (A * X) ((a m * a m) * (x m * x m)) hAX hnn
@@ -1369,12 +1369,12 @@ theorem mpoi.pd_re_coercive (n : ℕ) :
       simp at hr; linarith
     let B : ℝ := ∑ i < m, (complex.re (M m i) / a) * (complex.re (M m i) / a)
     have hB_nn : 0 ≤ B := by rw [B_def]; exact mpoi_sum_below_sq_nonneg m (fun i => complex.re (M m i) / a)
-    let eps : ℝ := min (1 / 2) (c1 / (4 * a * B + 4))
+    let eps : ℝ := min (1 / 2) (c1 / (4a * B + 4))
     have heps_pos : 0 < eps := by
       rw [eps_def]
-      exact lt_min.real (1 / 2) (c1 / (4 * a * B + 4)) 0 (by linarith) (div_pos.real c1 (4 * a * B + 4) hc1 (by nlinarith))
+      exact lt_min.real (1 / 2) (c1 / (4a * B + 4)) 0 (by linarith) (div_pos.real c1 (4a * B + 4) hc1 (by nlinarith))
     have heps_half : eps ≤ 1 / 2 := by rw [eps_def]; exact min_le_left.real _ _
-    have heps_bd : eps ≤ c1 / (4 * a * B + 4) := by rw [eps_def]; exact min_le_right.real _ _
+    have heps_bd : eps ≤ c1 / (4a * B + 4) := by rw [eps_def]; exact min_le_right.real _ _
     let c : ℝ := min (c1 / 2) (eps * a)
     have hc_pos : 0 < c := by
       rw [c_def]
@@ -1428,7 +1428,7 @@ theorem mpoi.pd_re_coercive (n : ℕ) :
       rw [v_def, B_def]
       exact mpoi_cauchy_schwarz_real m (fun i => complex.re (M m i) / a) x
     have h2eaB : 2 * eps * a * B ≤ c1 / 2 := by
-      have h1 : eps * (4 * a * B + 4) ≤ c1 := (le_div_iff.real eps c1 (4 * a * B + 4) (by nlinarith)).mp heps_bd
+      have h1 : eps * (4a * B + 4) ≤ c1 := (le_div_iff.real eps c1 (4a * B + 4) (by nlinarith)).mp heps_bd
       nlinarith
     have h2eav : 2 * eps * a * (v * v) ≤ (c1 / 2) * (∑ i < m, x i * x i) := by
       have hnn1 : 0 ≤ 2 * eps * a := by nlinarith
@@ -1581,7 +1581,7 @@ theorem mpoi.gauss_zvec_abs (n : ℕ) (Q : ℕ → ℕ → ℂ) (s ξ : ℕ → 
   -- Linear coefficient vector w_j = 2 * ∑_{i<n} s_i Q_{ij} - 2 i ξ_j:
   let w : ℕ → ℂ := fun j => complex.sub (complex.mul (complex.of_real 2) (csum n (fun i => complex.mul (s i) (Q i j)))) (complex.mul (complex.mk 0 2) (ξ j))
   obtain ⟨L, hL_nn, hL_bd⟩ := mpoi_linear_re_bound n w
-  let K0 : ℝ := complex.abs (mg.quad_form n Q s) + (n : ℝ) * (L * L / (2 * c))
+  let K0 : ℝ := complex.abs (mg.quad_form n Q s) + (n : ℝ) * (L * L / (2c))
   let C : ℝ := exp (pi * K0)
   have hC_pos : 0 < C := by rw [C_def]; exact exp_pos _
   have hpt : ∀ k : ℕ → ℤ, mpoi.is_zvec n k →
@@ -1636,20 +1636,20 @@ theorem mpoi.gauss_zvec_abs (n : ℕ) (Q : ℕ → ℕ → ℂ) (s ξ : ℕ → 
     have hq_low : c * (∑ i < n, (k i : ℝ) * (k i : ℝ)) ≤ complex.re (mg.quad_form n Q (mpoi.zvec_to_c k)) := by
       rw [hzk]; exact hcoerc (mpoi.zvec_to_r k)
     -- Linear bound: -Re(dot w k) ≤ |dot w k| ≤ ∑ L |k_i| ≤ (c/2) ∑ k_i^2 + n * L^2/(2c)
-    have hlin_low : -(complex.re (mg.dot n w (mpoi.zvec_to_c k))) ≤ (c / 2) * (∑ i < n, (k i : ℝ) * (k i : ℝ)) + (n : ℝ) * (L * L / (2 * c)) := by
+    have hlin_low : -(complex.re (mg.dot n w (mpoi.zvec_to_c k))) ≤ (c / 2) * (∑ i < n, (k i : ℝ) * (k i : ℝ)) + (n : ℝ) * (L * L / (2c)) := by
       have ha1 := complex.re_abs_le (mg.dot n w (mpoi.zvec_to_c k))
       have ha2 := neg_le_abs.real (complex.re (mg.dot n w (mpoi.zvec_to_c k)))
       have hb1 := hL_bd k
-      have hpw : ∀ i < n, L * |(k i : ℝ)| ≤ (c / 2) * ((k i : ℝ) * (k i : ℝ)) + L * L / (2 * c) := by
+      have hpw : ∀ i < n, L * |(k i : ℝ)| ≤ (c / 2) * ((k i : ℝ) * (k i : ℝ)) + L * L / (2c) := by
         intro i _
         have hsq : 0 ≤ (c / 2) * ((|(k i : ℝ)| - L / c) * (|(k i : ℝ)| - L / c)) :=
           mul_nonneg.real (c / 2) _ (by linarith) (by nlinarith)
         have hsq_k : |(k i : ℝ)| * |(k i : ℝ)| = (k i : ℝ) * (k i : ℝ) := sq_abs.real (k i : ℝ)
-        have halg : (c / 2) * ((k i : ℝ) * (k i : ℝ)) + L * L / (2 * c) - L * |(k i : ℝ)|
+        have halg : (c / 2) * ((k i : ℝ) * (k i : ℝ)) + L * L / (2c) - L * |(k i : ℝ)|
             = (c / 2) * ((|(k i : ℝ)| - L / c) * (|(k i : ℝ)| - L / c)) := by
           rw [← hsq_k]; field_simp; ring
         linarith
-      have hsum_pw := mpoi_sum_below_le_real n (fun i => L * |(k i : ℝ)|) (fun i => (c / 2) * ((k i : ℝ) * (k i : ℝ)) + L * L / (2 * c)) hpw
+      have hsum_pw := mpoi_sum_below_le_real n (fun i => L * |(k i : ℝ)|) (fun i => (c / 2) * ((k i : ℝ) * (k i : ℝ)) + L * L / (2c)) hpw
       rw [mpoi_sum_below_add_real, mpoi_sum_below_scale_real, mpoi_sum_below_scale_real, mpoi_sum_below_const_real] at hsum_pw
       have hL_eq : (∑ i < n, L * |(k i : ℝ)|) = L * (∑ i < n, |(k i : ℝ)|) := mpoi_sum_below_scale_real n L (fun i => |(k i : ℝ)|)
       linarith
@@ -2436,7 +2436,7 @@ theorem mpoi.hybrid_zvec_abs (n : ℕ) (Q : ℕ → ℕ → ℂ) (s ξ : ℕ →
       cmin * ((∑ i < n, x i * x i) + t * t)
         ≤ complex.re (mg.quad_form n S (mg.of_real_vec x)) +
           complex.re (complex.inv q) * (t * t) +
-          2 * t * complex.im (complex.mul (complex.inv q) (mg.dot n b (mg.of_real_vec x))) := by
+          2t * complex.im (complex.mul (complex.inv q) (mg.dot n b (mg.of_real_vec x))) := by
     intro x t
     let y : ℝ := complex.re (mg.dot n b (mg.of_real_vec x))
     let z : ℝ := complex.im (mg.dot n b (mg.of_real_vec x))
@@ -2537,14 +2537,14 @@ theorem mpoi.hybrid_zvec_abs (n : ℕ) (Q : ℕ → ℕ → ℂ) (s ξ : ℕ →
     have hmiracle :
         complex.re (mg.quad_form n S (mg.of_real_vec x)) +
           complex.re (complex.inv q) * (t * t) +
-          2 * t * complex.im (complex.mul (complex.inv q) (mg.dot n b (mg.of_real_vec x)))
+          2t * complex.im (complex.mul (complex.inv q) (mg.dot n b (mg.of_real_vec x)))
         = complex.re (mg.quad_form n (mg.schur n R) (mg.of_real_vec x)) + lam * ((t + u) * (t + u)) := by
       have hNq_ne : Nq ≠ 0 := by linarith
       have him_qb : complex.im (complex.mul (complex.inv q) (mg.dot n b (mg.of_real_vec x)))
           = (α * z - β * y) / Nq := by
         rw [complex.mul_im, hq_inv_re, hq_inv_im, ← y_def, ← z_def]; field_simp; ring
       have hre_qb2 : complex.re (complex.mul (complex.inv q) (complex.mul (mg.dot n b (mg.of_real_vec x)) (mg.dot n b (mg.of_real_vec x))))
-          = (α * (y * y - z * z) + 2 * β * y * z) / Nq := by
+          = (α * (y * y - z * z) + 2β * y * z) / Nq := by
         rw [complex.mul_re, complex.mul_re, complex.mul_im, hq_inv_re, hq_inv_im, ← y_def, ← z_def]; field_simp; ring
       rw [hS_split, hSR_eq, hre_qb2, hq_inv_re, him_qb, lam_def, u_def]
       have hNq_eq : Nq = α * α + β * β := Nq_def
@@ -2581,7 +2581,7 @@ theorem mpoi.hybrid_zvec_abs (n : ℕ) (Q : ℕ → ℕ → ℂ) (s ξ : ℕ →
     have hlam_ge : th * ((t + u) * (t + u)) ≤ lam * ((t + u) * (t + u)) :=
       mul_le_mul_of_nonneg_right.real th lam ((t + u) * (t + u)) hth_le_lam (by nlinarith)
     have htu_ineq : (th / 2) * (t * t) - th * (u * u) ≤ th * ((t + u) * (t + u)) := by
-      have hsq : 0 ≤ (th / 2) * ((t + 2 * u) * (t + 2 * u)) := mul_nonneg.real (th / 2) _ (by linarith) (by nlinarith)
+      have hsq : 0 ≤ (th / 2) * ((t + 2u) * (t + 2u)) := mul_nonneg.real (th / 2) _ (by linarith) (by nlinarith)
       nlinarith
     have hth_u : th * (u * u) ≤ (c0 / 2) * (∑ i < n, x i * x i) := by
       have h1 : th * (u * u) ≤ th * (M * (∑ i < n, x i * x i)) :=
@@ -3445,28 +3445,28 @@ theorem mpoi.poisson_lattice (n : ℕ) (A Ainv : ℕ → ℕ → ℝ) (Q Qinv : 
 def mpoi.gcm_dual (m : ℕ) (M Qinv : ℕ → ℕ → ℂ) (s ξ : ℕ → ℂ) (r : ℕ → ℤ) : ℂ :=
   complex.mul (complex.inv (cmat.det m M))
     (complex.exp (complex.add
-      (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form (2 * m) Qinv (fun i => complex.sub (mpoi.zvec_to_c r i) (ξ i)))))
-      (complex.mul (complex.mk 0 (2 * pi)) (mg.dot (2 * m) s (fun i => complex.sub (mpoi.zvec_to_c r i) (ξ i))))))
+      (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form (2m) Qinv (fun i => complex.sub (mpoi.zvec_to_c r i) (ξ i)))))
+      (complex.mul (complex.mk 0 (2 * pi)) (mg.dot (2m) s (fun i => complex.sub (mpoi.zvec_to_c r i) (ξ i))))))
 
 theorem mpoi.poisson_cm (m : ℕ) (M : ℕ → ℕ → ℂ) (s ξ : ℕ → ℂ) (hacc : fszt.is_accretive m M) :
     ∃ V : ℂ,
-      (∃ B1 : ℝ, cfam_abs (mpoi.is_zvec (2 * m)) (mpoi.gn_twisted (2 * m) (fszt.realify_mat m M) s ξ) B1) ∧
-      (∃ B2 : ℝ, cfam_abs (mpoi.is_zvec (2 * m)) (mpoi.gcm_dual m M (mpoi.mat_inv (2 * m) (fszt.realify_mat m M)) s ξ) B2) ∧
-      cfam_sum (mpoi.is_zvec (2 * m)) (mpoi.gn_twisted (2 * m) (fszt.realify_mat m M) s ξ) V ∧
-      cfam_sum (mpoi.is_zvec (2 * m)) (mpoi.gcm_dual m M (mpoi.mat_inv (2 * m) (fszt.realify_mat m M)) s ξ) V := by
+      (∃ B1 : ℝ, cfam_abs (mpoi.is_zvec (2m)) (mpoi.gn_twisted (2m) (fszt.realify_mat m M) s ξ) B1) ∧
+      (∃ B2 : ℝ, cfam_abs (mpoi.is_zvec (2m)) (mpoi.gcm_dual m M (mpoi.mat_inv (2m) (fszt.realify_mat m M)) s ξ) B2) ∧
+      cfam_sum (mpoi.is_zvec (2m)) (mpoi.gn_twisted (2m) (fszt.realify_mat m M) s ξ) V ∧
+      cfam_sum (mpoi.is_zvec (2m)) (mpoi.gcm_dual m M (mpoi.mat_inv (2m) (fszt.realify_mat m M)) s ξ) V := by
   have hsym := fszt.realify_sym m M
   have hpd := fszt.realify_pd_re m M hacc
-  obtain ⟨V, hB1, ⟨B2, hB2⟩, hS1, hS2⟩ := mpoi.poisson_nd (2 * m) (fszt.realify_mat m M) s ξ hsym hpd
+  obtain ⟨V, hB1, ⟨B2, hB2⟩, hS1, hS2⟩ := mpoi.poisson_nd (2m) (fszt.realify_mat m M) s ξ hsym hpd
   have hsqrt := fszt.sqrt_det_realify m M hacc
-  have hdual_eq : ∀ r : ℕ → ℤ, mpoi.is_zvec (2 * m) r →
-      mpoi.gn_dual (2 * m) (fszt.realify_mat m M) (mpoi.mat_inv (2 * m) (fszt.realify_mat m M)) s ξ r
-        = mpoi.gcm_dual m M (mpoi.mat_inv (2 * m) (fszt.realify_mat m M)) s ξ r := by
+  have hdual_eq : ∀ r : ℕ → ℤ, mpoi.is_zvec (2m) r →
+      mpoi.gn_dual (2m) (fszt.realify_mat m M) (mpoi.mat_inv (2m) (fszt.realify_mat m M)) s ξ r
+        = mpoi.gcm_dual m M (mpoi.mat_inv (2m) (fszt.realify_mat m M)) s ξ r := by
     intro r _
     unfold mpoi.gn_dual mpoi.gcm_dual
     rw [hsqrt]
   refine ⟨V, hB1, ⟨B2, ?_⟩, hS1, ?_⟩
-  · exact cfam_abs.congr (mpoi.is_zvec (2 * m)) (mpoi.is_zvec (2 * m)) _ _ B2 (by intro _; exact ⟨fun h => h, fun h => h⟩) hdual_eq hB2
-  · exact cfam_sum.congr (mpoi.is_zvec (2 * m)) (mpoi.is_zvec (2 * m)) _ _ V (by intro _; exact ⟨fun h => h, fun h => h⟩) hdual_eq hS2
+  · exact cfam_abs.congr (mpoi.is_zvec (2m)) (mpoi.is_zvec (2m)) _ _ B2 (by intro _; exact ⟨fun h => h, fun h => h⟩) hdual_eq hB2
+  · exact cfam_sum.congr (mpoi.is_zvec (2m)) (mpoi.is_zvec (2m)) _ _ V (by intro _; exact ⟨fun h => h, fun h => h⟩) hdual_eq hS2
 
 -- 3.4 CM-Lattice Complex-Linear Scaling Inversion (covolume |det_ℂ a|⁻² via fszt.det_real_lin_mat_re):
 
@@ -3478,10 +3478,10 @@ private theorem mpoi_csum_add_len (a b : ℕ) (f : ℕ → ℂ) :
     rw [heq, csum.succ, ihr, succ_eq_add_one.nat, csum.succ]; ring
 
 -- Ring homomorphism property: real_lin_mat m (a * b) = real_lin_mat m a * real_lin_mat m b on < 2*m
-theorem mpoi.real_lin_mat_mul (m : ℕ) (a b : ℕ → ℕ → ℂ) (i : ℕ) (hi : i < 2 * m) (j : ℕ) (hj : j < 2 * m) :
-    cmat.mul (2 * m) (mg.of_real_mat (fszt.real_lin_mat m a)) (mg.of_real_mat (fszt.real_lin_mat m b)) i j
+theorem mpoi.real_lin_mat_mul (m : ℕ) (a b : ℕ → ℕ → ℂ) (i : ℕ) (hi : i < 2m) (j : ℕ) (hj : j < 2m) :
+    cmat.mul (2m) (mg.of_real_mat (fszt.real_lin_mat m a)) (mg.of_real_mat (fszt.real_lin_mat m b)) i j
       = mg.of_real_mat (fszt.real_lin_mat m (cmat.mul m a b)) i j := by
-  have h2m : 2 * m = m + m := by omega
+  have h2m : 2m = m + m := by omega
   unfold cmat.mul mg.of_real_mat
   rw [h2m, mpoi_csum_add_len]
   have hsum_re : ∀ (N : ℕ) (u v : ℕ → ℂ), complex.of_real (complex.re (csum N (fun k => complex.mul (u k) (v k))))
@@ -3542,7 +3542,7 @@ theorem mpoi.real_lin_mat_mul (m : ℕ) (a b : ℕ → ℕ → ℂ) (i : ℕ) (h
       rw [← complex.of_real_mul, ← complex.of_real_mul, ← complex.of_real_add]
       congr 1; ring
 
-theorem mpoi.real_lin_mat_id (m : ℕ) (i : ℕ) (hi : i < 2 * m) (j : ℕ) (hj : j < 2 * m) :
+theorem mpoi.real_lin_mat_id (m : ℕ) (i : ℕ) (hi : i < 2m) (j : ℕ) (hj : j < 2m) :
     mg.of_real_mat (fszt.real_lin_mat m cmat.id) i j = cmat.id i j := by
   unfold mg.of_real_mat fszt.real_lin_mat cmat.id
   by_cases him : i < m
@@ -3571,25 +3571,25 @@ theorem mpoi.real_lin_mat_id (m : ℕ) (i : ℕ) (hi : i < 2 * m) (j : ℕ) (hj 
 
 def mpoi.gcm_lin_dual (m : ℕ) (a ainv : ℕ → ℕ → ℂ) (Q Qinv : ℕ → ℕ → ℂ) (s ξ : ℕ → ℂ) (r : ℕ → ℤ) : ℂ :=
   let Bt := cmat.transpose (mg.of_real_mat (fszt.real_lin_mat m ainv)) in
-  let Br := cmat.apply (2 * m) Bt (mpoi.zvec_to_c r) in
+  let Br := cmat.apply (2m) Bt (mpoi.zvec_to_c r) in
   complex.mul
-    (complex.mul (complex.inv (complex.of_real (complex.norm_sq (cmat.det m a)))) (complex.inv (mg.sqrt_det (2 * m) Q)))
+    (complex.mul (complex.inv (complex.of_real (complex.norm_sq (cmat.det m a)))) (complex.inv (mg.sqrt_det (2m) Q)))
     (complex.exp (complex.add
-      (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form (2 * m) Qinv (fun i => complex.sub (Br i) (ξ i)))))
-      (complex.mul (complex.mk 0 (2 * pi)) (mg.dot (2 * m) s (fun i => complex.sub (Br i) (ξ i))))))
+      (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form (2m) Qinv (fun i => complex.sub (Br i) (ξ i)))))
+      (complex.mul (complex.mk 0 (2 * pi)) (mg.dot (2m) s (fun i => complex.sub (Br i) (ξ i))))))
 
 theorem mpoi.poisson_cm_lin (m : ℕ) (a ainv : ℕ → ℕ → ℂ) (Q Qinv : ℕ → ℕ → ℂ) (s ξ : ℕ → ℂ)
     (ha_inv : ∀ i < m, ∀ j < m, cmat.mul m a ainv i j = cmat.id i j)
     (hainv_a : ∀ i < m, ∀ j < m, cmat.mul m ainv a i j = cmat.id i j)
-    (hsym : mg.is_sym (2 * m) Q) (hpd : mg.is_pd_re (2 * m) Q)
-    (hQinv : ∀ i < 2 * m, ∀ j < 2 * m, cmat.mul (2 * m) Q Qinv i j = cmat.id i j) :
+    (hsym : mg.is_sym (2m) Q) (hpd : mg.is_pd_re (2m) Q)
+    (hQinv : ∀ i < 2m, ∀ j < 2m, cmat.mul (2m) Q Qinv i j = cmat.id i j) :
     ∃ V : ℂ,
-      (∃ B1 : ℝ, cfam_abs (mpoi.is_zvec (2 * m)) (mpoi.glat_primal (2 * m) (fszt.real_lin_mat m a) Q s ξ) B1) ∧
-      (∃ B2 : ℝ, cfam_abs (mpoi.is_zvec (2 * m)) (mpoi.gcm_lin_dual m a ainv Q Qinv s ξ) B2) ∧
-      cfam_sum (mpoi.is_zvec (2 * m)) (mpoi.glat_primal (2 * m) (fszt.real_lin_mat m a) Q s ξ) V ∧
-      cfam_sum (mpoi.is_zvec (2 * m)) (mpoi.gcm_lin_dual m a ainv Q Qinv s ξ) V := by
-  have hAAinv : ∀ i < 2 * m, ∀ j < 2 * m,
-      cmat.mul (2 * m) (mg.of_real_mat (fszt.real_lin_mat m a)) (mg.of_real_mat (fszt.real_lin_mat m ainv)) i j = cmat.id i j := by
+      (∃ B1 : ℝ, cfam_abs (mpoi.is_zvec (2m)) (mpoi.glat_primal (2m) (fszt.real_lin_mat m a) Q s ξ) B1) ∧
+      (∃ B2 : ℝ, cfam_abs (mpoi.is_zvec (2m)) (mpoi.gcm_lin_dual m a ainv Q Qinv s ξ) B2) ∧
+      cfam_sum (mpoi.is_zvec (2m)) (mpoi.glat_primal (2m) (fszt.real_lin_mat m a) Q s ξ) V ∧
+      cfam_sum (mpoi.is_zvec (2m)) (mpoi.gcm_lin_dual m a ainv Q Qinv s ξ) V := by
+  have hAAinv : ∀ i < 2m, ∀ j < 2m,
+      cmat.mul (2m) (mg.of_real_mat (fszt.real_lin_mat m a)) (mg.of_real_mat (fszt.real_lin_mat m ainv)) i j = cmat.id i j := by
     intro i hi j hj
     rw [mpoi.real_lin_mat_mul m a ainv i hi j hj]
     have hcon : mg.of_real_mat (fszt.real_lin_mat m (cmat.mul m a ainv)) i j = mg.of_real_mat (fszt.real_lin_mat m cmat.id) i j := by
@@ -3602,8 +3602,8 @@ theorem mpoi.poisson_cm_lin (m : ℕ) (a ainv : ℕ → ℕ → ℂ) (Q Qinv : �
         · rw [if_neg him, if_pos hjm, if_neg him, if_pos hjm, ha_inv (i - m) (by omega) j hjm]
         · rw [if_neg him, if_neg hjm, if_neg him, if_neg hjm, ha_inv (i - m) (by omega) (j - m) (by omega)]
     rw [hcon, mpoi.real_lin_mat_id m i hi j hj]
-  have hAinvA : ∀ i < 2 * m, ∀ j < 2 * m,
-      cmat.mul (2 * m) (mg.of_real_mat (fszt.real_lin_mat m ainv)) (mg.of_real_mat (fszt.real_lin_mat m a)) i j = cmat.id i j := by
+  have hAinvA : ∀ i < 2m, ∀ j < 2m,
+      cmat.mul (2m) (mg.of_real_mat (fszt.real_lin_mat m ainv)) (mg.of_real_mat (fszt.real_lin_mat m a)) i j = cmat.id i j := by
     intro i hi j hj
     rw [mpoi.real_lin_mat_mul m ainv a i hi j hj]
     have hcon : mg.of_real_mat (fszt.real_lin_mat m (cmat.mul m ainv a)) i j = mg.of_real_mat (fszt.real_lin_mat m cmat.id) i j := by
@@ -3617,20 +3617,20 @@ theorem mpoi.poisson_cm_lin (m : ℕ) (a ainv : ℕ → ℕ → ℂ) (Q Qinv : �
         · rw [if_neg him, if_neg hjm, if_neg him, if_neg hjm, hainv_a (i - m) (by omega) (j - m) (by omega)]
     rw [hcon, mpoi.real_lin_mat_id m i hi j hj]
   obtain ⟨V, hB1, ⟨B2, hB2⟩, hS1, hS2⟩ :=
-    mpoi.poisson_lattice (2 * m) (fszt.real_lin_mat m a) (fszt.real_lin_mat m ainv) Q Qinv s ξ hAAinv hAinvA hsym hpd hQinv
-  have hdet_abs : |complex.re (cmat.det (2 * m) (mg.of_real_mat (fszt.real_lin_mat m a)))|
+    mpoi.poisson_lattice (2m) (fszt.real_lin_mat m a) (fszt.real_lin_mat m ainv) Q Qinv s ξ hAAinv hAinvA hsym hpd hQinv
+  have hdet_abs : |complex.re (cmat.det (2m) (mg.of_real_mat (fszt.real_lin_mat m a)))|
       = complex.norm_sq (cmat.det m a) := by
     rw [fszt.det_real_lin_mat_re m a]
     exact abs_of_nonneg.real (complex.norm_sq (cmat.det m a)) (complex.norm_sq_nonneg (cmat.det m a))
-  have hdual_eq : ∀ r : ℕ → ℤ, mpoi.is_zvec (2 * m) r →
-      mpoi.glat_dual (2 * m) (fszt.real_lin_mat m a) (fszt.real_lin_mat m ainv) Q Qinv s ξ r
+  have hdual_eq : ∀ r : ℕ → ℤ, mpoi.is_zvec (2m) r →
+      mpoi.glat_dual (2m) (fszt.real_lin_mat m a) (fszt.real_lin_mat m ainv) Q Qinv s ξ r
         = mpoi.gcm_lin_dual m a ainv Q Qinv s ξ r := by
     intro r _
     unfold mpoi.glat_dual mpoi.gcm_lin_dual
     rw [hdet_abs]
   refine ⟨V, hB1, ⟨B2, ?_⟩, hS1, ?_⟩
-  · exact cfam_abs.congr (mpoi.is_zvec (2 * m)) (mpoi.is_zvec (2 * m)) _ _ B2 (by intro _; exact ⟨fun h => h, fun h => h⟩) hdual_eq hB2
-  · exact cfam_sum.congr (mpoi.is_zvec (2 * m)) (mpoi.is_zvec (2 * m)) _ _ V (by intro _; exact ⟨fun h => h, fun h => h⟩) hdual_eq hS2
+  · exact cfam_abs.congr (mpoi.is_zvec (2m)) (mpoi.is_zvec (2m)) _ _ B2 (by intro _; exact ⟨fun h => h, fun h => h⟩) hdual_eq hB2
+  · exact cfam_sum.congr (mpoi.is_zvec (2m)) (mpoi.is_zvec (2m)) _ _ V (by intro _; exact ⟨fun h => h, fun h => h⟩) hdual_eq hS2
 
 -- 3.5 Centered Hermitian CM-Lattice Theta Inversion (combining fszt.realify_mat + fszt.real_lin_mat):
 --   For any invertible a ∈ GL_m(ℂ) (inverse ainv) and any accretive M ∈ M_m(ℂ):
@@ -3643,32 +3643,32 @@ theorem mpoi.theta_inv_cm_centered (m : ℕ) (a ainv M : ℕ → ℕ → ℂ)
     (hainv_a : ∀ i < m, ∀ j < m, cmat.mul m ainv a i j = cmat.id i j)
     (hacc : fszt.is_accretive m M) :
     let Q := fszt.realify_mat m M in
-    let Qinv := mpoi.mat_inv (2 * m) Q in
+    let Qinv := mpoi.mat_inv (2m) Q in
     let Ainv := fszt.real_lin_mat m ainv in
     ∃ V : ℂ,
-      cfam_sum (mpoi.is_zvec (2 * m))
+      cfam_sum (mpoi.is_zvec (2m))
         (fun k => complex.exp (complex.neg (complex.mul (complex.of_real pi)
           (fszt.hform m M
             (cmat.apply m a (fszt.pack_c m (mpoi.zvec_to_r k)))
             (cmat.apply m a (fszt.pack_c m (mpoi.zvec_to_r k))))))) V ∧
-      cfam_sum (mpoi.is_zvec (2 * m))
+      cfam_sum (mpoi.is_zvec (2m))
         (fun r => complex.mul
           (complex.inv (complex.mul (complex.of_real (complex.norm_sq (cmat.det m a))) (cmat.det m M)))
           (complex.exp (complex.neg (complex.mul (complex.of_real pi)
-            (mg.quad_form (2 * m) Qinv (cmat.apply (2 * m) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c r))))))) V := by
+            (mg.quad_form (2m) Qinv (cmat.apply (2m) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c r))))))) V := by
   let Q := fszt.realify_mat m M
-  let Qinv := mpoi.mat_inv (2 * m) Q
+  let Qinv := mpoi.mat_inv (2m) Q
   let A := fszt.real_lin_mat m a
   let Ainv := fszt.real_lin_mat m ainv
   let z0 : ℕ → ℂ := fun _ => complex.zero
-  have hQ_sym : mg.is_sym (2 * m) Q := by rw [Q_def]; exact fszt.realify_sym m M
-  have hQ_pd : mg.is_pd_re (2 * m) Q := by rw [Q_def]; exact fszt.realify_pd_re m M hacc
-  have hQinv : ∀ i < 2 * m, ∀ j < 2 * m, cmat.mul (2 * m) Q Qinv i j = cmat.id i j := by
-    rw [Qinv_def]; exact mpoi.mul_mat_inv (2 * m) Q hQ_sym hQ_pd
+  have hQ_sym : mg.is_sym (2m) Q := by rw [Q_def]; exact fszt.realify_sym m M
+  have hQ_pd : mg.is_pd_re (2m) Q := by rw [Q_def]; exact fszt.realify_pd_re m M hacc
+  have hQinv : ∀ i < 2m, ∀ j < 2m, cmat.mul (2m) Q Qinv i j = cmat.id i j := by
+    rw [Qinv_def]; exact mpoi.mul_mat_inv (2m) Q hQ_sym hQ_pd
   obtain ⟨V, _, _, hS1, hS2⟩ := mpoi.poisson_cm_lin m a ainv Q Qinv z0 z0 ha_inv hainv_a hQ_sym hQ_pd hQinv
   -- Primal term simplification:
-  have hprimal_eq : ∀ k : ℕ → ℤ, mpoi.is_zvec (2 * m) k →
-      mpoi.glat_primal (2 * m) A Q z0 z0 k
+  have hprimal_eq : ∀ k : ℕ → ℤ, mpoi.is_zvec (2m) k →
+      mpoi.glat_primal (2m) A Q z0 z0 k
         = complex.exp (complex.neg (complex.mul (complex.of_real pi)
             (fszt.hform m M
               (cmat.apply m a (fszt.pack_c m (mpoi.zvec_to_r k)))
@@ -3676,15 +3676,15 @@ theorem mpoi.theta_inv_cm_centered (m : ℕ) (a ainv M : ℕ → ℕ → ℂ)
     intro k _
     unfold mpoi.glat_primal
     -- Zero shift & zero phase:
-    have hdot0 : mg.dot (2 * m) z0 (cmat.apply (2 * m) (mg.of_real_mat A) (mpoi.zvec_to_c k)) = complex.zero := by
+    have hdot0 : mg.dot (2m) z0 (cmat.apply (2m) (mg.of_real_mat A) (mpoi.zvec_to_c k)) = complex.zero := by
       unfold mg.dot
-      have hcon : csum (2 * m) (fun i => complex.mul (z0 i) (cmat.apply (2 * m) (mg.of_real_mat A) (mpoi.zvec_to_c k) i))
-          = csum (2 * m) (fun _ => complex.zero) := by
+      have hcon : csum (2m) (fun i => complex.mul (z0 i) (cmat.apply (2m) (mg.of_real_mat A) (mpoi.zvec_to_c k) i))
+          = csum (2m) (fun _ => complex.zero) := by
         apply csum.congr; intro i _; rw [z0_def, complex.zero_mul]
-      rw [hcon]; exact mpoi_csum_zero (2 * m)
+      rw [hcon]; exact mpoi_csum_zero (2m)
     -- Real vector w_i = ∑_{j<2m} A_{ij} k_j:
-    let w : ℕ → ℝ := fun i => ∑ j < 2 * m, A i j * mpoi.zvec_to_r k j
-    have hw_eq : ∀ i < 2 * m, complex.add (cmat.apply (2 * m) (mg.of_real_mat A) (mpoi.zvec_to_c k) i) (z0 i) = mg.of_real_vec w i := by
+    let w : ℕ → ℝ := fun i => ∑ j < 2m, A i j * mpoi.zvec_to_r k j
+    have hw_eq : ∀ i < 2m, complex.add (cmat.apply (2m) (mg.of_real_mat A) (mpoi.zvec_to_c k) i) (z0 i) = mg.of_real_vec w i := by
       intro i _
       rw [z0_def, complex.add_zero, w_def]
       unfold cmat.apply mg.of_real_mat mg.of_real_vec mpoi.zvec_to_c mpoi.zvec_to_r c_of_int
@@ -3693,9 +3693,9 @@ theorem mpoi.theta_inv_cm_centered (m : ℕ) (a ainv M : ℕ → ℕ → ℂ)
         intro N; induction N with r ihr
         · rw [csum.zero, sum_below_zero, complex.of_real_zero]
         · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, ihr, ← complex.of_real_mul, complex.of_real_add]
-      exact hsum_of (2 * m)
-    have hq_real : mg.quad_form (2 * m) Q (fun i => complex.add (cmat.apply (2 * m) (mg.of_real_mat A) (mpoi.zvec_to_c k) i) (z0 i))
-        = mg.quad_form (2 * m) Q (mg.of_real_vec w) := by
+      exact hsum_of (2m)
+    have hq_real : mg.quad_form (2m) Q (fun i => complex.add (cmat.apply (2m) (mg.of_real_mat A) (mpoi.zvec_to_c k) i) (z0 i))
+        = mg.quad_form (2m) Q (mg.of_real_vec w) := by
       apply mg.quad_form_congr
       · intro i _ j _; rfl
       · exact hw_eq
@@ -3723,32 +3723,32 @@ theorem mpoi.theta_inv_cm_centered (m : ℕ) (a ainv M : ℕ → ℕ → ℂ)
     unfold complex.of_real complex.zero at hr; simp at hr
     exact hdet_a_ne ((complex.norm_sq_eq_zero (cmat.det m a)).mp hr)
   have hdet_M_ne : cmat.det m M ≠ complex.zero := fszt.accretive_det_ne_zero m M hacc
-  have hdual_eq : ∀ r : ℕ → ℤ, mpoi.is_zvec (2 * m) r →
+  have hdual_eq : ∀ r : ℕ → ℤ, mpoi.is_zvec (2m) r →
       mpoi.gcm_lin_dual m a ainv Q Qinv z0 z0 r
         = complex.mul
             (complex.inv (complex.mul (complex.of_real (complex.norm_sq (cmat.det m a))) (cmat.det m M)))
             (complex.exp (complex.neg (complex.mul (complex.of_real pi)
-              (mg.quad_form (2 * m) Qinv (cmat.apply (2 * m) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c r)))))) := by
+              (mg.quad_form (2m) Qinv (cmat.apply (2m) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c r)))))) := by
     intro r _
     unfold mpoi.gcm_lin_dual
     rw [Q_def, fszt.sqrt_det_realify m M hacc, ← mpoi_inv_mul_eq _ _ hnorm_ne hdet_M_ne, ← Ainv_def]
-    have hq_sub : mg.quad_form (2 * m) Qinv (fun i => complex.sub (cmat.apply (2 * m) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c r) i) (z0 i))
-        = mg.quad_form (2 * m) Qinv (cmat.apply (2 * m) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c r)) := by
+    have hq_sub : mg.quad_form (2m) Qinv (fun i => complex.sub (cmat.apply (2m) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c r) i) (z0 i))
+        = mg.quad_form (2m) Qinv (cmat.apply (2m) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c r)) := by
       apply mg.quad_form_congr
       · intro i _ j _; rfl
       · intro i _; rw [z0_def]; ring
-    have hdot0 : mg.dot (2 * m) z0 (fun i => complex.sub (cmat.apply (2 * m) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c r) i) (z0 i)) = complex.zero := by
+    have hdot0 : mg.dot (2m) z0 (fun i => complex.sub (cmat.apply (2m) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c r) i) (z0 i)) = complex.zero := by
       unfold mg.dot
-      have hcon : csum (2 * m) (fun i => complex.mul (z0 i) (complex.sub (cmat.apply (2 * m) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c r) i) (z0 i)))
-          = csum (2 * m) (fun _ => complex.zero) := by
+      have hcon : csum (2m) (fun i => complex.mul (z0 i) (complex.sub (cmat.apply (2m) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c r) i) (z0 i)))
+          = csum (2m) (fun _ => complex.zero) := by
         apply csum.congr; intro i _; rw [z0_def, complex.zero_mul]
-      rw [hcon]; exact mpoi_csum_zero (2 * m)
+      rw [hcon]; exact mpoi_csum_zero (2m)
     rw [hq_sub, hdot0]
-    have hz : complex.add (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form (2 * m) Qinv (cmat.apply (2 * m) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c r))))) (complex.mul (complex.mk 0 (2 * pi)) complex.zero)
-        = complex.neg (complex.mul (complex.of_real pi) (mg.quad_form (2 * m) Qinv (cmat.apply (2 * m) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c r)))) := by ring
+    have hz : complex.add (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form (2m) Qinv (cmat.apply (2m) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c r))))) (complex.mul (complex.mk 0 (2 * pi)) complex.zero)
+        = complex.neg (complex.mul (complex.of_real pi) (mg.quad_form (2m) Qinv (cmat.apply (2m) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c r)))) := by ring
     rw [hz]
   refine ⟨V, ?_, ?_⟩
   · rw [← A_def] at hS1
-    exact cfam_sum.congr (mpoi.is_zvec (2 * m)) (mpoi.is_zvec (2 * m)) _ _ V (by intro _; exact ⟨fun h => h, fun h => h⟩) hprimal_eq hS1
+    exact cfam_sum.congr (mpoi.is_zvec (2m)) (mpoi.is_zvec (2m)) _ _ V (by intro _; exact ⟨fun h => h, fun h => h⟩) hprimal_eq hS1
   · rw [← Q_def, ← Qinv_def, ← Ainv_def]
-    exact cfam_sum.congr (mpoi.is_zvec (2 * m)) (mpoi.is_zvec (2 * m)) _ _ V (by intro _; exact ⟨fun h => h, fun h => h⟩) hdual_eq hS2
+    exact cfam_sum.congr (mpoi.is_zvec (2m)) (mpoi.is_zvec (2m)) _ _ V (by intro _; exact ⟨fun h => h, fun h => h⟩) hdual_eq hS2

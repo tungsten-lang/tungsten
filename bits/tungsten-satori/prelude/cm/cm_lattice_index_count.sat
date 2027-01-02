@@ -209,7 +209,7 @@ prop_structure clic.smith (E : ℂ → Prop) (w : ℂ → ℝ) (n : ℕ) (U K Ki
     ∃ R : ResidueRepresentatives, R.covers (cm_field d N) w ∧ R.separated w ∧ R.count = cplace_norm (cm_field d N) w
   have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd
   have G := cm_field.norm_data d N F.prime F.d4 F.N1_pos F.not_dvd
-  have res := nfdv.residues (cm_field d N) (2 * euler_totient N) nf (2 * N) (fun i => zmod.is_unit N (i % N)) (cm_full_gal d N) G p w pw
+  have res := nfdv.residues (cm_field d N) (2 * euler_totient N) nf (2N) (fun i => zmod.is_unit N (i % N)) (cm_full_gal d N) G p w pw
   obtain ⟨l, _, rep, ints, cover⟩ := res
   have z := cover complex.zero nf.1.1.1 (by rw [cpadic_place.zero p w pw]; decide)
   obtain ⟨b, hb, _⟩ := z
@@ -1409,7 +1409,7 @@ prop_structure clic.gsubgroup (Kp : ((ℂ → ℝ) → ℕ → ℂ) → Prop) :=
 
 + clic.alg_sigma (a b t ci c Ig Ih Ik : ℝ) (ag : a * a * Ig = 1) (ah : b * b * Ih = 1) (ak : c * c * Ik = 1) (hci : ci * c = 1) :
     a * (b * t) * ci * (a * (b * t) * ci) * Ig * Ih = t * t * Ik
-  linear_combination (t ^ 2 * ci ^ 2 * b ^ 2 * Ih) * ag + (t ^ 2 * ci ^ 2) * ah - (t ^ 2 * ci ^ 2) * ak + (t ^ 2 * Ik * (ci * c + 1)) * hci
+  linear_combination (t² * ci ^ 2 * b² * Ih) * ag + (t² * ci ^ 2) * ah - (t² * ci ^ 2) * ak + (t² * Ik * (ci * c + 1)) * hci
 
 -- THE MODULUS OF σ:  |σ(g, h)|² · [Λ:Λ∩gΛ] · [Λ:Λ∩hΛ] = |T(g, h)|² · [Λ:Λ∩(hg)Λ]  with  T(g, h) = (ω_1(g) ω_1(h) vac)(0)
 -- the vacuum coefficient of the UNNORMALISED operators (scalar 1).

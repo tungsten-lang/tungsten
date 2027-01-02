@@ -3,7 +3,7 @@
 import frames.translated_cube_rows
 import frames.orbit_share_subsums
 
-+ folner.orbit (q h r N f k : ℕ) (pos : 0<q) (wide : 2*h≤q)
++ folner.orbit (q h r N f k : ℕ) (pos : 0<q) (wide : 2h≤q)
     (A : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ) (sk : ∀ a<N, ∀ l<h, folner.skew f k (A a l))
     (U : α → Prop) (pull : α → β → β) (G : ℕ → (ℕ → ℕ → ℕ → ℂ) → β → β)
     (w : β → ℝ) (nn : ∀ y, 0≤w y) (Z : β) (X : ℕ → α) (sub : cfam_list U r X)

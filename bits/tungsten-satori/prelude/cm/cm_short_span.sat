@@ -176,7 +176,7 @@ import algebra.weyl_cartan_products
 -- From the triangle inequality: Weyl norms ≤ B add to a Weyl norm ≤ 4B.
 + cssp.wns_add_le (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (u w : ℕ → ℂ) (B : ℝ)
     (hu : schur.weyl_norm_sq nP (fun _ => n) κ u ≤ B) (hw : schur.weyl_norm_sq nP (fun _ => n) κ w ≤ B) :
-    schur.weyl_norm_sq nP (fun _ => n) κ (fun i => complex.add (u i) (w i)) ≤ 4 * B
+    schur.weyl_norm_sq nP (fun _ => n) κ (fun i => complex.add (u i) (w i)) ≤ 4B
   have tri := schur.sqrt_weyl_norm_sq_add_le nP (fun _ => n) κ u w
   have nu := schur.weyl_norm_sq_nonneg nP (fun _ => n) κ u
   have nw := schur.weyl_norm_sq_nonneg nP (fun _ => n) κ w
@@ -239,7 +239,7 @@ import algebra.weyl_cartan_products
   exact hI.add_mem φ (cmot.fsmul (complex.neg complex.one) ψ) hφ (hI.smul_mem (complex.neg complex.one) hn ψ hψ)
 
 + cssp.arch_short_sub (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (B : ℝ) (φ ψ : ℕ → ℕ → ℂ)
-    (hφ : cssp.arch_short nP n κ C B φ) (hψ : cssp.arch_short nP n κ C B ψ) : cssp.arch_short nP n κ C (4 * B) (cssp.fsub φ ψ)
+    (hφ : cssp.arch_short nP n κ C B φ) (hψ : cssp.arch_short nP n κ C B ψ) : cssp.arch_short nP n κ C (4B) (cssp.fsub φ ψ)
   intro σ hσ k hk
   have e : (fun I => σ (cssp.fsub φ ψ k I)) = (fun I => complex.add (σ (φ k I)) (complex.mul (complex.neg complex.one) (σ (ψ k I))))
     funext I
@@ -257,7 +257,7 @@ import algebra.weyl_cartan_products
 
 -- Lean `IsShort.sub_translate` (difference form): φ, ψ B-short ⇒ φ − ψ is 4B-short.
 + cssp.is_short_sub (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (B : ℝ) (φ ψ : ℕ → ℕ → ℂ)
-    (hφ : cssp.is_short nP n κ C B φ) (hψ : cssp.is_short nP n κ C B ψ) : cssp.is_short nP n κ C (4 * B) (cssp.fsub φ ψ)
+    (hφ : cssp.is_short nP n κ C B φ) (hψ : cssp.is_short nP n κ C B ψ) : cssp.is_short nP n κ C (4B) (cssp.fsub φ ψ)
   refine ⟨?_, ?_⟩
   · intro p v hv
     exact cssp.int_forms_sub v (cpadic_place.ultrametric p v hv) C (schur.fam_dim nP (fun _ => n) κ) φ ψ (hφ.1 p v hv) (hψ.1 p v hv)
@@ -278,7 +278,7 @@ import algebra.weyl_cartan_products
 
 -- HEADLINE (Lean `IsShort.sub_translate`): φ B-short ⇒ φ − zφ is 4B-short.
 + cssp.is_short_sub_translate (nP n : ℕ) (κ : ℕ → ℕ → ℕ) (C : ℕ) (Z : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hZ : cssp.trans_ok nP n κ C Z)
-    (B : ℝ) (φ : ℕ → ℕ → ℂ) (h : cssp.is_short nP n κ C B φ) : cssp.is_short nP n κ C (4 * B) (cssp.fsub φ (Z φ))
+    (B : ℝ) (φ : ℕ → ℕ → ℂ) (h : cssp.is_short nP n κ C B φ) : cssp.is_short nP n κ C (4B) (cssp.fsub φ (Z φ))
   exact cssp.is_short_sub nP n κ C B φ (Z φ) h (cssp.trans_short nP n κ C Z hZ B φ h)
 
 -- ====================================================================================
@@ -468,7 +468,7 @@ import algebra.weyl_cartan_products
     intro r
     induction r with h0 r ih hr
     · rw [cssp.rop_zero]
-      have e : (4 : ℝ) ^ 0 * B = B := by ring
+      have e : (4 : ℝ)⁰B = B := by ring
       rw [e]
       exact h
     · rw [succ_eq_add_one.nat] at hr

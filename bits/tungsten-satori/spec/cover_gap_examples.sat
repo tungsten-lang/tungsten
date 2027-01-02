@@ -8,9 +8,9 @@ import cover_gap
   linarith
 
 + cover.floor (m T R H : ℝ)
-    (remaining : m-1 ≤ 48*R) (stable : 0 ≤ T)
-    (cost : 1250*R-25*(m-1)+391*T ≤ 1250*H) :
-    m-1 ≤ 1200*H
+    (remaining : m-1 ≤ 48R) (stable : 0 ≤ T)
+    (cost : 1250R-25*(m-1)+391T ≤ 1250H) :
+    m-1 ≤ 1200H
   linarith [cover.each m T R H remaining cost]
 
 #axioms cover.charge

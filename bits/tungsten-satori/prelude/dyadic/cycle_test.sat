@@ -10,7 +10,7 @@ import dyadic.wire_strict
   | sc_sum a b => cro.add (cro.diag D a) (cro.diag D b)
   | sc_product a b => cro.mul D (cro.diag D a) (cro.diag D b)
 
-+ cro.eval (D : ℕ) (t : ℝ) (h : t^3 = (D:ℝ)) (e : sc.Expr) :
++ cro.eval (D : ℕ) (t : ℝ) (h : t³ = (D:ℝ)) (e : sc.Expr) :
     cro.at t (cro.diag D e) = trf.at e t t t
   unfold trf.at
   induction e with n a b i j a b i j

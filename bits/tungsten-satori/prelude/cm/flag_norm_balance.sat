@@ -2,7 +2,7 @@
 -- minus the contribution of the marked middle line.
 import cm.flag_adjugate
 
-+ cuwa.flag_signature.balance (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
++ cuwa.flag_signature.balance (n b k : ℕ) (len : n=b+(2k+1)) (H : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (N : ℝ)
     (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
     (v : ℕ → ℂ) (late : ∀ i, b+k<i → i<n → v i=complex.zero) :
@@ -25,7 +25,7 @@ import cm.flag_adjugate
     rw [late i (by omega) hi,cz,complex.zero_mul]
   rw [split,cuwa.row_apply n H (b+k) (b+k) (by omega) _ row v,complex.of_real_mul,←complex.conj_mul_self_eq]; ring
 
-+ cuwa.flag_signature.difference (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
++ cuwa.flag_signature.difference (n b k : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (u : cmat.is_unitary n H A) (N : ℝ)
     (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
     (y : ℕ → ℂ) (supp : cuwa.flag_span n b (k+1) y)

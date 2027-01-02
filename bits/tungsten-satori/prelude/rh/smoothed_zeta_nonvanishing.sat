@@ -21,7 +21,7 @@ import rh.principal_log_derivative
   have m := complex.re_abs_le (complex.sub s (complex.of_real 2));simp at m
   exact eq s (by linarith [neg_le_abs.real (complex.re s-2)])
 
-+ pcount.D.regular (q : ℝ) (Q : ℕ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (h : 2≤Q)
++ pcount.D.regular (q : ℝ) (Q : ℕ) (p : 2≤q) (cut : (2q)²≤(Q:ℝ)) (h : 2≤Q)
     (cont : pcount.continues q Q) (z : ℂ) (right : 1/2<complex.re z) (strip : complex.re z<1) :
     pcount.D Q z≠complex.zero
   obtain ⟨H,ha,eq⟩ := cont
@@ -51,7 +51,7 @@ import rh.principal_log_derivative
     exact pcount.D.cleared q Q p cut h u hu
   exact compact.extend _ _ va vb e s (by linarith)
 
-+ pcount.zeta_right (q : ℝ) (Q : ℕ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ))
++ pcount.zeta_right (q : ℝ) (Q : ℕ) (p : 2≤q) (cut : (2q)²≤(Q:ℝ))
     (cont : pcount.continues q Q) (z : ℂ) (right : 1/2<complex.re z) (strip : complex.re z<1) :
     classical_L.zeta_fn z≠complex.zero
   have two : ((2:ℕ):ℝ)=2 := by norm_num

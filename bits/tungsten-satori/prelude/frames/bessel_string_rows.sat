@@ -15,9 +15,9 @@ import analysis.zeta_euler_poussin
 + bframe.test_rows.pair (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
     (h : bframe.basis k w a N p U) (nz : p≠complex.zero)
     (pos : 1≤N) (i j : ℕ) (hi : i<k+1) (le : j≤i) :
-    cmat.mul (2*k+2) (bframe.test_rows k w a N p U) U (i+1) (j+1)=cmat.id i j
+    cmat.mul (2k+2) (bframe.test_rows k w a N p U) U (i+1) (j+1)=cmat.id i j
   have gram := h.gram (k+1) (by omega) (j+1+(k-i)) (by omega)
-  have eq : cmat.mul (2*k+2) (bframe.test_rows k w a N p U) U (i+1) (j+1)=complex.mul (complex.inv (complex.neg (complex.of_real N))) (bframe.inner k U U (k+1) (j+1+(k-i)))
+  have eq : cmat.mul (2k+2) (bframe.test_rows k w a N p U) U (i+1) (j+1)=complex.mul (complex.inv (complex.neg (complex.of_real N))) (bframe.inner k U U (k+1) (j+1+(k-i)))
     unfold cmat.mul bframe.inner
     rw [cmat.cross_gram.signed,←csum.scale_left]
     apply csum.congr; intro r hr

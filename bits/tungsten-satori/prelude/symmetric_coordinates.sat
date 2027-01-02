@@ -40,7 +40,7 @@ import symmetric_flattening
       rw [sum_below_succ,sum_below.split.real G m k,first,next,last,sum_below_succ,row,sum_below_succ,col]; ring
     rw [G_def] at result; exact result
 
-+ symc.exists (k : ℕ) : ∃ m a b, 2*m = k*(k+1) ∧ symc.basis k m a b
++ symc.exists (k : ℕ) : ∃ m a b, 2m = k*(k+1) ∧ symc.basis k m a b
   induction k with k ih
   · refine ⟨0,fun i => i,fun i => i,by decide,?_,?_,?_⟩
     · constructor <;> intro i hi <;> omega

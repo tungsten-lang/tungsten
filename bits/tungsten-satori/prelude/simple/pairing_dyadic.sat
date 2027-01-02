@@ -18,11 +18,11 @@ import simple.dyadic_screen
   · intro i hi h; obtain ⟨g,p⟩ := h
     refine ⟨g,?_⟩; intro t; unfold spn.gap at g; linarith [fpar.outside _ p t]
 
-+ spn.denominator_window (k n : ℕ) (a : 24 ≤ k) (b : k ≤ 30) (y : 2*n = k*(k+1))
++ spn.denominator_window (k n : ℕ) (a : 24 ≤ k) (b : k ≤ 30) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k n A B) : sws.minimum k ≤ spn.nondyadic k n A B
   exact le_trans.nat _ _ _ (spn.proper_count k n a b y A B h) (spn.denominators k n A B)
 
-+ spn.dyadic_positive (k n : ℕ) (s : 3 < k) (y : 2*n = k*(k+1))
++ spn.dyadic_positive (k n : ℕ) (s : 3 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k n A B)
     (p : ∀ i < n, fpar.dyadic (finite_l2.dot k (A i) (B i))) :
     ∀ i < n, 0 < spn.gap k A B i
@@ -38,18 +38,18 @@ import simple.dyadic_screen
       unfold spn.gap at g; linarith [fpar.outside _ d (p i hi)]
   have l := spn.limit k n 1 s y A B h (by left; decide); omega
 
-+ spn.dyadic_level (k n : ℕ) (s : 3 < k) (y : 2*n = k*(k+1)) (D : ℕ → ℝ)
++ spn.dyadic_level (k n : ℕ) (s : 3 < k) (y : 2n = k*(k+1)) (D : ℕ → ℝ)
     (p : ∀ i < n, fpar.dyadic (D i)) (h : spn.fills k n D) :
-    (∃ u < k, k+2 = (2*u+1)^2) ∧ ∀ i < n, (D i)^2 = (k:ℝ)+2
+    (∃ u < k, k+2 = (2u+1)²) ∧ ∀ i < n, (D i)² = (k:ℝ)+2
   obtain ⟨A,B,f,t⟩ := h
   have g := spn.dyadic_positive k n s y A B f (by intro i hi; rw [t i hi]; exact p i hi)
   obtain ⟨a,b⟩ := spn.level k n s y A B f g
   refine ⟨a,?_⟩; intro i hi; rw [←t i hi,b i hi]
 
-+ spn.dyadic_iff (k n : ℕ) (s : 3 < k) (b : k < 47) (y : 2*n = k*(k+1)) (D : ℕ → ℝ)
++ spn.dyadic_iff (k n : ℕ) (s : 3 < k) (b : k < 47) (y : 2n = k*(k+1)) (D : ℕ → ℝ)
     (p : ∀ i < n, fpar.dyadic (D i)) :
-    spn.fills k n D ↔ (k = 7 ∨ k = 23) ∧ ∀ i < n, (D i)^2 = (k:ℝ)+2
-  have a : (∀ i < n, (D i)^2 = (k:ℝ)+2) → ∀ i < n, 1 < (D i)^2
+    spn.fills k n D ↔ (k = 7 ∨ k = 23) ∧ ∀ i < n, (D i)² = (k:ℝ)+2
+  have a : (∀ i < n, (D i)² = (k:ℝ)+2) → ∀ i < n, 1 < (D i)²
     intro t i hi; rw [t i hi]; linarith [cast_nonneg.real k]
   constructor
   · intro h; exact (spn.outer k n s b y D (a (spn.dyadic_level k n s y D p h).2)).mp h

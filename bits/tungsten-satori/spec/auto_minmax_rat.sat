@@ -48,7 +48,7 @@ import arith
 + lower_endpoints (a b c : ℚ) (h : c < min a b) : c < a ∧ c < b
   auto
 
-+ sum_bound (a b c : ℚ) (h : max a b ≤ c) : a+b ≤ 2*c
++ sum_bound (a b c : ℚ) (h : max a b ≤ c) : a+b ≤ 2c
   auto
 
 + scaled_max (a b c d k : ℚ) (hk : 0 ≤ k) (ha : c ≤ k*a) (hb : d ≤ k*b) : max c d ≤ k*max a b

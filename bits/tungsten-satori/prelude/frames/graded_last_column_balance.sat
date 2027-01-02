@@ -24,7 +24,7 @@ import frames.graded_last_column
     complex.add (complex.mul (complex.of_real (N:ℝ)) (cdot b a a))
       (complex.mul (complex.mul (complex.of_real (N:ℝ)) (complex.of_real (N:ℝ))) (complex.mul (complex.conj y) y))=complex.one
 
-+ cuwa.last_column.balance (E : ℂ → Prop) (f : csubfield E) (n b k N : ℕ) (len : n=b+(2*k+1))
++ cuwa.last_column.balance (E : ℂ → Prop) (f : csubfield E) (n b k N : ℕ) (len : n=b+(2k+1))
     (H A Z : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H)
     (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real (N:ℝ))) (cmat.id (b+k) j))
     (mem : ∀ i<n, ∀ j<n, E (A i j)) (u : cmat.is_unitary n H A)

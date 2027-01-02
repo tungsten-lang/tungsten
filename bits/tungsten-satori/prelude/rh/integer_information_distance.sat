@@ -9,7 +9,7 @@ import rh.integer_one_digit_stage
   Z.info V.size (fun i j => V.run i=V.run j)
 
 -> rd.nested (D : GaussianDigits α) (Z : IntegerDigits α) : Prop :=
-  (∀ V : FiniteDraw ℤ, 0<V.size → (bp.len D (rd.raw Z V))^2=draw.entropy V rd.exact) ∧
+  (∀ V : FiniteDraw ℤ, 0<V.size → (bp.len D (rd.raw Z V))²=draw.entropy V rd.exact) ∧
   ∀ V m, 0<m → rd.uniform V m →
     (bp.len D (rd.info Z V m))^2≤D.inner (rd.raw Z V) (rd.info Z V m)
 

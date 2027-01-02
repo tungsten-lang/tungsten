@@ -7,7 +7,7 @@ import finite.selection
   | n+1, x, w => x%b*(w%m) + linw.dot b m n (x/b) (w/m)
 
 + linw.step (b m n x w i : ℕ) (t : i < m) :
-    linw.dot b m (n+1) x (w*m+i) = x%b*i + linw.dot b m n (x/b) w
+    linw.dot b m (n+1) x (wm+i) = x%b*i + linw.dot b m n (x/b) w
   have h := div_mod_unique.nat (w*m+i) m w i (by ring) t
   simp only [linw.dot,←h.1,←h.2]
 
@@ -23,7 +23,7 @@ import finite.selection
     simp only [linw.dot]; omega
 
 + linw.root (a b x y i j : ℕ) (d : a ≠ b)
-    (p : a*i+x = b*i+y) (q : a*j+x = b*j+y) : i = j
+    (p : ai+x = bi+y) (q : aj+x = bj+y) : i = j
   by_contra bad
   obtain l | l := lt_or_gt_of_ne.nat a b d <;> obtain r | r := lt_or_gt_of_ne.nat i j bad
   · have e := mul_pos.nat (b-a) (j-i) (by omega) (by omega)

@@ -210,7 +210,7 @@ import complex_contour
     have h1 := one_sub_cos_eq_two_sin_sq (a - b)
     have hpa := sin_sq_add_cos_sq a
     have hpb := sin_sq_add_cos_sq b
-    linear_combination hpa + hpb + 2 * hdiff + 2 * h1
+    linear_combination hpa + hpb + 2 * hdiff + 2h1
   have hs := sin_abs_le ((a - b) / 2)
   have hsin_sq : 4 * (sin ((a - b) / 2) * sin ((a - b) / 2)) ≤ |a - b| * |a - b|
     have h1 := sq_abs.real (sin ((a - b) / 2))

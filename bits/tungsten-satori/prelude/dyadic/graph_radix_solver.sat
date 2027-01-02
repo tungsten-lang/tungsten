@@ -6,7 +6,7 @@ import dyadic.graph_laser_solver
 -> db.graph_radix_decide (f g : ℕ → ℕ → ℕ) : dnet.Result :=
   dar.run f g (15*db.graph_peak f g ≤ 44*db.graph_margin f g)
 
-+ dlx.test (R B : ℕ) : dar.test 37 89 R B ↔ 15*R ≤ 44*B
++ dlx.test (R B : ℕ) : dar.test 37 89 R B ↔ 15R ≤ 44B
   have a : dar.a 37 89 = 15 := by decide
   have b : dar.b 37 89 = 44 := by decide
   unfold dar.test; rw [a,b]; constructor <;> intro h <;> omega

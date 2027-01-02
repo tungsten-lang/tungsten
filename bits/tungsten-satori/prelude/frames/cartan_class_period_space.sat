@@ -89,10 +89,10 @@ prop_structure theta_block.class_period_space (n m : ℕ) (G : Mat n n) (F : Met
   ambient : F.ambient=n
   metric : F.metric=G
   regular : F.regular
-  dimension : F.dim≤n ∧ n≤F.dim+3*m
+  dimension : F.dim≤n ∧ n≤F.dim+3m
   contains : ∀ v : Vec n, F.contains v ↔ ∀ w : Vec m, point v w ∧ (∃ z : ℂ, phys v w z ∧ ref v w z) ∧ (∀ line : ℂ, mass line v w=product line v w)
   project : ∀ (v : Vec n) (w : Vec m), let u := F.project v in point u w ∧ ∃ z : ℂ, phys u w z ∧ ref u w z ∧ ∀ line : ℂ, mass line u w=complex.conj (complex.mul line z)
-  first : 3*m<n → let u := fun k => F.basis k 0 in (∃ k<n, u k≠complex.zero) ∧ ∀ w : Vec m, point u w ∧ (∃ z : ℂ, phys u w z ∧ ref u w z) ∧ (∀ line : ℂ, mass line u w=product line u w)
+  first : 3m<n → let u := fun k => F.basis k 0 in (∃ k<n, u k≠complex.zero) ∧ ∀ w : Vec m, point u w ∧ (∃ z : ℂ, phys u w z ∧ ref u w z) ∧ (∀ line : ℂ, mass line u w=product line u w)
 
 + theta_block.period_pair.class_point_space (n m : ℕ) (A B : Mat n m) (phys ref : Vec n → Vec m → ℂ → Prop) (product mass : ℂ → Vec n → Vec m → ℂ)
     (pair : theta_block.period_pair n m A B phys ref product) (M R : Mat n m) (point : Vec n → Vec m → Prop) (G : Mat n n) (pd : cmat.is_pd n G)

@@ -275,16 +275,16 @@ import analysis.cm_gal_conjugate
     have e : 1 + 2 * 0 + 3 * 0 = 1 := by norm_num
     rw [e] at h
     exact h
-  have hF2 : cm_sections w1 w2 t (2 * N) (fun z => cm_mono u1 u2 tD aD 0 1 0 (complex.mul a z)) :=
+  have hF2 : cm_sections w1 w2 t (2N) (fun z => cm_mono u1 u2 tD aD 0 1 0 (complex.mul a z)) :=
     cm_sections.comp_mul d hd w1 w2 t a1 u1 u2 tD aD hC hD a N hsub hN 2 (cm_mono u1 u2 tD aD 0 1 0) hM2
   have hF1 : cm_sections w1 w2 t N (fun z => cm_mono u1 u2 tD aD 1 0 0 (complex.mul a z))
     have h := cm_sections.comp_mul d hd w1 w2 t a1 u1 u2 tD aD hC hD a N hsub hN 1 (cm_mono u1 u2 tD aD 1 0 0) hM1
     have e : 1 * N = N := by omega
     rw [e] at h
     exact h
-  obtain ⟨A, hA, hAser, hAt⟩ := htr (2 * N) (fun z => cm_mono u1 u2 tD aD 0 1 0 (complex.mul a z)) hF2
+  obtain ⟨A, hA, hAser, hAt⟩ := htr (2N) (fun z => cm_mono u1 u2 tD aD 0 1 0 (complex.mul a z)) hF2
   obtain ⟨B, hB, hBser, hBt⟩ := htr N (fun z => cm_mono u1 u2 tD aD 1 0 0 (complex.mul a z)) hF1
-  have hAs : cth_space v1 v2 (2 * N) (fun l => cpow_nat (cm_mult v1 v2 t' l) (2 * N)) A := hA
+  have hAs : cth_space v1 v2 (2N) (fun l => cpow_nat (cm_mult v1 v2 t' l) (2N)) A := hA
   have hBs : cth_space v1 v2 N (fun l => cpow_nat (cm_mult v1 v2 t' l) N) B := hB
   have hAan : ∀ z : ℂ, is_canalytic_at A z := hAs.1
   have hBan : ∀ z : ℂ, is_canalytic_at B z := hBs.1
@@ -592,7 +592,7 @@ import analysis.cm_gal_conjugate
       linarith
     · have hm2 : 2 < m + 1 := by omega
       have hgt := pow_lt_pow_right.real (((d + 1) / 4 : ℕ) : ℝ) 2 (m + 1) (by linarith) hm2
-      have e : (((d + 1) / 4 : ℕ) : ℝ) ^ 2 = (((d + 1) / 4 : ℕ) : ℝ) * (((d + 1) / 4 : ℕ) : ℝ) := by ring
+      have e : (((d + 1) / 4 : ℕ) : ℝ)² = (((d + 1) / 4 : ℕ) : ℝ) * (((d + 1) / 4 : ℕ) : ℝ) := by ring
       rw [e, hpow] at hgt
       linarith
 

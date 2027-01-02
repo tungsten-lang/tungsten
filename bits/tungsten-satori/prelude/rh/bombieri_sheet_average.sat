@@ -13,15 +13,15 @@ import analysis.power_series
     (hd : 0<d) (p : 0<r) (w : 0≤M) (nn : 0≤B)
     (bound : ∀ i<d, complex.abs (χ i)≤M) (upper : ∀ i<d, e i≤B)
     (total : (∑ i<d, e i)=(d:ℝ)*E) :
-    complex.abs (pcount.artin d χ e r)≤M*(2*B*r-E*r)
+    complex.abs (pcount.artin d χ e r)≤M*(2B*r-E*r)
   have pos := (cast_pos.real d).mpr hd
   have z := one_div_pos.real _ pos
-  have sum : (∑ i<d, complex.abs (complex.smul (e i*r) (χ i)))≤∑ i<d, (2*B-e i)*r*M
+  have sum : (∑ i<d, complex.abs (complex.smul (e i*r) (χ i)))≤∑ i<d, (2B-e i)*r*M
     apply sum_le.real;intro i hi
-    have a : |e i|≤2*B-e i := by apply (abs_le.real _ _).mpr;constructor <;> linarith [upper i hi]
+    have a : |e i|≤2B-e i := by apply (abs_le.real _ _).mpr;constructor <;> linarith [upper i hi]
     rw [complex.abs_smul,abs_mul.real,abs_of_pos.real r p]
     have ar := mul_le_mul_of_nonneg_right.real _ _ r a (le_of_lt.real _ _ p)
-    have br : 0≤(2*B-e i)*r := by nlinarith [upper i hi]
+    have br : 0≤(2B-e i)*r := by nlinarith [upper i hi]
     exact mul_le_mul.real _ _ _ _ ar (bound i hi) (complex.abs_nonneg (χ i)) br
   rw [sum_mul_const.real,sum_mul_const.real,sum_sub.real,sum_const.real,total] at sum
   have v := le_trans.real _ _ _ (csum.abs_le d (fun i => complex.smul (e i*r) (χ i))) sum
@@ -30,7 +30,7 @@ import analysis.power_series
   field_simp <;> nlinarith
 
 + pcount.artin.bound (q : ℝ) (Q d : ℕ) (label : ℕ → ℕ → ℕ) (id : ℕ) (rev : ℕ → ℕ)
-    (C : ℝ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (hd : 0<d) (nc : 0≤C)
+    (C : ℝ) (p : 2≤q) (cut : (2q)²≤(Q:ℝ)) (hd : 0<d) (nc : 0≤C)
     (hit : ∀ m, pcount.rough Q m → ∀ t<d, label m t<d)
     (cs : pcount.two.cs q Q (pcount.sheet d label) id rev C)
     (χ : ℕ → ℂ) (M : ℝ) (w : 0≤M) (bound : ∀ i<d, complex.abs (χ i)≤M) (u : ℝ) (hu : 0<u) :

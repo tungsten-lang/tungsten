@@ -118,7 +118,7 @@ theorem fyi.has_int_csum (n K : ℕ) (F : ℕ → (ℕ → ℝ) → ℂ) (V : �
 --   ∫_{z ∈ ℂ^m} exp(-α ⟨z, z⟩ + u^T z + v^T z̄) dx dy = (π / α)^m · exp(α⁻¹ · u^T v)
 
 theorem fyi.gauss_cm_scalar (m : ℕ) (α : ℝ) (hα : 0 < α) (u v : ℕ → ℂ) :
-    mg.has_int (2 * m)
+    mg.has_int (2m)
       (fun x => complex.exp (complex.add
         (complex.neg (complex.mul (complex.of_real α) (cdot m (fszt.pack_c m x) (fszt.pack_c m x))))
         (complex.add (mg.dot m u (fszt.pack_c m x)) (mg.dot m v (fun j => complex.conj (fszt.pack_c m x j))))))
@@ -276,7 +276,7 @@ theorem fyi.gauss_cm_scalar (m : ℕ) (α : ℝ) (hα : 0 < α) (u v : ℕ → �
     have hcoeff : (4 * pi) * (s * s * (pi / α)) = 1 / α := by rw [s_def]; field_simp
     rw [hcoeff]
   rw [hval] at hmain
-  apply mg.has_int_congr (2 * m) _ _ _ _ hmain
+  apply mg.has_int_congr (2m) _ _ _ _ hmain
   intro x
   congr 1
   rw [hM_form, ← complex.mul_assoc, ← complex.of_real_mul]
@@ -396,13 +396,13 @@ private theorem fyi_cexp_of_real (r : ℝ) : complex.exp (complex.of_real r) = c
 
 -- 1.4 MAIN THEOREM OF SECTION 1: EXACT ARCHIMEDEAN FOCK-TO-Y-MODEL INTERTWINER!
 theorem fyi.intertwine_arch_kernel (X : ℕ) (y y' b : ℕ → ℂ) :
-    mg.has_int (2 * X) (fyi.intertwine_integrand X (fyi.arch_kernel X y y') b) (fyi.y_kernel X y y' b) := by
+    mg.has_int (2X) (fyi.intertwine_integrand X (fyi.arch_kernel X y y') b) (fyi.y_kernel X y y' b) := by
   let u : ℕ → ℂ := fun j => complex.conj (complex.add (y' j) (b j))
   let v : ℕ → ℂ := fun j => complex.sub (y j) (b j)
   let C : ℂ := complex.exp (complex.add
     (complex.of_real (-(complex.re (cdot X b b))))
     (complex.sub (cdot X b y) (cdot X y' b)))
-  have hsc := mg.has_int_const_mul (2 * X) C _ _ (fyi.gauss_cm_scalar X 1 (by linarith) u v)
+  have hsc := mg.has_int_const_mul (2X) C _ _ (fyi.gauss_cm_scalar X 1 (by linarith) u v)
   -- Simplify value C * (pi / 1)^X * exp(1⁻¹ * dot u v) = y_kernel X y y' b:
   have hval : complex.mul C (complex.mul (fszt.cpow (complex.of_real (pi / 1)) X)
         (complex.exp (complex.mul (complex.of_real (1 / 1)) (mg.dot X u v))))
@@ -434,7 +434,7 @@ theorem fyi.intertwine_arch_kernel (X : ℕ) (y y' b : ℕ → ℂ) :
       rw [← complex.of_real_add]; congr 1; ring
     rw [h2, h2b]; ring
   rw [hval] at hsc
-  apply mg.has_int_congr (2 * X) _ _ _ _ hsc
+  apply mg.has_int_congr (2X) _ _ _ _ hsc
   intro x
   let a := fszt.pack_c X x
   unfold fyi.intertwine_integrand fyi.arch_kernel fyi.heis_phase_W cthl.kernel fock.vacuum
@@ -498,7 +498,7 @@ theorem fyi.intertwine_arch_kernel (X : ℕ) (y y' b : ℕ → ℂ) :
 --     = (π^3 / 4)^X · exp(⟨y2, y1⟩ + ⟨y1', y2'⟩)
 
 theorem fyi.y_kernel_inner (X : ℕ) (y1 y1' y2 y2' : ℕ → ℂ) :
-    mg.has_int (2 * X)
+    mg.has_int (2X)
       (fun x => complex.mul (fyi.y_kernel X y1 y1' (fszt.pack_c X x))
                             (complex.conj (fyi.y_kernel X y2 y2' (fszt.pack_c X x))))
       (complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) X)
@@ -507,7 +507,7 @@ theorem fyi.y_kernel_inner (X : ℕ) (y1 y1' y2 y2' : ℕ → ℂ) :
   let v : ℕ → ℂ := fun j => complex.mul (complex.of_real 2) (complex.sub (y1 j) (y2' j))
   let C : ℂ := complex.mul (fszt.cpow (complex.of_real (pi * pi)) X)
     (complex.exp (complex.add (cdot X y1' y1) (cdot X y2 y2')))
-  have hsc := mg.has_int_const_mul (2 * X) C _ _ (fyi.gauss_cm_scalar X 4 (by linarith) u v)
+  have hsc := mg.has_int_const_mul (2X) C _ _ (fyi.gauss_cm_scalar X 4 (by linarith) u v)
   have hval : complex.mul C (complex.mul (fszt.cpow (complex.of_real (pi / 4)) X)
         (complex.exp (complex.mul (complex.of_real (1 / 4)) (mg.dot X u v))))
       = complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) X)
@@ -553,7 +553,7 @@ theorem fyi.y_kernel_inner (X : ℕ) (y1 y1' y2 y2' : ℕ → ℂ) :
       apply csum.congr; intro j _; rw [complex.conj_sub]; ring
     rw [hdot_uv]; ring
   rw [hval] at hsc
-  apply mg.has_int_congr (2 * X) _ _ _ _ hsc
+  apply mg.has_int_congr (2X) _ _ _ _ hsc
   intro x
   let b := fszt.pack_c X x
   unfold fyi.y_kernel
@@ -638,7 +638,7 @@ theorem fyi.y_kernel_norm_sq_pos (X : ℕ) (y y' : ℕ → ℂ) :
 --   ∫_{w ∈ ℂ^X} cthl.kernel X y1 w · conj(cthl.kernel X y2 w) dw = π^X · exp(⟨y2, y1⟩)
 
 theorem fyi.cthl_kernel_inner (X : ℕ) (y1 y2 : ℕ → ℂ) :
-    mg.has_int (2 * X)
+    mg.has_int (2X)
       (fun x => complex.mul (cthl.kernel X y1 (fszt.pack_c X x))
                             (complex.conj (cthl.kernel X y2 (fszt.pack_c X x))))
       (complex.mul (fszt.cpow (complex.of_real pi) X) (complex.exp (cdot X y2 y1))) := by
@@ -653,7 +653,7 @@ theorem fyi.cthl_kernel_inner (X : ℕ) (y1 y2 : ℕ → ℂ) :
     rw [hpi1, h11, complex.of_real_one, complex.one_mul]
     congr 2; unfold mg.dot cdot; apply csum.congr; intro j _; rw [u_def, v_def]
   rw [hval] at hmain
-  apply mg.has_int_congr (2 * X) _ _ _ _ hmain
+  apply mg.has_int_congr (2X) _ _ _ _ hmain
   intro x
   let w := fszt.pack_c X x
   unfold cthl.kernel fock.vacuum
@@ -687,14 +687,14 @@ theorem fyi.cthl_kernel_inner (X : ℕ) (y1 y2 : ℕ → ℂ) :
 --     = π^{2X} · exp(⟨y2, y1⟩ + ⟨y1', y2'⟩)
 
 theorem fyi.arch_kernel_inner (X : ℕ) (y1 y1' y2 y2' : ℕ → ℂ) :
-    (∀ x1 : ℕ → ℝ, mg.has_int (2 * X)
+    (∀ x1 : ℕ → ℝ, mg.has_int (2X)
       (fun x2 => complex.mul
         (fyi.arch_kernel X y1 y1' (fszt.pack_c X x1) (fszt.pack_c X x2))
         (complex.conj (fyi.arch_kernel X y2 y2' (fszt.pack_c X x1) (fszt.pack_c X x2))))
       (complex.mul
         (complex.mul (cthl.kernel X y1 (fszt.pack_c X x1)) (complex.conj (cthl.kernel X y2 (fszt.pack_c X x1))))
         (complex.mul (fszt.cpow (complex.of_real pi) X) (complex.exp (cdot X y1' y2'))))) ∧
-    mg.has_int (2 * X)
+    mg.has_int (2X)
       (fun x1 => complex.mul
         (complex.mul (cthl.kernel X y1 (fszt.pack_c X x1)) (complex.conj (cthl.kernel X y2 (fszt.pack_c X x1))))
         (complex.mul (fszt.cpow (complex.of_real pi) X) (complex.exp (cdot X y1' y2'))))
@@ -703,14 +703,14 @@ theorem fyi.arch_kernel_inner (X : ℕ) (y1 y1' y2 y2' : ℕ → ℂ) :
   constructor
   · intro x1
     let C1 := complex.mul (cthl.kernel X y1 (fszt.pack_c X x1)) (complex.conj (cthl.kernel X y2 (fszt.pack_c X x1)))
-    have h2 := mg.has_int_const_mul (2 * X) C1 _ _ (fyi.cthl_kernel_inner X y2' y1')
+    have h2 := mg.has_int_const_mul (2X) C1 _ _ (fyi.cthl_kernel_inner X y2' y1')
     rw [← C1_def]
-    apply mg.has_int_congr (2 * X) _ _ _ _ h2
+    apply mg.has_int_congr (2X) _ _ _ _ h2
     intro x2
     unfold fyi.arch_kernel
     rw [C1_def, complex.conj_mul, complex.conj_conj]; ring
   · let C2 := complex.mul (fszt.cpow (complex.of_real pi) X) (complex.exp (cdot X y1' y2'))
-    have h1 := mg.has_int_const_mul (2 * X) C2 _ _ (fyi.cthl_kernel_inner X y1 y2)
+    have h1 := mg.has_int_const_mul (2X) C2 _ _ (fyi.cthl_kernel_inner X y1 y2)
     have hval : complex.mul C2 (complex.mul (fszt.cpow (complex.of_real pi) X) (complex.exp (cdot X y2 y1)))
         = complex.mul (fszt.cpow (complex.of_real (pi * pi)) X)
             (complex.exp (complex.add (cdot X y2 y1) (cdot X y1' y2'))) := by
@@ -722,7 +722,7 @@ theorem fyi.arch_kernel_inner (X : ℕ) (y1 y1' y2 y2' : ℕ → ℂ) :
       have hr : complex.mul (complex.mul P E1) (complex.mul P E2) = complex.mul (complex.mul P P) (complex.mul E2 E1) := by ring
       rw [hr, P_def, ← fszt.cpow_mul, ← complex.of_real_mul, E1_def, E2_def, ← complex.exp_add]
     rw [hval] at h1
-    apply mg.has_int_congr (2 * X) _ _ _ _ h1
+    apply mg.has_int_congr (2X) _ _ _ _ h1
     intro x1; rw [C2_def]; ring
 
 -- 2.4 EXACT MIXED-MODEL PLANCHEREL IDENTITY ON ALL FINITE LINEAR COMBINATIONS OF COHERENT STATES!
@@ -738,11 +738,11 @@ theorem fyi.plancherel_lincomb (X K1 K2 : ℕ)
       complex.mul (complex.mul (c j) (complex.conj (d k)))
         (complex.mul (fszt.cpow (complex.of_real (pi * pi)) X)
           (complex.exp (complex.add (cdot X (y2 k) (y1 j)) (cdot X (y1' j) (y2' k))))))) in
-    mg.has_int (2 * X)
+    mg.has_int (2X)
       (fun x => complex.mul (Y1 (fszt.pack_c X x)) (complex.conj (Y2 (fszt.pack_c X x))))
       (complex.mul (fszt.cpow (complex.of_real (pi / 4)) X) I_fock) := by
   -- Expand Y1(b) * conj(Y2(b)) as double finite sum over j < K1, k < K2:
-  have hterm : ∀ j < K1, mg.has_int (2 * X)
+  have hterm : ∀ j < K1, mg.has_int (2X)
       (fun x => csum K2 (fun k =>
         complex.mul (complex.mul (c j) (complex.conj (d k)))
           (complex.mul (fyi.y_kernel X (y1 j) (y1' j) (fszt.pack_c X x))
@@ -754,18 +754,18 @@ theorem fyi.plancherel_lincomb (X K1 K2 : ℕ)
     intro j _
     let Fk : ℕ → (ℕ → ℝ) → ℂ := fun k x => complex.mul (complex.mul (c j) (complex.conj (d k))) (complex.mul (fyi.y_kernel X (y1 j) (y1' j) (fszt.pack_c X x)) (complex.conj (fyi.y_kernel X (y2 k) (y2' k) (fszt.pack_c X x))))
     let Vk : ℕ → ℂ := fun k => complex.mul (complex.mul (c j) (complex.conj (d k))) (complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) X) (complex.exp (complex.add (cdot X (y2 k) (y1 j)) (cdot X (y1' j) (y2' k)))))
-    have hFk : ∀ k < K2, mg.has_int (2 * X) (Fk k) (Vk k) := by
+    have hFk : ∀ k < K2, mg.has_int (2X) (Fk k) (Vk k) := by
       intro k _
       rw [Fk_def, Vk_def]
-      exact mg.has_int_const_mul (2 * X) (complex.mul (c j) (complex.conj (d k))) _ _ (fyi.y_kernel_inner X (y1 j) (y1' j) (y2 k) (y2' k))
-    have hcs := fyi.has_int_csum (2 * X) K2 Fk Vk hFk
+      exact mg.has_int_const_mul (2X) (complex.mul (c j) (complex.conj (d k))) _ _ (fyi.y_kernel_inner X (y1 j) (y1' j) (y2 k) (y2' k))
+    have hcs := fyi.has_int_csum (2X) K2 Fk Vk hFk
     rw [Fk_def, Vk_def] at hcs
     exact hcs
   let Fj : ℕ → (ℕ → ℝ) → ℂ := fun j x => csum K2 (fun k => complex.mul (complex.mul (c j) (complex.conj (d k))) (complex.mul (fyi.y_kernel X (y1 j) (y1' j) (fszt.pack_c X x)) (complex.conj (fyi.y_kernel X (y2 k) (y2' k) (fszt.pack_c X x)))))
   let Vj : ℕ → ℂ := fun j => csum K2 (fun k => complex.mul (complex.mul (c j) (complex.conj (d k))) (complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) X) (complex.exp (complex.add (cdot X (y2 k) (y1 j)) (cdot X (y1' j) (y2' k))))))
-  have hterm' : ∀ j < K1, mg.has_int (2 * X) (Fj j) (Vj j) := by
+  have hterm' : ∀ j < K1, mg.has_int (2X) (Fj j) (Vj j) := by
     intro j hj; rw [Fj_def, Vj_def]; exact hterm j hj
-  have hsum := fyi.has_int_csum (2 * X) K1 Fj Vj hterm'
+  have hsum := fyi.has_int_csum (2X) K1 Fj Vj hterm'
   rw [Fj_def, Vj_def] at hsum
   have hval : csum K1 (fun j => csum K2 (fun k =>
         complex.mul (complex.mul (c j) (complex.conj (d k)))
@@ -785,7 +785,7 @@ theorem fyi.plancherel_lincomb (X K1 K2 : ℕ)
       rw [← fszt.cpow_mul, ← complex.of_real_mul]; congr 2; ring
     rw [hpow]; ring
   rw [hval] at hsum
-  apply mg.has_int_congr (2 * X) _ _ _ _ hsum
+  apply mg.has_int_congr (2X) _ _ _ _ hsum
   intro x
   let b := fszt.pack_c X x
   rw [← b_def, csum.conj]
@@ -947,7 +947,7 @@ theorem fyi.heis_W_act_arch_kernel (X : ℕ) (z1 z2 y y' w1 w2 : ℕ → ℂ) :
 -- EXACT X-COVARIANCE OF THE FOCK-TO-Y INTERTWINER ON `arch_kernel`:
 --   (ℐ (ϱ_W(c, c) arch_kernel(y, y')))(b) = exp(2(⟨b, c⟩ - ⟨c, b⟩)) · y_kernel(y, y')(b)
 theorem fyi.intertwine_heis_X (X : ℕ) (c y y' b : ℕ → ℂ) :
-    mg.has_int (2 * X)
+    mg.has_int (2X)
       (fyi.intertwine_integrand X (fyi.heis_W_act X c c (fyi.arch_kernel X y y')) b)
       (complex.mul (fyi.heis_phase_W X c b)
         (complex.mul (fyi.heis_phase_W X c b) (fyi.y_kernel X y y' b))) := by
@@ -956,7 +956,7 @@ theorem fyi.intertwine_heis_X (X : ℕ) (c y y' b : ℕ → ℂ) :
                  (complex.of_real (-(complex.re (cdot X c c)) / 2)))
     (complex.add (cdot X c y) (cdot X y' c)))
   have hbase := fyi.intertwine_arch_kernel X (fun i => complex.add (y i) (c i)) (fun i => complex.add (y' i) (c i)) b
-  have hsc := mg.has_int_const_mul (2 * X) C _ _ hbase
+  have hsc := mg.has_int_const_mul (2X) C _ _ hbase
   have hval : complex.mul C (fyi.y_kernel X (fun i => complex.add (y i) (c i)) (fun i => complex.add (y' i) (c i)) b)
       = complex.mul (fyi.heis_phase_W X c b)
           (complex.mul (fyi.heis_phase_W X c b) (fyi.y_kernel X y y' b)) := by
@@ -1002,7 +1002,7 @@ theorem fyi.intertwine_heis_X (X : ℕ) (c y y' b : ℕ → ℂ) :
         fyi_cdot_add_right X y' y c, fyi_cdot_add_right X c y c,
         fyi_cdot_add_right X b y c, fyi_cdot_add_left X y' c b, h2]; ring
   rw [hval] at hsc
-  apply mg.has_int_congr (2 * X) _ _ _ _ hsc
+  apply mg.has_int_congr (2X) _ _ _ _ hsc
   intro v
   unfold fyi.intertwine_integrand
   rw [fyi.heis_W_act_arch_kernel, C_def]; ring
@@ -1014,7 +1014,7 @@ private theorem fyi_csum_zero (n : ℕ) : csum n (fun _ => complex.zero) = compl
 
 -- EXACT X-INVARIANCE AT b = 0 (ZERO TERM): ZT_∞(ϱ_W(c, c) Φ; 0) = ZT_∞(Φ; 0)
 theorem fyi.intertwine_heis_X_zero (X : ℕ) (c y y' : ℕ → ℂ) :
-    mg.has_int (2 * X)
+    mg.has_int (2X)
       (fyi.intertwine_integrand X (fyi.heis_W_act X c c (fyi.arch_kernel X y y')) (fun _ => complex.zero))
       (fyi.y_kernel X y y' (fun _ => complex.zero)) := by
   have h := fyi.intertwine_heis_X X c y y' (fun _ => complex.zero)
@@ -1074,9 +1074,9 @@ theorem fyi.intertwine_heis_Y_ptwise (X : ℕ) (d : ℕ → ℂ)
 
 theorem fyi.intertwine_heis_Y (X : ℕ) (d : ℕ → ℂ)
     (Φ : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (b : ℕ → ℂ) (V : ℂ)
-    (hV : mg.has_int (2 * X) (fyi.intertwine_integrand X Φ (fun i => complex.sub (b i) (d i))) V) :
-    mg.has_int (2 * X) (fyi.intertwine_integrand X (fyi.heis_W_act X d (fun i => complex.neg (d i)) Φ) b) V := by
-  apply mg.has_int_congr (2 * X) _ _ _ _ hV
+    (hV : mg.has_int (2X) (fyi.intertwine_integrand X Φ (fun i => complex.sub (b i) (d i))) V) :
+    mg.has_int (2X) (fyi.intertwine_integrand X (fyi.heis_W_act X d (fun i => complex.neg (d i)) Φ) b) V := by
+  apply mg.has_int_congr (2X) _ _ _ _ hV
   intro v; exact (fyi.intertwine_heis_Y_ptwise X d Φ b v).symm
 
 -- 3.2 Exact L²(Y) unitarity of `cawp.unip_op` for ALL functions
@@ -1394,24 +1394,24 @@ theorem fyi.scalar_cm_eq_sq_state (m : ℕ) (α : ℝ) (u v : ℕ → ℂ) (C : 
   unfold fszt.sq_state
   congr 2
   -- Match quadratic term: π * quad_form (2*m) (scalar_Q α) x = α * cdot m (pack_c m x) (pack_c m x)
-  have hquad : complex.mul (complex.of_real pi) (mg.quad_form (2 * m) (fyi.scalar_Q α) (mg.of_real_vec x))
+  have hquad : complex.mul (complex.of_real pi) (mg.quad_form (2m) (fyi.scalar_Q α) (mg.of_real_vec x))
       = complex.mul (complex.of_real α) (cdot m (fszt.pack_c m x) (fszt.pack_c m x)) := by
-    have hq1 : mg.quad_form (2 * m) (fyi.scalar_Q α) (mg.of_real_vec x)
-        = complex.mul (complex.of_real (α / pi)) (csum (2 * m) (fun k => complex.of_real (x k * x k))) := by
+    have hq1 : mg.quad_form (2m) (fyi.scalar_Q α) (mg.of_real_vec x)
+        = complex.mul (complex.of_real (α / pi)) (csum (2m) (fun k => complex.of_real (x k * x k))) := by
       unfold mg.quad_form mg.bilin_form
       rw [← csum.scale_left]
       apply csum.congr; intro i hi
-      have hin : csum (2 * m) (fun j => complex.mul (mg.of_real_vec x i) (complex.mul (fyi.scalar_Q α i j) (mg.of_real_vec x j)))
-          = csum (2 * m) (fun j => if j = i then complex.mul (complex.of_real (α / pi)) (complex.of_real (x i * x i)) else complex.zero) := by
+      have hin : csum (2m) (fun j => complex.mul (mg.of_real_vec x i) (complex.mul (fyi.scalar_Q α i j) (mg.of_real_vec x j)))
+          = csum (2m) (fun j => if j = i then complex.mul (complex.of_real (α / pi)) (complex.of_real (x i * x i)) else complex.zero) := by
         apply csum.congr; intro j _
         unfold fyi.scalar_Q cmat.id mg.of_real_vec
         by_cases hji : j = i
         · rw [if_pos hji.symm, if_pos hji, hji, complex.of_real_mul]; ring
         · have hij : i ≠ j := by omega
           rw [if_neg hij, if_neg hji]; ring
-      rw [hin, mg.csum_ite_eq (2 * m) i hi _]
-    have h2m : 2 * m = m + m := by ring
-    have hsplit : csum (2 * m) (fun k => complex.of_real (x k * x k)) = cdot m (fszt.pack_c m x) (fszt.pack_c m x) := by
+      rw [hin, mg.csum_ite_eq (2m) i hi _]
+    have h2m : 2m = m + m := by ring
+    have hsplit : csum (2m) (fun k => complex.of_real (x k * x k)) = cdot m (fszt.pack_c m x) (fszt.pack_c m x) := by
       rw [h2m, fyi_csum_add_len]; unfold cdot; rw [← csum.add]
       apply csum.congr; intro j _
       unfold fszt.pack_c complex.of_real complex.conj; apply complex.ext <;> simp <;> ring
@@ -1419,10 +1419,10 @@ theorem fyi.scalar_cm_eq_sq_state (m : ℕ) (α : ℝ) (u v : ℕ → ℂ) (C : 
     have hpa : pi * (α / pi) = α := by field_simp
     rw [hpa]
   -- Match linear term: 2π * dot (2*m) (scalar_beta m u v) x = dot m u z + dot m v z̄
-  have hlin : complex.mul (complex.of_real (2 * pi)) (mg.dot (2 * m) (fyi.scalar_beta m u v) (mg.of_real_vec x))
+  have hlin : complex.mul (complex.of_real (2 * pi)) (mg.dot (2m) (fyi.scalar_beta m u v) (mg.of_real_vec x))
       = complex.add (mg.dot m u (fszt.pack_c m x)) (mg.dot m v (fun j => complex.conj (fszt.pack_c m x j))) := by
     unfold mg.dot
-    have h2m : 2 * m = m + m := by ring
+    have h2m : 2m = m + m := by ring
     rw [h2m, fyi_csum_add_len, ← csum.add, ← csum.scale_left, ← csum.add]
     apply csum.congr; intro j hj
     unfold fyi.scalar_beta mg.of_real_vec
@@ -1478,13 +1478,13 @@ private theorem fyi_y_kernel_congr_b (X : ℕ) (y y' b1 b2 : ℕ → ℂ)
 -- Zero-term value of `y_kernel X y y'`:
 --   ∫_{b ∈ ℂ^X} y_kernel X y y' b db = (π² / 2)^X · exp(⟨y', y⟩ - 2 ⟨y', y⟩) = (π² / 2)^X · exp(-⟨y', y⟩)
 theorem fyi.y_kernel_zt_inf (X : ℕ) (y y' : ℕ → ℂ) :
-    mg.has_int (2 * X) (fun x => fyi.y_kernel X y y' (fszt.pack_c X x))
+    mg.has_int (2X) (fun x => fyi.y_kernel X y y' (fszt.pack_c X x))
       (complex.mul (fszt.cpow (complex.of_real (pi * pi / 2)) X)
         (complex.exp (complex.neg (cdot X y' y)))) := by
   let u : ℕ → ℂ := fun j => complex.mul (complex.of_real (-2 : ℝ)) (complex.conj (y' j))
   let v : ℕ → ℂ := fun j => complex.mul (complex.of_real 2) (y j)
   let C : ℂ := complex.mul (fszt.cpow (complex.of_real pi) X) (complex.exp (cdot X y' y))
-  have hsc := mg.has_int_const_mul (2 * X) C _ _ (fyi.gauss_cm_scalar X 2 (by linarith) u v)
+  have hsc := mg.has_int_const_mul (2X) C _ _ (fyi.gauss_cm_scalar X 2 (by linarith) u v)
   have hval : complex.mul C (complex.mul (fszt.cpow (complex.of_real (pi / 2)) X)
         (complex.exp (complex.mul (complex.of_real (1 / 2)) (mg.dot X u v))))
       = complex.mul (fszt.cpow (complex.of_real (pi * pi / 2)) X)
@@ -1522,7 +1522,7 @@ theorem fyi.y_kernel_zt_inf (X : ℕ) (y y' : ℕ → ℂ) :
       unfold complex.of_real complex.neg complex.add complex.one; apply complex.ext <;> simp <;> ring
     rw [hm2]; ring
   rw [hval] at hsc
-  apply mg.has_int_congr (2 * X) _ _ _ _ hsc
+  apply mg.has_int_congr (2X) _ _ _ _ hsc
   intro x
   let b := fszt.pack_c X x
   unfold fyi.y_kernel
@@ -1719,7 +1719,7 @@ theorem fyi.cawp_levi_op_unitary_lincomb (n S K1 K2 : ℕ) (A : ℕ → ℕ → 
       complex.mul (complex.mul (c j) (complex.conj (d k)))
         (complex.mul (fszt.cpow (complex.of_real (pi * pi * pi / 4)) X)
           (complex.exp (complex.add (cdot X (y2 k) (y1 j)) (cdot X (y1' j) (y2' k))))))) in
-    mg.has_int (2 * X)
+    mg.has_int (2X)
       (fun x => complex.mul (cawp.levi_op n S A Y1 (fszt.pack_c X x))
                             (complex.conj (cawp.levi_op n S A Y2 (fszt.pack_c X x))))
       I_Y := by
@@ -1786,59 +1786,59 @@ theorem fyi.scalar_Q_mul_Qinv (n : ℕ) (α : ℝ) (hα : 0 < α) :
   rw [h1, complex.of_real_one, complex.one_mul]
 
 theorem fyi.inv_sqrt_det_scalar_Q (X : ℕ) (α : ℝ) (hα : 0 < α) :
-    complex.inv (mg.sqrt_det (2 * X) (fyi.scalar_Q α)) = fszt.cpow (complex.of_real (pi / α)) X := by
+    complex.inv (mg.sqrt_det (2X) (fyi.scalar_Q α)) = fszt.cpow (complex.of_real (pi / α)) X := by
   -- Compare mg.gauss_nd (with β = 0) and fyi.gauss_cm_scalar (with u = v = 0) via mg.has_int_unique!
-  have h1 := mg.gauss_nd_inv (2 * X) (fyi.scalar_Q α) (fyi.scalar_Q_sym (2 * X) α) (fyi.scalar_Q_pd_re (2 * X) α hα) (fun _ => complex.zero)
+  have h1 := mg.gauss_nd_inv (2X) (fyi.scalar_Q α) (fyi.scalar_Q_sym (2X) α) (fyi.scalar_Q_pd_re (2X) α hα) (fun _ => complex.zero)
   have h2 := fyi.gauss_cm_scalar X α hα (fun _ => complex.zero) (fun _ => complex.zero)
   have hdot0 : ∀ (M : ℕ) (w : ℕ → ℂ), mg.dot M (fun _ => complex.zero) w = complex.zero := by
     intro M w; unfold mg.dot
     have hfn : csum M (fun i => complex.mul complex.zero (w i)) = csum M (fun _ => complex.zero) := by
       apply csum.congr; intro i _; ring
     rw [hfn, fyi_csum_zero]
-  have hbil0 : mg.bilin_form (2 * X) (cmat.inv (2 * X) (fyi.scalar_Q α)) (fun _ => complex.zero) (fun _ => complex.zero) = complex.zero := by
+  have hbil0 : mg.bilin_form (2X) (cmat.inv (2X) (fyi.scalar_Q α)) (fun _ => complex.zero) (fun _ => complex.zero) = complex.zero := by
     unfold mg.bilin_form
-    have hfn : csum (2 * X) (fun i => csum (2 * X) (fun j => complex.mul complex.zero (complex.mul (cmat.inv (2 * X) (fyi.scalar_Q α) i j) complex.zero)))
-        = csum (2 * X) (fun _ => complex.zero) := by
+    have hfn : csum (2X) (fun i => csum (2X) (fun j => complex.mul complex.zero (complex.mul (cmat.inv (2X) (fyi.scalar_Q α) i j) complex.zero)))
+        = csum (2X) (fun _ => complex.zero) := by
       apply csum.congr; intro i _
-      have hin : csum (2 * X) (fun j => complex.mul complex.zero (complex.mul (cmat.inv (2 * X) (fyi.scalar_Q α) i j) complex.zero))
-          = csum (2 * X) (fun _ => complex.zero) := by
+      have hin : csum (2X) (fun j => complex.mul complex.zero (complex.mul (cmat.inv (2X) (fyi.scalar_Q α) i j) complex.zero))
+          = csum (2X) (fun _ => complex.zero) := by
         apply csum.congr; intro j _; ring
       rw [hin, fyi_csum_zero]
     rw [hfn, fyi_csum_zero]
-  have hv1 : complex.mul (complex.inv (mg.sqrt_det (2 * X) (fyi.scalar_Q α)))
-        (complex.exp (complex.mul (complex.of_real pi) (mg.quad_form (2 * X) (cmat.inv (2 * X) (fyi.scalar_Q α)) (fun _ => complex.zero))))
-      = complex.inv (mg.sqrt_det (2 * X) (fyi.scalar_Q α)) := by
+  have hv1 : complex.mul (complex.inv (mg.sqrt_det (2X) (fyi.scalar_Q α)))
+        (complex.exp (complex.mul (complex.of_real pi) (mg.quad_form (2X) (cmat.inv (2X) (fyi.scalar_Q α)) (fun _ => complex.zero))))
+      = complex.inv (mg.sqrt_det (2X) (fyi.scalar_Q α)) := by
     unfold mg.quad_form; rw [hbil0, complex.mul_zero, complex.exp_zero, complex.mul_one]
   have hv2 : complex.mul (fszt.cpow (complex.of_real (pi / α)) X)
         (complex.exp (complex.mul (complex.of_real (1 / α)) (mg.dot X (fun _ => complex.zero) (fun _ => complex.zero))))
       = fszt.cpow (complex.of_real (pi / α)) X := by
     rw [hdot0, complex.mul_zero, complex.exp_zero, complex.mul_one]
   rw [hv1] at h1; rw [hv2] at h2
-  have h2' : mg.has_int (2 * X)
+  have h2' : mg.has_int (2X)
       (fun x => complex.exp (complex.add
-        (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form (2 * X) (fyi.scalar_Q α) (mg.of_real_vec x))))
-        (complex.mul (complex.of_real (2 * pi)) (mg.dot (2 * X) (fun _ => complex.zero) (mg.of_real_vec x)))))
+        (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form (2X) (fyi.scalar_Q α) (mg.of_real_vec x))))
+        (complex.mul (complex.of_real (2 * pi)) (mg.dot (2X) (fun _ => complex.zero) (mg.of_real_vec x)))))
       (fszt.cpow (complex.of_real (pi / α)) X) := by
-    apply mg.has_int_congr (2 * X) _ _ _ _ h2
+    apply mg.has_int_congr (2X) _ _ _ _ h2
     intro x
     have hsq := fyi.scalar_cm_eq_sq_state X α (fun _ => complex.zero) (fun _ => complex.zero) complex.one x
     unfold fszt.sq_state at hsq
     rw [complex.one_mul, complex.one_mul] at hsq
     rw [hsq]
     congr 2
-    have hβ0 : ∀ k < 2 * X, fyi.scalar_beta X (fun _ => complex.zero) (fun _ => complex.zero) k = complex.zero := by
+    have hβ0 : ∀ k < 2X, fyi.scalar_beta X (fun _ => complex.zero) (fun _ => complex.zero) k = complex.zero := by
       intro k _; unfold fyi.scalar_beta
       by_cases hk : k < X
       · rw [if_pos hk]; ring
       · rw [if_neg hk]; ring
-    have hdb : mg.dot (2 * X) (fyi.scalar_beta X (fun _ => complex.zero) (fun _ => complex.zero)) (mg.of_real_vec x) = complex.zero := by
+    have hdb : mg.dot (2X) (fyi.scalar_beta X (fun _ => complex.zero) (fun _ => complex.zero)) (mg.of_real_vec x) = complex.zero := by
       unfold mg.dot
-      have hfn : csum (2 * X) (fun k => complex.mul (fyi.scalar_beta X (fun _ => complex.zero) (fun _ => complex.zero) k) (mg.of_real_vec x k))
-          = csum (2 * X) (fun _ => complex.zero) := by
+      have hfn : csum (2X) (fun k => complex.mul (fyi.scalar_beta X (fun _ => complex.zero) (fun _ => complex.zero) k) (mg.of_real_vec x k))
+          = csum (2X) (fun _ => complex.zero) := by
         apply csum.congr; intro k hk; rw [hβ0 k hk]; ring
       rw [hfn, fyi_csum_zero]
     rw [hdb, hdot0]
-  exact mg.has_int_unique (2 * X) _ _ _ h1 h2'
+  exact mg.has_int_unique (2X) _ _ _ h1 h2'
 
 -- 4.2 Archimedean X-slice lattice Poisson summation definitions
 
@@ -1860,12 +1860,12 @@ def fyi.slice_xi (X : ℕ) (y y' b : ℕ → ℂ) (k : ℕ) : ℂ :=
 --   intertwine_integrand X (arch_kernel X y y') b (A k)
 def fyi.slice_primal (X : ℕ) (A : ℕ → ℕ → ℝ) (y y' b : ℕ → ℂ) (k : ℕ → ℤ) : ℂ :=
   fyi.intertwine_integrand X (fyi.arch_kernel X y y') b
-    (fun i => ∑ j < 2 * X, A i j * ((k j : ℤ) : ℝ))
+    (fun i => ∑ j < 2X, A i j * ((k j : ℤ) : ℝ))
 
 -- Dual X-slice lattice term at m ∈ ℤ^{2X} (general real lattice L = A ℤ^{2X}):
 def fyi.slice_dual (X : ℕ) (A Ainv : ℕ → ℕ → ℝ) (y y' b : ℕ → ℂ) (m : ℕ → ℤ) : ℂ :=
   complex.mul (fyi.slice_C X y y' b)
-    (mpoi.glat_dual (2 * X) A Ainv (fyi.scalar_Q 1) (fyi.scalar_Qinv 1)
+    (mpoi.glat_dual (2X) A Ainv (fyi.scalar_Q 1) (fyi.scalar_Qinv 1)
       (fun _ => complex.zero) (fyi.slice_xi X y y' b) m)
 
 -- Dual X-slice lattice term for CM-lattice A = real_lin_mat X a (covolume |det_ℂ a|⁻²):
@@ -1878,8 +1878,8 @@ def fyi.slice_dual_cm (X : ℕ) (a ainv : ℕ → ℕ → ℂ) (y y' b : ℕ →
 private theorem fyi_slice_primal_eq_glat (X : ℕ) (A : ℕ → ℕ → ℝ) (y y' b : ℕ → ℂ) (k : ℕ → ℤ) :
     fyi.slice_primal X A y y' b k
       = complex.mul (fyi.slice_C X y y' b)
-          (mpoi.glat_primal (2 * X) A (fyi.scalar_Q 1) (fun _ => complex.zero) (fyi.slice_xi X y y' b) k) := by
-  let x : ℕ → ℝ := fun i => ∑ j < 2 * X, A i j * ((k j : ℤ) : ℝ)
+          (mpoi.glat_primal (2X) A (fyi.scalar_Q 1) (fun _ => complex.zero) (fyi.slice_xi X y y' b) k) := by
+  let x : ℕ → ℝ := fun i => ∑ j < 2X, A i j * ((k j : ℤ) : ℝ)
   let a := fszt.pack_c X x
   let u := fyi.slice_u y' b
   let v := fyi.slice_v y b
@@ -1940,7 +1940,7 @@ private theorem fyi_slice_primal_eq_glat (X : ℕ) (A : ℕ → ℕ → ℝ) (y 
   unfold fszt.sq_state mpoi.glat_primal
   congr 2
   -- Show cmat.apply (2*X) (mg.of_real_mat A) (mpoi.zvec_to_c k) i = mg.of_real_vec x i:
-  have hAk : ∀ i < 2 * X, cmat.apply (2 * X) (mg.of_real_mat A) (mpoi.zvec_to_c k) i = mg.of_real_vec x i := by
+  have hAk : ∀ i < 2X, cmat.apply (2X) (mg.of_real_mat A) (mpoi.zvec_to_c k) i = mg.of_real_vec x i := by
     intro i _
     rw [x_def]; unfold cmat.apply mg.of_real_mat mpoi.zvec_to_c mg.of_real_vec
     have hcsum_of_real : ∀ (K : ℕ) (f : ℕ → ℝ), csum K (fun j => complex.of_real (f j)) = complex.of_real (∑ j < K, f j) := by
@@ -1950,13 +1950,13 @@ private theorem fyi_slice_primal_eq_glat (X : ℕ) (A : ℕ → ℕ → ℝ) (y 
     rw [← hcsum_of_real]
     apply csum.congr; intro j _
     unfold c_of_int; rw [← complex.of_real_mul]
-  have hq : mg.quad_form (2 * X) (fyi.scalar_Q 1) (mg.of_real_vec x)
-      = mg.quad_form (2 * X) (fyi.scalar_Q 1) (fun i => complex.add (cmat.apply (2 * X) (mg.of_real_mat A) (mpoi.zvec_to_c k) i) complex.zero) := by
+  have hq : mg.quad_form (2X) (fyi.scalar_Q 1) (mg.of_real_vec x)
+      = mg.quad_form (2X) (fyi.scalar_Q 1) (fun i => complex.add (cmat.apply (2X) (mg.of_real_mat A) (mpoi.zvec_to_c k) i) complex.zero) := by
     unfold mg.quad_form mg.bilin_form
     apply csum.congr; intro i hi; apply csum.congr; intro j hj
     rw [hAk i hi, hAk j hj, complex.add_zero, complex.add_zero]
-  have hl : complex.mul (complex.of_real (2 * pi)) (mg.dot (2 * X) (fyi.scalar_beta X u v) (mg.of_real_vec x))
-      = complex.mul (complex.mk 0 (2 * pi)) (mg.dot (2 * X) (fyi.slice_xi X y y' b) (cmat.apply (2 * X) (mg.of_real_mat A) (mpoi.zvec_to_c k))) := by
+  have hl : complex.mul (complex.of_real (2 * pi)) (mg.dot (2X) (fyi.scalar_beta X u v) (mg.of_real_vec x))
+      = complex.mul (complex.mk 0 (2 * pi)) (mg.dot (2X) (fyi.slice_xi X y y' b) (cmat.apply (2X) (mg.of_real_mat A) (mpoi.zvec_to_c k))) := by
     unfold mg.dot
     rw [← csum.scale_left, ← csum.scale_left]
     apply csum.congr; intro i hi
@@ -1973,30 +1973,30 @@ private theorem fyi_slice_primal_eq_glat (X : ℕ) (A : ℕ → ℕ → ℝ) (y 
 --   -π · quad_form (2*X) (scalar_Qinv 1) (-slice_xi X y y' b) = mg.dot X (slice_u y' b) (slice_v y b)
 private theorem fyi_slice_dual_exp_zero (X : ℕ) (y y' b : ℕ → ℂ) :
     complex.neg (complex.mul (complex.of_real pi)
-      (mg.quad_form (2 * X) (fyi.scalar_Qinv 1) (fun i => complex.sub complex.zero (fyi.slice_xi X y y' b i))))
+      (mg.quad_form (2X) (fyi.scalar_Qinv 1) (fun i => complex.sub complex.zero (fyi.slice_xi X y y' b i))))
       = mg.dot X (fyi.slice_u y' b) (fyi.slice_v y b) := by
   have hpi : 0 < pi := by linarith [pi_bounds.1]
   have hpi_ne : pi ≠ 0 := by linarith
   have hpi1 : pi / 1 = pi := by ring
   -- Evaluate quad_form (2*X) (scalar_Qinv 1) (-xi) = pi * ∑_{i<2X} xi_i²:
-  have hq : mg.quad_form (2 * X) (fyi.scalar_Qinv 1) (fun i => complex.sub complex.zero (fyi.slice_xi X y y' b i))
-      = complex.mul (complex.of_real pi) (csum (2 * X) (fun i => complex.mul (fyi.slice_xi X y y' b i) (fyi.slice_xi X y y' b i))) := by
+  have hq : mg.quad_form (2X) (fyi.scalar_Qinv 1) (fun i => complex.sub complex.zero (fyi.slice_xi X y y' b i))
+      = complex.mul (complex.of_real pi) (csum (2X) (fun i => complex.mul (fyi.slice_xi X y y' b i) (fyi.slice_xi X y y' b i))) := by
     unfold mg.quad_form mg.bilin_form
     rw [← csum.scale_left]
     apply csum.congr; intro i hi
-    have hin : csum (2 * X) (fun j => complex.mul (complex.sub complex.zero (fyi.slice_xi X y y' b i))
+    have hin : csum (2X) (fun j => complex.mul (complex.sub complex.zero (fyi.slice_xi X y y' b i))
           (complex.mul (fyi.scalar_Qinv 1 i j) (complex.sub complex.zero (fyi.slice_xi X y y' b j))))
-        = csum (2 * X) (fun j => if j = i then complex.mul (complex.of_real pi) (complex.mul (fyi.slice_xi X y y' b i) (fyi.slice_xi X y y' b i)) else complex.zero) := by
+        = csum (2X) (fun j => if j = i then complex.mul (complex.of_real pi) (complex.mul (fyi.slice_xi X y y' b i) (fyi.slice_xi X y y' b i)) else complex.zero) := by
       apply csum.congr; intro j _
       unfold fyi.scalar_Qinv cmat.id
       by_cases hji : j = i
       · rw [if_pos hji.symm, if_pos hji, hji, hpi1]; ring
       · have hij : i ≠ j := by omega
         rw [if_neg hij, if_neg hji]; ring
-    rw [hin, mg.csum_ite_eq (2 * X) i hi _]
+    rw [hin, mg.csum_ite_eq (2X) i hi _]
   rw [hq, ← complex.mul_assoc, ← complex.of_real_mul]
   -- Split csum (2*X) into first X and second X:
-  have h2X : 2 * X = X + X := by ring
+  have h2X : 2X = X + X := by ring
   rw [h2X, fyi_csum_add_len, ← csum.add]
   unfold mg.dot
   rw [← csum.scale_left, ← csum.neg]
@@ -2080,35 +2080,35 @@ private theorem fyi_slice_zero_eq_y_kernel (X : ℕ) (y y' b : ℕ → ℂ) :
 -- 4.3 MAIN THEOREM OF SECTION 4: ARCHIMEDEAN X-SLICE LATTICE POISSON SUMMATION & ZERO TERM!
 
 theorem fyi.slice_poisson_arch (X : ℕ) (A Ainv : ℕ → ℕ → ℝ) (y y' b : ℕ → ℂ)
-    (hAAinv : ∀ i < 2 * X, ∀ j < 2 * X, cmat.mul (2 * X) (mg.of_real_mat A) (mg.of_real_mat Ainv) i j = cmat.id i j)
-    (hAinvA : ∀ i < 2 * X, ∀ j < 2 * X, cmat.mul (2 * X) (mg.of_real_mat Ainv) (mg.of_real_mat A) i j = cmat.id i j) :
+    (hAAinv : ∀ i < 2X, ∀ j < 2X, cmat.mul (2X) (mg.of_real_mat A) (mg.of_real_mat Ainv) i j = cmat.id i j)
+    (hAinvA : ∀ i < 2X, ∀ j < 2X, cmat.mul (2X) (mg.of_real_mat Ainv) (mg.of_real_mat A) i j = cmat.id i j) :
     ∃ V : ℂ,
-      (∃ B1 : ℝ, cfam_abs (mpoi.is_zvec (2 * X)) (fyi.slice_primal X A y y' b) B1) ∧
-      (∃ B2 : ℝ, cfam_abs (mpoi.is_zvec (2 * X)) (fyi.slice_dual X A Ainv y y' b) B2) ∧
-      cfam_sum (mpoi.is_zvec (2 * X)) (fyi.slice_primal X A y y' b) V ∧
-      cfam_sum (mpoi.is_zvec (2 * X)) (fyi.slice_dual X A Ainv y y' b) V := by
-  have hp := mpoi.poisson_lattice (2 * X) A Ainv (fyi.scalar_Q 1) (fyi.scalar_Qinv 1)
+      (∃ B1 : ℝ, cfam_abs (mpoi.is_zvec (2X)) (fyi.slice_primal X A y y' b) B1) ∧
+      (∃ B2 : ℝ, cfam_abs (mpoi.is_zvec (2X)) (fyi.slice_dual X A Ainv y y' b) B2) ∧
+      cfam_sum (mpoi.is_zvec (2X)) (fyi.slice_primal X A y y' b) V ∧
+      cfam_sum (mpoi.is_zvec (2X)) (fyi.slice_dual X A Ainv y y' b) V := by
+  have hp := mpoi.poisson_lattice (2X) A Ainv (fyi.scalar_Q 1) (fyi.scalar_Qinv 1)
     (fun _ => complex.zero) (fyi.slice_xi X y y' b) hAAinv hAinvA
-    (fyi.scalar_Q_sym (2 * X) 1) (fyi.scalar_Q_pd_re (2 * X) 1 (by linarith))
-    (fyi.scalar_Q_mul_Qinv (2 * X) 1 (by linarith))
+    (fyi.scalar_Q_sym (2X) 1) (fyi.scalar_Q_pd_re (2X) 1 (by linarith))
+    (fyi.scalar_Q_mul_Qinv (2X) 1 (by linarith))
   obtain ⟨V0, ⟨B1, hB1⟩, ⟨B2, hB2⟩, hS1, hS2⟩ := hp
   let C := fyi.slice_C X y y' b
-  have hiff : ∀ k : ℕ → ℤ, mpoi.is_zvec (2 * X) k ↔ mpoi.is_zvec (2 * X) k := by
+  have hiff : ∀ k : ℕ → ℤ, mpoi.is_zvec (2X) k ↔ mpoi.is_zvec (2X) k := by
     intro k; exact ⟨fun h => h, fun h => h⟩
   refine ⟨complex.mul C V0, ?_, ?_, ?_, ?_⟩
   · refine ⟨complex.abs C * B1, ?_⟩
-    have h1 := cfam_abs.const_mul (mpoi.is_zvec (2 * X)) _ B1 C hB1
-    apply cfam_abs.congr (mpoi.is_zvec (2 * X)) (mpoi.is_zvec (2 * X)) _ _ _ hiff _ h1
+    have h1 := cfam_abs.const_mul (mpoi.is_zvec (2X)) _ B1 C hB1
+    apply cfam_abs.congr (mpoi.is_zvec (2X)) (mpoi.is_zvec (2X)) _ _ _ hiff _ h1
     intro k _; rw [C_def]; exact (fyi_slice_primal_eq_glat X A y y' b k).symm
   · refine ⟨complex.abs C * B2, ?_⟩
-    have h2 := cfam_abs.const_mul (mpoi.is_zvec (2 * X)) _ B2 C hB2
-    apply cfam_abs.congr (mpoi.is_zvec (2 * X)) (mpoi.is_zvec (2 * X)) _ _ _ hiff _ h2
+    have h2 := cfam_abs.const_mul (mpoi.is_zvec (2X)) _ B2 C hB2
+    apply cfam_abs.congr (mpoi.is_zvec (2X)) (mpoi.is_zvec (2X)) _ _ _ hiff _ h2
     intro m _; unfold fyi.slice_dual; rw [C_def]
-  · have h1 := cfam_sum.const_mul (mpoi.is_zvec (2 * X)) _ V0 C hS1
-    apply cfam_sum.congr (mpoi.is_zvec (2 * X)) (mpoi.is_zvec (2 * X)) _ _ _ hiff _ h1
+  · have h1 := cfam_sum.const_mul (mpoi.is_zvec (2X)) _ V0 C hS1
+    apply cfam_sum.congr (mpoi.is_zvec (2X)) (mpoi.is_zvec (2X)) _ _ _ hiff _ h1
     intro k _; rw [C_def]; exact (fyi_slice_primal_eq_glat X A y y' b k).symm
-  · have h2 := cfam_sum.const_mul (mpoi.is_zvec (2 * X)) _ V0 C hS2
-    apply cfam_sum.congr (mpoi.is_zvec (2 * X)) (mpoi.is_zvec (2 * X)) _ _ _ hiff _ h2
+  · have h2 := cfam_sum.const_mul (mpoi.is_zvec (2X)) _ V0 C hS2
+    apply cfam_sum.congr (mpoi.is_zvec (2X)) (mpoi.is_zvec (2X)) _ _ _ hiff _ h2
     intro m _; unfold fyi.slice_dual; rw [C_def]
 
 -- EXACT ZERO TERM (m = 0) OF THE ARCHIMEDEAN X-SLICE POISSON DUAL SUM:
@@ -2116,24 +2116,24 @@ theorem fyi.slice_poisson_arch (X : ℕ) (A Ainv : ℕ → ℕ → ℝ) (y y' b 
 theorem fyi.slice_poisson_zero_term (X : ℕ) (A Ainv : ℕ → ℕ → ℝ) (y y' b : ℕ → ℂ) :
     fyi.slice_dual X A Ainv y y' b (fun _ => (0 : ℤ))
       = complex.mul
-          (complex.inv (complex.of_real |complex.re (cmat.det (2 * X) (mg.of_real_mat A))|))
+          (complex.inv (complex.of_real |complex.re (cmat.det (2X) (mg.of_real_mat A))|))
           (fyi.y_kernel X y y' b) := by
   unfold fyi.slice_dual mpoi.glat_dual
-  have hBm : ∀ i : ℕ, cmat.apply (2 * X) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c (fun _ => (0 : ℤ))) i = complex.zero := by
+  have hBm : ∀ i : ℕ, cmat.apply (2X) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c (fun _ => (0 : ℤ))) i = complex.zero := by
     intro i; unfold cmat.apply mpoi.zvec_to_c
-    have hfn : csum (2 * X) (fun j => complex.mul (cmat.transpose (mg.of_real_mat Ainv) i j) (c_of_int 0))
-        = csum (2 * X) (fun _ => complex.zero) := by
+    have hfn : csum (2X) (fun j => complex.mul (cmat.transpose (mg.of_real_mat Ainv) i j) (c_of_int 0))
+        = csum (2X) (fun _ => complex.zero) := by
       apply csum.congr; intro j _
       have hz : c_of_int 0 = complex.zero := by unfold c_of_int; exact complex.of_real_zero
       rw [hz]; ring
     rw [hfn, fyi_csum_zero]
-  have hBm_fn : (fun i => complex.sub (cmat.apply (2 * X) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c (fun _ => (0 : ℤ))) i) (fyi.slice_xi X y y' b i))
+  have hBm_fn : (fun i => complex.sub (cmat.apply (2X) (cmat.transpose (mg.of_real_mat Ainv)) (mpoi.zvec_to_c (fun _ => (0 : ℤ))) i) (fyi.slice_xi X y y' b i))
       = (fun i => complex.sub complex.zero (fyi.slice_xi X y y' b i)) := by
     funext i; rw [hBm i]
-  have hdot0 : mg.dot (2 * X) (fun _ => complex.zero) (fun i => complex.sub complex.zero (fyi.slice_xi X y y' b i)) = complex.zero := by
+  have hdot0 : mg.dot (2X) (fun _ => complex.zero) (fun i => complex.sub complex.zero (fyi.slice_xi X y y' b i)) = complex.zero := by
     unfold mg.dot
-    have hfn : csum (2 * X) (fun i => complex.mul complex.zero (complex.sub complex.zero (fyi.slice_xi X y y' b i)))
-        = csum (2 * X) (fun _ => complex.zero) := by
+    have hfn : csum (2X) (fun i => complex.mul complex.zero (complex.sub complex.zero (fyi.slice_xi X y y' b i)))
+        = csum (2X) (fun _ => complex.zero) := by
       apply csum.congr; intro i _; ring
     rw [hfn, fyi_csum_zero]
   rw [hBm_fn, hdot0, complex.mul_zero, complex.add_zero, fyi_slice_dual_exp_zero, fyi.inv_sqrt_det_scalar_Q X 1 (by linarith)]
@@ -2141,9 +2141,9 @@ theorem fyi.slice_poisson_zero_term (X : ℕ) (A Ainv : ℕ → ℕ → ℝ) (y 
   rw [hpi1]
   have hr : complex.mul (fyi.slice_C X y y' b)
         (complex.mul
-          (complex.mul (complex.inv (complex.of_real |complex.re (cmat.det (2 * X) (mg.of_real_mat A))|)) (fszt.cpow (complex.of_real pi) X))
+          (complex.mul (complex.inv (complex.of_real |complex.re (cmat.det (2X) (mg.of_real_mat A))|)) (fszt.cpow (complex.of_real pi) X))
           (complex.exp (mg.dot X (fyi.slice_u y' b) (fyi.slice_v y b))))
-      = complex.mul (complex.inv (complex.of_real |complex.re (cmat.det (2 * X) (mg.of_real_mat A))|))
+      = complex.mul (complex.inv (complex.of_real |complex.re (cmat.det (2X) (mg.of_real_mat A))|))
           (complex.mul (fyi.slice_C X y y' b)
             (complex.mul (fszt.cpow (complex.of_real pi) X)
               (complex.exp (mg.dot X (fyi.slice_u y' b) (fyi.slice_v y b))))) := by ring
@@ -2155,32 +2155,32 @@ theorem fyi.slice_poisson_cm (X : ℕ) (a ainv : ℕ → ℕ → ℂ) (y y' b : 
     (ha_inv : ∀ i < X, ∀ j < X, cmat.mul X a ainv i j = cmat.id i j)
     (hainv_a : ∀ i < X, ∀ j < X, cmat.mul X ainv a i j = cmat.id i j) :
     ∃ V : ℂ,
-      (∃ B1 : ℝ, cfam_abs (mpoi.is_zvec (2 * X)) (fyi.slice_primal X (fszt.real_lin_mat X a) y y' b) B1) ∧
-      (∃ B2 : ℝ, cfam_abs (mpoi.is_zvec (2 * X)) (fyi.slice_dual_cm X a ainv y y' b) B2) ∧
-      cfam_sum (mpoi.is_zvec (2 * X)) (fyi.slice_primal X (fszt.real_lin_mat X a) y y' b) V ∧
-      cfam_sum (mpoi.is_zvec (2 * X)) (fyi.slice_dual_cm X a ainv y y' b) V := by
+      (∃ B1 : ℝ, cfam_abs (mpoi.is_zvec (2X)) (fyi.slice_primal X (fszt.real_lin_mat X a) y y' b) B1) ∧
+      (∃ B2 : ℝ, cfam_abs (mpoi.is_zvec (2X)) (fyi.slice_dual_cm X a ainv y y' b) B2) ∧
+      cfam_sum (mpoi.is_zvec (2X)) (fyi.slice_primal X (fszt.real_lin_mat X a) y y' b) V ∧
+      cfam_sum (mpoi.is_zvec (2X)) (fyi.slice_dual_cm X a ainv y y' b) V := by
   have hp := mpoi.poisson_cm_lin X a ainv (fyi.scalar_Q 1) (fyi.scalar_Qinv 1)
     (fun _ => complex.zero) (fyi.slice_xi X y y' b) ha_inv hainv_a
-    (fyi.scalar_Q_sym (2 * X) 1) (fyi.scalar_Q_pd_re (2 * X) 1 (by linarith))
-    (fyi.scalar_Q_mul_Qinv (2 * X) 1 (by linarith))
+    (fyi.scalar_Q_sym (2X) 1) (fyi.scalar_Q_pd_re (2X) 1 (by linarith))
+    (fyi.scalar_Q_mul_Qinv (2X) 1 (by linarith))
   obtain ⟨V0, ⟨B1, hB1⟩, ⟨B2, hB2⟩, hS1, hS2⟩ := hp
   let C := fyi.slice_C X y y' b
-  have hiff : ∀ k : ℕ → ℤ, mpoi.is_zvec (2 * X) k ↔ mpoi.is_zvec (2 * X) k := by
+  have hiff : ∀ k : ℕ → ℤ, mpoi.is_zvec (2X) k ↔ mpoi.is_zvec (2X) k := by
     intro k; exact ⟨fun h => h, fun h => h⟩
   refine ⟨complex.mul C V0, ?_, ?_, ?_, ?_⟩
   · refine ⟨complex.abs C * B1, ?_⟩
-    have h1 := cfam_abs.const_mul (mpoi.is_zvec (2 * X)) _ B1 C hB1
-    apply cfam_abs.congr (mpoi.is_zvec (2 * X)) (mpoi.is_zvec (2 * X)) _ _ _ hiff _ h1
+    have h1 := cfam_abs.const_mul (mpoi.is_zvec (2X)) _ B1 C hB1
+    apply cfam_abs.congr (mpoi.is_zvec (2X)) (mpoi.is_zvec (2X)) _ _ _ hiff _ h1
     intro k _; rw [C_def]; exact (fyi_slice_primal_eq_glat X (fszt.real_lin_mat X a) y y' b k).symm
   · refine ⟨complex.abs C * B2, ?_⟩
-    have h2 := cfam_abs.const_mul (mpoi.is_zvec (2 * X)) _ B2 C hB2
-    apply cfam_abs.congr (mpoi.is_zvec (2 * X)) (mpoi.is_zvec (2 * X)) _ _ _ hiff _ h2
+    have h2 := cfam_abs.const_mul (mpoi.is_zvec (2X)) _ B2 C hB2
+    apply cfam_abs.congr (mpoi.is_zvec (2X)) (mpoi.is_zvec (2X)) _ _ _ hiff _ h2
     intro m _; unfold fyi.slice_dual_cm; rw [C_def]
-  · have h1 := cfam_sum.const_mul (mpoi.is_zvec (2 * X)) _ V0 C hS1
-    apply cfam_sum.congr (mpoi.is_zvec (2 * X)) (mpoi.is_zvec (2 * X)) _ _ _ hiff _ h1
+  · have h1 := cfam_sum.const_mul (mpoi.is_zvec (2X)) _ V0 C hS1
+    apply cfam_sum.congr (mpoi.is_zvec (2X)) (mpoi.is_zvec (2X)) _ _ _ hiff _ h1
     intro k _; rw [C_def]; exact (fyi_slice_primal_eq_glat X (fszt.real_lin_mat X a) y y' b k).symm
-  · have h2 := cfam_sum.const_mul (mpoi.is_zvec (2 * X)) _ V0 C hS2
-    apply cfam_sum.congr (mpoi.is_zvec (2 * X)) (mpoi.is_zvec (2 * X)) _ _ _ hiff _ h2
+  · have h2 := cfam_sum.const_mul (mpoi.is_zvec (2X)) _ V0 C hS2
+    apply cfam_sum.congr (mpoi.is_zvec (2X)) (mpoi.is_zvec (2X)) _ _ _ hiff _ h2
     intro m _; unfold fyi.slice_dual_cm; rw [C_def]
 
 theorem fyi.slice_poisson_cm_zero_term (X : ℕ) (a ainv : ℕ → ℕ → ℂ) (y y' b : ℕ → ℂ) :
@@ -2189,21 +2189,21 @@ theorem fyi.slice_poisson_cm_zero_term (X : ℕ) (a ainv : ℕ → ℕ → ℂ) 
           (complex.inv (complex.of_real (complex.norm_sq (cmat.det X a))))
           (fyi.y_kernel X y y' b) := by
   unfold fyi.slice_dual_cm mpoi.gcm_lin_dual
-  have hBm : ∀ i : ℕ, cmat.apply (2 * X) (cmat.transpose (mg.of_real_mat (fszt.real_lin_mat X ainv))) (mpoi.zvec_to_c (fun _ => (0 : ℤ))) i = complex.zero := by
+  have hBm : ∀ i : ℕ, cmat.apply (2X) (cmat.transpose (mg.of_real_mat (fszt.real_lin_mat X ainv))) (mpoi.zvec_to_c (fun _ => (0 : ℤ))) i = complex.zero := by
     intro i; unfold cmat.apply mpoi.zvec_to_c
-    have hfn : csum (2 * X) (fun j => complex.mul (cmat.transpose (mg.of_real_mat (fszt.real_lin_mat X ainv)) i j) (c_of_int 0))
-        = csum (2 * X) (fun _ => complex.zero) := by
+    have hfn : csum (2X) (fun j => complex.mul (cmat.transpose (mg.of_real_mat (fszt.real_lin_mat X ainv)) i j) (c_of_int 0))
+        = csum (2X) (fun _ => complex.zero) := by
       apply csum.congr; intro j _
       have hz : c_of_int 0 = complex.zero := by unfold c_of_int; exact complex.of_real_zero
       rw [hz]; ring
     rw [hfn, fyi_csum_zero]
-  have hBm_fn : (fun i => complex.sub (cmat.apply (2 * X) (cmat.transpose (mg.of_real_mat (fszt.real_lin_mat X ainv))) (mpoi.zvec_to_c (fun _ => (0 : ℤ))) i) (fyi.slice_xi X y y' b i))
+  have hBm_fn : (fun i => complex.sub (cmat.apply (2X) (cmat.transpose (mg.of_real_mat (fszt.real_lin_mat X ainv))) (mpoi.zvec_to_c (fun _ => (0 : ℤ))) i) (fyi.slice_xi X y y' b i))
       = (fun i => complex.sub complex.zero (fyi.slice_xi X y y' b i)) := by
     funext i; rw [hBm i]
-  have hdot0 : mg.dot (2 * X) (fun _ => complex.zero) (fun i => complex.sub complex.zero (fyi.slice_xi X y y' b i)) = complex.zero := by
+  have hdot0 : mg.dot (2X) (fun _ => complex.zero) (fun i => complex.sub complex.zero (fyi.slice_xi X y y' b i)) = complex.zero := by
     unfold mg.dot
-    have hfn : csum (2 * X) (fun i => complex.mul complex.zero (complex.sub complex.zero (fyi.slice_xi X y y' b i)))
-        = csum (2 * X) (fun _ => complex.zero) := by
+    have hfn : csum (2X) (fun i => complex.mul complex.zero (complex.sub complex.zero (fyi.slice_xi X y y' b i)))
+        = csum (2X) (fun _ => complex.zero) := by
       apply csum.congr; intro i _; ring
     rw [hfn, fyi_csum_zero]
   rw [hBm_fn, hdot0, complex.mul_zero, complex.add_zero, fyi_slice_dual_exp_zero, fyi.inv_sqrt_det_scalar_Q X 1 (by linarith)]

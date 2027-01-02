@@ -1623,7 +1623,7 @@ prop_structure FinFieldHom (q1 : ℕ) (add1 : ℕ → ℕ → ℕ) (neg1 : ℕ �
         by_cases ht0 : t = 0
         · rw [ht0] at hdm; omega
         · by_cases ht2 : 2 ≤ t
-          · have h2 : 2 * p ≤ p * t := by nlinarith
+          · have h2 : 2p ≤ p * t := by nlinarith
             omega
           · omega
       rw [ht] at hdm; omega
@@ -5608,10 +5608,10 @@ prop_structure SubCommRing (P : α → Prop) (r0 r1 : α) (radd : α → α → 
   have hmod : (k + 2) % 2 = k % 2 := by have h1 : k + 2 = k + 2 * 1 := by omega; rw [h1, add_mul_mod.nat]
   unfold scr.sign; rw [hmod]
 
-+ scr.sign_add_2m (r1 : α) (rneg : α → α) (s m : ℕ) : scr.sign r1 rneg (s + 2 * m) = scr.sign r1 rneg s
-  apply nat.induct (fun m => scr.sign r1 rneg (s + 2 * m) = scr.sign r1 rneg s)
++ scr.sign_add_2m (r1 : α) (rneg : α → α) (s m : ℕ) : scr.sign r1 rneg (s + 2m) = scr.sign r1 rneg s
+  apply nat.induct (fun m => scr.sign r1 rneg (s + 2m) = scr.sign r1 rneg s)
   · have h0 : s + 2 * 0 = s := by omega; rw [h0]
-  · intro k ihk; have hs : s + 2 * (k + 1) = (s + 2 * k) + 2 := by omega; rw [hs, scr.sign_add_two, ihk]
+  · intro k ihk; have hs : s + 2 * (k + 1) = (s + 2k) + 2 := by omega; rw [hs, scr.sign_add_two, ihk]
 
 + scr.sign_succ (P : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
     (hR : SubCommRing P r0 r1 radd rneg rmul) (k : ℕ) :
@@ -6020,7 +6020,7 @@ prop_structure SubCommRing (P : α → Prop) (r0 r1 : α) (radd : α → α → 
       have h1 := rmat.minor_minor_eq_minor2 A m j k (by omega) i hi c hc; rw [if_pos hkj] at h1; exact h1
     have hsign_eq : rmul (scr.sign r1 rneg (m + 1 + j)) (scr.sign r1 rneg (m + k)) = rneg (scr.sign r1 rneg (j + k))
       rw [scr.sign_mul P r0 r1 radd rneg rmul hR]
-      have hsum : (m + 1 + j) + (m + k) = (j + k + 1) + 2 * m := by omega
+      have hsum : (m + 1 + j) + (m + k) = (j + k + 1) + 2m := by omega
       rw [hsum, scr.sign_add_2m, scr.sign_succ P r0 r1 radd rneg rmul hR]
     rw [hA_ent, hmin_eq, halg _ _ _ _ _ (scr.sign_mem P r0 r1 radd rneg rmul hR (m + 1 + j)) (scr.sign_mem P r0 r1 radd rneg rmul hR (m + k)) (hA (m + 1) (by omega) j hj) (hA m (by omega) k (by omega)) (rmat.det_mem P r0 r1 radd rneg rmul hR m _ (rmat.minor2_valid P m j k (by omega) A hA)), hsign_eq]
   · rw [if_neg hkj, if_neg (by omega), if_pos (by omega)]
@@ -6033,7 +6033,7 @@ prop_structure SubCommRing (P : α → Prop) (r0 r1 : α) (radd : α → α → 
       rw [if_neg (by omega), hsub] at h1; exact h1
     have hsign_eq : rmul (scr.sign r1 rneg (m + 1 + j)) (scr.sign r1 rneg (m + k)) = scr.sign r1 rneg (j + (k + 1))
       rw [scr.sign_mul P r0 r1 radd rneg rmul hR]
-      have hsum : (m + 1 + j) + (m + k) = (j + (k + 1)) + 2 * m := by omega
+      have hsum : (m + 1 + j) + (m + k) = (j + (k + 1)) + 2m := by omega
       rw [hsum, scr.sign_add_2m]
     rw [hA_ent, hmin_eq, halg _ _ _ _ _ (scr.sign_mem P r0 r1 radd rneg rmul hR (m + 1 + j)) (scr.sign_mem P r0 r1 radd rneg rmul hR (m + k)) (hA (m + 1) (by omega) j hj) (hA m (by omega) (k + 1) (by omega)) (rmat.det_mem P r0 r1 radd rneg rmul hR m _ (rmat.minor2_valid P m j (k + 1) (by omega) A hA)), hsign_eq]
 
@@ -6766,7 +6766,7 @@ prop_structure SubCommRing (P : α → Prop) (r0 r1 : α) (radd : α → α → 
               · rw [if_pos he, if_pos (by omega)]
               · rw [if_neg he, if_neg (by omega)]
     have hsign_eq : scr.sign r1 rneg (m - j) = scr.sign r1 rneg (m + j)
-      have hmod : (m + j) % 2 = (m - j) % 2 := by have heq : m + j = (m - j) + 2 * j := by omega; rw [heq, add_mul_mod.nat]
+      have hmod : (m + j) % 2 = (m - j) % 2 := by have heq : m + j = (m - j) + 2j := by omega; rw [heq, add_mul_mod.nat]
       unfold scr.sign; rw [hmod]
     have hjm : j + (m - j) = m := by omega
     have hbase := hP_step (m - j) (by omega); rw [hjm] at hbase
@@ -6801,7 +6801,7 @@ prop_structure SubCommRing (P : α → Prop) (r0 r1 : α) (radd : α → α → 
       have hc : rmat.det r0 r1 radd rneg rmul m (rmat.minor (rmat.id r0 r1) m m) = rmat.det r0 r1 radd rneg rmul m (rmat.id r0 r1)
         apply rmat.det_congr; intro i hi c hc; unfold rmat.minor; rw [if_pos hi, if_pos hc]
       rw [hc, ihm]
-    have h2m : (m + m) % 2 = 0 := by have h : m + m = 0 + 2 * m := by omega; rw [h, add_mul_mod.nat]; exact (div_mod_of_lt.nat 0 2 (by omega)).2
+    have h2m : (m + m) % 2 = 0 := by have h : m + m = 0 + 2m := by omega; rw [h, add_mul_mod.nat]; exact (div_mod_of_lt.nat 0 2 (by omega)).2
     have hfm : fid m = r1
       rw [fid_def, scr.sign_even r1 rneg (m + m) h2m, hmin_id]; unfold rmat.id
       rw [hR.one_mul r1 hR.one_mem, hR.one_mul r1 hR.one_mem]
@@ -7141,7 +7141,7 @@ prop_structure SubCommRing (P : α → Prop) (r0 r1 : α) (radd : α → α → 
     rw [hfoldB, ← scr.sum_scale_left P r0 r1 radd rneg rmul hR (rmat.det r0 r1 radd rneg rmul a A) hdetA (k + 1) fB hfB]
     apply scr.sum_congr; intro t ht; rw [fA_def, fB_def]
     have hsign : scr.sign r1 rneg ((a + k) + (a + t)) = scr.sign r1 rneg (k + t)
-      have heq : (a + k) + (a + t) = (k + t) + 2 * a := by omega
+      have heq : (a + k) + (a + t) = (k + t) + 2a := by omega
       rw [heq, scr.sign_add_2m]
     have hmin_bl : ∀ i < k, ∀ j < a, rmat.minor A (a + k) (a + t) (a + i) j = r0
       intro i hi j hj; unfold rmat.minor; rw [if_pos (by omega), if_pos (by omega)]; exact hbl i (by omega) j hj
@@ -7809,7 +7809,7 @@ prop_structure SubCommRing (P : α → Prop) (r0 r1 : α) (radd : α → α → 
       have hsg_v := scr.sign_mem (fpoly.valid q) fpoly.zero (fpoly.const 1) (fpoly.add fadd) (fpoly.neg fneg) (fpoly.mul fadd fmul) hR (m + j)
       have hp2 := fpoly.deg_le_mul q fadd fneg fmul finv hf _ _ 0 (0 + m) hsg_v (fpoly.valid_mul q fadd fneg fmul finv hf _ _ (hCMv m (by omega) j (by omega)) hdet_v) (fpoly.scr_sign_deg_le q fadd fneg fmul finv hf (m + j)) hp1
       intro k hk; exact hp2 k (by omega)
-    have h2m : (m + m) % 2 = 0 := by have h : m + m = 0 + 2 * m := by omega; rw [h, add_mul_mod.nat]; exact (div_mod_of_lt.nat 0 2 (by omega)).2
+    have h2m : (m + m) % 2 = 0 := by have h : m + m = 0 + 2m := by omega; rw [h, add_mul_mod.nat]; exact (div_mod_of_lt.nat 0 2 (by omega)).2
     rw [scr.sign_even (fpoly.const 1) (fpoly.neg fneg) (m + m) h2m]
     have hmin_eq : rmat.det fpoly.zero (fpoly.const 1) (fpoly.add fadd) (fpoly.neg fneg) (fpoly.mul fadd fmul) m (rmat.minor (fmat.char_mat fadd fneg A) m m) =
         fmat.charpoly fadd fneg fmul m A
@@ -10093,7 +10093,7 @@ prop_structure SubCommRing (P : α → Prop) (r0 r1 : α) (radd : α → α → 
         rw [fin_filter.count_congr (fun c => fsub.mem q fadd fmul n (fsub.ker q fadd fmul n A) (fvec.decode q n c)) (fun c => c = 0) (q ^ n) heqv]
         exact fin_filter.count_eq_one_single (q ^ n) 0 (pow_pos.nat q n hq0)
       rw [fsub.card_mem q fadd fneg fmul finv hf n (fsub.ker q fadd fmul n A) hker.1] at hcnt
-      have h1 : q ^ 0 = 1 := pow_zero.nat q
+      have h1 : q⁰ = 1 := pow_zero.nat q
       have hle := fsub.pow_le_cancel q (fsub.dim n (fsub.ker q fadd fmul n A)) 0 hf.two_le (by omega)
       omega
     have hrn := fsub.rank_nullity q fadd fneg fmul finv hf n A hA

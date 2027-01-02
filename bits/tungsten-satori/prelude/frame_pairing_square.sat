@@ -37,8 +37,8 @@ import asymmetric_frame_ratio
     exact sqf.recover k n y A B _ d e c R p u v f (by intro i hi j hj; exact sqf.symmetric k n A B W h s i j hi hj) r i j hi hj
   rw [←mxf.rows]; exact mxf.eval k n A B _ _ _ f w j i b
 
-+ mxf.constant (K N d e R : ℝ) (y : 2*N = K*(K+1)) (a : d = (K+1)*e)
-    (q : R^2 = d+e) : 2*(d+N*e) = (K+1)*R^2
++ mxf.constant (K N d e R : ℝ) (y : 2N = K*(K+1)) (a : d = (K+1)*e)
+    (q : R² = d+e) : 2*(d+N*e) = (K+1)*R²
   linear_combination e*y + (1-K)*a - (K+1)*q
 
 + sqf.pairing_square (k n : ℕ) (l : 1 < k) (A B : ℕ → ℕ → ℝ) (d e R : ℝ)
@@ -52,7 +52,7 @@ import asymmetric_frame_ratio
   have q := p j b j b; rw [r j b] at q; unfold fp.unit at q; simp at q
   have g := mxf.constant _ _ d e R z (sqf.any_ratio k n l y A B d e a f p) q
   have m : R*(2*fse.gram n (mxf.S k A B) i j-((k:ℝ)+1)*R*mxf.S k A B i j) = 0
-    linear_combination (mxf.S k A B i j)*g - 2*w
+    linear_combination (mxf.S k A B i j)*g - 2w
   obtain u | u := (mul_eq_zero.real _ _).mp m
   · rw [u] at q; linarith
   · linarith

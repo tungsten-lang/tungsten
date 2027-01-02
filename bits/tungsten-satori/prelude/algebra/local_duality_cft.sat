@@ -2954,7 +2954,7 @@ private + ldcft_z1_cup_inv
   have hexp : (d + n * neg_cnt J d) + (d + n * neg_cnt (fun i => -J i - (1 : ℤ)) d) = d * (2 + n) := by
     have h1 := hcomp d
     have h2 : (d + n * neg_cnt J d) + (d + n * neg_cnt (fun i => -J i - (1 : ℤ)) d) =
-        2 * d + n * (neg_cnt J d + neg_cnt (fun i => -J i - (1 : ℤ)) d) := by ring
+        2d + n * (neg_cnt J d + neg_cnt (fun i => -J i - (1 : ℤ)) d) := by ring
     rw [h2, h1]; ring
   rw [hexp, ← pow_mul.nat (l ^ m) d (2 + n)]
 

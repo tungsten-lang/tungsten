@@ -125,7 +125,7 @@ import number_theory.nf_approx
       ∀ (l : ℕ) (u : ℂ → ℝ), cpadic_place l u → cbad NB u → ∃ j < M, cnf_same (cm_field d N1) u (w j)
   have hnf := cm_field.cnf d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
   have hG := cm_field.norm_data d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
-  obtain ⟨M, lf, w, hw, hcov⟩ := cnf.places_below (cm_field d N1) (2 * euler_totient N1) hnf (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG NB
+  obtain ⟨M, lf, w, hw, hcov⟩ := cnf.places_below (cm_field d N1) (2 * euler_totient N1) hnf (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG NB
   refine ⟨M, lf, w, hw, ?_⟩
   intro l u hu hb
   have hdv := cchi.bad_dvd l NB hNB u hu hb
@@ -286,42 +286,42 @@ import number_theory.nf_approx
   have hR := cnf_int.subring (cm_field d N1) hE
   have hd2 : 2 ≤ d := hF.prime.1
   have hN := hF.N1_pos
-  have hNB : 2 ≤ 2 * d * N1 := by nlinarith
-  have hNB1 : 1 ≤ 2 * d * N1 := by omega
+  have hNB : 2 ≤ 2d * N1 := by nlinarith
+  have hNB1 : 1 ≤ 2d * N1 := by omega
   have hlat := cm_field.ccm_lattice_basis d N1 hF.prime hF.d4 hN hF.not_dvd
   have hG := cm_field.norm_data d N1 hF.prime hF.d4 hN hF.not_dvd
-  have hdN0 : d ∣ 2 * d * N1 := (dvd.iff_exists d (2 * d * N1) (by omega)).mpr ⟨2 * N1, by ring⟩
-  have h2N0 : 2 ∣ 2 * d * N1 := (dvd.iff_exists 2 (2 * d * N1) (by omega)).mpr ⟨d * N1, by ring⟩
-  have hN1N0 : ∀ p : ℕ, is_prime_nat p → p ∣ N1 → p ∣ 2 * d * N1
+  have hdN0 : d ∣ 2d * N1 := (dvd.iff_exists d (2d * N1) (by omega)).mpr ⟨2 * N1, by ring⟩
+  have h2N0 : 2 ∣ 2d * N1 := (dvd.iff_exists 2 (2d * N1) (by omega)).mpr ⟨d * N1, by ring⟩
+  have hN1N0 : ∀ p : ℕ, is_prime_nat p → p ∣ N1 → p ∣ 2d * N1
     intro p hp hpN
     have hp2 : 2 ≤ p := hp.1
-    exact dvd.mul_left_nat p (2 * d) N1 (by omega) hpN
-  have hnormf : ∀ t : ℂ, cnf_int (cm_field d N1) t → t ≠ complex.zero → cs_unit (cm_field d N1) (2 * d * N1) t →
-      ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) t = (cdiv_norm (cm_field d N1) (cdiv_of (cm_field d N1) (2 * d * N1) t) : ℝ)
+    exact dvd.mul_left_nat p (2d) N1 (by omega) hpN
+  have hnormf : ∀ t : ℂ, cnf_int (cm_field d N1) t → t ≠ complex.zero → cs_unit (cm_field d N1) (2d * N1) t →
+      ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) t = (cdiv_norm (cm_field d N1) (cdiv_of (cm_field d N1) (2d * N1) t) : ℝ)
     intro t ht ht0 htS
-    have hDt := cdiv_of.eff (cm_field d N1) (2 * euler_totient N1) hnf (2 * d * N1) hNB1 (2 * N1)
+    have hDt := cdiv_of.eff (cm_field d N1) (2 * euler_totient N1) hnf (2d * N1) hNB1 (2N1)
         (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG t ht ht0
     obtain ⟨Mw, w, hw⟩ := hDt.fin
-    rw [cdiv_norm.eq (cm_field d N1) (2 * euler_totient N1) hnf (2 * d * N1) hNB1 (cdiv_of (cm_field d N1) (2 * d * N1) t) hDt Mw w hw]
-    exact cm_field.norm_formula d N1 hF.prime hF.d4 hN hF.not_dvd (2 * d * N1) hNB1 hdN0 h2N0 hN1N0 t ht ht0 htS Mw w hw
+    rw [cdiv_norm.eq (cm_field d N1) (2 * euler_totient N1) hnf (2d * N1) hNB1 (cdiv_of (cm_field d N1) (2d * N1) t) hDt Mw w hw]
+    exact cm_field.norm_formula d N1 hF.prime hF.d4 hN hF.not_dvd (2d * N1) hNB1 hdN0 h2N0 hN1N0 t ht ht0 htS Mw w hw
   obtain ⟨n, hn1, hexp⟩ := cdiv.class_exp (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) (euler_totient N1)
-      (cm_lattice_basis d N1) hlat (2 * d * N1) hNB (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG hnormf
-  obtain ⟨z, hzI, hz0, hzb⟩ := cchi.exists_z2 d N1 (2 * d * N1) hF hNB1 hdN0
-  have hD := cdiv_of.eff (cm_field d N1) (2 * euler_totient N1) hnf (2 * d * N1) hNB1 (2 * N1)
+      (cm_lattice_basis d N1) hlat (2d * N1) hNB (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG hnormf
+  obtain ⟨z, hzI, hz0, hzb⟩ := cchi.exists_z2 d N1 (2d * N1) hF hNB1 hdN0
+  have hD := cdiv_of.eff (cm_field d N1) (2 * euler_totient N1) hnf (2d * N1) hNB1 (2N1)
       (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG z hzI hz0
-  obtain ⟨s1, hs1I, hs10, hs1S, hs1d⟩ := hexp (cdiv_of (cm_field d N1) (2 * d * N1) z) hD
+  obtain ⟨s1, hs1I, hs10, hs1S, hs1d⟩ := hexp (cdiv_of (cm_field d N1) (2d * N1) z) hD
   have hzn := csubring.cpow_mem _ hR z hzI n
   have hzn0 := cpow_nat.ne_zero z hz0 n
-  have hpow := cdiv_of.pow (cm_field d N1) (2 * euler_totient N1) hnf (2 * d * N1) hNB1 z hzI hz0 n
+  have hpow := cdiv_of.pow (cm_field d N1) (2 * euler_totient N1) hnf (2d * N1) hNB1 z hzI hz0 n
   have hval : ∀ (l : ℕ) (u : ℂ → ℝ), cpadic_place l u →
       u (complex.mul (cpow_nat z n) (complex.inv s1)) = (cchi.beta d N1 u) ^ n
     intro l u hu
     have hs1pos := hu.2.2 s1 hs10
     rw [cpadic_place.mul l u hu, cpadic_place.inv l u hu s1 hs10]
-    by_cases hb : cbad (2 * d * N1) u
+    by_cases hb : cbad (2d * N1) u
     · rw [cpadic_place.pow l u hu, hs1S u ⟨l, hu⟩ hb, hzb l u hu hb]; ring
-    · have hl : ¬ (l ∣ 2 * d * N1)
-        intro hdv; exact hb (cmnf.val_lt_of_dvd l u hu (2 * d * N1) hdv)
+    · have hl : ¬ (l ∣ 2d * N1)
+        intro hdv; exact hb (cmnf.val_lt_of_dvd l u hu (2d * N1) hdv)
       have hlN : ¬ (l ∣ N1)
         intro hdv; exact hl (hN1N0 l hu.1 hdv)
       have hbeta : cchi.beta d N1 u = 1
@@ -329,7 +329,7 @@ import number_theory.nf_approx
         by_cases c : cm_prime_ideal d N1 u (quad_c0 d)
         · rw [if_pos c]; exact cchi.P_unit d N1 l hF u hu hlN
         · rw [if_neg c]
-      have e1 : cdiv_of (cm_field d N1) (2 * d * N1) (cpow_nat z n) u = cdiv_of (cm_field d N1) (2 * d * N1) s1 u
+      have e1 : cdiv_of (cm_field d N1) (2d * N1) (cpow_nat z n) u = cdiv_of (cm_field d N1) (2d * N1) s1 u
         rw [hpow, hs1d]
       rw [nfdv.of_good _ _ _ u ⟨l, hu⟩ hb, nfdv.of_good _ _ _ u ⟨l, hu⟩ hb] at e1
       have o1 := cnf_ord.nonneg_of_int (cm_field d N1) (2 * euler_totient N1) hnf l u hu (cpow_nat z n) hzn hzn0
@@ -496,7 +496,7 @@ import number_theory.nf_approx
   have ex : (n : ℝ) * ((k : ℝ) / 2) + (n : ℝ) * ((k : ℝ) / 2) + (e : ℝ) = 0 := by linear_combination hr
   rw [ex, nfr.rpow_zero]
 
-+ cchi.rprod_sq_mul (M : ℕ) (f g : ℕ → ℝ) : (∏ j < M, f j) ^ 2 * (∏ j < M, g j) = ∏ j < M, ((f j) ^ 2 * g j)
++ cchi.rprod_sq_mul (M : ℕ) (f g : ℕ → ℝ) : (∏ j < M, f j)² * (∏ j < M, g j) = ∏ j < M, ((f j)² * g j)
   induction M with r ih
   · rw [prod_below_zero, prod_below_zero, prod_below_zero]; ring
   · rw [succ_eq_add_one.nat, prod_below_succ, prod_below_succ, prod_below_succ, ← ih]; ring
@@ -602,15 +602,15 @@ import number_theory.nf_approx
 -- ====================================================================================
 
 + cchi.real_factor (A B C : ℝ) (hA : 0 < A) (hB : 0 < B) (hC : 0 < C) (h : C * C = A * B) :
-    (A * (1 / C)) ^ 2 * B ^ 2 = A * B
+    (A * (1 / C)) ^ 2 * B² = A * B
   have hC0 : C ≠ 0 := by linarith
   have ht : (1 / C) * C = 1 := by field_simp
-  linear_combination (-(A * B * (1 / C) ^ 2)) * h + (A * B * (C * (1 / C) + 1)) * ht
+  linear_combination (-(A * B * (1 / C)²)) * h + (A * B * (C * (1 / C) + 1)) * ht
 
 -- At a nonzero z: the factor F = |z|_v |(|z|)⁻¹|_v of the infinity type, G = |z|_v |z̄|_v of the norm and H = |z̄|_v
 -- satisfy F² H² = G, F > 0.
 + cchi.unit_factor (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (z : ℂ) (hz : z ≠ complex.zero) :
-    (v z * v (complex.inv (complex.of_real (complex.abs z)))) ^ 2 * (v (complex.conj z)) ^ 2 = v z * v (complex.conj z) ∧
+    (v z * v (complex.inv (complex.of_real (complex.abs z)))) ^ 2 * (v (complex.conj z))² = v z * v (complex.conj z) ∧
       0 < v z * v (complex.inv (complex.of_real (complex.abs z)))
   have hz' : complex.conj z ≠ complex.zero := complex.conj_ne_zero z hz
   have a := hv.2.2 z hz
@@ -632,18 +632,18 @@ import number_theory.nf_approx
 
 -- From X · ∏F = R, R² = ∏G and F² H² = G factorwise: X = ∏H.
 + cchi.core_real (N : ℕ) (F G H : ℕ → ℝ) (X R : ℝ) (hX : 0 ≤ X) (hF : ∀ u < N, 0 < F u) (hH : ∀ u < N, 0 ≤ H u)
-    (hFGH : ∀ u < N, (F u) ^ 2 * (H u) ^ 2 = G u) (h1 : X * (∏ u < N, F u) = R) (h2 : R ^ 2 = ∏ u < N, G u) :
+    (hFGH : ∀ u < N, (F u)² * (H u)² = G u) (h1 : X * (∏ u < N, F u) = R) (h2 : R² = ∏ u < N, G u) :
     X = ∏ u < N, H u
-  have e1 : (∏ u < N, G u) = ∏ u < N, ((F u) ^ 2 * (H u) ^ 2)
+  have e1 : (∏ u < N, G u) = ∏ u < N, ((F u)² * (H u)²)
     apply ctf.prod_congr; intro u hu; exact (hFGH u hu).symm
   rw [cchi.rprod_mul, ← cchi.rprod_pow, ← cchi.rprod_pow] at e1
   have hPF := cchi.rprod_pos N F hF
   have hPH := nfr.prod_nonneg N H hH
-  have e2 : (X * (∏ u < N, F u)) ^ 2 = (∏ u < N, F u) ^ 2 * (∏ u < N, H u) ^ 2 := by rw [h1, h2, e1]
+  have e2 : (X * (∏ u < N, F u))² = (∏ u < N, F u)² * (∏ u < N, H u)² := by rw [h1, h2, e1]
   rw [mul_pow.real] at e2
-  have e3 : (X ^ 2 - (∏ u < N, H u) ^ 2) * (∏ u < N, F u) ^ 2 = 0 := by linear_combination e2
+  have e3 : (X² - (∏ u < N, H u)²) * (∏ u < N, F u)² = 0 := by linear_combination e2
   have hq := pow_pos.real (∏ u < N, F u) 2 hPF
-  have k : X ^ 2 = (∏ u < N, H u) ^ 2
+  have k : X² = (∏ u < N, H u)²
     obtain c1 | c2 := (mul_eq_zero.real _ _).mp e3
     · linarith
     · linarith
@@ -662,7 +662,7 @@ import number_theory.nf_approx
 + cchi.v_chi_core (N0 d s l : ℕ) (hP : cm_params N0 d) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) (hn : 1 ≤ n) (y : ℂ)
     (hyE : cm_field d (cm_N1 N0 s) y) (hy0 : y ≠ complex.zero)
     (hyv : ∀ (l' : ℕ) (w : ℂ → ℝ), cpadic_place l' w → w y = (w (cm_weil_alpha_at d (cm_N1 N0 s) w)) ^ n)
-    (hR : (v (complex.of_real (cchi.Rn d (cm_N1 N0 s) (ctf.alpha_list d (cm_N1 N0 s)).1 (ctf.alpha_list d (cm_N1 N0 s)).2 n))) ^ 2 =
+    (hR : (v (complex.of_real (cchi.Rn d (cm_N1 N0 s) (ctf.alpha_list d (cm_N1 N0 s)).1 (ctf.alpha_list d (cm_N1 N0 s)).2 n)))² =
       v (complex.of_real (ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) y))) :
     v (ctf.chi_fin_alpha N0 d s) = ∏ b < euler_totient (cm_N1 N0 s), ctf.alpha_norm d (cm_N1 N0 s) b v
   have hF := ctf.field_ok_of_params N0 d s hP
@@ -686,7 +686,7 @@ import number_theory.nf_approx
     by_cases c : zmod.is_unit (cm_N1 N0 s) u
     · rw [if_pos c]; exact cpadic_place.nonneg l v hv _
     · rw [if_neg c]; norm_num
-  have hFGHp : ∀ u < cm_N1 N0 s, (if zmod.is_unit (cm_N1 N0 s) u then v (cm_gal_aut d (cm_N1 N0 s) u y) * v (complex.inv (complex.of_real (complex.abs (cm_gal_aut d (cm_N1 N0 s) u y)))) else 1) ^ 2 * (if zmod.is_unit (cm_N1 N0 s) u then v (complex.conj (cm_gal_aut d (cm_N1 N0 s) u y)) else 1) ^ 2 = (if zmod.is_unit (cm_N1 N0 s) u then v (cm_gal_aut d (cm_N1 N0 s) u y) * v (complex.conj (cm_gal_aut d (cm_N1 N0 s) u y)) else 1)
+  have hFGHp : ∀ u < cm_N1 N0 s, (if zmod.is_unit (cm_N1 N0 s) u then v (cm_gal_aut d (cm_N1 N0 s) u y) * v (complex.inv (complex.of_real (complex.abs (cm_gal_aut d (cm_N1 N0 s) u y)))) else 1)² * (if zmod.is_unit (cm_N1 N0 s) u then v (complex.conj (cm_gal_aut d (cm_N1 N0 s) u y)) else 1)² = (if zmod.is_unit (cm_N1 N0 s) u then v (cm_gal_aut d (cm_N1 N0 s) u y) * v (complex.conj (cm_gal_aut d (cm_N1 N0 s) u y)) else 1)
     intro u hu
     by_cases c : zmod.is_unit (cm_N1 N0 s) u
     · rw [if_pos c, if_pos c, if_pos c]; exact (cchi.unit_factor l v hv _ (haut u hu c)).1
@@ -801,7 +801,7 @@ import number_theory.nf_approx
       v (complex.of_real (ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) y))
   have hF := ctf.field_ok_of_params N0 d s hP
   have hsq := cchi.Rn_sq_y N0 d s n hP y hyE hy0 hyI hyv
-  have h1 : v (complex.of_real ((cchi.Rn d (cm_N1 N0 s) (ctf.alpha_list d (cm_N1 N0 s)).1 (ctf.alpha_list d (cm_N1 N0 s)).2 n) ^ 2 * (∏ j < (ctf.alpha_list d (cm_N1 N0 s)).1, ((cplace_norm (cm_field d (cm_N1 N0 s)) ((ctf.alpha_list d (cm_N1 N0 s)).2 j) : ℕ) : ℝ) ^ (nat_of_int (cnf_ord (cm_field d (cm_N1 N0 s)) ((ctf.alpha_list d (cm_N1 N0 s)).2 j) (complex.inv y)))))) = 1
+  have h1 : v (complex.of_real ((cchi.Rn d (cm_N1 N0 s) (ctf.alpha_list d (cm_N1 N0 s)).1 (ctf.alpha_list d (cm_N1 N0 s)).2 n)² * (∏ j < (ctf.alpha_list d (cm_N1 N0 s)).1, ((cplace_norm (cm_field d (cm_N1 N0 s)) ((ctf.alpha_list d (cm_N1 N0 s)).2 j) : ℕ) : ℝ) ^ (nat_of_int (cnf_ord (cm_field d (cm_N1 N0 s)) ((ctf.alpha_list d (cm_N1 N0 s)).2 j) (complex.inv y)))))) = 1
     rw [hsq, complex.of_real_one, cpadic_place.one l v hv]
   rw [cchi.v_real_mul l v hv, pow_two.real, cchi.v_real_mul l v hv, ← hloc] at h1
   have h2 := cchi.ccm_norm_inv d (cm_N1 N0 s) hF y hy0
@@ -963,13 +963,13 @@ import number_theory.nf_approx
   rw [← hg] at hsq
   have h2 := cchi.ccm_norm_inv d (cm_N1 N0 s) hF y hy0
   -- Rₙ² = N(y)
-  have hRN : (cchi.Rn d (cm_N1 N0 s) (ctf.alpha_list d (cm_N1 N0 s)).1 (ctf.alpha_list d (cm_N1 N0 s)).2 n) ^ 2 = ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) y
-    have e3 : ((cchi.Rn d (cm_N1 N0 s) (ctf.alpha_list d (cm_N1 N0 s)).1 (ctf.alpha_list d (cm_N1 N0 s)).2 n) ^ 2 - ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) y) * ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) (complex.inv y) = 0 := by linear_combination hsq - h2
+  have hRN : (cchi.Rn d (cm_N1 N0 s) (ctf.alpha_list d (cm_N1 N0 s)).1 (ctf.alpha_list d (cm_N1 N0 s)).2 n)² = ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) y
+    have e3 : ((cchi.Rn d (cm_N1 N0 s) (ctf.alpha_list d (cm_N1 N0 s)).1 (ctf.alpha_list d (cm_N1 N0 s)).2 n)² - ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) y) * ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) (complex.inv y) = 0 := by linear_combination hsq - h2
     obtain c1 | c2 := (mul_eq_zero.real _ _).mp e3
     · linarith
     · rw [c2] at h2; linarith
   -- N(y) = (∏_τ |τ y|)²
-  have hNT : ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) y = (∏ u < cm_N1 N0 s, (if zmod.is_unit (cm_N1 N0 s) u then complex.abs (cm_gal_aut d (cm_N1 N0 s) u y) else 1)) ^ 2
+  have hNT : ccm_norm (cm_N1 N0 s) (zmod.is_unit (cm_N1 N0 s)) (cm_gal_aut d (cm_N1 N0 s)) y = (∏ u < cm_N1 N0 s, (if zmod.is_unit (cm_N1 N0 s) u then complex.abs (cm_gal_aut d (cm_N1 N0 s) u y) else 1))²
     rw [cchi.ccm_norm_def, cchi.rprod_pow]
     apply ctf.prod_congr; intro u hu
     by_cases c : zmod.is_unit (cm_N1 N0 s) u
@@ -1079,29 +1079,29 @@ import number_theory.nf_approx
   have hd2 : 2 ≤ d := hF.prime.1
   have hN := hF.N1_pos
   have hl2 : 2 ≤ l := hw.1.1
-  have h1 : 1 ≤ 2 * d * N1 := by nlinarith
-  have hNB : 1 ≤ 2 * d * N1 * l := by nlinarith
-  have hdNB : d ∣ 2 * d * N1 * l := (dvd.iff_exists d (2 * d * N1 * l) (by omega)).mpr ⟨2 * N1 * l, by ring⟩
-  have hlNB : l ∣ 2 * d * N1 * l := (dvd.iff_exists l (2 * d * N1 * l) (by omega)).mpr ⟨2 * d * N1, by ring⟩
-  obtain ⟨z, hzI, hz0, hzb⟩ := cchi.exists_z2 d N1 (2 * d * N1 * l) hF hNB hdNB
+  have h1 : 1 ≤ 2d * N1 := by nlinarith
+  have hNB : 1 ≤ 2d * N1 * l := by nlinarith
+  have hdNB : d ∣ 2d * N1 * l := (dvd.iff_exists d (2d * N1 * l) (by omega)).mpr ⟨2 * N1 * l, by ring⟩
+  have hlNB : l ∣ 2d * N1 * l := (dvd.iff_exists l (2d * N1 * l) (by omega)).mpr ⟨2 * d * N1, by ring⟩
+  obtain ⟨z, hzI, hz0, hzb⟩ := cchi.exists_z2 d N1 (2d * N1 * l) hF hNB hdNB
   refine ⟨z, hzI.1, ?_, ?_⟩
   · intro l' u hu
     rw [cpadic_place.mul l' u hu]
     have e := cchi.alpha_mul_beta d N1 l' hF u hu
-    by_cases hb : cbad (2 * d * N1 * l) u
+    by_cases hb : cbad (2d * N1 * l) u
     · rw [hzb l' u hu hb, e]; linarith
     · have hnd : ¬ (l' ∣ N1)
         intro hd
         apply hb
-        apply cmnf.val_lt_of_dvd l' u hu (2 * d * N1 * l)
+        apply cmnf.val_lt_of_dvd l' u hu (2d * N1 * l)
         obtain ⟨q, hq⟩ := (dvd.iff_exists l' N1 (by have h2 := hu.1.1; omega)).mp hd
-        exact (dvd.iff_exists l' (2 * d * N1 * l) (by have h2 := hu.1.1; omega)).mpr ⟨2 * d * q * l, by rw [hq]; ring⟩
+        exact (dvd.iff_exists l' (2d * N1 * l) (by have h2 := hu.1.1; omega)).mpr ⟨2 * d * q * l, by rw [hq]; ring⟩
       rw [cchi.beta_one d N1 l' hF u hu hnd] at e
       have ea : u (cm_weil_alpha_at d N1 u) = 1 := by linarith
       rw [ea]
       have hz1 := hzI.2 l' u hu
       linarith
-  · rw [cpadic_place.mul l w hw, hzb l w hw (cmnf.val_lt_of_dvd l w hw (2 * d * N1 * l) hlNB)]
+  · rw [cpadic_place.mul l w hw, hzb l w hw (cmnf.val_lt_of_dvd l w hw (2d * N1 * l) hlNB)]
     exact cchi.alpha_mul_beta d N1 l hF w hw
 
 -- Lean `span_vacuumRoot_eq`, as two inequalities of p-adic absolute values (the span over the valuation ring of ℂ_p of

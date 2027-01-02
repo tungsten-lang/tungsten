@@ -101,7 +101,7 @@ private + u1_lift_same (E : ℂ → Prop) (field : csubfield E) (u : (ℂ → �
   have closed := cm_field.conj_closed d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at closed
   have data := cm_field.norm_data d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at data
   obtain ⟨B,units⟩ := valid.units_above
-  obtain ⟨M0,pr,x,xf,covers⟩ := cnf.places_below E (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) data B
+  obtain ⟨M0,pr,x,xf,covers⟩ := cnf.places_below E (2*euler_totient N) nf (2N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) data B
   obtain ⟨R0,y0,cy0⟩ := char.C_fin
   obtain ⟨R,y,ly,ry,cy⟩ := hexist.clist E R0 y0 C cy0
   set w0 := hpr.cat M0 x y with hw0

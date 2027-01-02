@@ -1336,7 +1336,7 @@ import algebra.schur_weyl_module
     v (mv_jet (nP * (N * n)) (boxes nP N κ) (minor_prod nP N n κ T y) F) ≤
       rpow (p : ℝ) ((filling_charge nP N κ w T : ℝ) - (gamma_prime d p * (boxes nP N κ : ℝ) -
         pi_prime_val d p * (∑ e < L + 1, (if partner_exps d p e then (∑ τ < nP, deduction_term p κ N marked τ (pr e τ) e) else 0)) -
-        (nP : ℝ) * (N : ℝ) ^ 3 * ((L : ℝ) + 1)))
+        (nP : ℝ) * (N : ℝ)³ * ((L : ℝ) + 1)))
   have hp2 : 2 ≤ p := hv.1.1
   have hpP : is_prime_nat p := hv.1
   have hp0r : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr (by omega)
@@ -1447,30 +1447,30 @@ import algebra.schur_weyl_module
   have k3 : rpow (p : ℝ) (-varpi_val d p * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ)) * rpow (p : ℝ) (-pi_prime_val d p * D) =
       rpow (p : ℝ) (-varpi_val d p * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ) + -pi_prime_val d p * D) := by rw [rpow.add]
   rw [k3] at k2
-  have hK : ((nP * N * N * N : ℕ) : ℝ) = (nP : ℝ) * (N : ℝ) ^ 3
+  have hK : ((nP * N * N * N : ℕ) : ℝ) = (nP : ℝ) * (N : ℝ)³
     rw [cast_mul.real, cast_mul.real, cast_mul.real]
     ring
   have hL1 : ((L + 1 : ℕ) : ℝ) = (L : ℝ) + 1 := by rw [cast_add.real, cast_one.real]
   have ediv := cjc.div_eq_mul ((boxes nP N κ : ℕ) : ℝ) ((p : ℝ) - 1)
   have k4 : rpow (p : ℝ) (((nP * N * N * N : ℕ) : ℝ) * ((L + 1 : ℕ) : ℝ) - ((boxes nP N κ : ℕ) : ℝ) / ((p : ℝ) - 1)) =
       rpow (p : ℝ) ((filling_charge nP N κ w T : ℝ) - (gamma_prime d p * (boxes nP N κ : ℝ) - pi_prime_val d p * D -
-        (nP : ℝ) * (N : ℝ) ^ 3 * ((L : ℝ) + 1))) *
+        (nP : ℝ) * (N : ℝ)³ * ((L : ℝ) + 1))) *
       rpow (p : ℝ) (-varpi_val d p * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ) + -pi_prime_val d p * D)
     rw [← rpow.add, hK, hL1, ediv, gamma_prime.def]
-    have e5 : (nP : ℝ) * (N : ℝ) ^ 3 * ((L : ℝ) + 1) - ((boxes nP N κ : ℕ) : ℝ) * (1 / ((p : ℝ) - 1)) =
+    have e5 : (nP : ℝ) * (N : ℝ)³ * ((L : ℝ) + 1) - ((boxes nP N κ : ℕ) : ℝ) * (1 / ((p : ℝ) - 1)) =
         (filling_charge nP N κ w T : ℝ) - ((1 / ((p : ℝ) - 1) - varpi_val d p) * (boxes nP N κ : ℝ) - pi_prime_val d p * D -
-          (nP : ℝ) * (N : ℝ) ^ 3 * ((L : ℝ) + 1)) + (-varpi_val d p * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ) + -pi_prime_val d p * D) := by ring
+          (nP : ℝ) * (N : ℝ)³ * ((L : ℝ) + 1)) + (-varpi_val d p * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ) + -pi_prime_val d p * D) := by ring
     rw [e5]
   rw [k4] at hLeg
   have hLow := rpow.pos (p : ℝ) (-varpi_val d p * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ) + -pi_prime_val d p * D)
   have k5 : rpow (p : ℝ) (-varpi_val d p * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ) + -pi_prime_val d p * D) * J ≤
       rpow (p : ℝ) (-varpi_val d p * ((boxes nP N κ : ℕ) : ℝ) - ((filling_charge nP N κ w T : ℕ) : ℝ) + -pi_prime_val d p * D) *
       rpow (p : ℝ) ((filling_charge nP N κ w T : ℝ) - (gamma_prime d p * (boxes nP N κ : ℝ) - pi_prime_val d p * D -
-        (nP : ℝ) * (N : ℝ) ^ 3 * ((L : ℝ) + 1)))
+        (nP : ℝ) * (N : ℝ)³ * ((L : ℝ) + 1)))
     nlinarith
   by_contra hne
   have hlt : rpow (p : ℝ) ((filling_charge nP N κ w T : ℝ) - (gamma_prime d p * (boxes nP N κ : ℝ) - pi_prime_val d p * D -
-      (nP : ℝ) * (N : ℝ) ^ 3 * ((L : ℝ) + 1))) < J := by linarith
+      (nP : ℝ) * (N : ℝ)³ * ((L : ℝ) + 1))) < J := by linarith
   have k6 := mul_lt_mul_of_pos_left.real _ _ _ hlt hLow
   linarith
 
@@ -1997,7 +1997,7 @@ import algebra.schur_weyl_module
     v (mv_jet (nP * (N * n)) (boxes nP N κ) (minor_prod nP N n κ T y) F) ≤
       rpow (p : ℝ) ((filling_charge nP N κ w T : ℝ) - (predicted_divisibility d p nP pr (erase_height_one κ marked) N +
         gamma_prime d p * ((boxes nP N κ : ℝ) - (boxes nP N (erase_height_one κ marked) : ℝ)) -
-        (nP : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes nP N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+        (nP : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes nP N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
   have hp2 : 2 ≤ p := hv.1.1
   have hp1r : (1 : ℝ) ≤ (p : ℝ)
     have k := (cast_le.real 1 p).mpr (by omega)
@@ -2028,7 +2028,7 @@ import algebra.schur_weyl_module
   have hded := deduction_term.mul_sum_le d p nP hd hv.1 pr κ N marked L
   apply le_trans.real _ _ _ hmain
   apply rpow.mono_exp (p : ℝ) _ _ hp1r
-  have hfN : 0 ≤ (nP : ℝ) * (N : ℝ) ^ 3 := mul_nonneg.real _ _ (cast_nonneg.real nP) (pow_nonneg.real (N : ℝ) 3 (cast_nonneg.real N))
+  have hfN : 0 ≤ (nP : ℝ) * (N : ℝ)³ := mul_nonneg.real _ _ (cast_nonneg.real nP) (pow_nonneg.real (N : ℝ) 3 (cast_nonneg.real N))
   have hL1 : (L : ℝ) + 1 ≤ 1 + log ((max (boxes nP N κ) 1 : ℕ) : ℝ) / log (p : ℝ) := by linarith
   have k := mul_le_mul_of_nonneg_left.real _ _ _ hL1 hfN
   linarith
@@ -2042,7 +2042,7 @@ import algebra.schur_weyl_module
     (y : ℕ → ℕ → ℕ → ℂ) (hy : ∀ τ < nP, ∀ a < n, ∀ k : ℕ, v (y τ a k) ≤ 1) :
     v (mv_jet (nP * (N * n)) (boxes nP N κ) (minor_prod nP N n κ T y) F) ≤
       rpow (p : ℝ) (-(predicted_divisibility d p nP pr κ N -
-        (nP : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes nP N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+        (nP : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes nP N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
   have hw0 : ∀ e : ℕ, partner_exps d p e → ∀ τ < nP, ∀ h b : ℕ, b < N → κ τ 1 ≠ 0 → κ (pr e τ) h ≠ 0 →
       (fun _ => False) τ ∨ (h = 1 ∧ (fun _ => False) (pr e τ)) → (fun _ _ _ => 0) τ 1 b ≠ 0 ∨ (fun _ _ _ => 0) (pr e τ) h b ≠ 0
     intro e he τ hτ h b hb h1 h2 hm
@@ -2053,8 +2053,8 @@ import algebra.schur_weyl_module
   have hmain := norm_jet_minor_prod_le_of_charges d p hd hd4 v hv hp vp hvp l hl nP pr hpr N n F hF (fun _ => False) (fun _ _ _ => 0) κ T hT hw0 y hy
   rw [erase_height_one.empty, filling_charge.zero, cast_zero.real] at hmain
   have e : (0 : ℝ) - (predicted_divisibility d p nP pr κ N + gamma_prime d p * ((boxes nP N κ : ℝ) - (boxes nP N κ : ℝ)) -
-      (nP : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes nP N κ) 1 : ℕ) : ℝ) / log (p : ℝ))) =
-      -(predicted_divisibility d p nP pr κ N - (nP : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes nP N κ) 1 : ℕ) : ℝ) / log (p : ℝ))) := by ring
+      (nP : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes nP N κ) 1 : ℕ) : ℝ) / log (p : ℝ))) =
+      -(predicted_divisibility d p nP pr κ N - (nP : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes nP N κ) 1 : ℕ) : ℝ) / log (p : ℝ))) := by ring
   rw [e] at hmain
   exact hmain
 
@@ -2082,7 +2082,7 @@ import algebra.schur_weyl_module
         (gamma_prime d p * (boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) -
           pi_prime_val d p * (∑ e < L + 1, (if partner_exps d p e then (∑ τ < euler_totient (cm_N1 N0 s),
             deduction_term p κ N marked τ (ctp.pr (cm_N1 N0 s) p e τ) e) else 0)) -
-          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * ((L : ℝ) + 1)))
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ)³ * ((L : ℝ) + 1)))
   exact norm_jet_minor_prod_le_of_is_charge_exponent d p hP.d_prime (cm_params.d_mod4 N0 d hP) v hv hp vp hvp l hl (euler_totient (cm_N1 N0 s))
       (ctp.pr (cm_N1 N0 s) p) (ctp.pr_lt (cm_N1 N0 s) p) N n F hF marked w hw κ T hT y hy L hL
 
@@ -2103,7 +2103,7 @@ import algebra.schur_weyl_module
       rpow (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ w T : ℝ) -
         (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N +
           gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) -
-          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
   exact norm_jet_minor_prod_le_of_charges d p hP.d_prime (cm_params.d_mod4 N0 d hP) v hv hp vp hvp l hl (euler_totient (cm_N1 N0 s))
       (ctp.pr (cm_N1 N0 s) p) (ctp.pr_lt (cm_N1 N0 s) p) N n F hF marked w κ T hT hw y hy
 
@@ -2119,7 +2119,7 @@ import algebra.schur_weyl_module
     v (mv_jet (euler_totient (cm_N1 N0 s) * (N * n)) (boxes (euler_totient (cm_N1 N0 s)) N κ)
         (minor_prod (euler_totient (cm_N1 N0 s)) N n κ T y) F) ≤
       rpow (p : ℝ) (-(predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) κ N -
-        (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+        (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
   exact norm_jet_minor_prod_le_of_has_normal_form d p hP.d_prime (cm_params.d_mod4 N0 d hP) v hv hp vp hvp l hl (euler_totient (cm_N1 N0 s))
       (ctp.pr (cm_N1 N0 s) p) (ctp.pr_lt (cm_N1 N0 s) p) N n F hF κ T hT y hy
 

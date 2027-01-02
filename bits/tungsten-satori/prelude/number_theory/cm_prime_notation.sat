@@ -101,7 +101,7 @@ import number_theory.cm_conj_places
 
 + prime_norm.def (d p : ℕ) : prime_norm d p = if chi_k d p = -1 then p ^ 2 else p := by rfl
 
-+ prime_norm.of_inert (d p : ℕ) (h : chi_k d p = -1) : prime_norm d p = p ^ 2
++ prime_norm.of_inert (d p : ℕ) (h : chi_k d p = -1) : prime_norm d p = p²
   rw [prime_norm.def d p, if_pos h]
 
 + prime_norm.of_not_inert (d p : ℕ) (h : chi_k d p ≠ -1) : prime_norm d p = p
@@ -131,8 +131,8 @@ import number_theory.cm_conj_places
   by_cases h : chi_k d p = -1
   · rw [prime_norm.of_inert d p h]
     refine ⟨(p : ℤ), -1, ?_⟩
-    have hle : 1 ≤ p ^ 2 := by nlinarith
-    rw [cast_sub.int (p ^ 2) 1 hle, cast_pow.int, cast_one.int]
+    have hle : 1 ≤ p² := by nlinarith
+    rw [cast_sub.int (p²) 1 hle, cast_pow.int, cast_one.int]
     ring
   · rw [prime_norm.of_not_inert d p h]
     refine ⟨1, -1, ?_⟩
@@ -165,7 +165,7 @@ import number_theory.cm_conj_places
   obtain ⟨k, hk⟩ := (dvd.iff_exists p (prime_norm d p - 1) (by omega)).mp h
   by_cases hi : chi_k d p = -1
   · rw [prime_norm.of_inert d p hi] at hk
-    have hsq : p ^ 2 = p * p := pow_two.nat p
+    have hsq : p² = p * p := pow_two.nat p
     have hpp : 4 ≤ p * p := by nlinarith
     have hk2 : p * p = p * k + 1 := by omega
     by_cases hkp : k < p
@@ -253,7 +253,7 @@ import number_theory.cm_conj_places
     pi_prime_val.of_ne d p hpd]
 
 + varpi_val.of_inert (d p : ℕ) (hd : is_prime_nat d) (h : chi_k d p = -1) :
-    varpi_val d p = 1 / ((p : ℝ) ^ 2 - 1)
+    varpi_val d p = 1 / ((p : ℝ)² - 1)
   have hne : chi_k d p ≠ 0 := by rw [h]; omega
   have hpd := chi_k.ne_of_ne_zero d p hd hne
   rw [varpi_val.def d p, prime_norm.of_inert d p h, pi_prime_val.of_ne d p hpd, cast_pow.real]
@@ -307,11 +307,11 @@ import number_theory.cm_conj_places
   ring
 
 + gamma_prime.of_inert (d p : ℕ) (hd : is_prime_nat d) (hp : is_prime_nat p) (h : chi_k d p = -1) :
-    gamma_prime d p = (p : ℝ) / ((p : ℝ) ^ 2 - 1)
+    gamma_prime d p = (p : ℝ) / ((p : ℝ)² - 1)
   have hp2 : (2 : ℝ) ≤ (p : ℝ) := (cast_le.real 2 p).mpr hp.1
   rw [gamma_prime.def d p, varpi_val.of_inert d p hd h]
   have hne : (p : ℝ) - 1 ≠ 0 := by linarith
-  have hne2 : (p : ℝ) ^ 2 - 1 ≠ 0 := by nlinarith
+  have hne2 : (p : ℝ)² - 1 ≠ 0 := by nlinarith
   field_simp
 
 + gamma_prime.self (d : ℕ) (hd : is_prime_nat d) : gamma_prime d d = 1 / (2 * (d : ℝ) - 2)
@@ -535,7 +535,7 @@ import number_theory.cm_conj_places
       have hb : 1 / (1 - (0 - 1) / (p : ℝ)) = (p : ℝ) / ((p : ℝ) + 1)
         field_simp
       rw [hb]
-      have hsq : (p : ℝ) ^ 2 - 1 ≠ 0 := by nlinarith
+      have hsq : (p : ℝ)² - 1 ≠ 0 := by nlinarith
       field_simp
 
 -- `hasSum_gammaPrime`: `γ_p = ∑_{e ∈ I_p} v(π_p) p^(-e)`.
@@ -857,7 +857,7 @@ import number_theory.cm_conj_places
     have e4 : ((4 : ℕ) : ℤ) = 4 := by decide
     rw [e4] at e
     exact e
-  have hid : 4 * (a * a + a * b + b * b * ((((d + 1) / 4 : ℕ)) : ℤ)) = (2 * a + b) * (2 * a + b) + (d : ℤ) * (b * b)
+  have hid : 4 * (a * a + a * b + b * b * ((((d + 1) / 4 : ℕ)) : ℤ)) = (2a + b) * (2a + b) + (d : ℤ) * (b * b)
     linear_combination (b * b) * h4ci
   have hk0 : 0 ≤ a * a + a * b + b * b * ((((d + 1) / 4 : ℕ)) : ℤ)
     have hd0 : (0 : ℤ) ≤ (d : ℤ) := cast_nonneg.int d
@@ -977,11 +977,11 @@ import number_theory.cm_conj_places
   have hshift : ∀ r k : ℕ, p ∣ r * r + d → p ∣ (r + p * k) * (r + p * k) + d
     intro r k h
     obtain ⟨q, hq⟩ := (dvd.iff_exists p (r * r + d) (by omega)).mp h
-    have e : (r + p * k) * (r + p * k) + d = p * (q + 2 * r * k + p * k * k)
-      have e1 : (r + p * k) * (r + p * k) + d = (r * r + d) + p * (2 * r * k + p * k * k) := by ring
+    have e : (r + p * k) * (r + p * k) + d = p * (q + 2r * k + p * k * k)
+      have e1 : (r + p * k) * (r + p * k) + d = (r * r + d) + p * (2r * k + p * k * k) := by ring
       rw [e1, hq]
       ring
-    exact (dvd.iff_exists p ((r + p * k) * (r + p * k) + d) (by omega)).mpr ⟨q + 2 * r * k + p * k * k, e⟩
+    exact (dvd.iff_exists p ((r + p * k) * (r + p * k) + d) (by omega)).mpr ⟨q + 2r * k + p * k * k, e⟩
   have hr1 : ∃ r1 : ℕ, r1 % 2 = 0 ∧ p ∣ r1 * r1 + d
     by_cases he : r0 % 2 = 0
     · exact ⟨r0, he, hr0⟩
@@ -1099,28 +1099,28 @@ import number_theory.cm_conj_places
   have hlat := cm_field.ccm_lattice_basis d 1 hd hd4 (by omega) hnd
   have hG := cm_field.norm_data d 1 hd hd4 (by omega) hnd
   have hR := cnf_int.subring (cm_field d 1) hnf.1
-  have hN0 : 2 ≤ 2 * d * p := by nlinarith
-  have hN0' : 1 ≤ 2 * d * p := by omega
-  have hdN0 : d ∣ 2 * d * p := (dvd.iff_exists d (2 * d * p) (by omega)).mpr ⟨2 * p, by ring⟩
-  have h2N0 : 2 ∣ 2 * d * p := (dvd.iff_exists 2 (2 * d * p) (by omega)).mpr ⟨d * p, by ring⟩
-  have hpN0 : p ∣ 2 * d * p := (dvd.iff_exists p (2 * d * p) (by omega)).mpr ⟨2 * d, by ring⟩
-  have hN1N0 : ∀ q : ℕ, is_prime_nat q → q ∣ 1 → q ∣ 2 * d * p
+  have hN0 : 2 ≤ 2d * p := by nlinarith
+  have hN0' : 1 ≤ 2d * p := by omega
+  have hdN0 : d ∣ 2d * p := (dvd.iff_exists d (2d * p) (by omega)).mpr ⟨2 * p, by ring⟩
+  have h2N0 : 2 ∣ 2d * p := (dvd.iff_exists 2 (2d * p) (by omega)).mpr ⟨d * p, by ring⟩
+  have hpN0 : p ∣ 2d * p := (dvd.iff_exists p (2d * p) (by omega)).mpr ⟨2 * d, by ring⟩
+  have hN1N0 : ∀ q : ℕ, is_prime_nat q → q ∣ 1 → q ∣ 2d * p
     intro q hq hq1
     exfalso
     exact cpn.not_dvd_one q hq.1 hq1
-  have hnormf : ∀ t : ℂ, cnf_int (cm_field d 1) t → t ≠ complex.zero → cs_unit (cm_field d 1) (2 * d * p) t →
+  have hnormf : ∀ t : ℂ, cnf_int (cm_field d 1) t → t ≠ complex.zero → cs_unit (cm_field d 1) (2d * p) t →
       ccm_norm 1 (zmod.is_unit 1) (cm_gal_aut d 1) t
-        = (cdiv_norm (cm_field d 1) (cdiv_of (cm_field d 1) (2 * d * p) t) : ℝ)
+        = (cdiv_norm (cm_field d 1) (cdiv_of (cm_field d 1) (2d * p) t) : ℝ)
     intro t ht ht0 htS
-    have hDt := cdiv_of.eff (cm_field d 1) (2 * euler_totient 1) hnf (2 * d * p) hN0' (2 * 1)
+    have hDt := cdiv_of.eff (cm_field d 1) (2 * euler_totient 1) hnf (2d * p) hN0' (2 * 1)
         (fun i => zmod.is_unit 1 (i % 1)) (cm_full_gal d 1) hG t ht ht0
     have hDf := hDt.fin
     obtain ⟨Mw, w, hw⟩ := hDf
-    rw [cdiv_norm.eq (cm_field d 1) (2 * euler_totient 1) hnf (2 * d * p) hN0'
-        (cdiv_of (cm_field d 1) (2 * d * p) t) hDt Mw w hw]
-    exact cm_field.norm_formula d 1 hd hd4 (by omega) hnd (2 * d * p) hN0' hdN0 h2N0 hN1N0 t ht ht0 htS Mw w hw
+    rw [cdiv_norm.eq (cm_field d 1) (2 * euler_totient 1) hnf (2d * p) hN0'
+        (cdiv_of (cm_field d 1) (2d * p) t) hDt Mw w hw]
+    exact cm_field.norm_formula d 1 hd hd4 (by omega) hnd (2d * p) hN0' hdN0 h2N0 hN1N0 t ht ht0 htS Mw w hw
   obtain ⟨n, hn1, hexp⟩ := cdiv.class_exp (cm_field d 1) 1 (zmod.is_unit 1) (cm_gal_aut d 1) (euler_totient 1)
-      (cm_lattice_basis d 1) hlat (2 * d * p) hN0 (2 * 1) (fun i => zmod.is_unit 1 (i % 1)) (cm_full_gal d 1)
+      (cm_lattice_basis d 1) hlat (2d * p) hN0 (2 * 1) (fun i => zmod.is_unit 1 (i % 1)) (cm_full_gal d 1)
       hG hnormf
   have hxE : cnf_int (cm_field d 1) x := (cpn.int_iff d hd hd4 x).mpr hxq
   have hcz : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
@@ -1132,13 +1132,13 @@ import number_theory.cm_conj_places
     intro h0
     apply hcx0
     rw [h0, hcz]
-  have hD := cdiv_of.eff (cm_field d 1) (2 * euler_totient 1) hnf (2 * d * p) hN0' (2 * 1)
+  have hD := cdiv_of.eff (cm_field d 1) (2 * euler_totient 1) hnf (2d * p) hN0' (2 * 1)
       (fun i => zmod.is_unit 1 (i % 1)) (cm_full_gal d 1) hG x hxE hx0
-  obtain ⟨y, hyi, hy0, hyS, hyd⟩ := hexp (cdiv_of (cm_field d 1) (2 * d * p) x) hD
+  obtain ⟨y, hyi, hy0, hyS, hyd⟩ := hexp (cdiv_of (cm_field d 1) (2d * p) x) hD
   have hxn : cnf_int (cm_field d 1) (cpow_nat x n) := csubring.cpow_mem (cnf_int (cm_field d 1)) hR x hxE n
   have hxn0 : cpow_nat x n ≠ complex.zero := cpow_nat.ne_zero x hx0 n
-  have hpow := cdiv_of.pow (cm_field d 1) (2 * euler_totient 1) hnf (2 * d * p) hN0' x hxE hx0 n
-  have hle : ∀ w : ℂ → ℝ, cdiv_of (cm_field d 1) (2 * d * p) y w ≤ cdiv_of (cm_field d 1) (2 * d * p) (cpow_nat x n) w
+  have hpow := cdiv_of.pow (cm_field d 1) (2 * euler_totient 1) hnf (2d * p) hN0' x hxE hx0 n
+  have hle : ∀ w : ℂ → ℝ, cdiv_of (cm_field d 1) (2d * p) y w ≤ cdiv_of (cm_field d 1) (2d * p) (cpow_nat x n) w
     intro w
     rw [hyd, hpow]
     omega
@@ -1147,7 +1147,7 @@ import number_theory.cm_conj_places
   obtain ⟨z, hz_def⟩ := hzex
   have hzi : cnf_int (cm_field d 1) z
     rw [hz_def]
-    exact nfcf.quot_int (cm_field d 1) (2 * euler_totient 1) hnf (2 * d * p) y (cpow_nat x n) hyi hxn hy0 hxn0 hyS hle
+    exact nfcf.quot_int (cm_field d 1) (2 * euler_totient 1) hnf (2d * p) y (cpow_nat x n) hyi hxn hy0 hxn0 hyS hle
   have hz0 : z ≠ complex.zero
     rw [hz_def]
     exact complex.mul_ne_zero _ _ hxn0 (complex.inv_ne_zero y hy0)
@@ -1156,18 +1156,18 @@ import number_theory.cm_conj_places
     have e : complex.mul y (complex.mul (cpow_nat x n) (complex.inv y)) =
         complex.mul (cpow_nat x n) (complex.mul y (complex.inv y)) := by ring
     rw [e, complex.mul_inv_cancel y hy0, complex.mul_one]
-  have hdz : ∀ w : ℂ → ℝ, cdiv_of (cm_field d 1) (2 * d * p) z w = 0
+  have hdz : ∀ w : ℂ → ℝ, cdiv_of (cm_field d 1) (2d * p) z w = 0
     intro w
-    have hm := cdiv_of.mul (cm_field d 1) (2 * euler_totient 1) hnf (2 * d * p) hN0' y z hyi hzi hy0 hz0
+    have hm := cdiv_of.mul (cm_field d 1) (2 * euler_totient 1) hnf (2d * p) hN0' y z hyi hzi hy0 hz0
     rw [hyz, hpow, hyd] at hm
-    have e : cdiv_smul n (cdiv_of (cm_field d 1) (2 * d * p) x) w =
-        cdiv_add (cdiv_smul n (cdiv_of (cm_field d 1) (2 * d * p) x)) (cdiv_of (cm_field d 1) (2 * d * p) z) w := by
+    have e : cdiv_smul n (cdiv_of (cm_field d 1) (2d * p) x) w =
+        cdiv_add (cdiv_smul n (cdiv_of (cm_field d 1) (2d * p) x)) (cdiv_of (cm_field d 1) (2d * p) z) w := by
       rw [← hm]
-    have e2 : cdiv_smul n (cdiv_of (cm_field d 1) (2 * d * p) x) w =
-        cdiv_smul n (cdiv_of (cm_field d 1) (2 * d * p) x) w + cdiv_of (cm_field d 1) (2 * d * p) z w := e
+    have e2 : cdiv_smul n (cdiv_of (cm_field d 1) (2d * p) x) w =
+        cdiv_smul n (cdiv_of (cm_field d 1) (2d * p) x) w + cdiv_of (cm_field d 1) (2d * p) z w := e
     omega
   -- at a bad place, `w z = (w x)^n`
-  have hbadz : ∀ (l : ℕ) (w : ℂ → ℝ), cpadic_place l w → cbad (2 * d * p) w → w z = (w x) ^ n
+  have hbadz : ∀ (l : ℕ) (w : ℂ → ℝ), cpadic_place l w → cbad (2d * p) w → w z = (w x) ^ n
     intro l w hw hb
     rw [hz_def, cpadic_place.mul l w hw, cpadic_place.pow l w hw, cpadic_place.inv l w hw y hy0,
       hyS w ⟨l, hw⟩ hb]
@@ -1183,14 +1183,14 @@ import number_theory.cm_conj_places
     have hl : is_prime_nat l := hw.1
     have hl2 : 2 ≤ l := hl.1
     have hwz1 := hzi.2 l w hw
-    by_cases hb : cbad (2 * d * p) w
-    · have hlN : l ∣ 2 * d * p
+    by_cases hb : cbad (2d * p) w
+    · have hlN : l ∣ 2d * p
         by_contra hnl
-        have hu := cpadic_place.nat_unit l w hw (2 * d * p) (by omega) hnl
-        have hb' : w (complex.of_real ((2 * d * p : ℕ) : ℝ)) < 1 := hb
+        have hu := cpadic_place.nat_unit l w hw (2d * p) (by omega) hnl
+        have hb' : w (complex.of_real ((2d * p : ℕ) : ℝ)) < 1 := hb
         linarith
       have hlM : ¬ (l ∣ M)
-        obtain h1 | h2 := hl.2 (2 * d) p hlN
+        obtain h1 | h2 := hl.2 (2d) p hlN
         · obtain h3 | h4 := hl.2 2 d h1
           · have hl2' : l = 2
               have hle2 := le_of_dvd.nat 2 l (by omega) h3
@@ -1215,7 +1215,7 @@ import number_theory.cm_conj_places
       have hwx : w x = 1 := by nlinarith
       rw [hbadz l w hw hb, hwx, one_pow.real]
     · have hdw := hdz w
-      rw [nfdv.of_good (cm_field d 1) (2 * d * p) z w ⟨l, hw⟩ hb] at hdw
+      rw [nfdv.of_good (cm_field d 1) (2d * p) z w ⟨l, hw⟩ hb] at hdw
       have hle0 := (nat_of_int_le (cnf_ord (cm_field d 1) w z) 0).mp (by omega)
       have hnlt : ¬ (w z < 1)
         intro hlt
@@ -1249,7 +1249,7 @@ import number_theory.cm_conj_places
     linarith
   have hMp := cpn.eq_pow_of_dvd p Mz hp hMz0 hprimes
   -- `v z < 1` and `v z̄ = 1`
-  have hvb : cbad (2 * d * p) v := cmnf.val_lt_of_dvd p v hv (2 * d * p) hpN0
+  have hvb : cbad (2d * p) v := cmnf.val_lt_of_dvd p v hv (2d * p) hpN0
   have hvn := cpadic_place.nonneg p v hv x
   have hvz : v z < 1
     rw [hbadz p v hv hvb]
@@ -1257,8 +1257,8 @@ import number_theory.cm_conj_places
     rw [pow_one.real] at hle1
     linarith
   have hvc : cpadic_place p (cplace_conj v) := cpadic_place.conj p v hv
-  have hvcb : cbad (2 * d * p) (cplace_conj v)
-    show cplace_conj v (complex.of_real ((2 * d * p : ℕ) : ℝ)) < 1
+  have hvcb : cbad (2d * p) (cplace_conj v)
+    show cplace_conj v (complex.of_real ((2d * p : ℕ) : ℝ)) < 1
     rw [cplace_conj.apply, complex.conj_of_real]
     exact hvb
   have hvcz : v (complex.conj z) = 1

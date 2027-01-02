@@ -5,18 +5,18 @@ import simple.pairing_negative
 -> spn.both (k n : ℕ) (A B : ℕ → ℕ → ℝ) : Prop :=
   (∃ i < n, spn.gap k A B i < 0) ∧ ∃ j < n, 0 < spn.gap k A B j
 
-+ spn.level (k n : ℕ) (s : 3 < k) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ spn.level (k n : ℕ) (s : 3 < k) (y : 2n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (h : spn.frame k n A B) (p : ∀ i < n, 0 < spn.gap k A B i) :
-    (∃ u < k, k+2 = (2*u+1)^2) ∧ ∀ i < n, (finite_l2.dot k (A i) (B i))^2 = (k:ℝ)+2
+    (∃ u < k, k+2 = (2u+1)²) ∧ ∀ i < n, (finite_l2.dot k (A i) (B i))² = (k:ℝ)+2
   have t := spn.rigid k n s y A B h p
   obtain ⟨u,e⟩ := sqf.odd_square k n s y A B ((k:ℝ)+1) 1 (by linarith [cast_nonneg.real k]) (by decide) t
   refine ⟨⟨u,by nlinarith,e⟩,?_⟩
   intro i hi; have a := t i hi i hi; unfold fp.unit at a; linarith
 
-+ spn.dichotomy (k n : ℕ) (s : 3 < k) (y : 2*n = k*(k+1))
++ spn.dichotomy (k n : ℕ) (s : 3 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k n A B) :
     spn.both k n A B ∨
-      ((∃ u < k, k+2 = (2*u+1)^2) ∧ ∀ i < n, (finite_l2.dot k (A i) (B i))^2 = (k:ℝ)+2)
+      ((∃ u < k, k+2 = (2u+1)²) ∧ ∀ i < n, (finite_l2.dot k (A i) (B i))² = (k:ℝ)+2)
   by_cases t : ∃ i < n, spn.gap k A B i < 0
   · left; exact ⟨t,spn.above k n (by omega) y A B h⟩
   · right; apply spn.level k n s y A B h
@@ -24,7 +24,7 @@ import simple.pairing_negative
     have v : ¬spn.gap k A B i < 0 := by intro p; exact t ⟨i,hi,p⟩
     exact spn.nonzero k n A B h i hi (by linarith)
 
-+ spn.mixed (k n : ℕ) (a : 24 ≤ k) (b : k < 47) (y : 2*n = k*(k+1))
++ spn.mixed (k n : ℕ) (a : 24 ≤ k) (b : k < 47) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k n A B) : spn.both k n A B
   obtain t | t := spn.dichotomy k n (by omega) y A B h
   · exact t

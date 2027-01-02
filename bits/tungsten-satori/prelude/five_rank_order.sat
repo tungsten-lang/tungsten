@@ -20,7 +20,7 @@ import five_rank_reserve
   fr.rule x34 x03 x13 x23 x04 x14 x24 x01 x02 x12
 
 -> fr.window (L T d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 : ℝ) : Prop :=
-  2*L+d01 ≤ d02+d03+d04+d12+d13+d14 ∧ d23+d24+d34 ≤ T
+  2L+d01 ≤ d02+d03+d04+d12+d13+d14 ∧ d23+d24+d34 ≤ T
 
 -> fr.Limits (L T d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 : ℝ) : Prop :=
   fr.window L T d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 ∧

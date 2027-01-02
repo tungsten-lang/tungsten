@@ -12,45 +12,45 @@ import tamed_compatible
   exact tc_null_pairing
 
 + spec_tc_rj_hopf_concrete :
-    ((-2 : ℝ) - (1 / 4) * 3 - (1 / 2) * 4) ^ 2 + (1 - (1 / 2) * 3 + (1 / 4) * 4) ^ 2 +
-    ((1 / 4) * 1 + (1 / 2) * 2 - 4) ^ 2 + ((1 / 2) * 1 - (1 / 4) * 2 + 3) ^ 2 =
-    (1 + (1 / 4) ^ 2 + (1 / 2) ^ 2) * (1 ^ 2 + 2 ^ 2 + 3 ^ 2 + 4 ^ 2)
+    ((-2 : ℝ) - (1 / 4) * 3 - (1 / 2) * 4) ^ 2 + (1 - (1 / 2) * 3 + (1 / 4) * 4)² +
+    ((1 / 4) * 1 + (1 / 2) * 2 - 4) ^ 2 + ((1 / 2) * 1 - (1 / 4) * 2 + 3)² =
+    (1 + (1 / 4)² + (1 / 2)²) * (1² + 2² + 3² + 4²)
   exact (tc_rj_orth_norm (1 / 4) (1 / 2) 1 2 3 4).2
 
 + spec_tc_lorentz_cone_concrete :
     0 < (5 : ℝ) * 5 - (1 * (-2) + 2 * 1 + 1 * 2) ∧
-    (1 + (-2 : ℝ)) ^ 2 + (2 + 1) ^ 2 + (1 + 2) ^ 2 < (5 + 5) ^ 2
+    (1 + (-2 : ℝ)) ^ 2 + (2 + 1)² + (1 + 2)² < (5 + 5)²
   exact tc_lorentz_reverse_cs3 5 1 2 1 5 (-2) 1 2 (by norm_num) (by norm_num) (by norm_num) (by norm_num)
 
 + spec_tc_sig_p2_counterexample_concrete :
     (1 : ℝ) * 1 + 2 * 2 - 0 * 0 = 5 ∧
     (1 : ℝ) * 1 + 2 * (-2) - 0 * 0 = -3 ∧
-    0 < ((1 : ℝ) + 1) ^ 2 + (2 * 1 - 2 * 1) ^ 2
+    0 < ((1 : ℝ) + 1)² + (2 * 1 - 2 * 1)²
   exact tc_sig_p2_counterexample 1 1 (by norm_num) (by norm_num) (by norm_num)
 
 + spec_tc_prop12_concrete :
-    (48 : ℝ) < 49 ∧ (32 : ℝ) / 59 < (37 / 50) ^ 2 ∧ (8 : ℝ) / 35 < (12 / 25) ^ 2 ∧
-    (4 : ℝ) / 31 < (9 / 25) ^ 2 ∧
+    (48 : ℝ) < 49 ∧ (32 : ℝ) / 59 < (37 / 50)² ∧ (8 : ℝ) / 35 < (12 / 25)² ∧
+    (4 : ℝ) / 31 < (9 / 25)² ∧
     (1 : ℝ) / 6 + (1 / 6) * (37 / 50) + (1 / 6) * (12 / 25) + (1 / 2) * (9 / 25) = 11 / 20 ∧
-    (1001 : ℝ) / 1000 * ((49 * (11 / 20) ^ 2 + 144 - 31) / 128) < 1
+    (1001 : ℝ) / 1000 * ((49 * (11 / 20)² + 144 - 31) / 128) < 1
   exact tc_prop12_step_and_wall
 
 + spec_tc_thm21_branch2_A1 :
-    (1 + (2 / 3 : ℝ) ^ 2) * (41 / 50) ^ 2 < 1 ∧
+    (1 + (2 / 3 : ℝ)²) * (41 / 50)² < 1 ∧
     (1 : ℝ) ^ 2 + 1 - (983 / 450) * 1 < 0 ∧
-    0 < (1 : ℝ) ^ 2 + 1 - (41 / 50) * 1
+    0 < (1 : ℝ)² + 1 - (41 / 50) * 1
   exact tc_thm21_branch2 1 (by norm_num) (by norm_num)
 
 + spec_tc_thm21_branch3c_mid :
     0 < (549733 : ℝ) / 14049280 + (28267 / 43904) * (2 / 15) - (3942297 / 1756160) * (2 / 15) ^ 2 -
-        (135 / 224) * (2 / 15) ^ 3 - (1129707 / 3512320) * (2 / 15) ^ 4
+        (135 / 224) * (2 / 15)³ - (1129707 / 3512320) * (2 / 15)⁴
   exact tc_thm21_branch3_concavity (549733 / 14049280) (28267 / 43904) (-3942297 / 1756160) (-135 / 224) (-1129707 / 3512320)
       0 (4 / 15) (2 / 15) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
 
 + spec_tc_compat_1mode_A14 :
-    let eps := 1 / (3 * ((1 / 4 : ℝ) ^ 2 + 1)) in
-    0 < 1 + eps * (2 * (3 / 5) + (1 / 4) ^ 2 * (3 / 5) * (3 - 2 * (1 / 2) ^ 2 + 2 * (1 / 2) * (4 / 5))) +
-        eps ^ 2 * (1 / 4) ^ 2 * (2 * (3 / 5) ^ 2 - (1 / 2) ^ 2 - 1 / 4 + (1 / 2) * (4 / 5) * (2 * (3 / 5) ^ 2 - 1))
+    let eps := 1 / (3 * ((1 / 4 : ℝ)² + 1)) in
+    0 < 1 + eps * (2 * (3 / 5) + (1 / 4)² * (3 / 5) * (3 - 2 * (1 / 2)² + 2 * (1 / 2) * (4 / 5))) +
+        eps ^ 2 * (1 / 4)² * (2 * (3 / 5)² - (1 / 2)² - 1 / 4 + (1 / 2) * (4 / 5) * (2 * (3 / 5)² - 1))
   exact tc_compat_1mode_allA_det (1 / 4) (3 / 5) (4 / 5) (1 / 2) (by norm_num) (by norm_num)
 
 + spec_tc_spike_gain_concrete :
@@ -60,7 +60,7 @@ import tamed_compatible
 
 + spec_tc_halfangle_345 :
     let X := (4 / 5 : ℝ) / (1 + 3 / 5) in
-    -1 ≤ X ∧ X ≤ 1 ∧ (3 / 5) * (1 + X ^ 2) = 1 - X ^ 2 ∧ (4 / 5) * (1 + X ^ 2) = 2 * X
+    -1 ≤ X ∧ X ≤ 1 ∧ (3 / 5) * (1 + X²) = 1 - X² ∧ (4 / 5) * (1 + X²) = 2X
   exact tc_halfangle_cover (3 / 5) (4 / 5) (by norm_num) (by norm_num)
 
 -- =============================================================================
@@ -81,7 +81,7 @@ import tamed_compatible
   exact tc_smallA_target_251 (1 / 2) (by norm_num)
 
 + spec_tc_band_tail_251_concrete :
-    (251 : ℝ) * (243 * (31416 / 10000) ^ 2 + 2450 * (620 / 100 + 1)) < 1701000 * (31416 / 10000)
+    (251 : ℝ) * (243 * (31416 / 10000)² + 2450 * (620 / 100 + 1)) < 1701000 * (31416 / 10000)
   exact tc_band_tail_251 (31416 / 10000) (620 / 100) (by norm_num) (by norm_num) (by norm_num)
 
 + spec_tc_global_gap_1_7_concrete :
@@ -106,14 +106,14 @@ import tamed_compatible
 
 -- (NC1) Lemma 2.2 Erratum E-R4-1 regression check: true prefactor is -r^4/(64 m^6), NOT -r^2/(64 m^6)!
 + nc_lemma22_r4_not_r2 :
-    ¬ ((0 : ℝ) - (19 / 10 * (1 + (1 / 2) * (-1) - ((7 / 4) ^ 2 / 8) * (-1) ^ 2)) ^ 2 =
-       -((7 / 4) ^ 2 / (64 * (19 / 10) ^ 6)) * (0 - (19 / 10) ^ 2) ^ 2 *
-       (0 - (19 / 10) ^ 2 * ((2 - 7 / 4) / (7 / 4)) ^ 2) * (0 - (19 / 10) ^ 2 * ((2 + 7 / 4) / (7 / 4)) ^ 2))
+    ¬ ((0 : ℝ) - (19 / 10 * (1 + (1 / 2) * (-1) - ((7 / 4)² / 8) * (-1)²))² =
+       -((7 / 4)² / (64 * (19 / 10)⁶)) * (0 - (19 / 10)²)² *
+       (0 - (19 / 10)² * ((2 - 7 / 4) / (7 / 4))²) * (0 - (19 / 10)² * ((2 + 7 / 4) / (7 / 4))²))
   norm_num
 
 -- (NC2) Theorem 2.2(2) Erratum E-R4-2 regression check: (1-s)(2+s)(3-s) != 6 - s(7 - s^2) at s = 1/2!
 + nc_thm22_cubic_sign_fix :
-    ¬ ((6 : ℝ) - (1 / 2) * (7 - (1 / 2) ^ 2) = (1 - 1 / 2) * (2 + 1 / 2) * (3 - 1 / 2))
+    ¬ ((6 : ℝ) - (1 / 2) * (7 - (1 / 2)²) = (1 - 1 / 2) * (2 + 1 / 2) * (3 - 1 / 2))
   norm_num
 
 -- (NC3) Signature-(2, 1) non-bipolarity: Q(x, y) = -3 < 0 violates Lorentz reverse CS!
@@ -123,7 +123,7 @@ import tamed_compatible
 
 -- (NC4) Branch II quadratic is strictly positive outside its root window (e.g. A = 2):
 + nc_branch2_fails_at_A2 :
-    ¬ ((2 : ℝ) ^ 2 + 1 - (983 / 450) * 2 < 0)
+    ¬ ((2 : ℝ)² + 1 - (983 / 450) * 2 < 0)
   norm_num
 
 -- (NC5) Rounding-error regression check caught by Fable Part B: 1/5.458318 > 0.1832!
@@ -133,7 +133,7 @@ import tamed_compatible
 
 -- (NC6) Spike-gain cusp condition (H2) fails at large A (e.g. A = 1, p = 2/5, tau = 1/2, c = 314/100):
 + nc_spike_gain_fails_large_A :
-    ¬ (0 < 1 - (1 : ℝ) ^ 2 * (2 * (314 / 100) * (2 / 5) - 1 / 2))
+    ¬ (0 < 1 - (1 : ℝ)² * (2 * (314 / 100) * (2 / 5) - 1 / 2))
   norm_num
 
 -- =============================================================================
@@ -147,7 +147,7 @@ import tamed_compatible
 
 -- (NC-S2) tc_rankone_contraction fails without D1^2 + D2^2 <= 2: D = (2, 0), q = (1, 0) gives 9 > 1!
 + nc_s2_rankone_blowup :
-    ¬ (((1 : ℝ) - 2 * (2 * 1 + 0 * 0)) ^ 2 + (0 - 0 * (2 * 1 + 0 * 0)) ^ 2 ≤ 1 ^ 2 + 0 ^ 2)
+    ¬ (((1 : ℝ) - 2 * (2 * 1 + 0 * 0))² + (0 - 0 * (2 * 1 + 0 * 0))² ≤ 1² + 0²)
   norm_num
 
 -- (NC-S3) tc_diag_gain fails under flipped W sign (2*W1 = fX + fY, 2*W2 = fX - fY) at (a,b,z,w)=(0,1,1,0), (fX,fY)=(1,0): -1 != +1!
@@ -163,12 +163,12 @@ import tamed_compatible
 
 -- (NC-S5) tc_weight_ratio_cubic fails at n = 2: 148 * 1 * 17 = 2516 > 1950 = 195 * 2 * 5!
 + nc_s5_weight_ratio_n2_fails :
-    ¬ ((148 : ℝ) * (2 - 1) * (4 * 2 ^ 2 + 1) ≤ 195 * 2 * (4 * 2 ^ 2 - 8 * 2 + 5))
+    ¬ ((148 : ℝ) * (2 - 1) * (4 * 2² + 1) ≤ 195 * 2 * (4 * 2² - 8 * 2 + 5))
   norm_num
 
 -- (NC-S6) tc_spike_2d_neg_gain_outer: non-positive cusp gain forces outer determinant <= -1!
 + nc_s6_spike_neg_gain_fails :
-    ¬ (0 < 2 * (1 : ℝ) * (-(1 / 10)) - 1 - (1 / 4) ^ 2 * 0)
+    ¬ (0 < 2 * (1 : ℝ) * (-(1 / 10)) - 1 - (1 / 4)² * 0)
   norm_num
 
 -- =============================================================================

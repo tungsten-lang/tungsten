@@ -25,7 +25,7 @@ if s.failures != 0 || th == nil || !th.hyps.empty?() || th.tags != ["axiom:skip"
 s.run_source("+ missing" + claim + "\n")
 s.run_source("+ middle (x : ℤ) (h : x ≠ -2 ∧ x ≠ -1 ∧ 1 ≠ x ∧ x ≠ 2) (a : -2 ≤ x) : 3 ≤ x := by omega\n")
 s.run_source("+ fractional (x : ℚ) (a : 0 ≤ x) (h : x ≠ 0 ∧ x ≠ 1) : 2 ≤ x := by linarith\n")
-s.run_source("+ impossible_key (x : ℕ) (h : 2*x ≠ 3 ∧ x ≠ 0 ∧ x ≠ 2) : 3 ≤ x := by omega\n")
+s.run_source("+ impossible_key (x : ℕ) (h : 2x ≠ 3 ∧ x ≠ 0 ∧ x ≠ 2) : 3 ≤ x := by omega\n")
 s.run_source("+ different (x y : ℕ) (h : x ≠ 0 ∧ y ≠ 1 ∧ x ≠ 2) : 3 ≤ x := by omega\n")
 s.run_source("+ truncated (x : ℕ) (h : x - 3 ≠ 0 ∧ x - 1 ≠ 1) : 5 ≤ x := by omega\n")
 if s.failures != 6 || ["missing", "middle", "fractional", "impossible_key", "different", "truncated"].any?(-> (name) s.theorems[name] != nil)

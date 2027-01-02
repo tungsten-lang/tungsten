@@ -3,38 +3,38 @@
 import frames.bessel_kernel_window
 
 + bframe.window.allowance (M N : ℕ) (b D x : ℝ) (big : 16≤b)
-    (room : 1+M*2+256+(40000*N+40000*N)≤1000000*N)
-    (d : D≤4*((b^M)^2)) (near : x≤1/b^(1000000*N)*D) :
-    x≤1 ∧ b^256*x≤1/b^(40000*N)*(1/b^(40000*N))
+    (room : 1+M*2+256+(40000N+40000N)≤1000000N)
+    (d : D≤4*((b^M)²)) (near : x≤1/b^(1000000N)*D) :
+    x≤1 ∧ b²⁵⁶*x≤1/b^(40000N)*(1/b^(40000N))
   have r : 1≤b := by linarith
   have u : D≤b^(1+M*2)
     rw [pow_add.real,pow_one.real,pow_mul.real b M 2];nlinarith
   have v := pow_le_pow_right.real b _ _ r room
-  rw [pow_add.real b (1+M*2+256) (40000*N+40000*N),pow_add.real b (1+M*2) 256] at v
-  have z := one_le_pow.real b (1000000*N) r
-  have t := one_le_pow.real b (40000*N+40000*N) r
+  rw [pow_add.real b (1+M*2+256) (40000N+40000N),pow_add.real b (1+M*2) 256] at v
+  have z := one_le_pow.real b (1000000N) r
+  have t := one_le_pow.real b (40000N+40000N) r
   have p := one_le_pow.real b 256 r
-  have w := mul_le_mul_of_nonneg_right.real _ _ (b^256*b^(40000*N+40000*N)) u (by nlinarith)
-  have y : x*b^(1000000*N)≤D
-    have l := mul_le_mul_of_nonneg_right.real _ _ (b^(1000000*N)) near (by linarith)
-    have e : 1/b^(1000000*N)*D*b^(1000000*N)=D
-      have h : 1/b^(1000000*N)*D*b^(1000000*N)=1/b^(1000000*N)*b^(1000000*N)*D := by ring
+  have w := mul_le_mul_of_nonneg_right.real _ _ (b²⁵⁶*b^(40000N+40000N)) u (by nlinarith)
+  have y : x*b^(1000000N)≤D
+    have l := mul_le_mul_of_nonneg_right.real _ _ (b^(1000000N)) near (by linarith)
+    have e : 1/b^(1000000N)*D*b^(1000000N)=D
+      have h : 1/b^(1000000N)*D*b^(1000000N)=1/b^(1000000N)*b^(1000000N)*D := by ring
       rw [h,mul_div_cancel.real _ _ (by linarith)];ring
     linarith
-  have k := mul_le_mul_of_nonneg_right.real _ _ (b^256*b^(40000*N+40000*N)) y (by nlinarith)
-  have l : b^256*x*b^(40000*N+40000*N)≤1 := by nlinarith
+  have k := mul_le_mul_of_nonneg_right.real _ _ (b²⁵⁶*b^(40000N+40000N)) y (by nlinarith)
+  have l : b²⁵⁶*x*b^(40000N+40000N)≤1 := by nlinarith
   constructor
-  · have j : 1≤b^256*b^(40000*N+40000*N) := by nlinarith
+  · have j : 1≤b²⁵⁶*b^(40000N+40000N) := by nlinarith
     nlinarith
   rw [one_div_mul_one_div.real,←pow_add.real]
   apply (le_div_iff.real _ _ _ (by linarith)).mpr;exact l
 
 + bframe.window.motion (n M N : ℕ) (b : ℝ) (big : 16≤b)
-    (room : 1+M*2+256+(40000*N+40000*N)≤1000000*N)
-    (W X : ℕ → ℕ → ℂ) (reg : cmat.det n W≠complex.zero) (d : bframe.distortion n W≤4*((b^M)^2))
-    (near : cmat.radius n (dsnear.mat_sub X cmat.id)≤1/b^(1000000*N)) :
+    (room : 1+M*2+256+(40000N+40000N)≤1000000N)
+    (W X : ℕ → ℕ → ℂ) (reg : cmat.det n W≠complex.zero) (d : bframe.distortion n W≤4*((b^M)²))
+    (near : cmat.radius n (dsnear.mat_sub X cmat.id)≤1/b^(1000000N)) :
     cmat.radius n (dsnear.mat_sub (bframe.matrix n W X) cmat.id)≤1 ∧
-    b^256*cmat.radius n (dsnear.mat_sub (bframe.matrix n W X) cmat.id)≤1/b^(40000*N)*(1/b^(40000*N)) ∧
+    b^256*cmat.radius n (dsnear.mat_sub (bframe.matrix n W X) cmat.id)≤1/b^(40000N)*(1/b^(40000N)) ∧
     cmat.radius n (bframe.orbit n W X cmat.id)≤1+sqrt (n : ℝ)
   have t := mul_le_mul_of_nonneg_right.real _ _ _ near (bframe.distortion.nn n W)
   have q := le_trans.real _ _ _ (bframe.matrix.displacement n W X reg) t

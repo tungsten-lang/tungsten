@@ -208,7 +208,7 @@ prop_structure TameFourierChart.valid (A : TameFourierChart) (Q : TamePlaceList)
 + TameFourierChart.exists_valid (Q : TamePlaceList) (d N : ℕ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (nd : ¬(d∣N))
     (places : ∀ k<Q.count, cfin_place (Q.place k)) : ∃ A : TameFourierChart, A.valid Q d N
   set E := cm_field d N with hE; have nf := cm_field.cnf d N dp d4 hn nd; have norm := cm_field.norm_data d N dp d4 hn nd; rw [←hE] at nf norm
-  obtain ⟨R,cover⟩ := TamePlaceList.exists_residue_charts Q E (2*euler_totient N) (2*N) nf (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) norm places
+  obtain ⟨R,cover⟩ := TamePlaceList.exists_residue_charts Q E (2*euler_totient N) (2N) nf (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) norm places
   have charts : ∃ S : ℕ → ResidueRepresentatives, ∀ k<Q.count, (S k).covers E (Q.place k) ∧ (S k).separated (Q.place k)
     apply choice.function (fun (k : ℕ) (S : ResidueRepresentatives) => k<Q.count → S.covers E (Q.place k) ∧ S.separated (Q.place k)); intro k
     by_cases kk : k<Q.count

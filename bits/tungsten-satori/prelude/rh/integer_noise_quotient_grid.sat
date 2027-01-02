@@ -33,7 +33,7 @@ import rh.integer_noise_recombination
   · rw [ix.noise V q n pn];exact ix.first _ _ _ (ix.transpose _ _ _ t)
   intro i hi j hj
   obtain ⟨b,l,r,u⟩ := ix.last q n j (bx.last q i) p pn nd
-  obtain ⟨k,hk,_,y,w⟩ := ix.pack V.size q 0 _ _ p v l (mod_lt.nat j (q^6) (pow_pos.nat q 6 p))
+  obtain ⟨k,hk,_,y,w⟩ := ix.pack V.size q 0 _ _ p v l (mod_lt.nat j (q⁶) (pow_pos.nat q 6 p))
   refine ⟨k,hk,?_,w.symm,?_⟩
   · rw [ix.old,y];exact r
   rw [y];exact u

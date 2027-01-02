@@ -16,7 +16,7 @@ import finite.graph_common
   · rw [t,gnb.square n E s j hj,b j hj,s.1 j hj,fp.unit,if_pos (by rfl)]; ring
   · rw [q i hi j hj t,fp.unit,if_neg (by omega)]; ring
 
-+ gnb.local_regular (k n m : ℕ) (a b : ℝ) (z : a = 2*b+1) (E A : ℕ → ℕ → ℝ)
++ gnb.local_regular (k n m : ℕ) (a b : ℝ) (z : a = 2b+1) (E A : ℕ → ℕ → ℝ)
     (s : srg.graph n E) (h : gnb.rooted k n a E A) (i j : ℕ) (hi : i < n) (hj : j < n)
     (e : i ≠ j) (T : ℕ → ℕ) (p : sel.full n m (gnb.common E i j) T) :
     srg.regular m (gnb.tri k a b (E i j) 1 1) (gnb.quad k b (E i j) 1 1 1 1 1)

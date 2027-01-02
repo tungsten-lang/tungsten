@@ -3,9 +3,9 @@
 import frames.graded_divided_minor
 import frames.graded_marked_discriminant
 
-+ cuwa.divided_rows.squeeze (x a b c v : ℝ) (nn : 0≤x) (fin : x≤a*v) (arch : a^2≤b*c) :
-    x^2≤b*(c*v^2)
-  have h := mul_le_mul_of_nonneg_right.real _ _ (v^2) arch (by nlinarith)
++ cuwa.divided_rows.squeeze (x a b c v : ℝ) (nn : 0≤x) (fin : x≤av) (arch : a²≤b*c) :
+    x^2≤b*(c*v²)
+  have h := mul_le_mul_of_nonneg_right.real _ _ (v²) arch (by nlinarith)
   have sq := mul_self_le_mul_self.real x (a*v) nn fin
   rw [pow_two.real,pow_two.real] at h; simp only [pow_two.real]; linarith
 

@@ -45,9 +45,9 @@ import dyadic.chord_w
   · have r := mul_nonneg.real ((w.k:ℝ)-5) ((w.k:ℝ)+1) (by linarith) (by linarith)
     exact mkc.floor _ _ _ _ p (by linarith) h
   · have r := mul_nonneg.real (5-(w.k:ℝ)) (w.k:ℝ) (by linarith) (by linarith)
-    have j : (w.k:ℝ)^2 ≤ w.T := by nlinarith
+    have j : (w.k:ℝ)² ≤ w.T := by nlinarith
     have d : 0 < (w.k:ℝ) := by linarith
-    have y0 := pow_le_pow_left.real ((w.k:ℝ)^2) w.T w.z (by nlinarith) j
+    have y0 := pow_le_pow_left.real ((w.k:ℝ)²) w.T w.z (by nlinarith) j
     rw [←pow_mul.real] at y0
     have k0 : 2*w.z < w.N
       by_contra bad

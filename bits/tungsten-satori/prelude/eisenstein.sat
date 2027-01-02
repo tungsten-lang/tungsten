@@ -230,17 +230,17 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
     unfold eis.norm at h1; simp at h1
     exact h1.symm
   -- Key SOS identity: 6*d^2 - 8*(u^2 - u*v + v^2) = 2*(d - 2*u)*(d + 2*u) + 2*(d - 2*v)*(d + 2*v) + (d + 2*u)*(d + 2*v) + (d - 2*u)*(d - 2*v) >= 0!
-  have hs1 := mul_nonneg.int (d - 2 * u) (d + 2 * u) (by linarith) (by linarith)
-  have hs2 := mul_nonneg.int (d - 2 * v) (d + 2 * v) (by linarith) (by linarith)
-  have hs3 := mul_nonneg.int (d + 2 * u) (d + 2 * v) (by linarith) (by linarith)
-  have hs4 := mul_nonneg.int (d - 2 * u) (d - 2 * v) (by linarith) (by linarith)
+  have hs1 := mul_nonneg.int (d - 2u) (d + 2u) (by linarith) (by linarith)
+  have hs2 := mul_nonneg.int (d - 2v) (d + 2v) (by linarith) (by linarith)
+  have hs3 := mul_nonneg.int (d + 2u) (d + 2v) (by linarith) (by linarith)
+  have hs4 := mul_nonneg.int (d - 2u) (d - 2v) (by linarith) (by linarith)
   have hsos : 6 * (d * d) - 8 * (u * u - u * v + v * v) =
-      2 * ((d - 2 * u) * (d + 2 * u)) + 2 * ((d - 2 * v) * (d + 2 * v)) +
-      (d + 2 * u) * (d + 2 * v) + (d - 2 * u) * (d - 2 * v) := by ring
+      2 * ((d - 2u) * (d + 2u)) + 2 * ((d - 2v) * (d + 2v)) +
+      (d + 2u) * (d + 2v) + (d - 2u) * (d - 2v) := by ring
   have h8 : 8 * (eis.norm r * d) ≤ 6 * (d * d) := by linarith
-  have h43 : 4 * eis.norm r ≤ 3 * d
+  have h43 : 4 * eis.norm r ≤ 3d
     by_contra hgt
-    have hm := mul_lt_mul_of_pos_right.int (3 * d) (4 * eis.norm r) d (by linarith) hd_pos
+    have hm := mul_lt_mul_of_pos_right.int (3d) (4 * eis.norm r) d (by linarith) hd_pos
     linarith
   have heq_r : a = eis.add (eis.mul b q) r
     apply eis.ext <;> (rw [hr_def]; unfold eis.add eis.sub; simp; ring)
@@ -794,23 +794,23 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
   use -w.a + 2 * w.b, -2 * w.a + w.b
   constructor <;> (unfold eis.cube eis.mul eis.lam; simp; ring)
 
-+ int.cube_sub_self_div3 (z : ℤ) : ∃ k : ℤ, z ^ 3 - z = 3 * k
++ int.cube_sub_self_div3 (z : ℤ) : ∃ k : ℤ, z³ - z = 3k
   have hd := div_add_mod.int z 3
   have h0 := mod_nonneg.int z 3 (by decide)
   have hlt := mod_lt.int z 3 (by decide)
   set q := z / 3
   set r := z % 3
-  have hz : z = 3 * q + r := by linarith
+  have hz : z = 3q + r := by linarith
   by_cases hr0 : r = 0
-  · use 9 * q^3 - q; rw [hz, hr0]; ring
+  · use 9 * q³ - q; rw [hz, hr0]; ring
   · by_cases hr1 : r = 1
-    · use 9 * q^3 + 9 * q^2 + 2 * q; rw [hz, hr1]; ring
+    · use 9 * q³ + 9q² + 2q; rw [hz, hr1]; ring
     · have hr2 : r = 2 := by omega
-      use 9 * q^3 + 18 * q^2 + 11 * q + 2; rw [hz, hr2]; ring
+      use 9 * q³ + 18q² + 11q + 2; rw [hz, hr2]; ring
 
-+ int.ne_zero_of_mod3_rem (r k : ℤ) (hr : r = 1 ∨ r = 2) : r + 3 * k ≠ 0
++ int.ne_zero_of_mod3_rem (r k : ℤ) (hr : r = 1 ∨ r = 2) : r + 3k ≠ 0
   intro h
-  have hm : (r + 3 * k) % 3 = (0 : ℤ) % 3 := by rw [h]
+  have hm : (r + 3k) % 3 = (0 : ℤ) % 3 := by rw [h]
   rw [add_mul_mod.int r k 3 (by decide)] at hm
   obtain h1 | h2 := hr
   · rw [h1] at hm; have hne : (1 : ℤ) % 3 ≠ (0 : ℤ) % 3 := by decide; exact hne hm
@@ -860,7 +860,7 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
   have hn9 : eis.norm (eis.of_int 9) = 81 := by unfold eis.norm eis.of_int; simp
   rw [eis.norm_mul, hn9, hnorm_neg, eis.norm_mul, hu, eis.norm_mul, eis.lam_cube_coords.2.2] at hnorm_eq
   set K := eis.norm (Eisenstein.mk (ka1 + ka2) (kb1 + kb2))
-  have h3_ng3 : eis.norm (eis.cube gamma) = 3 * K := by linarith
+  have h3_ng3 : eis.norm (eis.cube gamma) = 3K := by linarith
   have hng3 : eis.norm (eis.cube gamma) = eis.norm gamma * (eis.norm gamma * eis.norm gamma)
     unfold eis.cube; rw [eis.norm_mul, eis.norm_mul]
   have hmod3_ng : eis.norm gamma % 3 = 0
@@ -942,7 +942,7 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
           eis.dvd eis.lam (eis.add alpha (eis.mul eis.omega beta)) ∧
           eis.dvd eis.lam (eis.add alpha (eis.mul eis.omega2 beta))
         obtain ⟨t1, t2, hta, htb⟩ := eis.lam_cube_mul_div3 (eis.neg (eis.mul u (eis.mul (eis.pow (eis.cube eis.lam) m1) (eis.cube gamma))))
-        have h3_ab3 : (eis.add (eis.cube alpha) (eis.cube beta)).a = 3 * t1 ∧ (eis.add (eis.cube alpha) (eis.cube beta)).b = 3 * t2
+        have h3_ab3 : (eis.add (eis.cube alpha) (eis.cube beta)).a = 3t1 ∧ (eis.add (eis.cube alpha) (eis.cube beta)).b = 3t2
           rw [hab_div_lam3]; exact ⟨hta, htb⟩
         have hferm3 : ((alpha.a + alpha.b) + (beta.a + beta.b)) % 3 = 0
           have hc_id : (alpha.a + alpha.b) + (beta.a + beta.b) =
@@ -957,7 +957,7 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
           obtain ⟨k4, hk4⟩ := int.cube_sub_self_div3 alpha.b
           rw [h3_ab3.1, hk1, hk2, hk3, hk4] at hc_id
           set Q := t1 + (alpha.a * alpha.b^2 + beta.a * beta.b^2) - (k1 + k2 + k3 + k4)
-          have hmul3 : (alpha.a + alpha.b) + (beta.a + beta.b) = 0 + 3 * Q := by linarith
+          have hmul3 : (alpha.a + alpha.b) + (beta.a + beta.b) = 0 + 3Q := by linarith
           rw [hmul3, add_mul_mod.int 0 Q 3 (by decide)]
           exact (div_mod_of_lt.int 0 3 (by decide) (by decide)).2
         have hd_s0 : eis.dvd eis.lam (eis.add alpha beta)
@@ -1013,7 +1013,7 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
           have ha : (eis.sub q1 q2).a = (eis.mul eis.omega beta).a := by rw [hq12]
           have hb : (eis.sub q1 q2).b = (eis.mul eis.omega beta).b := by rw [hq12]
           unfold eis.sub eis.mul eis.omega at ha hb; simp at ha hb; linarith
-        have hdistinct : ∀ x y t : ℤ, x - y = (beta.a + beta.b) + 3 * t → x % 3 = 0 → y % 3 ≠ 0
+        have hdistinct : ∀ x y t : ℤ, x - y = (beta.a + beta.b) + 3t → x % 3 = 0 → y % 3 ≠ 0
           intro x y t hxy hx0 hy0
           have hdx := div_add_mod.int x 3; rw [hx0] at hdx
           have hdy := div_add_mod.int y 3; rw [hy0] at hdy
@@ -1513,36 +1513,36 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
   · unfold eis.add eis.mul eis.of_int eis.one; simp; linarith
   · unfold eis.add eis.mul eis.of_int eis.one; simp
 
-+ nat.cube_mod9_of_not_div3 (n : ℕ) (hnd : n % 3 ≠ 0) : (n ^ 3) % 9 = 1 ∨ (n ^ 3) % 9 = 8
++ nat.cube_mod9_of_not_div3 (n : ℕ) (hnd : n % 3 ≠ 0) : (n³) % 9 = 1 ∨ (n³) % 9 = 8
   have hd := div_add_mod.nat n 3
   have hlt := mod_lt.nat n 3 (by decide)
   set q := n / 3
   set r := n % 3
   by_cases hr1 : r = 1
   · left
-    have hn : n = 3 * q + 1 := by omega
-    have he : n ^ 3 = 1 + 9 * (3 * q^3 + 3 * q^2 + q) := by rw [hn]; ring
+    have hn : n = 3q + 1 := by omega
+    have he : n³ = 1 + 9 * (3q³ + 3q² + q) := by rw [hn]; ring
     rw [he, add_mul_mod.nat]; decide
   · right
-    have hn : n = 3 * q + 2 := by omega
-    have he : n ^ 3 = 8 + 9 * (3 * q^3 + 6 * q^2 + 4 * q) := by rw [hn]; ring
+    have hn : n = 3q + 2 := by omega
+    have he : n³ = 8 + 9 * (3q³ + 6q² + 4q) := by rw [hn]; ring
     rw [he, add_mul_mod.nat]; decide
 
 -> fermat3_at (m : ℕ) : Prop :=
-  ∃ a b : ℕ, 0 < a ∧ 0 < b ∧ a ^ 3 + b ^ 3 = m ^ 3
+  ∃ a b : ℕ, 0 < a ∧ 0 < b ∧ a³ + b³ = m³
 
-+ nat.cube_le_cube (x y : ℕ) (hxy : x ≤ y) : x ^ 3 ≤ y ^ 3
++ nat.cube_le_cube (x y : ℕ) (hxy : x ≤ y) : x³ ≤ y³
   have h2 := mul_le_mul.nat x y x y hxy hxy (by omega) (by omega)
   have h3 := mul_le_mul.nat (x * x) (y * y) x y h2 hxy (by omega) (by omega)
-  have hx3 : x * x * x = x ^ 3 := by ring
-  have hy3 : y * y * y = y ^ 3 := by ring
+  have hx3 : x * x * x = x³ := by ring
+  have hy3 : y * y * y = y³ := by ring
   linarith
 
-+ nat.le_of_cube_le_cube (x y : ℕ) (h : x ^ 3 ≤ y ^ 3) : x ≤ y
++ nat.le_of_cube_le_cube (x y : ℕ) (h : x³ ≤ y³) : x ≤ y
   by_contra hgt
   have hc := nat.cube_le_cube (y + 1) x (by omega)
-  have hexp : (y + 1) ^ 3 = y ^ 3 + 3 * y ^ 2 + 3 * y + 1 := by ring
-  have hy2 : 0 ≤ y ^ 2 := by positivity
+  have hexp : (y + 1)³ = y³ + 3y² + 3y + 1 := by ring
+  have hy2 : 0 ≤ y² := by positivity
   linarith
 
 + nat.div_le_of_mul_le (p q1 q2 : ℕ) (hp : 0 < p) (h : p * q1 ≤ p * q2) : q1 ≤ q2
@@ -1558,7 +1558,7 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
   · simp
 
 -- THEOREM 4A (EULER'S COMPLETE n = 3 FERMAT THEOREM — 0 CUSTOM AXIOMS!):
-+ flt.exp_three (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) : x ^ 3 + y ^ 3 ≠ z ^ 3
++ flt.exp_three (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) : x³ + y³ ≠ z³
   intro heq_init
   obtain ⟨z0, hz0P, hz0_min⟩ := nat.exists_least fermat3_at ⟨z, ⟨x, y, hx, hy, heq_init⟩⟩
   unfold fermat3_at at hz0P
@@ -1568,7 +1568,7 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
   have hz0_pos : 0 < z0
     by_contra h0; have hzz : z0 = 0 := by omega
     rw [hzz] at habz
-    have ha3 := pow_pos.nat a 3 ha; have h03 : 0 ^ 3 = 0 := by decide; rw [h03] at habz; omega
+    have ha3 := pow_pos.nat a 3 ha; have h03 : 0³ = 0 := by decide; rw [h03] at habz; omega
   have hcop_ab : nat.coprime_primes a b
     unfold nat.coprime_primes
     intro p hp hboth
@@ -1576,9 +1576,9 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
     have hp2 : 2 ≤ p := hp.1
     obtain ⟨a1, ha1⟩ := (dvd.iff_exists p a (by omega)).mp hpa
     obtain ⟨b1, hb1⟩ := (dvd.iff_exists p b (by omega)).mp hpb
-    have hp_z3 : p ∣ (z0 ^ 3)
+    have hp_z3 : p ∣ (z0³)
       rw [← habz]
-      exact (dvd.iff_exists p (a ^ 3 + b ^ 3) (by omega)).mpr ⟨p ^ 2 * (a1 ^ 3 + b1 ^ 3), by rw [ha1, hb1]; ring⟩
+      exact (dvd.iff_exists p (a³ + b³) (by omega)).mpr ⟨p ^ 2 * (a1³ + b1³), by rw [ha1, hb1]; ring⟩
     have hp_z : p ∣ z0 := prime_dvd_of_dvd_pow.nat p z0 3 (is_prime_nat.to_prime p hp) hp_z3
     obtain ⟨z1, hz1⟩ := (dvd.iff_exists p z0 (by omega)).mp hp_z
     have hz1_pos : 0 < z1 := by by_contra h0; have hz : z1 = 0 := by omega; rw [hz] at hz1; omega
@@ -1589,10 +1589,10 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
     unfold fermat3_at
     have ha1_pos : 0 < a1 := by by_contra h0; have hz : a1 = 0 := by omega; rw [hz] at ha1; omega
     have hb1_pos : 0 < b1 := by by_contra h0; have hz : b1 = 0 := by omega; rw [hz] at hb1; omega
-    have heq1 : a1 ^ 3 + b1 ^ 3 = z1 ^ 3
-      apply nat.mul_cancel_left_pos (p ^ 3) (a1 ^ 3 + b1 ^ 3) (z1 ^ 3) (pow_pos.nat p 3 (by omega))
-      have hl : p ^ 3 * (a1 ^ 3 + b1 ^ 3) = a ^ 3 + b ^ 3 := by rw [ha1, hb1]; ring
-      have hr : p ^ 3 * z1 ^ 3 = z0 ^ 3 := by rw [hz1]; ring
+    have heq1 : a1³ + b1³ = z1³
+      apply nat.mul_cancel_left_pos (p³) (a1³ + b1³) (z1³) (pow_pos.nat p 3 (by omega))
+      have hl : p³ * (a1³ + b1³) = a³ + b³ := by rw [ha1, hb1]; ring
+      have hr : p³ * z1³ = z0³ := by rw [hz1]; ring
       rw [hl, hr, habz]
     exact ⟨a1, b1, ha1_pos, hb1_pos, heq1⟩
   -- Step 2: Modulo 9 forces 3 | a or 3 | b or 3 | z0!
@@ -1604,8 +1604,8 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
       intro h; apply hnone; right; left; exact h
     have hnz : z0 % 3 ≠ 0
       intro h; apply hnone; right; right; exact h
-    have hsum9 : (a ^ 3 + b ^ 3) % 9 = (z0 ^ 3) % 9 := by rw [habz]
-    rw [add_mod.nat (a ^ 3) (b ^ 3) 9] at hsum9
+    have hsum9 : (a³ + b³) % 9 = (z0³) % 9 := by rw [habz]
+    rw [add_mod.nat (a³) (b³) 9] at hsum9
     obtain ha1 | ha8 := nat.cube_mod9_of_not_div3 a hna
     · obtain hb1 | hb8 := nat.cube_mod9_of_not_div3 b hnb
       · obtain hz1 | hz8 := nat.cube_mod9_of_not_div3 z0 hnz
@@ -1636,37 +1636,37 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
         intro h
         obtain ⟨qa, hqa⟩ := (dvd.iff_exists 3 a (by decide)).mp h3a
         obtain ⟨qz, hqz⟩ := (dvd.iff_exists 3 z0 (by decide)).mp h
-        have h3_b3 : 3 ∣ (b ^ 3)
-          have hb3 : b ^ 3 = z0 ^ 3 - a ^ 3 := by omega
+        have h3_b3 : 3 ∣ (b³)
+          have hb3 : b³ = z0³ - a³ := by omega
           have h1 : qa ≤ qz := nat.div_le_of_mul_le 3 qa qz (by decide) (by rw [← hqa, ← hqz]; exact ha_le_z0)
           have hle := nat.cube_le_cube qa qz h1
-          have hfac : z0 ^ 3 - a ^ 3 = 3 * (9 * (qz ^ 3 - qa ^ 3))
+          have hfac : z0³ - a³ = 3 * (9 * (qz ^ 3 - qa ^ 3))
             have he : (qz ^ 3 - qa ^ 3) + qa ^ 3 = qz ^ 3 := by omega
-            have hadd : 3 * (9 * (qz ^ 3 - qa ^ 3)) + (3 * qa) ^ 3 = (3 * qz) ^ 3
-              calc 3 * (9 * (qz ^ 3 - qa ^ 3)) + (3 * qa) ^ 3 = 27 * ((qz ^ 3 - qa ^ 3) + qa ^ 3) := by ring
+            have hadd : 3 * (9 * (qz ^ 3 - qa ^ 3)) + (3 * qa)³ = (3 * qz)³
+              calc 3 * (9 * (qz ^ 3 - qa ^ 3)) + (3 * qa)³ = 27 * ((qz ^ 3 - qa ^ 3) + qa ^ 3) := by ring
                 _ = 27 * qz ^ 3 := by rw [he]
-                _ = (3 * qz) ^ 3 := by ring
+                _ = (3 * qz)³ := by ring
             rw [← hqa, ← hqz] at hadd; omega
           rw [hb3]
-          exact (dvd.iff_exists 3 (z0 ^ 3 - a ^ 3) (by decide)).mpr ⟨9 * (qz ^ 3 - qa ^ 3), hfac⟩
+          exact (dvd.iff_exists 3 (z0³ - a³) (by decide)).mpr ⟨9 * (qz ^ 3 - qa ^ 3), hfac⟩
         exact h3nb (prime_dvd_of_dvd_pow.nat 3 b 3 (is_prime_nat.to_prime 3 h3p) h3_b3)
       have hcop_bz : nat.coprime_primes b z0
         unfold nat.coprime_primes; intro p hp hboth; obtain ⟨hpb, hpz⟩ := hboth
         obtain ⟨qb, hqb⟩ := (dvd.iff_exists p b (by linarith [hp.1])).mp hpb
         obtain ⟨qz, hqz⟩ := (dvd.iff_exists p z0 (by linarith [hp.1])).mp hpz
-        have hpa3 : p ∣ (a ^ 3)
-          have ha3 : a ^ 3 = z0 ^ 3 - b ^ 3 := by omega
+        have hpa3 : p ∣ (a³)
+          have ha3 : a³ = z0³ - b³ := by omega
           have h1 : qb ≤ qz := nat.div_le_of_mul_le p qb qz (by linarith [hp.1]) (by rw [← hqb, ← hqz]; exact hb_le_z0)
           have hle := nat.cube_le_cube qb qz h1
-          have hfac : z0 ^ 3 - b ^ 3 = p * (p ^ 2 * (qz ^ 3 - qb ^ 3))
+          have hfac : z0³ - b³ = p * (p² * (qz ^ 3 - qb ^ 3))
             have he : (qz ^ 3 - qb ^ 3) + qb ^ 3 = qz ^ 3 := by omega
-            have hadd : p * (p ^ 2 * (qz ^ 3 - qb ^ 3)) + (p * qb) ^ 3 = (p * qz) ^ 3
-              calc p * (p ^ 2 * (qz ^ 3 - qb ^ 3)) + (p * qb) ^ 3 = p ^ 3 * ((qz ^ 3 - qb ^ 3) + qb ^ 3) := by ring
-                _ = p ^ 3 * qz ^ 3 := by rw [he]
-                _ = (p * qz) ^ 3 := by ring
+            have hadd : p * (p² * (qz ^ 3 - qb ^ 3)) + (p * qb)³ = (p * qz)³
+              calc p * (p² * (qz ^ 3 - qb ^ 3)) + (p * qb)³ = p³ * ((qz ^ 3 - qb ^ 3) + qb ^ 3) := by ring
+                _ = p³ * qz ^ 3 := by rw [he]
+                _ = (p * qz)³ := by ring
             rw [← hqb, ← hqz] at hadd; omega
           rw [ha3]
-          exact (dvd.iff_exists p (z0 ^ 3 - b ^ 3) (by linarith [hp.1])).mpr ⟨p ^ 2 * (qz ^ 3 - qb ^ 3), hfac⟩
+          exact (dvd.iff_exists p (z0³ - b³) (by linarith [hp.1])).mpr ⟨p ^ 2 * (qz ^ 3 - qb ^ 3), hfac⟩
         exact hcop_ab_u p hp ⟨prime_dvd_of_dvd_pow.nat p a 3 (is_prime_nat.to_prime p hp) hpa3, hpb⟩
       have hce : eis.coprime (eis.of_int (b : ℤ)) (eis.neg (eis.of_int (z0 : ℤ)))
         have hcbz := eis.coprime_of_nat_coprime b z0 hb hz0_pos hcop_bz
@@ -1698,11 +1698,11 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
       have heq_e : eis.add (eis.add (eis.cube (eis.of_int (b : ℤ))) (eis.cube (eis.neg (eis.of_int (z0 : ℤ))))) (eis.mul (eis.of_int 1) (eis.cube (eis.of_int (a : ℤ)))) = eis.zero
         apply eis.ext
         · unfold eis.add eis.cube eis.mul eis.neg eis.of_int eis.zero; simp
-          have hc : ((a ^ 3 + b ^ 3 : ℕ) : ℤ) = ((z0 ^ 3 : ℕ) : ℤ) := by rw [habz]
+          have hc : ((a³ + b³ : ℕ) : ℤ) = ((z0³ : ℕ) : ℤ) := by rw [habz]
           rw [cast_add.int, cast_pow.int a 3, cast_pow.int b 3, cast_pow.int z0 3] at hc
-          have p1 : (b : ℤ) * ((b : ℤ) * (b : ℤ)) = (b : ℤ) ^ 3 := by ring
-          have p2 : -(z0 : ℤ) * (-(z0 : ℤ) * -(z0 : ℤ)) = -((z0 : ℤ) ^ 3) := by ring
-          have p3 : (a : ℤ) * ((a : ℤ) * (a : ℤ)) = (a : ℤ) ^ 3 := by ring
+          have p1 : (b : ℤ) * ((b : ℤ) * (b : ℤ)) = (b : ℤ)³ := by ring
+          have p2 : -(z0 : ℤ) * (-(z0 : ℤ) * -(z0 : ℤ)) = -((z0 : ℤ)³) := by ring
+          have p3 : (a : ℤ) * ((a : ℤ) * (a : ℤ)) = (a : ℤ)³ := by ring
           linarith
         · unfold eis.add eis.cube eis.mul eis.neg eis.of_int eis.zero; simp
       have hs1 : (1 : ℤ) = 1 ∨ (1 : ℤ) = -1 := by left; decide
@@ -1714,37 +1714,37 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
         intro h
         obtain ⟨qb, hqb⟩ := (dvd.iff_exists 3 b (by decide)).mp h3b
         obtain ⟨qz, hqz⟩ := (dvd.iff_exists 3 z0 (by decide)).mp h
-        have h3_a3 : 3 ∣ (a ^ 3)
-          have ha3 : a ^ 3 = z0 ^ 3 - b ^ 3 := by omega
+        have h3_a3 : 3 ∣ (a³)
+          have ha3 : a³ = z0³ - b³ := by omega
           have h1 : qb ≤ qz := nat.div_le_of_mul_le 3 qb qz (by decide) (by rw [← hqb, ← hqz]; exact hb_le_z0)
           have hle := nat.cube_le_cube qb qz h1
-          have hfac : z0 ^ 3 - b ^ 3 = 3 * (9 * (qz ^ 3 - qb ^ 3))
+          have hfac : z0³ - b³ = 3 * (9 * (qz ^ 3 - qb ^ 3))
             have he : (qz ^ 3 - qb ^ 3) + qb ^ 3 = qz ^ 3 := by omega
-            have hadd : 3 * (9 * (qz ^ 3 - qb ^ 3)) + (3 * qb) ^ 3 = (3 * qz) ^ 3
-              calc 3 * (9 * (qz ^ 3 - qb ^ 3)) + (3 * qb) ^ 3 = 27 * ((qz ^ 3 - qb ^ 3) + qb ^ 3) := by ring
+            have hadd : 3 * (9 * (qz ^ 3 - qb ^ 3)) + (3 * qb)³ = (3 * qz)³
+              calc 3 * (9 * (qz ^ 3 - qb ^ 3)) + (3 * qb)³ = 27 * ((qz ^ 3 - qb ^ 3) + qb ^ 3) := by ring
                 _ = 27 * qz ^ 3 := by rw [he]
-                _ = (3 * qz) ^ 3 := by ring
+                _ = (3 * qz)³ := by ring
             rw [← hqb, ← hqz] at hadd; omega
           rw [ha3]
-          exact (dvd.iff_exists 3 (z0 ^ 3 - b ^ 3) (by decide)).mpr ⟨9 * (qz ^ 3 - qb ^ 3), hfac⟩
+          exact (dvd.iff_exists 3 (z0³ - b³) (by decide)).mpr ⟨9 * (qz ^ 3 - qb ^ 3), hfac⟩
         exact h3na (prime_dvd_of_dvd_pow.nat 3 a 3 (is_prime_nat.to_prime 3 h3p) h3_a3)
       have hcop_az : nat.coprime_primes a z0
         unfold nat.coprime_primes; intro p hp hboth; obtain ⟨hpa, hpz⟩ := hboth
         obtain ⟨qa, hqa⟩ := (dvd.iff_exists p a (by linarith [hp.1])).mp hpa
         obtain ⟨qz, hqz⟩ := (dvd.iff_exists p z0 (by linarith [hp.1])).mp hpz
-        have hpb3 : p ∣ (b ^ 3)
-          have hb3 : b ^ 3 = z0 ^ 3 - a ^ 3 := by omega
+        have hpb3 : p ∣ (b³)
+          have hb3 : b³ = z0³ - a³ := by omega
           have h1 : qa ≤ qz := nat.div_le_of_mul_le p qa qz (by linarith [hp.1]) (by rw [← hqa, ← hqz]; exact ha_le_z0)
           have hle := nat.cube_le_cube qa qz h1
-          have hfac : z0 ^ 3 - a ^ 3 = p * (p ^ 2 * (qz ^ 3 - qa ^ 3))
+          have hfac : z0³ - a³ = p * (p² * (qz ^ 3 - qa ^ 3))
             have he : (qz ^ 3 - qa ^ 3) + qa ^ 3 = qz ^ 3 := by omega
-            have hadd : p * (p ^ 2 * (qz ^ 3 - qa ^ 3)) + (p * qa) ^ 3 = (p * qz) ^ 3
-              calc p * (p ^ 2 * (qz ^ 3 - qa ^ 3)) + (p * qa) ^ 3 = p ^ 3 * ((qz ^ 3 - qa ^ 3) + qa ^ 3) := by ring
-                _ = p ^ 3 * qz ^ 3 := by rw [he]
-                _ = (p * qz) ^ 3 := by ring
+            have hadd : p * (p² * (qz ^ 3 - qa ^ 3)) + (p * qa)³ = (p * qz)³
+              calc p * (p² * (qz ^ 3 - qa ^ 3)) + (p * qa)³ = p³ * ((qz ^ 3 - qa ^ 3) + qa ^ 3) := by ring
+                _ = p³ * qz ^ 3 := by rw [he]
+                _ = (p * qz)³ := by ring
             rw [← hqa, ← hqz] at hadd; omega
           rw [hb3]
-          exact (dvd.iff_exists p (z0 ^ 3 - a ^ 3) (by linarith [hp.1])).mpr ⟨p ^ 2 * (qz ^ 3 - qa ^ 3), hfac⟩
+          exact (dvd.iff_exists p (z0³ - a³) (by linarith [hp.1])).mpr ⟨p ^ 2 * (qz ^ 3 - qa ^ 3), hfac⟩
         exact hcop_ab_u p hp ⟨hpa, prime_dvd_of_dvd_pow.nat p b 3 (is_prime_nat.to_prime p hp) hpb3⟩
       have hce : eis.coprime (eis.of_int (a : ℤ)) (eis.neg (eis.of_int (z0 : ℤ)))
         have hcaz := eis.coprime_of_nat_coprime a z0 ha hz0_pos hcop_az
@@ -1776,11 +1776,11 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
       have heq_e : eis.add (eis.add (eis.cube (eis.of_int (a : ℤ))) (eis.cube (eis.neg (eis.of_int (z0 : ℤ))))) (eis.mul (eis.of_int 1) (eis.cube (eis.of_int (b : ℤ)))) = eis.zero
         apply eis.ext
         · unfold eis.add eis.cube eis.mul eis.neg eis.of_int eis.zero; simp
-          have hc : ((a ^ 3 + b ^ 3 : ℕ) : ℤ) = ((z0 ^ 3 : ℕ) : ℤ) := by rw [habz]
+          have hc : ((a³ + b³ : ℕ) : ℤ) = ((z0³ : ℕ) : ℤ) := by rw [habz]
           rw [cast_add.int, cast_pow.int a 3, cast_pow.int b 3, cast_pow.int z0 3] at hc
-          have p1 : (a : ℤ) * ((a : ℤ) * (a : ℤ)) = (a : ℤ) ^ 3 := by ring
-          have p2 : -(z0 : ℤ) * (-(z0 : ℤ) * -(z0 : ℤ)) = -((z0 : ℤ) ^ 3) := by ring
-          have p3 : (b : ℤ) * ((b : ℤ) * (b : ℤ)) = (b : ℤ) ^ 3 := by ring
+          have p1 : (a : ℤ) * ((a : ℤ) * (a : ℤ)) = (a : ℤ)³ := by ring
+          have p2 : -(z0 : ℤ) * (-(z0 : ℤ) * -(z0 : ℤ)) = -((z0 : ℤ)³) := by ring
+          have p3 : (b : ℤ) * ((b : ℤ) * (b : ℤ)) = (b : ℤ)³ := by ring
           linarith
         · unfold eis.add eis.cube eis.mul eis.neg eis.of_int eis.zero; simp
       have hs1 : (1 : ℤ) = 1 ∨ (1 : ℤ) = -1 := by left; decide
@@ -1790,37 +1790,37 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
         intro h
         obtain ⟨qa, hqa⟩ := (dvd.iff_exists 3 a (by decide)).mp h
         obtain ⟨qz, hqz⟩ := (dvd.iff_exists 3 z0 (by decide)).mp h3z
-        have h3_b3 : 3 ∣ (b ^ 3)
-          have hb3 : b ^ 3 = z0 ^ 3 - a ^ 3 := by omega
+        have h3_b3 : 3 ∣ (b³)
+          have hb3 : b³ = z0³ - a³ := by omega
           have h1 : qa ≤ qz := nat.div_le_of_mul_le 3 qa qz (by decide) (by rw [← hqa, ← hqz]; exact ha_le_z0)
           have hle := nat.cube_le_cube qa qz h1
-          have hfac : z0 ^ 3 - a ^ 3 = 3 * (9 * (qz ^ 3 - qa ^ 3))
+          have hfac : z0³ - a³ = 3 * (9 * (qz ^ 3 - qa ^ 3))
             have he : (qz ^ 3 - qa ^ 3) + qa ^ 3 = qz ^ 3 := by omega
-            have hadd : 3 * (9 * (qz ^ 3 - qa ^ 3)) + (3 * qa) ^ 3 = (3 * qz) ^ 3
-              calc 3 * (9 * (qz ^ 3 - qa ^ 3)) + (3 * qa) ^ 3 = 27 * ((qz ^ 3 - qa ^ 3) + qa ^ 3) := by ring
+            have hadd : 3 * (9 * (qz ^ 3 - qa ^ 3)) + (3 * qa)³ = (3 * qz)³
+              calc 3 * (9 * (qz ^ 3 - qa ^ 3)) + (3 * qa)³ = 27 * ((qz ^ 3 - qa ^ 3) + qa ^ 3) := by ring
                 _ = 27 * qz ^ 3 := by rw [he]
-                _ = (3 * qz) ^ 3 := by ring
+                _ = (3 * qz)³ := by ring
             rw [← hqa, ← hqz] at hadd; omega
           rw [hb3]
-          exact (dvd.iff_exists 3 (z0 ^ 3 - a ^ 3) (by decide)).mpr ⟨9 * (qz ^ 3 - qa ^ 3), hfac⟩
+          exact (dvd.iff_exists 3 (z0³ - a³) (by decide)).mpr ⟨9 * (qz ^ 3 - qa ^ 3), hfac⟩
         exact hcop_ab_u 3 h3p ⟨h, prime_dvd_of_dvd_pow.nat 3 b 3 (is_prime_nat.to_prime 3 h3p) h3_b3⟩
       have h3nb : b % 3 ≠ 0
         intro h
         obtain ⟨qb, hqb⟩ := (dvd.iff_exists 3 b (by decide)).mp h
         obtain ⟨qz, hqz⟩ := (dvd.iff_exists 3 z0 (by decide)).mp h3z
-        have h3_a3 : 3 ∣ (a ^ 3)
-          have ha3 : a ^ 3 = z0 ^ 3 - b ^ 3 := by omega
+        have h3_a3 : 3 ∣ (a³)
+          have ha3 : a³ = z0³ - b³ := by omega
           have h1 : qb ≤ qz := nat.div_le_of_mul_le 3 qb qz (by decide) (by rw [← hqb, ← hqz]; exact hb_le_z0)
           have hle := nat.cube_le_cube qb qz h1
-          have hfac : z0 ^ 3 - b ^ 3 = 3 * (9 * (qz ^ 3 - qb ^ 3))
+          have hfac : z0³ - b³ = 3 * (9 * (qz ^ 3 - qb ^ 3))
             have he : (qz ^ 3 - qb ^ 3) + qb ^ 3 = qz ^ 3 := by omega
-            have hadd : 3 * (9 * (qz ^ 3 - qb ^ 3)) + (3 * qb) ^ 3 = (3 * qz) ^ 3
-              calc 3 * (9 * (qz ^ 3 - qb ^ 3)) + (3 * qb) ^ 3 = 27 * ((qz ^ 3 - qb ^ 3) + qb ^ 3) := by ring
+            have hadd : 3 * (9 * (qz ^ 3 - qb ^ 3)) + (3 * qb)³ = (3 * qz)³
+              calc 3 * (9 * (qz ^ 3 - qb ^ 3)) + (3 * qb)³ = 27 * ((qz ^ 3 - qb ^ 3) + qb ^ 3) := by ring
                 _ = 27 * qz ^ 3 := by rw [he]
-                _ = (3 * qz) ^ 3 := by ring
+                _ = (3 * qz)³ := by ring
             rw [← hqb, ← hqz] at hadd; omega
           rw [ha3]
-          exact (dvd.iff_exists 3 (z0 ^ 3 - b ^ 3) (by decide)).mpr ⟨9 * (qz ^ 3 - qb ^ 3), hfac⟩
+          exact (dvd.iff_exists 3 (z0³ - b³) (by decide)).mpr ⟨9 * (qz ^ 3 - qb ^ 3), hfac⟩
         exact hcop_ab_u 3 h3p ⟨prime_dvd_of_dvd_pow.nat 3 a 3 (is_prime_nat.to_prime 3 h3p) h3_a3, h⟩
       have hn_a : ¬ eis.dvd eis.lam (eis.of_int (a : ℤ))
         intro hc; have hm := (eis.lam_dvd_iff (eis.of_int (a : ℤ))).mp hc
@@ -1835,11 +1835,11 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
       have heq_e : eis.add (eis.add (eis.cube (eis.of_int (a : ℤ))) (eis.cube (eis.of_int (b : ℤ)))) (eis.mul (eis.of_int (-1)) (eis.cube (eis.of_int (z0 : ℤ)))) = eis.zero
         apply eis.ext
         · unfold eis.add eis.cube eis.mul eis.of_int eis.zero; simp
-          have hc : ((a ^ 3 + b ^ 3 : ℕ) : ℤ) = ((z0 ^ 3 : ℕ) : ℤ) := by rw [habz]
+          have hc : ((a³ + b³ : ℕ) : ℤ) = ((z0³ : ℕ) : ℤ) := by rw [habz]
           rw [cast_add.int, cast_pow.int a 3, cast_pow.int b 3, cast_pow.int z0 3] at hc
-          have p1 : (a : ℤ) * ((a : ℤ) * (a : ℤ)) = (a : ℤ) ^ 3 := by ring
-          have p2 : (b : ℤ) * ((b : ℤ) * (b : ℤ)) = (b : ℤ) ^ 3 := by ring
-          have p3 : (z0 : ℤ) * ((z0 : ℤ) * (z0 : ℤ)) = (z0 : ℤ) ^ 3 := by ring
+          have p1 : (a : ℤ) * ((a : ℤ) * (a : ℤ)) = (a : ℤ)³ := by ring
+          have p2 : (b : ℤ) * ((b : ℤ) * (b : ℤ)) = (b : ℤ)³ := by ring
+          have p3 : (z0 : ℤ) * ((z0 : ℤ) * (z0 : ℤ)) = (z0 : ℤ)³ := by ring
           linarith
         · unfold eis.add eis.cube eis.mul eis.of_int eis.zero; simp
       have hsm1 : (-1 : ℤ) = 1 ∨ (-1 : ℤ) = -1 := by right; decide
@@ -1851,8 +1851,8 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
   have hsp3 := vp.spec 3 C_nat (by decide) hC_pos
   rw [← hk_def] at hsp3
   have hk_ge1 : 1 ≤ k
-    have h31 : 3 ^ 1 = 3 := by decide
-    have hd3_pow : 3 ^ 1 ∣ C_nat := by rw [h31]; exact hC_div3
+    have h31 : 3¹ = 3 := by decide
+    have hd3_pow : 3¹ ∣ C_nat := by rw [h31]; exact hC_div3
     rw [hk_def]; exact (vp.le_iff_pow_dvd 3 C_nat 1 (by decide) hC_pos).mpr hd3_pow
   obtain ⟨C0, hC0⟩ := (dvd.iff_exists (3 ^ k) C_nat (pow_pos.nat 3 k (by decide))).mp hsp3.1
   have hC0_ndiv3 : C0 % 3 ≠ 0
@@ -1867,7 +1867,7 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
     have hc3 := cast_mod.int C0 3; have h3c : ((3 : ℕ) : ℤ) = 3 := by decide
     rw [h3c, hm] at hc3; exact hC0_ndiv3 ((cast_inj.int (C0 % 3) 0).mp hc3)
   have h3_cube_pow : ∀ j : ℕ, ∃ sj : ℤ, (sj = 1 ∨ sj = -1) ∧
-      eis.cube (eis.of_int ((3 ^ j : ℕ) : ℤ)) = eis.mul (eis.of_int sj) (eis.pow (eis.cube eis.lam) (2 * j))
+      eis.cube (eis.of_int ((3 ^ j : ℕ) : ℤ)) = eis.mul (eis.of_int sj) (eis.pow (eis.cube eis.lam) (2j))
     intro j; induction j with r ihr
     · exact ⟨1, by left; decide, by decide⟩
     · obtain ⟨sr, hsr, her⟩ := ihr
@@ -1878,13 +1878,13 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
         rw [succ_eq_add_one.nat, pow_succ.nat, cast_mul.int]
         have h3z : ((3 : ℕ) : ℤ) = 3 := by decide
         rw [h3z, eis.of_int_mul ((3 ^ r : ℕ) : ℤ) 3]
-        have he2 : 2 * (r + 1) = (2 * r + 1) + 1 := by omega
-        have hp_a : eis.pow (eis.cube eis.lam) ((2 * r + 1) + 1) = eis.mul (eis.pow (eis.cube eis.lam) (2 * r + 1)) (eis.cube eis.lam) := by simp [eis.pow]
-        have hp_b : eis.pow (eis.cube eis.lam) (2 * r + 1) = eis.mul (eis.pow (eis.cube eis.lam) (2 * r)) (eis.cube eis.lam) := by simp [eis.pow]
+        have he2 : 2 * (r + 1) = (2r + 1) + 1 := by omega
+        have hp_a : eis.pow (eis.cube eis.lam) ((2r + 1) + 1) = eis.mul (eis.pow (eis.cube eis.lam) (2r + 1)) (eis.cube eis.lam) := by simp [eis.pow]
+        have hp_b : eis.pow (eis.cube eis.lam) (2r + 1) = eis.mul (eis.pow (eis.cube eis.lam) (2r)) (eis.cube eis.lam) := by simp [eis.pow]
         have hc27 : eis.cube (eis.of_int 3) = Eisenstein.mk 27 0 := by decide
         have hlam6 : eis.mul (eis.cube eis.lam) (eis.cube eis.lam) = Eisenstein.mk (-27) 0 := by decide
         rw [← he2] at hp_a
-        rw [hp_b, eis.mul_assoc (eis.pow (eis.cube eis.lam) (2 * r)) (eis.cube eis.lam) (eis.cube eis.lam), hlam6] at hp_a
+        rw [hp_b, eis.mul_assoc (eis.pow (eis.cube eis.lam) (2r)) (eis.cube eis.lam) (eis.cube eis.lam), hlam6] at hp_a
         rw [eis.cube_mul, her, hp_a, hc27]
         unfold eis.of_int
         apply eis.ext <;> (simp only [eis.mul_a, eis.mul_b]; simp; ring)
@@ -1900,16 +1900,16 @@ instance eis_domain    : IntegralDomain Eisenstein := IntegralDomain.mk eis.zero
     · obtain hk1 | hkm1 := hsk
       · rw [hcm1, hk1]; ring
       · rw [hcm1, hkm1]; ring
-  have hfinal_eq : eis.add (eis.add (eis.cube A) (eis.cube B)) (eis.mul u_fin (eis.mul (eis.pow (eis.cube eis.lam) (2 * k)) (eis.cube (eis.of_int (C0 : ℤ))))) = eis.zero
+  have hfinal_eq : eis.add (eis.add (eis.cube A) (eis.cube B)) (eis.mul u_fin (eis.mul (eis.pow (eis.cube eis.lam) (2k)) (eis.cube (eis.of_int (C0 : ℤ))))) = eis.zero
     have hC_cast : eis.of_int (C_nat : ℤ) = eis.mul (eis.of_int ((3 ^ k : ℕ) : ℤ)) (eis.of_int (C0 : ℤ))
       rw [hC0, cast_mul.int, eis.of_int_mul ((3 ^ k : ℕ) : ℤ) (C0 : ℤ)]
     rw [hC_cast, eis.cube_mul, h3k_eq] at heq_ABC
-    have hassoc : eis.mul (eis.of_int sC) (eis.mul (eis.mul (eis.of_int sk) (eis.pow (eis.cube eis.lam) (2 * k))) (eis.cube (eis.of_int (C0 : ℤ)))) =
-        eis.mul u_fin (eis.mul (eis.pow (eis.cube eis.lam) (2 * k)) (eis.cube (eis.of_int (C0 : ℤ))))
+    have hassoc : eis.mul (eis.of_int sC) (eis.mul (eis.mul (eis.of_int sk) (eis.pow (eis.cube eis.lam) (2k))) (eis.cube (eis.of_int (C0 : ℤ)))) =
+        eis.mul u_fin (eis.mul (eis.pow (eis.cube eis.lam) (2k)) (eis.cube (eis.of_int (C0 : ℤ))))
       rw [hufin_def]; apply eis.ext <;> (unfold eis.mul eis.of_int; simp; ring)
     rw [hassoc] at heq_ABC
     exact heq_ABC
-  exact eis.gauss_lambda_descent (2 * k) (by omega) A B (eis.of_int (C0 : ℤ)) u_fin hnu_fin hcop_AB hnA hnB hnC0 hfinal_eq
+  exact eis.gauss_lambda_descent (2k) (by omega) A B (eis.of_int (C0 : ℤ)) u_fin hnu_fin hcop_AB hnA hnB hnC0 hfinal_eq
 
 -- COROLLARY 4B (ALL-EXPONENT REDUCTION TO PRIMES p >= 5 — 0 CUSTOM AXIOMS!):
 -- Combining `flt.exp_three` and `flt.exp_four` reduces Fermat's Last Theorem for ALL n >= 3

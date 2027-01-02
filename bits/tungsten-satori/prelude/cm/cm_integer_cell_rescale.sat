@@ -19,7 +19,7 @@ import cm.cm_short_basis_constants
 
 + csbe.field_cost (d N m : ℕ) (H : ℝ) (big : 10000≤H) (dim : (m:ℝ)≤H)
     (hd : (d:ℝ)≤H) (hn : (N:ℝ)≤H) :
-    ((m:ℝ)*(5*csbk.Bd d N))^(2*euler_totient N*m)≤(H^4000)^(euler_totient N*m)
+    ((m:ℝ)*(5*csbk.Bd d N))^(2*euler_totient N*m)≤(H⁴⁰⁰⁰)^(euler_totient N*m)
   have f : euler_totient N≤N
     have h : ∀ j<N, (if zmod.is_unit N j then 1 else 0)≤(1:ℕ)
       intro j hj; by_cases u : zmod.is_unit N j
@@ -32,12 +32,12 @@ import cm.cm_short_basis_constants
   have pm := cast_nonneg.real m
   have x := (cast_le.real _ _).mpr f
   have a : 0≤5*csbk.Bd d N := by unfold csbk.Bd; nlinarith
-  have b : 5*csbk.Bd d N≤H^3
+  have b : 5*csbk.Bd d N≤H³
     have h := mul_le_mul.real (d:ℝ) H (euler_totient N:ℝ) H hd (by linarith) pf (by linarith)
-    have p := mul_nonneg.real (H-10000) (H^2) (by linarith) (by nlinarith)
+    have p := mul_nonneg.real (H-10000) (H²) (by linarith) (by nlinarith)
     unfold csbk.Bd; nlinarith
   have u := mul_le_mul.real _ _ _ _ dim b a (by linarith)
-  have e : (m:ℝ)*(5*csbk.Bd d N)≤H^4 := by nlinarith
+  have e : (m:ℝ)*(5*csbk.Bd d N)≤H⁴ := by nlinarith
   have bound := pow_le_pow_left.real _ _ (2*euler_totient N*m) (mul_nonneg.real _ _ pm a) e
   rw [←pow_mul.real] at bound ⊢
   exact le_trans.real _ _ _ bound (pow_le_pow_right.real H (4*(2*euler_totient N*m)) (4000*(euler_totient N*m)) (by linarith) (by nlinarith))

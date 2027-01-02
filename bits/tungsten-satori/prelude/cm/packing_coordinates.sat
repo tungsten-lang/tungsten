@@ -45,20 +45,20 @@ structure RuleChart α :=
   linarith
 
 + RuleChart.base (U : RuleChart α) (N : ℕ) (β : ℝ) (C D : α → Prop) (E : α → α → Prop)
-    (s : box_seminorm U.d U.p) (dim : U.d≤2*N) (beta : 2400≤β)
-    (rad : ∀ x, C x → D x → 1≤U.size x ∧ U.size x≤2*β)
-    (test : ∀ x y, C x → D x → C y → D y → U.dist x y*U.size x*(200*β^5)<1 → E x y) :
-    rule_packing C D E (β^(16*N))
+    (s : box_seminorm U.d U.p) (dim : U.d≤2N) (beta : 2400≤β)
+    (rad : ∀ x, C x → D x → 1≤U.size x ∧ U.size x≤2β)
+    (test : ∀ x y, C x → D x → C y → D y → U.dist x y*U.size x*(200β⁵)<1 → E x y) :
+    rule_packing C D E (β^(16N))
   apply rule_packing.base C D E U.d N β U.p s U.v dim beta (fun x c d => (rad x c d).2)
   intro x y c d cy dy near
   have r := rad x c d
-  have h : 0<200*β^5 := by linarith [one_le_pow.real β 5 (by linarith)]
-  exact test x y c d cy dy (RuleChart.test (2*β) (200*β^5) (U.size x) (U.dist x y) (by linarith) h (by linarith [r.1]) r.2 near)
+  have h : 0<200β⁵ := by linarith [one_le_pow.real β 5 (by linarith)]
+  exact test x y c d cy dy (RuleChart.test (2β) (200β⁵) (U.size x) (U.dist x y) (by linarith) h (by linarith [r.1]) r.2 near)
 
 + RuleChart.shell (U : RuleChart α) (N : ℕ) (C : α → Prop) (E : α → α → Prop)
-    (s : box_seminorm U.d U.p) (dim : U.d≤2*N) (low : ∀ x, C x → 1≤U.size x)
+    (s : box_seminorm U.d U.p) (dim : U.d≤2N) (low : ∀ x, C x → 1≤U.size x)
     (test : ∀ x y, C x → C y → U.dist x y*U.size x<1 → E x y) (k : ℕ) :
-    rule_packing C (fun x => U.level x=k) E (2^(8*N+4*N*k))
+    rule_packing C (fun x => U.level x=k) E (2^(8N+4N*k))
   have bound : ∀ x, C x → U.level x=k → U.p (U.v x)≤2^(k+1)
     intro x c e; have hi := (RuleChart.layer U x (low x c)).2
     rw [e] at hi; exact le_of_lt.real _ _ hi

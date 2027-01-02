@@ -27,7 +27,7 @@ import dyadic.site_insertion
     · rw [dpg.fold,if_neg e]; exact p.1 i (by omega)
   · have e : (∑ i < n, dpg.fold n w i) = ∑ i < n, w i
       apply sum_below.congr; intro i hi; rw [dpg.fold,if_neg (by omega)]
-    have h : (∑ i < n+1+1, w i) = 2*L := p.2
+    have h : (∑ i < n+1+1, w i) = 2L := p.2
     rw [sum_below_succ,sum_below_succ] at h
     rw [sum_below_succ,e,dpg.fold,if_pos (by rfl)]; linarith
 

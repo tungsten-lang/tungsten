@@ -3,7 +3,7 @@
 import frames.graded_chart_flat_solution
 
 + cuwa.chart_lattice.flat_bound (d N L n b k h : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
-    (len : n=b+(2*k+1)) (H A U B : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H)
+    (len : n=b+(2k+1)) (H A U B : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H)
     (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
     (u : fgl.isometry (cm_field d N) (b+1) (cuwa.middle_metric b (complex.of_real (L:ℝ))) U)
     (fr : cmat.coordinate_frame (cm_field d N) b h B)

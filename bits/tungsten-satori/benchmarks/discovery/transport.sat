@@ -30,9 +30,9 @@ import weierstrass
     (torsion : WeierstrassCurve → ℕ → α) (conductor : WeierstrassCurve → ℕ)
     (semistable modular lowers : WeierstrassCurve → Prop) (irreducible : α → Prop)
     (occurs : α → ℕ → Prop)
-    (local_data : ∀ E : WeierstrassCurve, wc.disc E = 16*((a*b*c)^p)^2 →
-      wc.c4 E = 16*((a^p)^2+a^p*b^p+(b^p)^2) →
-      wc.c6 E = 32*(a^p-b^p)*(2*a^p+b^p)*(a^p+2*b^p) → semistable E ∧ lowers E)
+    (local_data : ∀ E : WeierstrassCurve, wc.disc E = 16*((a*b*c)^p)² →
+      wc.c4 E = 16*((a^p)²+a^p*b^p+(b^p)²) →
+      wc.c6 E = 32*(a^p-b^p)*(2a^p+b^p)*(a^p+2b^p) → semistable E ∧ lowers E)
     (mazur : ∀ E : WeierstrassCurve, lowers E → irreducible (torsion E p))
     (wiles : ∀ E : WeierstrassCurve, semistable E → modular E)
     (attach : ∀ E : WeierstrassCurve, modular E → occurs (torsion E p) (conductor E))

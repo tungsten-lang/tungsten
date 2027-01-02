@@ -127,8 +127,8 @@ structure seg.Term α := (n : ℕ) (body : list α) (u : ℕ) (v : ℕ)
   apply no; apply spectral.prescribe N rank (seg.read emb ap bp) (seg.read X l r)
   intro ids e pe
   by_contra bad
-  have pf : 0 < 2*F := by linarith
-  obtain ⟨m,p,hm,hp,small,cover⟩ := spectral.amplify s (seg.read X l r) e hs pe ids (1/(2*F)) (one_div_pos.real _ pf)
+  have pf : 0 < 2F := by linarith
+  obtain ⟨m,p,hm,hp,small,cover⟩ := spectral.amplify s (seg.read X l r) e hs pe ids (1/(2F)) (one_div_pos.real _ pf)
   obtain ⟨w,pw,ew⟩ := seg.monomial s m hm
   have pad := seg.pad_mon s w i
   have twice : spectral.polynomial s (fun v => p v + p v)
@@ -138,7 +138,7 @@ structure seg.Term α := (n : ℕ) (body : list α) (u : ℕ) (v : ℕ)
   refine ⟨seg.balanced w,ts,pw,rfl,valid,?_,?_⟩
   · rw [et,seg.balance s w i,ew]
     have h := mul_lt_mul_of_pos_left.real _ _ _ small pf
-    have eq : ∀ z : ℝ, 2*F*(1/(2*F)*z) = z
+    have eq : ∀ z : ℝ, 2F*(1/(2F)*z) = z
       intro z; rw [← mul_assoc.real,mul_inv_cancel.real _ (by linarith),one_mul.real]
     rw [eq] at h
     have key := mul_lt_mul_of_pos_right.real _ _ _ h (spectral.mon_pos s _ pad (seg.read X l r))

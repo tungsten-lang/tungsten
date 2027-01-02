@@ -17,7 +17,7 @@ good.each -> (name)
   th = session.theorems[name]
   if th == nil || th.hyps.size != 0 || th.tags != ["oracle:arith"]
     raise "univariate-square proof missing, open or has unexpected trust: " + name
-session.run_source("axiom false_cross_bound (a b : ℚ) : a*a+1 < 2*a\n+ marked_cross (a b : ℚ) : False := by nlinarith \[false_cross_bound a b]\n")
+session.run_source("axiom false_cross_bound (a b : ℚ) : a*a+1 < 2a\n+ marked_cross (a b : ℚ) : False := by nlinarith \[false_cross_bound a b]\n")
 th = session.theorems["marked_cross"]
 if th == nil || th.hyps.size != 0 || th.tags != ["axiom:false_cross_bound", "oracle:arith"]
   raise "univariate-square proof lost its assumption tag"

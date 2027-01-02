@@ -5,7 +5,7 @@ import rh.chebyshev_prime_interval
 
 -> cube.valid (p w n : ℕ) : Prop :=
   prime p ∧ 1000≤(p:ℝ) ∧ 3≤w ∧ ((w:ℝ)+9)*log (p:ℝ)≤(p:ℝ) ∧
-    (p:ℝ)^(2*(3*w+1))≤16*(n:ℝ)
+    (p:ℝ)^(2*(3w+1))≤16*(n:ℝ)
 
 -> cube.price (p w n : ℕ) : ℝ := (w:ℝ)*(16*(n:ℝ))*log (p:ℝ)
 -> cube.house (p w n : ℕ) : ℝ := ((w:ℝ)+2)*(16*(n:ℝ))*log (p:ℝ)
@@ -30,8 +30,8 @@ import rh.chebyshev_prime_interval
     by_contra bad
     have v := (cast_le.real w 2).mpr (by omega);rw [two] at v
     nlinarith
-  have size : (p:ℝ)^(2*(3*w+1))≤exp y
-    apply (log_le_log _ _ (pow_pos.real _ (2*(3*w+1)) pp) (exp_pos y)).mp
+  have size : (p:ℝ)^(2*(3w+1))≤exp y
+    apply (log_le_log _ _ (pow_pos.real _ (2*(3w+1)) pp) (exp_pos y)).mp
     rw [log_pow _ _ pp,cast_mul.real,cast_succ.real,cast_mul.real,two,three,log_exp];linarith
   refine ⟨p,w,⟨pr,by linarith,m,by linarith,by linarith⟩,py,logp,?_,?_,?_⟩
   · unfold cube.price;linarith [mul_le_mul_of_nonneg_left.real _ _ _ lo nn]

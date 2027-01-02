@@ -15,7 +15,7 @@ import rh.scalar_moved_contact
 
 -> az.grids (D : ρ → TaylorModule σ) (P : UnitPencil α δ) (V : δ → α)
     (i : ℕ) (T : OrbitTriple α) (B : ℝ) : Prop :=
-  ∃ a b H r S U, az.tests P V a b ∧ az.space P.U a H r (B^2) ∧
+  ∃ a b H r S U, az.tests P V a b ∧ az.space P.U a H r (B²) ∧
     az.translate P.U H a B S ∧ az.build P.U H U ∧ az.mesh D P V i T H U
 
 -> az.data (D : ρ → TaylorModule σ) (P : UnitPencil α δ) (V : δ → α)

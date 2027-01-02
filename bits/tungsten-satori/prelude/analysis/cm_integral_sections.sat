@@ -235,7 +235,7 @@ import analysis.cm_conjugate_section
         ring
 
 -- Off t + Λ a monomial of degree m is θ^m ξ^b φ^c.
-+ cis.mono_off (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m a b c : ℕ) (hm : a + 2 * b + 3 * c = m) (z : ℂ)
++ cis.mono_off (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m a b c : ℕ) (hm : a + 2b + 3c = m) (z : ℂ)
     (hz : ¬ clattice w1 w2 (complex.add z t)) :
     cm_mono w1 w2 t a1 a b c z
       = complex.mul (cpow_nat (cm_theta w1 w2 t z) m) (complex.mul (cpow_nat (cm_xi w1 w2 t z) b) (cpow_nat (cm_phi w1 w2 t a1 z) c))
@@ -504,21 +504,21 @@ import analysis.cm_conjugate_section
 
 -- g = ∑_{i<n} c_i θ^(m−2i−3e) (σ̃²)^i G^e, which is θ^m φ^e P(ξ) off t + Λ.
 -> cis.g (w1 w2 t a1 : ℂ) (m n e : ℕ) (c : ℕ → ℂ) (z : ℂ) : ℂ :=
-  csum n (fun i => complex.mul (c i) (cm_mono w1 w2 t a1 (m - 2 * i - 3 * e) i e z))
+  csum n (fun i => complex.mul (c i) (cm_mono w1 w2 t a1 (m - 2i - 3e) i e z))
 
 + cis.g_def (w1 w2 t a1 : ℂ) (m n e : ℕ) (c : ℕ → ℂ) (z : ℂ) :
-    cis.g w1 w2 t a1 m n e c z = csum n (fun i => complex.mul (c i) (cm_mono w1 w2 t a1 (m - 2 * i - 3 * e) i e z)) := by rfl
+    cis.g w1 w2 t a1 m n e c z = csum n (fun i => complex.mul (c i) (cm_mono w1 w2 t a1 (m - 2i - 3e) i e z)) := by rfl
 
 -- ITEM 2f (Lean `exists_mem_span_monomialSection_eq_theta_pow_mul_eval`, span part): with integral coefficients
 -- and 2 i + 3 e ≤ m, the function g lies in the integral span.
-+ cis.span_of_poly (w1 w2 t a1 : ℂ) (m n e : ℕ) (c : ℕ → ℂ) (he : e ≤ 1) (hdeg : ∀ i : ℕ, i < n → 2 * i + 3 * e ≤ m)
++ cis.span_of_poly (w1 w2 t a1 : ℂ) (m n e : ℕ) (c : ℕ → ℂ) (he : e ≤ 1) (hdeg : ∀ i : ℕ, i < n → 2i + 3e ≤ m)
     (hint : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ i : ℕ, i < n → v (c i) ≤ 1) :
     cm_int_span w1 w2 t a1 m (cis.g w1 w2 t a1 m n e c)
-  refine ⟨n, c, (fun i => m - 2 * i - 3 * e), (fun i => i), (fun i => e), ?_, ?_⟩
+  refine ⟨n, c, (fun i => m - 2i - 3e), (fun i => i), (fun i => e), ?_, ?_⟩
   · intro j hj
     have k := hdeg j hj
     refine ⟨he, ?_, ?_⟩
-    · show m - 2 * j - 3 * e + 2 * j + 3 * e = m
+    · show m - 2j - 3e + 2j + 3e = m
       omega
     · intro l v hv
       exact hint l v hv j hj
@@ -527,7 +527,7 @@ import analysis.cm_conjugate_section
 
 -- ITEM 2g (Lean `theta_pow_mul_eval_eq_sum(_range)`): off t + Λ, g = θ^m φ^e P(ξ).
 + cis.theta_pow_eval_sum (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m n e : ℕ) (c : ℕ → ℂ)
-    (hdeg : ∀ i : ℕ, i < n → 2 * i + 3 * e ≤ m) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
+    (hdeg : ∀ i : ℕ, i < n → 2i + 3e ≤ m) (z : ℂ) (hz : ¬ clattice w1 w2 (complex.add z t)) :
     cis.g w1 w2 t a1 m n e c z
       = complex.mul (complex.mul (cpow_nat (cm_theta w1 w2 t z) m) (cpow_nat (cm_phi w1 w2 t a1 z) e)) (cpoly_eval c n (cm_xi w1 w2 t z))
   rw [cis.g_def]
@@ -536,7 +536,7 @@ import analysis.cm_conjugate_section
   apply csum.congr
   intro i hi
   have k := hdeg i hi
-  rw [cis.mono_off w1 w2 t a1 hC m (m - 2 * i - 3 * e) i e (by omega) z hz]
+  rw [cis.mono_off w1 w2 t a1 hC m (m - 2i - 3e) i e (by omega) z hz]
   ring
 
 -- ITEM 2h (Lean `taylorVia_eq_of_eq_theta_pow_mul_eval`): if f = θ^m P(ξ) off t + Λ, then
@@ -564,7 +564,7 @@ import analysis.cm_conjugate_section
 -- ITEM 2f′ (Lean `exists_mem_span_monomialSection_eq_theta_pow_mul_eval`): with integral coefficients and
 -- 2 i + 3 e ≤ m, θ^m φ^e P(ξ) agrees off t + Λ with an entire element of the integral span.
 + cis.span_poly (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (m n e : ℕ) (c : ℕ → ℂ) (he : e ≤ 1)
-    (hdeg : ∀ i : ℕ, i < n → 2 * i + 3 * e ≤ m)
+    (hdeg : ∀ i : ℕ, i < n → 2i + 3e ≤ m)
     (hint : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ i : ℕ, i < n → v (c i) ≤ 1) :
     ∃ g : ℂ → ℂ, cm_int_span w1 w2 t a1 m g ∧ (∀ z : ℂ, is_canalytic_at g z) ∧
       ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
@@ -680,9 +680,9 @@ import analysis.cm_conjugate_section
   exact cdb.det_unit l v hv a1 hc _ _ _ _ hw hu1 j hnorm hfst hsnd
 
 -- Lean `eq_one_of_sq_mul_eq_one`.
-+ cis.sq_mul_one (a b : ℝ) (ha0 : 0 ≤ a) (ha : a ≤ 1) (hb : b ≤ 1) (h : a ^ 2 * b = 1) : a = 1
-  have h1 : a ^ 2 * b ≤ a ^ 2 := by nlinarith [sq_nonneg.real a]
-  have h2 : 1 ≤ a ^ 2 := by linarith
++ cis.sq_mul_one (a b : ℝ) (ha0 : 0 ≤ a) (ha : a ≤ 1) (hb : b ≤ 1) (h : a² * b = 1) : a = 1
+  have h1 : a² * b ≤ a² := by nlinarith [sq_nonneg.real a]
+  have h2 : 1 ≤ a² := by linarith
   nlinarith
 
 + cis.v_snd_le (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ)
@@ -925,10 +925,10 @@ import analysis.cm_conjugate_section
   have hI1 : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ i : ℕ, i < (m - 1) / 2 → v (c1 i) ≤ 1
     intro l v hv
     exact (cis.coeff_int d hd w1 w2 t a1 hC m (m / 2 + 1) ((m - 1) / 2) f c0 c1 heq hint l v hv).2
-  have hd0 : ∀ i : ℕ, i < m / 2 + 1 → 2 * i + 3 * 0 ≤ m
+  have hd0 : ∀ i : ℕ, i < m / 2 + 1 → 2i + 3 * 0 ≤ m
     intro i hi
     omega
-  have hd1 : ∀ i : ℕ, i < (m - 1) / 2 → 2 * i + 3 * 1 ≤ m
+  have hd1 : ∀ i : ℕ, i < (m - 1) / 2 → 2i + 3 * 1 ≤ m
     intro i hi
     omega
   have hS0 := cis.span_of_poly w1 w2 t a1 m (m / 2 + 1) 0 c0 (by omega) hd0 hI0
@@ -956,7 +956,7 @@ import analysis.cm_conjugate_section
 + cis.even_poly (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (m : ℕ) (f : ℂ → ℂ)
     (hf : cm_sections w1 w2 t m f) (hint : cm_int_values w1 w2 m f) (heven : ∀ z : ℂ, f (complex.neg z) = f z) :
     ∃ c : ℕ → ℂ, (∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ i : ℕ, i < m / 2 + 1 → v (c i) ≤ 1) ∧
-      (∀ z : ℂ, f z = csum (m / 2 + 1) (fun i => complex.mul (c i) (cm_mono w1 w2 t a1 (m - 2 * i) i 0 z))) ∧
+      (∀ z : ℂ, f z = csum (m / 2 + 1) (fun i => complex.mul (c i) (cm_mono w1 w2 t a1 (m - 2i) i 0 z))) ∧
       ctaylor f = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) m)
         (fun k => csum (m / 2 + 1) (fun j => complex.mul (c j) (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) j k)))
   have hC0 := cm_lat.to0 d w1 w2 t a1 hC
@@ -969,7 +969,7 @@ import analysis.cm_conjugate_section
   have hI : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ i : ℕ, i < m / 2 + 1 → v (c i) ≤ 1
     intro l v hv
     exact (cis.coeff_int d hd w1 w2 t a1 hC m (m / 2 + 1) 0 f c (fun _ => complex.zero) heq2 hint l v hv).1
-  have hd0 : ∀ i : ℕ, i < m / 2 + 1 → 2 * i + 3 * 0 ≤ m
+  have hd0 : ∀ i : ℕ, i < m / 2 + 1 → 2i + 3 * 0 ≤ m
     intro i hi
     omega
   refine ⟨c, hI, ?_, cis.taylor_of_poly w1 w2 t a1 hC0 m (m / 2 + 1) f c heq⟩
@@ -984,7 +984,7 @@ import analysis.cm_conjugate_section
   rw [k z, cis.g_def]
   apply csum.congr
   intro i hi
-  have e : m - 2 * i - 3 * 0 = m - 2 * i := by omega
+  have e : m - 2i - 3 * 0 = m - 2i := by omega
   rw [e]
 
 -- 𝔬_v[[T]] is closed under finite combinations with integral coefficients.
@@ -1014,7 +1014,7 @@ import analysis.cm_conjugate_section
 
 -- The Taylor series of a monomial: (ctaylor θ)^(a+2b+3c) ⋆ X^b ⋆ Y^c.
 + cis.mono_taylor (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (a b c : ℕ) :
-    ctaylor (cm_mono w1 w2 t a1 a b c) = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) (a + 2 * b + 3 * c))
+    ctaylor (cm_mono w1 w2 t a1 a b c) = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) (a + 2b + 3c))
       (sernau.fps_mul (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) b) (sernau.fps_pow (ctaylor (cm_phi w1 w2 t a1)) c))
   have hX := cm_xi.analytic0 w1 w2 t a1 hC
   have hY := cm_phi.analytic0 w1 w2 t a1 hC

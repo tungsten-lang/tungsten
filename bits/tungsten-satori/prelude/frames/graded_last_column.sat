@@ -21,13 +21,13 @@ import cm.cm_matrix_reindex
   rw [←cmat.mul_inv_eq_id (k+1) Z nz i hi k (by omega)]
   exact cmat.mul_congr_left (k+1) (cuwa.frame_product n b H A) Z (cmat.inv (k+1) Z) i k (eq i hi)
 
-+ cuwa.last_column.late (n b k : ℕ) (len : n=b+(2*k+1)) (H A Z : ℕ → ℕ → ℂ)
++ cuwa.last_column.late (n b k : ℕ) (len : n=b+(2k+1)) (H A Z : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H)
     (eq : cmat.eq_on (k+1) (cuwa.frame_product n b H A) Z) (nz : cmat.det (k+1) Z≠complex.zero) :
     ∀ i, b+k<i → i<n → cuwa.last_column b k A Z i=complex.zero
   intro i lo hi
-  have e := cuwa.last_column.pair n b k (by omega) H A Z eq nz (b+2*k-i) (by omega)
+  have e := cuwa.last_column.pair n b k (by omega) H A Z eq nz (b+2k-i) (by omega)
   unfold cmat.id at e; rw [if_neg (by omega)] at e
-  have h := (cuwa.paired_flag.read n b k len H sig.paired (b+(b+2*k-i)) (by omega) (by omega) (cuwa.last_column b k A Z)).mp e
-  have pos : 2*(b+k)-(b+(b+2*k-i))=i := by omega
+  have h := (cuwa.paired_flag.read n b k len H sig.paired (b+(b+2k-i)) (by omega) (by omega) (cuwa.last_column b k A Z)).mp e
+  have pos : 2*(b+k)-(b+(b+2k-i))=i := by omega
   rw [pos] at h; exact h

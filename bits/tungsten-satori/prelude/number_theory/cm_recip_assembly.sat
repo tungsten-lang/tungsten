@@ -89,9 +89,9 @@ import number_theory.cm_hecke_chars
   rw [h2] at h1; exact h1
 
 -- Termwise congruence modulo 2 of two sums.
-+ cmra.sum_parity (B : ℕ) (c e : ℕ → ℤ) (h : ∀ p < B, ∃ k : ℤ, c p + 2 * k = e p) :
-    ∃ K : ℤ, (∑ p < B, c p) + 2 * K = (∑ p < B, e p)
-  have hrec : ∀ t ≤ B, ∃ K : ℤ, (∑ p < t, c p) + 2 * K = (∑ p < t, e p)
++ cmra.sum_parity (B : ℕ) (c e : ℕ → ℤ) (h : ∀ p < B, ∃ k : ℤ, c p + 2k = e p) :
+    ∃ K : ℤ, (∑ p < B, c p) + 2K = (∑ p < B, e p)
+  have hrec : ∀ t ≤ B, ∃ K : ℤ, (∑ p < t, c p) + 2K = (∑ p < t, e p)
     intro t ht; induction t with ht r ihr ht
     · exact ⟨0, by rw [sum_below_zero, sum_below_zero]; omega⟩
     · rw [succ_eq_add_one.nat] at ht ⊢
@@ -121,7 +121,7 @@ import number_theory.cm_hecke_chars
   · rw [cprod_c.zero_eq, sum_below_zero, cpow_int.zero]
   · rw [succ_eq_add_one.nat, cprod_c.succ_eq, sum_below_succ, cpow_int.add z hz, ihr]
 
-+ cmra.neg_one_pow_even (n m : ℤ) (h : n = 2 * m) :
++ cmra.neg_one_pow_even (n m : ℤ) (h : n = 2m) :
     cpow_int (complex.neg complex.one) n = complex.one
   have e : n = m + m := by linarith
   have hm := cmhc.cpow_int_mul (complex.neg complex.one) (complex.neg complex.one)
@@ -131,11 +131,11 @@ import number_theory.cm_hecke_chars
   rw [e, cpow_int.add (complex.neg complex.one) cmra.neg_one_ne_zero m m]
   exact hm.symm
 
-+ cmra.neg_one_pow_odd (n m : ℤ) (h : n = 2 * m + 1) :
++ cmra.neg_one_pow_odd (n m : ℤ) (h : n = 2m + 1) :
     cpow_int (complex.neg complex.one) n = complex.neg complex.one
-  have e : n = 2 * m + ((1 : ℕ) : ℤ) := by omega
-  rw [e, cpow_int.add (complex.neg complex.one) cmra.neg_one_ne_zero (2 * m) ((1 : ℕ) : ℤ),
-    cmra.neg_one_pow_even (2 * m) m (by rfl), cmhc.cpow_int_of_nat, cpow_nat.pow_one]
+  have e : n = 2m + ((1 : ℕ) : ℤ) := by omega
+  rw [e, cpow_int.add (complex.neg complex.one) cmra.neg_one_ne_zero (2m) ((1 : ℕ) : ℤ),
+    cmra.neg_one_pow_even (2m) m (by rfl), cmhc.cpow_int_of_nat, cpow_nat.pow_one]
   ring
 
 #axioms cmra.prod_pow
@@ -299,7 +299,7 @@ import number_theory.cm_hecke_chars
       (∀ v : ℂ → ℝ, cfin_place v → cnf_same (cm_field d (cm_N1 N0 s)) v (cplace_conj v) → v a ≠ 1 →
         ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) →
       ∃ k : ℤ, cnf_ord (cm_field d (cm_N1 N0 s)) v0 (cm_norm_K d (cm_N1 N0 s) a)
-        = (∑ j < M, if cpadic_place p (w j) then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0) + 2 * k
+        = (∑ j < M, if cpadic_place p (w j) then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0) + 2k
 
 -- The norm at `d` (a hypothesis of the theorems of this module): `N_{E/K}(a) · d^k` is
 -- congruent to a square prime to `d` at every place above `d`.
@@ -388,7 +388,7 @@ import number_theory.cm_hecke_chars
       cm_norm_K d (cm_N1 N0 s) a = complex.neg (complex.of_real ((na : ℝ) / (nb : ℝ))))
     (p : ℕ) :
     ∃ k : ℤ, (∑ j < M, if cpadic_place p (w j) then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0)
-        + 2 * k
+        + 2k
       = ((if is_prime_nat p ∧ ¬ cm_ksplit d p then vp p na else 0 : ℕ) : ℤ)
         + ((if is_prime_nat p ∧ ¬ cm_ksplit d p then vp p nb else 0 : ℕ) : ℤ)
   by_cases hQ : is_prime_nat p ∧ ¬ cm_ksplit d p
@@ -435,7 +435,7 @@ import number_theory.cm_hecke_chars
     (hA : cm_norm_K d (cm_N1 N0 s) a = complex.of_real ((na : ℝ) / (nb : ℝ)) ∨
       cm_norm_K d (cm_N1 N0 s) a = complex.neg (complex.of_real ((na : ℝ) / (nb : ℝ))))
     (B : ℕ) (hB : ∀ j < M, cplace_char (w j) < B) :
-    ∃ K : ℤ, (∑ j < M, cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a) + 2 * K
+    ∃ K : ℤ, (∑ j < M, cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a) + 2K
       = ((cm_omega_inert d B na : ℕ) : ℤ) + ((cm_omega_inert d B nb : ℕ) : ℤ)
   have hP1 : ∀ j < M, ∀ p : ℕ, cpadic_place p (w j) → p = cplace_char (w j)
     intro j hj p h; exact (cplace_char.eq p (w j) h).symm
@@ -448,7 +448,7 @@ import number_theory.cm_hecke_chars
       (fun p j => cpadic_place p (w j)) (fun j => cplace_char (w j)) hB hP1 hP2
   have hstep : ∀ p < B, ∃ k : ℤ,
       (fun p : ℕ => ∑ j < M, if cpadic_place p (w j)
-        then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0) p + 2 * k
+        then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0) p + 2k
       = (fun p : ℕ => ((if is_prime_nat p ∧ ¬ cm_ksplit d p then vp p na else 0 : ℕ) : ℤ)
         + ((if is_prime_nat p ∧ ¬ cm_ksplit d p then vp p nb else 0 : ℕ) : ℤ)) p
     intro p hp
@@ -474,16 +474,16 @@ import number_theory.cm_hecke_chars
 -- SECTION 8: RECIPROCITY ON THE TOTALLY REAL SUBFIELD
 -- ====================================================================================
 
-+ cmra.even_of (S K : ℤ) (x y : ℕ) (h : S + 2 * K = (x : ℤ) + (y : ℤ)) (hp : (x + y) % 2 = 0) :
-    ∃ m : ℤ, S = 2 * m
-  have hex : ∃ q : ℕ, x + y = 2 * q := ⟨(x + y) / 2, by omega⟩
++ cmra.even_of (S K : ℤ) (x y : ℕ) (h : S + 2K = (x : ℤ) + (y : ℤ)) (hp : (x + y) % 2 = 0) :
+    ∃ m : ℤ, S = 2m
+  have hex : ∃ q : ℕ, x + y = 2q := ⟨(x + y) / 2, by omega⟩
   obtain ⟨q, hq⟩ := hex
   have hcast : (x : ℤ) + (y : ℤ) = 2 * (q : ℤ) := by omega
   exact ⟨(q : ℤ) - K, by linarith⟩
 
-+ cmra.odd_of (S K : ℤ) (x y : ℕ) (h : S + 2 * K = (x : ℤ) + (y : ℤ)) (hp : (x + y) % 2 = 1) :
-    ∃ m : ℤ, S = 2 * m + 1
-  have hex : ∃ q : ℕ, x + y = 2 * q + 1 := ⟨(x + y) / 2, by omega⟩
++ cmra.odd_of (S K : ℤ) (x y : ℕ) (h : S + 2K = (x : ℤ) + (y : ℤ)) (hp : (x + y) % 2 = 1) :
+    ∃ m : ℤ, S = 2m + 1
+  have hex : ∃ q : ℕ, x + y = 2q + 1 := ⟨(x + y) / 2, by omega⟩
   obtain ⟨q, hq⟩ := hex
   have hcast : (x : ℤ) + (y : ℤ) = 2 * (q : ℤ) + 1 := by omega
   exact ⟨(q : ℤ) - K, by linarith⟩
@@ -549,7 +549,7 @@ import number_theory.cm_hecke_chars
         (∀ v : ℂ → ℝ, cfin_place v → cnf_same (cm_field d (cm_N1 N0 s)) v (cplace_conj v) → v a ≠ 1 →
           ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) →
         ∃ k : ℤ, cnf_ord (cm_field d (cm_N1 N0 s)) v0 (cm_norm_K d (cm_N1 N0 s) a)
-          = (∑ j < M, if cpadic_place p (w j) then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0) + 2 * k)
+          = (∑ j < M, if cpadic_place p (w j) then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0) + 2k)
     (hsq : ∀ a : ℂ, cm_field d (cm_N1 N0 s) a → a ≠ complex.zero → complex.conj a = a →
       ∀ v : ℂ → ℝ, cpadic_place d v →
         ∃ (k : ℤ) (r : ℕ), ¬ (d ∣ r) ∧
@@ -579,7 +579,7 @@ import number_theory.cm_hecke_chars
         (∀ v : ℂ → ℝ, cfin_place v → cnf_same (cm_field d (cm_N1 N0 s)) v (cplace_conj v) → v a ≠ 1 →
           ∃ j < M, cnf_same (cm_field d (cm_N1 N0 s)) v (w j)) →
         ∃ k : ℤ, cnf_ord (cm_field d (cm_N1 N0 s)) v0 (cm_norm_K d (cm_N1 N0 s) a)
-          = (∑ j < M, if cpadic_place p (w j) then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0) + 2 * k)
+          = (∑ j < M, if cpadic_place p (w j) then cnf_ord (cm_field d (cm_N1 N0 s)) (w j) a else 0) + 2k)
     (hsq : ∀ a : ℂ, cm_field d (cm_N1 N0 s) a → a ≠ complex.zero → complex.conj a = a →
       ∀ v : ℂ → ℝ, cpadic_place d v →
         ∃ (k : ℤ) (r : ℕ), ¬ (d ∣ r) ∧

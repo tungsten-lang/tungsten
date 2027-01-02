@@ -45,7 +45,7 @@ import binary_isolation
 + bf.robust (D : sl.Box) (A B : ℕ → ℕ) (t : sl.Regular D A B) (o : bf.ordered D.p A B)
     (u : 0 ≤ D.u) (v : 0 ≤ D.v) (b : ℕ) (s : bf.size D b)
     (K : ℕ → ℕ → ℕ → ℝ) (r : ℝ) (h : bf.cover D K r)
-    (err : bf.close D (sl.target A B) K (2+b+b+b)) : (D.p:ℝ) ≤ 16*r
+    (err : bf.close D (sl.target A B) K (2+b+b+b)) : (D.p:ℝ) ≤ 16r
   obtain ⟨i,j,k,f,g,l,x,y,z,e,w⟩ := h
   by_contra bad
   obtain ⟨d,hd,p,q,t0⟩ := bf.pivot D A B t u v i j k f g l x y z (by linarith)

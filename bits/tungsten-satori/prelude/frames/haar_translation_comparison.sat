@@ -29,7 +29,7 @@ import frames.haar_square_normalization
     (t : ℕ) (δ : ℝ) (pd : 0<δ)
     (a : packing.transport (fun x => C x ∧ D x) (E t) T f g (fun x => δ*(w x+1/M)))
     (b : packing.transport (fun x => C x ∧ D x) (E t) U g f (fun x => δ*(w x+1/M))) :
-    complex.abs (complex.sub ((S t).sum f) ((S t).sum g))≤4*δ*(A+1)
+    complex.abs (complex.sub ((S t).sum f) ((S t).sum g))≤4δ*(A+1)
   have high : (S t).mean (fun x => w x+1/M)≤A+1
     have e : (S t).mean (fun x => w x+1/M)=(S t).mean w+1/M*(S t).mass D
       have pos := packing.windowed.positive C B D E S pack t
@@ -86,7 +86,7 @@ import frames.haar_square_normalization
     (by intro x cx;exact unitary.mul_mem n H A x u cx) (uhaar.reflect n H A (reg A u)) left (hg j) δ (1/M) pd q (g1 j (by omega))
   obtain ⟨t,two⟩ := packing.transport.with_floor (cmat.is_unitary n H) (cmat.double_ball n (uhaar.radius n j)) (uhaar.mesh n) (cmat.mul n (cmat.inv n A)) g f w nn
     (by intro x cx;exact unitary.mul_mem n H _ x v cx) (uhaar.reflect n H _ (reg _ v)) right (hf j) δ (1/M) pd q (g2 j (by omega))
-  have cmp : ∀ i, s+t≤i → complex.abs (complex.sub (uhaar.sum n H ρ f j i) (uhaar.sum n H ρ g j i))≤4*δ*(B+1)
+  have cmp : ∀ i, s+t≤i → complex.abs (complex.sub (uhaar.sum n H ρ f j i) (uhaar.sum n H ρ g j i))≤4δ*(B+1)
     intro i hi
     exact packing.windowed.weighted (cmat.is_unitary n H) (cmat.rball n ρ cmat.id) (cmat.double_ball n (uhaar.radius n j)) (uhaar.mesh n) (uhaar.rules n H ρ j) h (by intro k x y cx cy e;exact ⟨e.2,e.1⟩) (cmat.mul n A) (cmat.mul n (cmat.inv n A)) f g w nn M B mp mass (bd j) i δ pd (one i (by omega)) (two i (by omega))
   have y := ltest.controlled.error ltest.mean ltest.mean.spec (uhaar.sum n H ρ f j) (uhaar.sum n H ρ g j) _ (s+t) cmp

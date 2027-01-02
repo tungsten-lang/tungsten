@@ -18,7 +18,7 @@ import finite.crossing_factor
     (g : ∀ j < d, smq.tr k (M j) = a)
     (t : fhn.tests d n (fun i => fbt.B k M (A i)) A)
     (u : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1)
-    (v : ℕ → ℝ) (y : ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1)
+    (v : ℕ → ℝ) (y : ∀ i < n, (finite_l2.dot k (A i) v)² = 1)
     (b : ∀ x, (∀ i < n, ∀ w, finite_l2.dot d w (fbt.B k M (A i) x) = 0) → finite_l2.dot k x v = 0) :
     finite_l2.dot k v v = a
   let Q := fun i j => v i*v j-M 0 i j

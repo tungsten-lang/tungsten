@@ -33,8 +33,8 @@ import sum_range
 -- ---------------------------------------------------------------- 1. Weighted parallelogram & sharp C_0 = 1 ----
 
 -- Helper: every real square is nonnegative (keeps callers free of nlinarith blowup).
-+ ot_stability.sq_nonneg (x : ℝ) : 0 ≤ x ^ 2
-  have e : x ^ 2 = x * x := by ring
++ ot_stability.sq_nonneg (x : ℝ) : 0 ≤ x²
+  have e : x² = x * x := by ring
   rw [e]
   nlinarith
 
@@ -53,9 +53,9 @@ import sum_range
   ring
 
 -- Exact AM-GM deficit factorization: for m = (al + be)/2 and g = sqrt(al*be), 4(m - g)(m + g) = (al - be)^2.
-+ ot_stability.am_gm_deficit_factor (al be m g : ℝ) (hm : 2 * m = al + be) (hg : g * g = al * be) :
++ ot_stability.am_gm_deficit_factor (al be m g : ℝ) (hm : 2m = al + be) (hg : g * g = al * be) :
     4 * (m - g) * (m + g) = (al - be) * (al - be)
-  have e : 4 * (m - g) * (m + g) = (2 * m) * (2 * m) - 4 * (g * g) := by ring
+  have e : 4 * (m - g) * (m + g) = (2m) * (2m) - 4 * (g * g) := by ring
   rw [e, hm, hg]
   ring
 
@@ -63,16 +63,16 @@ import sum_range
 --   with 2m = al + be, g^2 = al*be, and weighted parallelogram d2 + 4*g^2*u2 = 2*m*(al*x2 + be*z2),
 --   d2 + 2*m*(al*(R2 - x2) + be*(R2 - z2) - 2*g*(R2 - u2)) = 4*(m - g)*(m*R2 + g*u2).
 + ot_stability.midpoint_moment_cell_identity (al be m g R2 x2 z2 u2 d2 : ℝ)
-    (hm : 2 * m = al + be) (hg : g * g = al * be)
-    (hp : d2 + 4 * g * g * u2 = 2 * m * (al * x2 + be * z2)) :
-    d2 + 2 * m * (al * (R2 - x2) + be * (R2 - z2) - 2 * g * (R2 - u2)) =
+    (hm : 2m = al + be) (hg : g * g = al * be)
+    (hp : d2 + 4g * g * u2 = 2m * (al * x2 + be * z2)) :
+    d2 + 2m * (al * (R2 - x2) + be * (R2 - z2) - 2g * (R2 - u2)) =
       4 * (m - g) * (m * R2 + g * u2)
-  have e1 : d2 + 2 * m * (al * (R2 - x2) + be * (R2 - z2) - 2 * g * (R2 - u2)) =
-      (d2 - 2 * m * (al * x2 + be * z2)) + 2 * m * ((al + be) * R2 - 2 * g * R2 + 2 * g * u2) := by ring
-  have hd : d2 - 2 * m * (al * x2 + be * z2) = 0 - 4 * g * g * u2 := by linarith
+  have e1 : d2 + 2m * (al * (R2 - x2) + be * (R2 - z2) - 2g * (R2 - u2)) =
+      (d2 - 2m * (al * x2 + be * z2)) + 2m * ((al + be) * R2 - 2g * R2 + 2g * u2) := by ring
+  have hd : d2 - 2m * (al * x2 + be * z2) = 0 - 4g * g * u2 := by linarith
   rw [e1, hd]
-  have e2 : (0 - 4 * g * g * u2) + 2 * m * ((al + be) * R2 - 2 * g * R2 + 2 * g * u2) =
-      (0 - 4 * g * g * u2) + 2 * m * ((2 * m) * R2 - 2 * g * R2 + 2 * g * u2)
+  have e2 : (0 - 4g * g * u2) + 2m * ((al + be) * R2 - 2g * R2 + 2g * u2) =
+      (0 - 4g * g * u2) + 2m * ((2m) * R2 - 2g * R2 + 2g * u2)
     rw [hm]
   rw [e2]
   ring
@@ -81,15 +81,15 @@ import sum_range
 --   under the midpoint-coupling deficit inequality 2*g*(R2 - u2) <= al*(R2 - x2) + be*(R2 - z2),
 --   (m + g) * d2 <= (m * R2 + g * u2) * (al - be)^2.
 + ot_stability.midpoint_moment_refined_bound (al be m g R2 x2 z2 u2 d2 : ℝ)
-    (hm : 2 * m = al + be) (hg : g * g = al * be)
-    (hp : d2 + 4 * g * g * u2 = 2 * m * (al * x2 + be * z2))
+    (hm : 2m = al + be) (hg : g * g = al * be)
+    (hp : d2 + 4g * g * u2 = 2m * (al * x2 + be * z2))
     (hm_pos : 0 < m) (hg_nn : 0 ≤ g)
-    (hdef : 2 * g * (R2 - u2) ≤ al * (R2 - x2) + be * (R2 - z2)) :
+    (hdef : 2g * (R2 - u2) ≤ al * (R2 - x2) + be * (R2 - z2)) :
     (m + g) * d2 ≤ (m * R2 + g * u2) * ((al - be) * (al - be))
   have cid := ot_stability.midpoint_moment_cell_identity al be m g R2 x2 z2 u2 d2 hm hg hp
-  have hd_nn : 0 ≤ al * (R2 - x2) + be * (R2 - z2) - 2 * g * (R2 - u2) := by linarith
-  have hprod : 0 ≤ 2 * m * (al * (R2 - x2) + be * (R2 - z2) - 2 * g * (R2 - u2)) :=
-    mul_nonneg.real (2 * m) (al * (R2 - x2) + be * (R2 - z2) - 2 * g * (R2 - u2)) (by linarith) hd_nn
+  have hd_nn : 0 ≤ al * (R2 - x2) + be * (R2 - z2) - 2g * (R2 - u2) := by linarith
+  have hprod : 0 ≤ 2m * (al * (R2 - x2) + be * (R2 - z2) - 2g * (R2 - u2)) :=
+    mul_nonneg.real (2m) (al * (R2 - x2) + be * (R2 - z2) - 2g * (R2 - u2)) (by linarith) hd_nn
   have hd2 : d2 ≤ 4 * (m - g) * (m * R2 + g * u2) := by linarith
   have hmg_pos : 0 ≤ m + g := by linarith
   have hmul : (m + g) * d2 ≤ (m + g) * (4 * (m - g) * (m * R2 + g * u2))
@@ -105,10 +105,10 @@ import sum_range
 
 -- Sharp C_0 = 1 finite-step moment bound: if u2 <= R2 as well, then d2 <= R2 * (al - be)^2.
 + ot_stability.midpoint_moment_sharp_c0_one (al be m g R2 x2 z2 u2 d2 : ℝ)
-    (hm : 2 * m = al + be) (hg : g * g = al * be)
-    (hp : d2 + 4 * g * g * u2 = 2 * m * (al * x2 + be * z2))
+    (hm : 2m = al + be) (hg : g * g = al * be)
+    (hp : d2 + 4g * g * u2 = 2m * (al * x2 + be * z2))
     (hm_pos : 0 < m) (hg_nn : 0 ≤ g) (hu2 : u2 ≤ R2)
-    (hdef : 2 * g * (R2 - u2) ≤ al * (R2 - x2) + be * (R2 - z2)) :
+    (hdef : 2g * (R2 - u2) ≤ al * (R2 - x2) + be * (R2 - z2)) :
     d2 ≤ R2 * ((al - be) * (al - be))
   have href := ot_stability.midpoint_moment_refined_bound al be m g R2 x2 z2 u2 d2 hm hg hp hm_pos hg_nn hdef
   have hru : m * R2 + g * u2 ≤ (m + g) * R2
@@ -140,7 +140,7 @@ import sum_range
 -- Cancellation identity isolating -r^2 + 2r(v*x0 + r).
 + ot_stability.potential_velocity_cancel_id (v x x0 r : ℝ) :
     (v * x + r) * (v * x + r) =
-      (v * x) * (v * x) - r * r + 2 * r * (v * x0 + r) + 2 * r * v * (x - x0)
+      (v * x) * (v * x) - r * r + 2r * (v * x0 + r) + 2r * v * (x - x0)
   ring
 
 -- ---------------------------------------------------------------- 3. Critical interpolation & stopping-time balance ----
@@ -153,9 +153,9 @@ import sum_range
 -- Terminal-interval geometric-mean balance from adaptive stopping-time 1D slice interpolation:
 --   if y <= a*h and y*h <= b with y >= 0 and h > 0, then y^2 <= a*b.
 + ot_stability.stopping_interval_geom_mean (y h a b : ℝ)
-    (hy : 0 ≤ y) (hh : 0 < h) (h1 : y ≤ a * h) (h2 : y * h ≤ b) :
+    (hy : 0 ≤ y) (hh : 0 < h) (h1 : y ≤ ah) (h2 : yh ≤ b) :
     y * y ≤ a * b
-  have p1 : y * (y * h) ≤ y * b
+  have p1 : y * (yh) ≤ y * b
     have q := mul_nonneg.real y (b - y * h) hy (by linarith)
     have e : y * (b - y * h) = y * b - y * (y * h) := by ring
     linarith
@@ -180,21 +180,21 @@ import sum_range
 --   if t2^3 <= (2L) * t43^2 and t43^2 <= C2 * w (all nonnegative), then t2^6 <= (2L)^2 * C2^2 * w^2.
 + ot_stability.l43_linf_to_l2_bridge (t2 t43 L C2 w : ℝ)
     (ht2 : 0 ≤ t2) (ht43 : 0 ≤ t43) (hL : 0 ≤ L) (hC2 : 0 ≤ C2) (hw : 0 ≤ w)
-    (hinterp : t2 * t2 * t2 ≤ 2 * L * (t43 * t43)) (h43 : t43 * t43 ≤ C2 * w) :
-    (t2 * t2 * t2) * (t2 * t2 * t2) ≤ (2 * L * C2 * w) * (2 * L * C2 * w)
-  have h1 : t2 * t2 * t2 ≤ 2 * L * C2 * w
-    have q := mul_nonneg.real (2 * L) (C2 * w - t43 * t43) (by linarith) (by linarith)
-    have e : 2 * L * (C2 * w - t43 * t43) = 2 * L * C2 * w - 2 * L * (t43 * t43) := by ring
+    (hinterp : t2 * t2 * t2 ≤ 2L * (t43 * t43)) (h43 : t43 * t43 ≤ C2 * w) :
+    (t2 * t2 * t2) * (t2 * t2 * t2) ≤ (2L * C2 * w) * (2L * C2 * w)
+  have h1 : t2 * t2 * t2 ≤ 2L * C2 * w
+    have q := mul_nonneg.real (2L) (C2 * w - t43 * t43) (by linarith) (by linarith)
+    have e : 2L * (C2 * w - t43 * t43) = 2L * C2 * w - 2L * (t43 * t43) := by ring
     linarith
   have ht23 : 0 ≤ t2 * t2 * t2
     have q1 := mul_nonneg.real t2 t2 ht2 ht2
     exact mul_nonneg.real (t2 * t2) t2 q1 ht2
-  have hcw : 0 ≤ 2 * L * C2 * w
-    have q1 := mul_nonneg.real (2 * L) C2 (by linarith) hC2
-    exact mul_nonneg.real (2 * L * C2) w q1 hw
-  have s1 := mul_nonneg.real (2 * L * C2 * w - t2 * t2 * t2) (2 * L * C2 * w + t2 * t2 * t2) (by linarith) (by linarith)
-  have e2 : (2 * L * C2 * w - t2 * t2 * t2) * (2 * L * C2 * w + t2 * t2 * t2) =
-      (2 * L * C2 * w) * (2 * L * C2 * w) - (t2 * t2 * t2) * (t2 * t2 * t2) := by ring
+  have hcw : 0 ≤ 2L * C2 * w
+    have q1 := mul_nonneg.real (2L) C2 (by linarith) hC2
+    exact mul_nonneg.real (2L * C2) w q1 hw
+  have s1 := mul_nonneg.real (2L * C2 * w - t2 * t2 * t2) (2L * C2 * w + t2 * t2 * t2) (by linarith) (by linarith)
+  have e2 : (2L * C2 * w - t2 * t2 * t2) * (2L * C2 * w + t2 * t2 * t2) =
+      (2L * C2 * w) * (2L * C2 * w) - (t2 * t2 * t2) * (t2 * t2 * t2) := by ring
   linarith
 
 -- ---------------------------------------------------------------- 4. Symmetric 3-atom tilt Kantorovich duality ----
@@ -202,8 +202,8 @@ import sum_range
 -- Transport cost for 3-atom pairs { -e, +e, -tau e_perp } -> { -e, +e, +tau e_perp }
 -- with |e|^2 = D2, e perp e_perp, |e_perp|^2 = 1.
 -> ot_stability.sym3_cost (p00 p01 p02 p10 p11 p12 p20 p21 p22 D2 tau : ℝ) : ℝ :=
-  4 * D2 * p01 + (D2 + tau * tau) * p02 +
-  4 * D2 * p10 + (D2 + tau * tau) * p12 +
+  4D2 * p01 + (D2 + tau * tau) * p02 +
+  4D2 * p10 + (D2 + tau * tau) * p12 +
   (D2 + tau * tau) * p20 + (D2 + tau * tau) * p21 +
   4 * tau * tau * p22
 
@@ -212,22 +212,22 @@ import sum_range
     (h01 : 0 ≤ p01) (h02 : 0 ≤ p02) (h10 : 0 ≤ p10) (h12 : 0 ≤ p12)
     (h20 : 0 ≤ p20) (h21 : 0 ≤ p21) (hD : 0 ≤ D2) (htau : tau * tau ≤ D2)
     (hrow2 : p20 + p21 + p22 = a) (hcol2 : p02 + p12 + p22 = a) :
-    4 * a * tau * tau ≤ ot_stability.sym3_cost p00 p01 p02 p10 p11 p12 p20 p21 p22 D2 tau
+    4a * tau * tau ≤ ot_stability.sym3_cost p00 p01 p02 p10 p11 p12 p20 p21 p22 D2 tau
   have e : ot_stability.sym3_cost p00 p01 p02 p10 p11 p12 p20 p21 p22 D2 tau =
-      4 * D2 * p01 + 4 * D2 * p10 +
+      4D2 * p01 + 4D2 * p10 +
       (D2 - tau * tau) * (p02 + p12 + p20 + p21) +
       2 * tau * tau * ((p20 + p21 + p22) + (p02 + p12 + p22)) := by
     unfold ot_stability.sym3_cost
     ring
   rw [e, hrow2, hcol2]
-  have q1 := mul_nonneg.real (4 * D2) p01 (by linarith) h01
-  have q2 := mul_nonneg.real (4 * D2) p10 (by linarith) h10
+  have q1 := mul_nonneg.real (4D2) p01 (by linarith) h01
+  have q2 := mul_nonneg.real (4D2) p10 (by linarith) h10
   have q3 := mul_nonneg.real (D2 - tau * tau) (p02 + p12 + p20 + p21) (by linarith) (by linarith)
   linarith
 
 -- Exact attainment by the diagonal coupling fixing outer atoms and moving the central atom.
 + ot_stability.symmetric_tilt_w2_attained (a D2 tau : ℝ) :
-    ot_stability.sym3_cost ((1 - a) / 2) 0 0 0 ((1 - a) / 2) 0 0 0 a D2 tau = 4 * a * tau * tau
+    ot_stability.sym3_cost ((1 - a) / 2) 0 0 0 ((1 - a) / 2) 0 0 0 a D2 tau = 4a * tau * tau
   unfold ot_stability.sym3_cost
   ring
 
@@ -238,48 +238,48 @@ import sum_range
 -- Factored cleanly in phi = (1 + s)/2 (phi^2 = phi + 1) and t = 1 + r - phi:
 --   LHS_diff = t^2 * Q(t),  4*q2*Q(t) = 8*q2*(t^2 + 3*(phi - 2)*t - 3)^2 + (2*q2*t + q1)^2 + disc.
 + ot_stability.golden_wedge_poly_bound (r s : ℝ) (hs : s * s = 5) (hspos : 0 < s) :
-    2 * (1 + 2 * r - r * r) ^ 3 ≤ 27 * (5 * s - 11) * (1 + r) ^ 2
+    2 * (1 + 2r - r * r)³ ≤ 27 * (5s - 11) * (1 + r)²
   have hphi2 : ((1 + s) / 2) * ((1 + s) / 2) = (1 + s) / 2 + 1
-    have e : ((1 + s) / 2) * ((1 + s) / 2) = (1 + 2 * s + s * s) / 4 := by ring
+    have e : ((1 + s) / 2) * ((1 + s) / 2) = (1 + 2s + s * s) / 4 := by ring
     rw [e, hs]
     ring
-  have hphi3 : ((1 + s) / 2) ^ 3 = 2 * ((1 + s) / 2) + 1
-    have e : ((1 + s) / 2) ^ 3 = ((1 + s) / 2) * (((1 + s) / 2) * ((1 + s) / 2)) := by ring
+  have hphi3 : ((1 + s) / 2)³ = 2 * ((1 + s) / 2) + 1
+    have e : ((1 + s) / 2)³ = ((1 + s) / 2) * (((1 + s) / 2) * ((1 + s) / 2)) := by ring
     rw [e, hphi2]
     have e2 : ((1 + s) / 2) * ((1 + s) / 2 + 1) = ((1 + s) / 2) * ((1 + s) / 2) + (1 + s) / 2 := by ring
     rw [e2, hphi2]
     ring
   have hq2_pos : 0 < 12 * (5 - 3 * ((1 + s) / 2))
     by_contra hn
-    have hge : 7 ≤ 3 * s := by linarith
-    have sq := mul_nonneg.real (3 * s - 7) (3 * s + 7) (by linarith) (by linarith)
-    have e : (3 * s - 7) * (3 * s + 7) = 9 * (s * s) - 49 := by ring
+    have hge : 7 ≤ 3s := by linarith
+    have sq := mul_nonneg.real (3s - 7) (3s + 7) (by linarith) (by linarith)
+    have e : (3s - 7) * (3s + 7) = 9 * (s * s) - 49 := by ring
     rw [e, hs] at sq
     linarith
   have hdisc_pos : 0 < 16 * (10197 * ((1 + s) / 2) - 16499)
     by_contra hn
-    have hle : 10197 * s ≤ 22801 := by linarith
-    have sq := mul_nonneg.real (22801 - 10197 * s) (22801 + 10197 * s) (by linarith) (by linarith)
-    have e : (22801 - 10197 * s) * (22801 + 10197 * s) = 519885601 - 103978809 * (s * s) := by ring
+    have hle : 10197s ≤ 22801 := by linarith
+    have sq := mul_nonneg.real (22801 - 10197s) (22801 + 10197s) (by linarith) (by linarith)
+    have e : (22801 - 10197s) * (22801 + 10197s) = 519885601 - 103978809 * (s * s) := by ring
     rw [e, hs] at sq
     linarith
   -- Step 1: express 1 + 2r - r^2 in t = 1 + r - phi and phi = (1 + s)/2:
-  have hbase : 1 + 2 * r - r * r =
+  have hbase : 1 + 2r - r * r =
       3 * ((1 + s) / 2 - 1) + (4 - 2 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2) -
       (1 + r - (1 + s) / 2) * (1 + r - (1 + s) / 2)
     have e : 3 * ((1 + s) / 2 - 1) + (4 - 2 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2) -
         (1 + r - (1 + s) / 2) * (1 + r - (1 + s) / 2) =
-        1 + 2 * r - r * r + (((1 + s) / 2) * ((1 + s) / 2) - (1 + s) / 2 - 1) := by ring
+        1 + 2r - r * r + (((1 + s) / 2) * ((1 + s) / 2) - (1 + s) / 2 - 1) := by ring
     rw [e, hphi2]
     ring
-  have hconst : 27 * (5 * s - 11) = 54 * (5 * ((1 + s) / 2) - 8) := by ring
+  have hconst : 27 * (5s - 11) = 54 * (5 * ((1 + s) / 2) - 8) := by ring
   have h1r : 1 + r = (1 + r - (1 + s) / 2) + (1 + s) / 2 := by ring
   -- Step 2: factor 54*(5*phi - 8)*(t + phi)^2 - 2*(3*(phi-1) + (4-2*phi)*t - t^2)^3 = t^2 * Q(t)
-  have hfac : 27 * (5 * s - 11) * (1 + r) ^ 2 - 2 * (1 + 2 * r - r * r) ^ 3 =
+  have hfac : 27 * (5s - 11) * (1 + r)² - 2 * (1 + 2r - r * r)³ =
       (1 + r - (1 + s) / 2) ^ 2 *
-        (2 * (1 + r - (1 + s) / 2) ^ 4 +
-          12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) ^ 3 +
-          6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2) ^ 2 +
+        (2 * (1 + r - (1 + s) / 2)⁴ +
+          12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2)³ +
+          6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2)² +
           8 * (34 * ((1 + s) / 2) - 53) * (1 + r - (1 + s) / 2) +
           36 * (7 - 4 * ((1 + s) / 2)))
     rw [hconst, hbase]
@@ -287,24 +287,24 @@ import sum_range
         2 * (3 * ((1 + s) / 2 - 1) + (4 - 2 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2) -
           (1 + r - (1 + s) / 2) * (1 + r - (1 + s) / 2)) ^ 3 -
         (1 + r - (1 + s) / 2) ^ 2 *
-          (2 * (1 + r - (1 + s) / 2) ^ 4 +
-            12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) ^ 3 +
-            6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2) ^ 2 +
+          (2 * (1 + r - (1 + s) / 2)⁴ +
+            12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2)³ +
+            6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2)² +
             8 * (34 * ((1 + s) / 2) - 53) * (1 + r - (1 + s) / 2) +
             36 * (7 - 4 * ((1 + s) / 2))) =
         (54 * (5 * ((1 + s) / 2) - 8) * ((1 + r - (1 + s) / 2) + (1 + s) / 2) ^ 2 -
           2 * (3 * ((1 + s) / 2 - 1) + (4 - 2 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2) -
             (1 + r - (1 + s) / 2) * (1 + r - (1 + s) / 2)) ^ 3 -
           (1 + r - (1 + s) / 2) ^ 2 *
-            (2 * (1 + r - (1 + s) / 2) ^ 4 +
-              12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) ^ 3 +
-              6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2) ^ 2 +
+            (2 * (1 + r - (1 + s) / 2)⁴ +
+              12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2)³ +
+              6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2)² +
               8 * (34 * ((1 + s) / 2) - 53) * (1 + r - (1 + s) / 2) +
               36 * (7 - 4 * ((1 + s) / 2)))) := by ring
     -- Collect by powers of t = 1 + r - (1 + s)/2; every coefficient vanishes modulo phi^2 = phi + 1:
     have c0 : 54 * (5 * ((1 + s) / 2) - 8) * (((1 + s) / 2) * ((1 + s) / 2)) -
-        54 * (((1 + s) / 2 - 1) ^ 3) = 0
-      have p3 : ((1 + s) / 2 - 1) ^ 3 = ((1 + s) / 2) ^ 3 - 3 * (((1 + s) / 2) * ((1 + s) / 2)) + 3 * ((1 + s) / 2) - 1 := by ring
+        54 * (((1 + s) / 2 - 1)³) = 0
+      have p3 : ((1 + s) / 2 - 1)³ = ((1 + s) / 2)³ - 3 * (((1 + s) / 2) * ((1 + s) / 2)) + 3 * ((1 + s) / 2) - 1 := by ring
       rw [p3, hphi3, hphi2]
       have p2 : 54 * (5 * ((1 + s) / 2) - 8) * ((1 + s) / 2 + 1) =
           270 * (((1 + s) / 2) * ((1 + s) / 2)) - 162 * ((1 + s) / 2) - 432 := by ring
@@ -314,7 +314,7 @@ import sum_range
         108 * (((1 + s) / 2 - 1) * ((1 + s) / 2 - 1)) * (2 - (1 + s) / 2) = 0
       have p : 108 * (5 * ((1 + s) / 2) - 8) * ((1 + s) / 2) -
           108 * (((1 + s) / 2 - 1) * ((1 + s) / 2 - 1)) * (2 - (1 + s) / 2) =
-          108 * ((1 + s) / 2) ^ 3 + 108 * (((1 + s) / 2) * ((1 + s) / 2)) - 324 * ((1 + s) / 2) - 216 := by ring
+          108 * ((1 + s) / 2)³ + 108 * (((1 + s) / 2) * ((1 + s) / 2)) - 324 * ((1 + s) / 2) - 216 := by ring
       rw [p, hphi3, hphi2]
       ring
     have c2 : 54 * (5 * ((1 + s) / 2) - 8) -
@@ -325,14 +325,14 @@ import sum_range
           72 * ((1 + s) / 2 - 1) * ((2 - (1 + s) / 2) * (2 - (1 + s) / 2)) +
           54 * (((1 + s) / 2 - 1) * ((1 + s) / 2 - 1)) -
           36 * (7 - 4 * ((1 + s) / 2)) =
-          0 - 72 * ((1 + s) / 2) ^ 3 + 414 * (((1 + s) / 2) * ((1 + s) / 2)) - 270 * ((1 + s) / 2) - 342 := by ring
+          0 - 72 * ((1 + s) / 2)³ + 414 * (((1 + s) / 2) * ((1 + s) / 2)) - 270 * ((1 + s) / 2) - 342 := by ring
       rw [p, hphi3, hphi2]
       ring
     have c3 : 72 * ((1 + s) / 2 - 1) * (2 - (1 + s) / 2) -
-        16 * ((2 - (1 + s) / 2) ^ 3) - 8 * (34 * ((1 + s) / 2) - 53) = 0
+        16 * ((2 - (1 + s) / 2)³) - 8 * (34 * ((1 + s) / 2) - 53) = 0
       have p : 72 * ((1 + s) / 2 - 1) * (2 - (1 + s) / 2) -
-          16 * ((2 - (1 + s) / 2) ^ 3) - 8 * (34 * ((1 + s) / 2) - 53) =
-          16 * ((1 + s) / 2) ^ 3 - 168 * (((1 + s) / 2) * ((1 + s) / 2)) + 136 * ((1 + s) / 2) + 152 := by ring
+          16 * ((2 - (1 + s) / 2)³) - 8 * (34 * ((1 + s) / 2) - 53) =
+          16 * ((1 + s) / 2)³ - 168 * (((1 + s) / 2) * ((1 + s) / 2)) + 136 * ((1 + s) / 2) + 152 := by ring
       rw [p, hphi3, hphi2]
       ring
     have c4 : 24 * ((2 - (1 + s) / 2) * (2 - (1 + s) / 2)) -
@@ -346,27 +346,27 @@ import sum_range
         2 * (3 * ((1 + s) / 2 - 1) + (4 - 2 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2) -
           (1 + r - (1 + s) / 2) * (1 + r - (1 + s) / 2)) ^ 3 -
         (1 + r - (1 + s) / 2) ^ 2 *
-          (2 * (1 + r - (1 + s) / 2) ^ 4 +
-            12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) ^ 3 +
-            6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2) ^ 2 +
+          (2 * (1 + r - (1 + s) / 2)⁴ +
+            12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2)³ +
+            6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2)² +
             8 * (34 * ((1 + s) / 2) - 53) * (1 + r - (1 + s) / 2) +
             36 * (7 - 4 * ((1 + s) / 2))) =
-        (54 * (5 * ((1 + s) / 2) - 8) * (((1 + s) / 2) * ((1 + s) / 2)) - 54 * (((1 + s) / 2 - 1) ^ 3)) +
+        (54 * (5 * ((1 + s) / 2) - 8) * (((1 + s) / 2) * ((1 + s) / 2)) - 54 * (((1 + s) / 2 - 1)³)) +
         (108 * (5 * ((1 + s) / 2) - 8) * ((1 + s) / 2) - 108 * (((1 + s) / 2 - 1) * ((1 + s) / 2 - 1)) * (2 - (1 + s) / 2)) * (1 + r - (1 + s) / 2) +
-        (54 * (5 * ((1 + s) / 2) - 8) - 72 * ((1 + s) / 2 - 1) * ((2 - (1 + s) / 2) * (2 - (1 + s) / 2)) + 54 * (((1 + s) / 2 - 1) * ((1 + s) / 2 - 1)) - 36 * (7 - 4 * ((1 + s) / 2))) * (1 + r - (1 + s) / 2) ^ 2 +
-        (72 * ((1 + s) / 2 - 1) * (2 - (1 + s) / 2) - 16 * ((2 - (1 + s) / 2) ^ 3) - 8 * (34 * ((1 + s) / 2) - 53)) * (1 + r - (1 + s) / 2) ^ 3 +
-        (24 * ((2 - (1 + s) / 2) * (2 - (1 + s) / 2)) - 18 * ((1 + s) / 2 - 1) - 6 * (23 - 15 * ((1 + s) / 2))) * (1 + r - (1 + s) / 2) ^ 4 := by ring
+        (54 * (5 * ((1 + s) / 2) - 8) - 72 * ((1 + s) / 2 - 1) * ((2 - (1 + s) / 2) * (2 - (1 + s) / 2)) + 54 * (((1 + s) / 2 - 1) * ((1 + s) / 2 - 1)) - 36 * (7 - 4 * ((1 + s) / 2))) * (1 + r - (1 + s) / 2)² +
+        (72 * ((1 + s) / 2 - 1) * (2 - (1 + s) / 2) - 16 * ((2 - (1 + s) / 2)³) - 8 * (34 * ((1 + s) / 2) - 53)) * (1 + r - (1 + s) / 2)³ +
+        (24 * ((2 - (1 + s) / 2) * (2 - (1 + s) / 2)) - 18 * ((1 + s) / 2 - 1) - 6 * (23 - 15 * ((1 + s) / 2))) * (1 + r - (1 + s) / 2)⁴ := by ring
     rw [c0, c1, c2, c3, c4] at eall
     linarith
   -- Step 3: prove Q(t) >= 0 via 4*q2 * Q(t) = 8*q2*(t^2 + 3*(phi - 2)*t - 3)^2 + (2*q2*t + q1)^2 + disc
   have hQ_sos : 4 * (12 * (5 - 3 * ((1 + s) / 2))) *
-      (2 * (1 + r - (1 + s) / 2) ^ 4 +
-        12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) ^ 3 +
-        6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2) ^ 2 +
+      (2 * (1 + r - (1 + s) / 2)⁴ +
+        12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2)³ +
+        6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2)² +
         8 * (34 * ((1 + s) / 2) - 53) * (1 + r - (1 + s) / 2) +
         36 * (7 - 4 * ((1 + s) / 2))) =
       8 * (12 * (5 - 3 * ((1 + s) / 2))) *
-        ((1 + r - (1 + s) / 2) ^ 2 + 3 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) - 3) ^ 2 +
+        ((1 + r - (1 + s) / 2)² + 3 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) - 3) ^ 2 +
       (2 * (12 * (5 - 3 * ((1 + s) / 2))) * (1 + r - (1 + s) / 2) + 4 * (77 * ((1 + s) / 2) - 124)) ^ 2 +
       16 * (10197 * ((1 + s) / 2) - 16499)
     -- Verify the three remaining coefficients (t^2, t^1, t^0) modulo phi^2 = phi + 1:
@@ -385,110 +385,110 @@ import sum_range
       rw [p, hphi2]
       ring
     have eQ : 4 * (12 * (5 - 3 * ((1 + s) / 2))) *
-        (2 * (1 + r - (1 + s) / 2) ^ 4 +
-          12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) ^ 3 +
-          6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2) ^ 2 +
+        (2 * (1 + r - (1 + s) / 2)⁴ +
+          12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2)³ +
+          6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2)² +
           8 * (34 * ((1 + s) / 2) - 53) * (1 + r - (1 + s) / 2) +
           36 * (7 - 4 * ((1 + s) / 2))) -
         (8 * (12 * (5 - 3 * ((1 + s) / 2))) *
-          ((1 + r - (1 + s) / 2) ^ 2 + 3 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) - 3) ^ 2 +
+          ((1 + r - (1 + s) / 2)² + 3 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) - 3) ^ 2 +
         (2 * (12 * (5 - 3 * ((1 + s) / 2))) * (1 + r - (1 + s) / 2) + 4 * (77 * ((1 + s) / 2) - 124)) ^ 2 +
         16 * (10197 * ((1 + s) / 2) - 16499)) =
         4 * (12 * (5 - 3 * ((1 + s) / 2))) *
-          ((6 * (23 - 15 * ((1 + s) / 2)) - 18 * (((1 + s) / 2 - 2) * ((1 + s) / 2 - 2)) + 12) - 12 * (5 - 3 * ((1 + s) / 2))) * (1 + r - (1 + s) / 2) ^ 2 +
+          ((6 * (23 - 15 * ((1 + s) / 2)) - 18 * (((1 + s) / 2 - 2) * ((1 + s) / 2 - 2)) + 12) - 12 * (5 - 3 * ((1 + s) / 2))) * (1 + r - (1 + s) / 2)² +
         4 * (12 * (5 - 3 * ((1 + s) / 2))) *
           ((8 * (34 * ((1 + s) / 2) - 53) + 36 * ((1 + s) / 2 - 2)) - 4 * (77 * ((1 + s) / 2) - 124)) * (1 + r - (1 + s) / 2) +
         ((4 * (12 * (5 - 3 * ((1 + s) / 2))) * (36 * (7 - 4 * ((1 + s) / 2)) - 18) -
           (4 * (77 * ((1 + s) / 2) - 124)) ^ 2) - 16 * (10197 * ((1 + s) / 2) - 16499)) := by ring
     rw [d2, d1, d0] at eQ
     linarith
-  have hsq1 : 0 ≤ ((1 + r - (1 + s) / 2) ^ 2 + 3 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) - 3) ^ 2 :=
-    ot_stability.sq_nonneg ((1 + r - (1 + s) / 2) ^ 2 + 3 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) - 3)
-  have hsq2 : 0 ≤ (2 * (12 * (5 - 3 * ((1 + s) / 2))) * (1 + r - (1 + s) / 2) + 4 * (77 * ((1 + s) / 2) - 124)) ^ 2 :=
+  have hsq1 : 0 ≤ ((1 + r - (1 + s) / 2)² + 3 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) - 3)² :=
+    ot_stability.sq_nonneg ((1 + r - (1 + s) / 2)² + 3 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) - 3)
+  have hsq2 : 0 ≤ (2 * (12 * (5 - 3 * ((1 + s) / 2))) * (1 + r - (1 + s) / 2) + 4 * (77 * ((1 + s) / 2) - 124))² :=
     ot_stability.sq_nonneg (2 * (12 * (5 - 3 * ((1 + s) / 2))) * (1 + r - (1 + s) / 2) + 4 * (77 * ((1 + s) / 2) - 124))
   have h8 : 0 ≤ 8 * (12 * (5 - 3 * ((1 + s) / 2))) *
-      ((1 + r - (1 + s) / 2) ^ 2 + 3 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) - 3) ^ 2 :=
+      ((1 + r - (1 + s) / 2)² + 3 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) - 3) ^ 2 :=
     mul_nonneg.real (8 * (12 * (5 - 3 * ((1 + s) / 2)))) _ (by linarith) hsq1
   have h4q2Q : 0 ≤ 4 * (12 * (5 - 3 * ((1 + s) / 2))) *
-      (2 * (1 + r - (1 + s) / 2) ^ 4 +
-        12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) ^ 3 +
-        6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2) ^ 2 +
+      (2 * (1 + r - (1 + s) / 2)⁴ +
+        12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2)³ +
+        6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2)² +
         8 * (34 * ((1 + s) / 2) - 53) * (1 + r - (1 + s) / 2) +
         36 * (7 - 4 * ((1 + s) / 2))) := by linarith
-  have hQ_nn : 0 ≤ 2 * (1 + r - (1 + s) / 2) ^ 4 +
-      12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) ^ 3 +
-      6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2) ^ 2 +
+  have hQ_nn : 0 ≤ 2 * (1 + r - (1 + s) / 2)⁴ +
+      12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2)³ +
+      6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2)² +
       8 * (34 * ((1 + s) / 2) - 53) * (1 + r - (1 + s) / 2) +
       36 * (7 - 4 * ((1 + s) / 2))
     by_contra hlt
     have hp := mul_pos.real (4 * (12 * (5 - 3 * ((1 + s) / 2))))
-        (0 - (2 * (1 + r - (1 + s) / 2) ^ 4 +
-          12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) ^ 3 +
-          6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2) ^ 2 +
+        (0 - (2 * (1 + r - (1 + s) / 2)⁴ +
+          12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2)³ +
+          6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2)² +
           8 * (34 * ((1 + s) / 2) - 53) * (1 + r - (1 + s) / 2) +
           36 * (7 - 4 * ((1 + s) / 2)))) (by linarith) (by linarith)
     have ep : 4 * (12 * (5 - 3 * ((1 + s) / 2))) *
-        (0 - (2 * (1 + r - (1 + s) / 2) ^ 4 +
-          12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) ^ 3 +
-          6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2) ^ 2 +
+        (0 - (2 * (1 + r - (1 + s) / 2)⁴ +
+          12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2)³ +
+          6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2)² +
           8 * (34 * ((1 + s) / 2) - 53) * (1 + r - (1 + s) / 2) +
           36 * (7 - 4 * ((1 + s) / 2)))) =
         0 - 4 * (12 * (5 - 3 * ((1 + s) / 2))) *
-          (2 * (1 + r - (1 + s) / 2) ^ 4 +
-            12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2) ^ 3 +
-            6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2) ^ 2 +
+          (2 * (1 + r - (1 + s) / 2)⁴ +
+            12 * ((1 + s) / 2 - 2) * (1 + r - (1 + s) / 2)³ +
+            6 * (23 - 15 * ((1 + s) / 2)) * (1 + r - (1 + s) / 2)² +
             8 * (34 * ((1 + s) / 2) - 53) * (1 + r - (1 + s) / 2) +
             36 * (7 - 4 * ((1 + s) / 2))) := by ring
     linarith
-  have ht2_nn : 0 ≤ (1 + r - (1 + s) / 2) ^ 2 := ot_stability.sq_nonneg (1 + r - (1 + s) / 2)
-  have hdiff_nn := mul_nonneg.real ((1 + r - (1 + s) / 2) ^ 2) _ ht2_nn hQ_nn
+  have ht2_nn : 0 ≤ (1 + r - (1 + s) / 2)² := ot_stability.sq_nonneg (1 + r - (1 + s) / 2)
+  have hdiff_nn := mul_nonneg.real ((1 + r - (1 + s) / 2)²) _ ht2_nn hQ_nn
   linarith
 
 -- Equality at the golden ratio r = (s - 1)/2:
-+ ot_stability.golden_wedge_attained (r s : ℝ) (hs : s * s = 5) (hr : 2 * r = s - 1) :
-    2 * (1 + 2 * r - r * r) ^ 3 = 27 * (5 * s - 11) * (1 + r) ^ 2
++ ot_stability.golden_wedge_attained (r s : ℝ) (hs : s * s = 5) (hr : 2r = s - 1) :
+    2 * (1 + 2r - r * r)³ = 27 * (5s - 11) * (1 + r)²
   have hrr : r = (s - 1) / 2 := by linarith
   rw [hrr]
   have e1 : 1 + 2 * ((s - 1) / 2) - ((s - 1) / 2) * ((s - 1) / 2) = (3 * (s - 1)) / 2
-    have e : 1 + 2 * ((s - 1) / 2) - ((s - 1) / 2) * ((s - 1) / 2) = (6 * s - 1 - s * s) / 4 := by ring
+    have e : 1 + 2 * ((s - 1) / 2) - ((s - 1) / 2) * ((s - 1) / 2) = (6s - 1 - s * s) / 4 := by ring
     rw [e, hs]
     ring
   rw [e1]
-  have eL : 2 * ((3 * (s - 1)) / 2) ^ 3 = 27 * (2 * s - 4)
-    have e : 2 * ((3 * (s - 1)) / 2) ^ 3 = 27 * (s * (s * s) - 3 * (s * s) + 3 * s - 1) / 4 := by ring
+  have eL : 2 * ((3 * (s - 1)) / 2)³ = 27 * (2s - 4)
+    have e : 2 * ((3 * (s - 1)) / 2)³ = 27 * (s * (s * s) - 3 * (s * s) + 3s - 1) / 4 := by ring
     rw [e, hs]
     ring
-  have eR : 27 * (5 * s - 11) * (1 + (s - 1) / 2) ^ 2 = 27 * (2 * s - 4)
-    have e : 27 * (5 * s - 11) * (1 + (s - 1) / 2) ^ 2 =
-        27 * (5 * s * (s * s) - (s * s) - 17 * s - 11) / 4 := by ring
+  have eR : 27 * (5s - 11) * (1 + (s - 1) / 2)² = 27 * (2s - 4)
+    have e : 27 * (5s - 11) * (1 + (s - 1) / 2)² =
+        27 * (5s * (s * s) - (s * s) - 17s - 11) / 4 := by ring
     rw [e, hs]
     ring
   rw [eL, eR]
 
 -- Unpinched branch (r >= 1): 4 / r <= 4 < 27*(5*s - 11), division-free as 4 <= 27*(5*s - 11)*r.
 + ot_stability.golden_wedge_unpinched_bound (r s : ℝ) (hs : s * s = 5) (hspos : 0 < s) (hr : 1 ≤ r) :
-    4 ≤ 27 * (5 * s - 11) * r
-  have hgt : 4 < 27 * (5 * s - 11)
+    4 ≤ 27 * (5s - 11) * r
+  have hgt : 4 < 27 * (5s - 11)
     by_contra hn
-    have hle : 135 * s ≤ 301 := by linarith
-    have sq := mul_nonneg.real (301 - 135 * s) (301 + 135 * s) (by linarith) (by linarith)
-    have e : (301 - 135 * s) * (301 + 135 * s) = 90601 - 18225 * (s * s) := by ring
+    have hle : 135s ≤ 301 := by linarith
+    have sq := mul_nonneg.real (301 - 135s) (301 + 135s) (by linarith) (by linarith)
+    have e : (301 - 135s) * (301 + 135s) = 90601 - 18225 * (s * s) := by ring
     rw [e, hs] at sq
     linarith
-  have q := mul_nonneg.real (27 * (5 * s - 11)) (r - 1) (by linarith) (by linarith)
-  have e : 27 * (5 * s - 11) * (r - 1) = 27 * (5 * s - 11) * r - 27 * (5 * s - 11) := by ring
+  have q := mul_nonneg.real (27 * (5s - 11)) (r - 1) (by linarith) (by linarith)
+  have e : 27 * (5s - 11) * (r - 1) = 27 * (5s - 11) * r - 27 * (5s - 11) := by ring
   linarith
 
 -- Certified rational lower bound: (130189 / 100000)^6 < 27*(5*sqrt(5) - 11) (proving > 1.30189 > 1.28701).
 + ot_stability.golden_wedge_beats_130189 (s : ℝ) (hs : s * s = 5) (hspos : 0 < s) :
-    (130189 / 100000 : ℝ) ^ 6 < 27 * (5 * s - 11)
+    (130189 / 100000 : ℝ) ^ 6 < 27 * (5s - 11)
   by_contra hn
-  have hle : 27 * (5 * s - 11) ≤ (130189 / 100000 : ℝ) ^ 6 := by linarith
-  have h1 : 135 * s ≤ 297 + (130189 / 100000 : ℝ) ^ 6 := by linarith
-  have sq := mul_nonneg.real (297 + (130189 / 100000 : ℝ) ^ 6 - 135 * s)
-      (297 + (130189 / 100000 : ℝ) ^ 6 + 135 * s) (by linarith) (by linarith)
-  have e : (297 + (130189 / 100000 : ℝ) ^ 6 - 135 * s) * (297 + (130189 / 100000 : ℝ) ^ 6 + 135 * s) =
-      (297 + (130189 / 100000 : ℝ) ^ 6) ^ 2 - 18225 * (s * s) := by ring
+  have hle : 27 * (5s - 11) ≤ (130189 / 100000 : ℝ)⁶ := by linarith
+  have h1 : 135s ≤ 297 + (130189 / 100000 : ℝ)⁶ := by linarith
+  have sq := mul_nonneg.real (297 + (130189 / 100000 : ℝ)⁶ - 135s)
+      (297 + (130189 / 100000 : ℝ)⁶ + 135s) (by linarith) (by linarith)
+  have e : (297 + (130189 / 100000 : ℝ)⁶ - 135s) * (297 + (130189 / 100000 : ℝ)⁶ + 135s) =
+      (297 + (130189 / 100000 : ℝ)⁶) ^ 2 - 18225 * (s * s) := by ring
   rw [e, hs] at sq
   linarith
 
@@ -498,9 +498,9 @@ import sum_range
 --   from g*(8 + kappa*w2) <= 8*M, 2*m = al + be, g^2 = al*be, m + g > 0, deduce the exact division-free bound
 --   kappa*g*(m + g)*w2 <= 8*(m + g)*(M - m) + 2*(al - be)^2.
 + ot_stability.strongly_logconcave_barycenter_cell (al be m g M kap w2 : ℝ)
-    (hm : 2 * m = al + be) (hg : g * g = al * be)
+    (hm : 2m = al + be) (hg : g * g = al * be)
     (hm_pos : 0 < m) (hg_nn : 0 ≤ g)
-    (htal : g * (8 + kap * w2) ≤ 8 * M) :
+    (htal : g * (8 + kap * w2) ≤ 8M) :
     kap * g * (m + g) * w2 ≤ 8 * (m + g) * (M - m) + 2 * ((al - be) * (al - be))
   have h1 : kap * g * w2 ≤ 8 * (M - g) := by linarith
   have hmg : 0 ≤ m + g := by linarith
@@ -516,9 +516,9 @@ import sum_range
 --     = (a*p^2 + 2*b*p*q + c*q^2)^2 + 2*(p*r - q^2)*(b*p + c*q)^2 + (p*r - q^2)^2 * c^2.
 + ot_stability.bochner_trace_sh_2d_identity (a b c p q r : ℝ) :
     p * p * ((a * p + b * q) * (a * p + b * q) + 2 * (a * q + b * r) * (b * p + c * q) + (b * q + c * r) * (b * q + c * r)) =
-      (a * p * p + 2 * b * p * q + c * q * q) ^ 2 +
-      2 * (p * r - q * q) * (b * p + c * q) ^ 2 +
-      (p * r - q * q) ^ 2 * (c ^ 2)
+      (a * p * p + 2b * p * q + c * q * q) ^ 2 +
+      2 * (p * r - q * q) * (b * p + c * q)² +
+      (p * r - q * q) ^ 2 * (c²)
   ring
 
 -- 2D Bochner-Reilly positivity: for any symmetric S and PSD H (p > 0, det(H) = p*r - q^2 >= 0), tr((S H)^2) >= 0.
@@ -526,12 +526,12 @@ import sum_range
     (hp : 0 < p) (hdet : 0 ≤ p * r - q * q) :
     0 ≤ (a * p + b * q) * (a * p + b * q) + 2 * (a * q + b * r) * (b * p + c * q) + (b * q + c * r) * (b * q + c * r)
   have hid := ot_stability.bochner_trace_sh_2d_identity a b c p q r
-  have s1 : 0 ≤ (a * p * p + 2 * b * p * q + c * q * q) ^ 2 := ot_stability.sq_nonneg _
-  have s2 : 0 ≤ (b * p + c * q) ^ 2 := ot_stability.sq_nonneg _
-  have s3 : 0 ≤ (p * r - q * q) ^ 2 := ot_stability.sq_nonneg _
-  have s4 : 0 ≤ c ^ 2 := ot_stability.sq_nonneg c
-  have t2 := mul_nonneg.real (2 * (p * r - q * q)) ((b * p + c * q) ^ 2) (by linarith) s2
-  have t3 := mul_nonneg.real ((p * r - q * q) ^ 2) (c ^ 2) s3 s4
+  have s1 : 0 ≤ (a * p * p + 2b * p * q + c * q * q)² := ot_stability.sq_nonneg _
+  have s2 : 0 ≤ (b * p + c * q)² := ot_stability.sq_nonneg _
+  have s3 : 0 ≤ (p * r - q * q)² := ot_stability.sq_nonneg _
+  have s4 : 0 ≤ c² := ot_stability.sq_nonneg c
+  have t2 := mul_nonneg.real (2 * (p * r - q * q)) ((b * p + c * q)²) (by linarith) s2
+  have t3 := mul_nonneg.real ((p * r - q * q)²) (c²) s3 s4
   have hprod : 0 ≤ p * p * ((a * p + b * q) * (a * p + b * q) + 2 * (a * q + b * r) * (b * p + c * q) + (b * q + c * r) * (b * q + c * r)) := by linarith
   by_contra hlt
   have hp2 : 0 < p * p := mul_pos.real p p hp hp
@@ -544,21 +544,21 @@ import sum_range
 
 -- Bathtub rearrangement moment identity on [-h, h] with height M and mass m = 2*M*h:
 --   12 * M^2 * (2 * M * h^3 / 3) = m^3 (division-free: 12 * M^2 * (2 * M * h^3) = 3 * m^3).
-+ ot_stability.bathtub_moment_identity (M h m : ℝ) (hm : m = 2 * M * h) :
-    12 * (M * M) * (2 * M * (h ^ 3)) = 3 * (m ^ 3)
++ ot_stability.bathtub_moment_identity (M h m : ℝ) (hm : m = 2M * h) :
+    12 * (M * M) * (2M * (h³)) = 3 * (m³)
   rw [hm]
   ring
 
 -- Exact bathtub L^2 slice constant identity: (2 * (9 / 4))^3 * 12 * 16 = 9^3 * 24 (confirming 9 * 24^(1/3)).
 + ot_stability.bathtub_l2_constant_identity :
-    ((2 : ℝ) * (9 / 4)) ^ 3 * 12 * 16 = (9 : ℝ) ^ 3 * 24
+    ((2 : ℝ) * (9 / 4)) ^ 3 * 12 * 16 = (9 : ℝ)³ * 24
   ring
 
 -- Exact 2-sliver superadditivity: if a1^3 <= c1^2 * b1 and a2^3 <= c2^2 * b2 (a1, a2, b1, b2 >= 0; c1, c2 > 0),
 -- then (a1 + a2)^3 <= (c1 + c2)^2 * (b1 + b2).
 + ot_stability.sliver_superadditivity (a1 a2 b1 b2 c1 c2 : ℝ)
     (ha1 : 0 ≤ a1) (ha2 : 0 ≤ a2) (hc1 : 0 < c1) (hc2 : 0 < c2)
-    (h1 : a1 ^ 3 ≤ c1 * c1 * b1) (h2 : a2 ^ 3 ≤ c2 * c2 * b2) :
+    (h1 : a1³ ≤ c1 * c1 * b1) (h2 : a2³ ≤ c2 * c2 * b2) :
     (a1 + a2) ^ 3 ≤ (c1 + c2) * (c1 + c2) * (b1 + b2)
   have hc1_nn : 0 ≤ c1 := by linarith
   have hc2_nn : 0 ≤ c2 := by linarith
@@ -566,32 +566,32 @@ import sum_range
     have p1 := mul_pos.real c1 c1 hc1 hc1
     have p2 := mul_pos.real c2 c2 hc2 hc2
     exact mul_pos.real (c1 * c1) (c2 * c2) p1 p2
-  have hsum : c2 * c2 * (a1 ^ 3) + c1 * c1 * (a2 ^ 3) ≤ c1 * c1 * (c2 * c2) * (b1 + b2)
-    have p1 := mul_nonneg.real (c2 * c2) (c1 * c1 * b1 - a1 ^ 3) (mul_nonneg.real c2 c2 hc2_nn hc2_nn) (by linarith)
-    have p2 := mul_nonneg.real (c1 * c1) (c2 * c2 * b2 - a2 ^ 3) (mul_nonneg.real c1 c1 hc1_nn hc1_nn) (by linarith)
-    have e : c2 * c2 * (c1 * c1 * b1 - a1 ^ 3) + c1 * c1 * (c2 * c2 * b2 - a2 ^ 3) =
-        c1 * c1 * (c2 * c2) * (b1 + b2) - (c2 * c2 * (a1 ^ 3) + c1 * c1 * (a2 ^ 3)) := by ring
+  have hsum : c2 * c2 * (a1³) + c1 * c1 * (a2³) ≤ c1 * c1 * (c2 * c2) * (b1 + b2)
+    have p1 := mul_nonneg.real (c2 * c2) (c1 * c1 * b1 - a1³) (mul_nonneg.real c2 c2 hc2_nn hc2_nn) (by linarith)
+    have p2 := mul_nonneg.real (c1 * c1) (c2 * c2 * b2 - a2³) (mul_nonneg.real c1 c1 hc1_nn hc1_nn) (by linarith)
+    have e : c2 * c2 * (c1 * c1 * b1 - a1³) + c1 * c1 * (c2 * c2 * b2 - a2³) =
+        c1 * c1 * (c2 * c2) * (b1 + b2) - (c2 * c2 * (a1³) + c1 * c1 * (a2³)) := by ring
     linarith
-  have hcubic : (c1 + c2) * (c1 + c2) * (c2 * c2 * (a1 ^ 3) + c1 * c1 * (a2 ^ 3)) -
-      c1 * c1 * (c2 * c2) * ((a1 + a2) ^ 3) =
-      (c2 * a1 - c1 * a2) ^ 2 * (c1 * (2 * c2 * a1 + c1 * a2) + c2 * (c2 * a1 + 2 * c1 * a2)) := by ring
-  have hsq : 0 ≤ (c2 * a1 - c1 * a2) ^ 2 := ot_stability.sq_nonneg _
+  have hcubic : (c1 + c2) * (c1 + c2) * (c2 * c2 * (a1³) + c1 * c1 * (a2³)) -
+      c1 * c1 * (c2 * c2) * ((a1 + a2)³) =
+      (c2 * a1 - c1 * a2) ^ 2 * (c1 * (2c2 * a1 + c1 * a2) + c2 * (c2 * a1 + 2c1 * a2)) := by ring
+  have hsq : 0 ≤ (c2 * a1 - c1 * a2)² := ot_stability.sq_nonneg _
   have hx : 0 ≤ c2 * a1 := mul_nonneg.real c2 a1 hc2_nn ha1
   have hy : 0 ≤ c1 * a2 := mul_nonneg.real c1 a2 hc1_nn ha2
-  have hlin1 := mul_nonneg.real c1 (2 * c2 * a1 + c1 * a2) hc1_nn (by linarith)
-  have hlin2 := mul_nonneg.real c2 (c2 * a1 + 2 * c1 * a2) hc2_nn (by linarith)
-  have hgap := mul_nonneg.real ((c2 * a1 - c1 * a2) ^ 2) (c1 * (2 * c2 * a1 + c1 * a2) + c2 * (c2 * a1 + 2 * c1 * a2)) hsq (by linarith)
-  have hstep : c1 * c1 * (c2 * c2) * ((a1 + a2) ^ 3) ≤
+  have hlin1 := mul_nonneg.real c1 (2c2 * a1 + c1 * a2) hc1_nn (by linarith)
+  have hlin2 := mul_nonneg.real c2 (c2 * a1 + 2c1 * a2) hc2_nn (by linarith)
+  have hgap := mul_nonneg.real ((c2 * a1 - c1 * a2)²) (c1 * (2c2 * a1 + c1 * a2) + c2 * (c2 * a1 + 2c1 * a2)) hsq (by linarith)
+  have hstep : c1 * c1 * (c2 * c2) * ((a1 + a2)³) ≤
       (c1 + c2) * (c1 + c2) * (c1 * c1 * (c2 * c2) * (b1 + b2))
     have hc12sq : 0 ≤ (c1 + c2) * (c1 + c2) := mul_nonneg.real (c1 + c2) (c1 + c2) (by linarith) (by linarith)
-    have q := mul_nonneg.real ((c1 + c2) * (c1 + c2)) (c1 * c1 * (c2 * c2) * (b1 + b2) - (c2 * c2 * (a1 ^ 3) + c1 * c1 * (a2 ^ 3))) hc12sq (by linarith)
-    have e : (c1 + c2) * (c1 + c2) * (c1 * c1 * (c2 * c2) * (b1 + b2) - (c2 * c2 * (a1 ^ 3) + c1 * c1 * (a2 ^ 3))) =
-        (c1 + c2) * (c1 + c2) * (c1 * c1 * (c2 * c2) * (b1 + b2)) - (c1 + c2) * (c1 + c2) * (c2 * c2 * (a1 ^ 3) + c1 * c1 * (a2 ^ 3)) := by ring
+    have q := mul_nonneg.real ((c1 + c2) * (c1 + c2)) (c1 * c1 * (c2 * c2) * (b1 + b2) - (c2 * c2 * (a1³) + c1 * c1 * (a2³))) hc12sq (by linarith)
+    have e : (c1 + c2) * (c1 + c2) * (c1 * c1 * (c2 * c2) * (b1 + b2) - (c2 * c2 * (a1³) + c1 * c1 * (a2³))) =
+        (c1 + c2) * (c1 + c2) * (c1 * c1 * (c2 * c2) * (b1 + b2)) - (c1 + c2) * (c1 + c2) * (c2 * c2 * (a1³) + c1 * c1 * (a2³)) := by ring
     linarith
   by_contra hlt
-  have hpos := mul_pos.real (c1 * c1 * (c2 * c2)) ((a1 + a2) ^ 3 - (c1 + c2) * (c1 + c2) * (b1 + b2)) hc12_pos (by linarith)
-  have e : c1 * c1 * (c2 * c2) * ((a1 + a2) ^ 3 - (c1 + c2) * (c1 + c2) * (b1 + b2)) =
-      c1 * c1 * (c2 * c2) * ((a1 + a2) ^ 3) - (c1 + c2) * (c1 + c2) * (c1 * c1 * (c2 * c2) * (b1 + b2)) := by ring
+  have hpos := mul_pos.real (c1 * c1 * (c2 * c2)) ((a1 + a2)³ - (c1 + c2) * (c1 + c2) * (b1 + b2)) hc12_pos (by linarith)
+  have e : c1 * c1 * (c2 * c2) * ((a1 + a2)³ - (c1 + c2) * (c1 + c2) * (b1 + b2)) =
+      c1 * c1 * (c2 * c2) * ((a1 + a2)³) - (c1 + c2) * (c1 + c2) * (c1 * c1 * (c2 * c2) * (b1 + b2)) := by ring
   linarith
 
 -- 2D Euclidean triangle inequality in squared form (powers both chord-midpoint & endpoint-median Perim/4 steps):
@@ -601,7 +601,7 @@ import sum_range
     (hu : u1 * u1 + u2 * u2 ≤ r * r) (hv : v1 * v1 + v2 * v2 ≤ s * s) :
     (u1 + v1) * (u1 + v1) + (u2 + v2) * (u2 + v2) ≤ (r + s) * (r + s)
   have hcs : (u1 * v1 + u2 * v2) * (u1 * v1 + u2 * v2) ≤ (u1 * u1 + u2 * u2) * (v1 * v1 + v2 * v2)
-    have hsq : 0 ≤ (u1 * v2 - u2 * v1) ^ 2 := ot_stability.sq_nonneg _
+    have hsq : 0 ≤ (u1 * v2 - u2 * v1)² := ot_stability.sq_nonneg _
     have e : (u1 * u1 + u2 * u2) * (v1 * v1 + v2 * v2) - (u1 * v1 + u2 * v2) * (u1 * v1 + u2 * v2) =
         (u1 * v2 - u2 * v1) ^ 2 := by ring
     linarith
@@ -626,55 +626,55 @@ import sum_range
 
 -- Titu's lemma (division-free Cauchy-Schwarz for 2 terms): (a + b)^2 * x * y <= (x + y) * (a^2 * y + b^2 * x).
 + ot_stability.titu_two_term (a b x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) :
-    (a + b) ^ 2 * (x * y) ≤ (x + y) * (a ^ 2 * y + b ^ 2 * x)
-  have hsq : 0 ≤ (a * y - b * x) ^ 2 := ot_stability.sq_nonneg _
-  have e : (x + y) * (a ^ 2 * y + b ^ 2 * x) - (a + b) ^ 2 * (x * y) = (a * y - b * x) ^ 2 := by ring
+    (a + b) ^ 2 * (x * y) ≤ (x + y) * (a² * y + b² * x)
+  have hsq : 0 ≤ (ay - b * x)² := ot_stability.sq_nonneg _
+  have e : (x + y) * (a² * y + b² * x) - (a + b)² * (x * y) = (a * y - b * x)² := by ring
   linarith
 
 -- Regime 1 (two overlapping opposite triangles) exact rational SOS monotonicity:
 --   for 1 <= u <= 2 and 4*p <= u^2, (4*u^2 + 2*p)*(2*u - 1 - 2*p) - 6*p*(u^2 - 2*p) > 0.
-+ ot_stability.wedge_regime1_p_monotone (u p : ℝ) (hu1 : 1 ≤ u) (hu2 : u ≤ 2) (hp : 4 * p ≤ u * u) :
-    0 < (4 * u * u + 2 * p) * (2 * u - 1 - 2 * p) - 6 * p * (u * u - 2 * p)
-  have e : (4 * u * u + 2 * p) * (2 * u - 1 - 2 * p) - 6 * p * (u * u - 2 * p) =
++ ot_stability.wedge_regime1_p_monotone (u p : ℝ) (hu1 : 1 ≤ u) (hu2 : u ≤ 2) (hp : 4p ≤ u * u) :
+    0 < (4u * u + 2p) * (2u - 1 - 2p) - 6p * (u * u - 2p)
+  have e : (4u * u + 2p) * (2u - 1 - 2p) - 6p * (u * u - 2p) =
       (3 / 2) * (u * u) * (2 * (u - 1) * (2 - u) + 1) +
-      ((2 * u - 1) ^ 2 + 6 * (u * u) + 1) * (u * u / 4 - p) +
-      8 * (u * u / 4 - p) ^ 2 := by ring
+      ((2u - 1)² + 6 * (u * u) + 1) * (u * u / 4 - p) +
+      8 * (u * u / 4 - p)² := by ring
   have hprod : 0 ≤ (u - 1) * (2 - u) := mul_nonneg.real (u - 1) (2 - u) (by linarith) (by linarith)
   have hu2_pos : 0 < u * u := mul_pos.real u u (by linarith) (by linarith)
   have ht1 : 0 < (3 / 2) * (u * u) * (2 * (u - 1) * (2 - u) + 1) :=
     mul_pos.real ((3 / 2) * (u * u)) (2 * (u - 1) * (2 - u) + 1) (by linarith) (by linarith)
-  have hsq1 : 0 ≤ (2 * u - 1) ^ 2 := ot_stability.sq_nonneg _
-  have hcoef : 0 ≤ (2 * u - 1) ^ 2 + 6 * (u * u) + 1 := by linarith
-  have ht2 := mul_nonneg.real ((2 * u - 1) ^ 2 + 6 * (u * u) + 1) (u * u / 4 - p) hcoef (by linarith)
-  have hsq2 : 0 ≤ (u * u / 4 - p) ^ 2 := ot_stability.sq_nonneg _
+  have hsq1 : 0 ≤ (2u - 1)² := ot_stability.sq_nonneg _
+  have hcoef : 0 ≤ (2u - 1)² + 6 * (u * u) + 1 := by linarith
+  have ht2 := mul_nonneg.real ((2u - 1)² + 6 * (u * u) + 1) (u * u / 4 - p) hcoef (by linarith)
+  have hsq2 : 0 ≤ (u * u / 4 - p)² := ot_stability.sq_nonneg _
   linarith
 
 -- Regime 4 & 5 quadratic positivity: 6*x^2 - 10*x + 5 = 6*(x - 5/6)^2 + 5/6 > 0 for all x.
-+ ot_stability.wedge_regime4_quad_pos (x : ℝ) : 0 < 6 * x * x - 10 * x + 5
-  have hsq : 0 ≤ (x - 5 / 6) ^ 2 := ot_stability.sq_nonneg _
-  have e : 6 * x * x - 10 * x + 5 = 6 * (x - 5 / 6) ^ 2 + 5 / 6 := by ring
++ ot_stability.wedge_regime4_quad_pos (x : ℝ) : 0 < 6x * x - 10x + 5
+  have hsq : 0 ≤ (x - 5 / 6)² := ot_stability.sq_nonneg _
+  have e : 6x * x - 10x + 5 = 6 * (x - 5 / 6)² + 5 / 6 := by ring
   linarith
 
 -- Regime 5 (same-sign triangles) exact sharp upper bound:
 --   3125 * t^4 * (1 - t) <= 16 * (1 + t)^5 for all t >= 0 (attained at t = 2/3, value 2048/3125).
 + ot_stability.wedge_regime5_samesign_bound (t : ℝ) (ht : 0 ≤ t) :
-    3125 * (t ^ 4) * (1 - t) ≤ 16 * ((1 + t) ^ 5)
-  have e : 16 * ((1 + t) ^ 5) - 3125 * (t ^ 4) * (1 - t) =
-      (3 * t - 2) ^ 2 * (349 * (t ^ 3) + 127 * (t ^ 2) + 32 * t + 4) := by ring
-  have hsq : 0 ≤ (3 * t - 2) ^ 2 := ot_stability.sq_nonneg _
-  have ht2 : 0 ≤ t ^ 2 := ot_stability.sq_nonneg t
-  have ht3 : 0 ≤ t ^ 3
-    have e3 : t ^ 3 = t * (t ^ 2) := by ring
+    3125 * (t⁴) * (1 - t) ≤ 16 * ((1 + t)⁵)
+  have e : 16 * ((1 + t)⁵) - 3125 * (t⁴) * (1 - t) =
+      (3t - 2) ^ 2 * (349 * (t³) + 127 * (t²) + 32t + 4) := by ring
+  have hsq : 0 ≤ (3t - 2)² := ot_stability.sq_nonneg _
+  have ht2 : 0 ≤ t² := ot_stability.sq_nonneg t
+  have ht3 : 0 ≤ t³
+    have e3 : t³ = t * (t²) := by ring
     rw [e3]
-    exact mul_nonneg.real t (t ^ 2) ht ht2
-  have hpoly : 0 ≤ 349 * (t ^ 3) + 127 * (t ^ 2) + 32 * t + 4 := by linarith
-  have hprod := mul_nonneg.real ((3 * t - 2) ^ 2) (349 * (t ^ 3) + 127 * (t ^ 2) + 32 * t + 4) hsq hpoly
+    exact mul_nonneg.real t (t²) ht ht2
+  have hpoly : 0 ≤ 349 * (t³) + 127 * (t²) + 32t + 4 := by linarith
+  have hprod := mul_nonneg.real ((3t - 2)²) (349 * (t³) + 127 * (t²) + 32t + 4) hsq hpoly
   linarith
 
 -- Interior-sliver prefactor optimization: 4 * s * (1 - s) <= 1 for all real s (attained at s = 1/2).
-+ ot_stability.wedge_prefactor_quarter (s : ℝ) : 4 * s * (1 - s) ≤ 1
-  have hsq : 0 ≤ (2 * s - 1) ^ 2 := ot_stability.sq_nonneg _
-  have e : 1 - 4 * s * (1 - s) = (2 * s - 1) ^ 2 := by ring
++ ot_stability.wedge_prefactor_quarter (s : ℝ) : 4s * (1 - s) ≤ 1
+  have hsq : 0 ≤ (2s - 1)² := ot_stability.sq_nonneg _
+  have e : 1 - 4s * (1 - s) = (2s - 1)² := by ring
   linarith
 
 -- =============================================================================
@@ -689,15 +689,15 @@ import sum_range
 + ot_stability.saddle_trace_det_nonpos
     (a11 a12 a22 s11 s12 s22 : ℝ)
     (ha11 : 0 < a11) (hdetA : 0 < a11 * a22 - a12 * a12)
-    (htr : a11 * s11 + 2 * a12 * s12 + a22 * s22 = 0) :
+    (htr : a11 * s11 + 2a12 * s12 + a22 * s22 = 0) :
     s11 * s22 - s12 * s12 ≤ 0
-  have hsq1 : 0 ≤ (a11 * s12 + a12 * s22) ^ 2 := ot_stability.sq_nonneg _
-  have hsq2 : 0 ≤ s22 ^ 2 := ot_stability.sq_nonneg s22
-  have hterm2 : 0 ≤ (a11 * a22 - a12 * a12) * (s22 ^ 2) :=
-    mul_nonneg.real (a11 * a22 - a12 * a12) (s22 ^ 2) (by linarith) hsq2
+  have hsq1 : 0 ≤ (a11 * s12 + a12 * s22)² := ot_stability.sq_nonneg _
+  have hsq2 : 0 ≤ s22² := ot_stability.sq_nonneg s22
+  have hterm2 : 0 ≤ (a11 * a22 - a12 * a12) * (s22²) :=
+    mul_nonneg.real (a11 * a22 - a12 * a12) (s22²) (by linarith) hsq2
   have hid : (a11 * a11) * (s11 * s22 - s12 * s12) =
-      a11 * s22 * (a11 * s11 + 2 * a12 * s12 + a22 * s22) -
-      (a11 * s12 + a12 * s22) ^ 2 - (a11 * a22 - a12 * a12) * (s22 ^ 2) := by ring
+      a11 * s22 * (a11 * s11 + 2a12 * s12 + a22 * s22) -
+      (a11 * s12 + a12 * s22) ^ 2 - (a11 * a22 - a12 * a12) * (s22²) := by ring
   rw [htr] at hid
   have hneg : (a11 * a11) * (s11 * s22 - s12 * s12) ≤ 0 := by linarith
   by_contra hpos
@@ -715,19 +715,19 @@ import sum_range
 -- Carleman-Cauchy-Schwarz convolution kernel (2-term and 3-term):
 --   (a + b)^2 <= 2*(a^2 + b^2) and (a + b + c)^2 <= 3*(a^2 + b^2 + c^2).
 + ot_stability.carleman_cauchy_3 (a b c : ℝ) :
-    (a + b + c) ^ 2 ≤ 3 * (a ^ 2 + b ^ 2 + c ^ 2)
-  have h1 : 0 ≤ (a - b) ^ 2 := ot_stability.sq_nonneg _
-  have h2 : 0 ≤ (b - c) ^ 2 := ot_stability.sq_nonneg _
-  have h3 : 0 ≤ (c - a) ^ 2 := ot_stability.sq_nonneg _
-  have e : 3 * (a ^ 2 + b ^ 2 + c ^ 2) - (a + b + c) ^ 2 =
-      (a - b) ^ 2 + (b - c) ^ 2 + (c - a) ^ 2 := by ring
+    (a + b + c) ^ 2 ≤ 3 * (a² + b² + c²)
+  have h1 : 0 ≤ (a - b)² := ot_stability.sq_nonneg _
+  have h2 : 0 ≤ (b - c)² := ot_stability.sq_nonneg _
+  have h3 : 0 ≤ (c - a)² := ot_stability.sq_nonneg _
+  have e : 3 * (a² + b² + c²) - (a + b + c)² =
+      (a - b) ^ 2 + (b - c)² + (c - a)² := by ring
   linarith
 
 -- Isoperimetric lambda-optimization step: (P + T * lam)^2 >= 4 * P * T * lam (equality at T * lam = P).
 + ot_stability.isoperimetric_lambda_opt (P T lam : ℝ) :
-    4 * P * T * lam ≤ (P + T * lam) ^ 2
-  have hsq : 0 ≤ (P - T * lam) ^ 2 := ot_stability.sq_nonneg _
-  have e : (P + T * lam) ^ 2 - 4 * P * T * lam = (P - T * lam) ^ 2 := by ring
+    4P * T * lam ≤ (P + T * lam)²
+  have hsq : 0 ≤ (P - T * lam)² := ot_stability.sq_nonneg _
+  have e : (P + T * lam)² - 4P * T * lam = (P - T * lam)² := by ring
   linarith
 
 -- Power-cell / Laguerre midpoint inclusion (2D; applies coordinatewise in any R^d):
@@ -750,8 +750,8 @@ import sum_range
     (heq1 : (1 - t) * dx1 + t * dy1 = 0)
     (heq2 : (1 - t) * dx2 + t * dy2 = 0) :
     dx1 * dx1 + dx2 * dx2 = 0 ∧ dy1 * dy1 + dy2 * dy2 = 0
-  have hid : ((1 - t) * dx1 + t * dy1) ^ 2 + ((1 - t) * dx2 + t * dy2) ^ 2 =
-      (1 - t) ^ 2 * (dx1 * dx1 + dx2 * dx2) + t ^ 2 * (dy1 * dy1 + dy2 * dy2) +
+  have hid : ((1 - t) * dx1 + t * dy1)² + ((1 - t) * dx2 + t * dy2)² =
+      (1 - t) ^ 2 * (dx1 * dx1 + dx2 * dx2) + t² * (dy1 * dy1 + dy2 * dy2) +
       2 * (t * (1 - t)) * (dx1 * dy1 + dx2 * dy2) := by ring
   rw [heq1, heq2] at hid
   have h1t : 0 < 1 - t := by linarith
@@ -768,27 +768,27 @@ import sum_range
     have h2 : 0 ≤ dy2 ^ 2 := ot_stability.sq_nonneg dy2
     have e : dy1 * dy1 + dy2 * dy2 = dy1 ^ 2 + dy2 ^ 2 := by ring
     linarith
-  have h1t2 : 0 < (1 - t) ^ 2
-    have e : (1 - t) ^ 2 = (1 - t) * (1 - t) := by ring
+  have h1t2 : 0 < (1 - t)²
+    have e : (1 - t)² = (1 - t) * (1 - t) := by ring
     rw [e]
     exact mul_pos.real (1 - t) (1 - t) h1t h1t
-  have ht2 : 0 < t ^ 2
-    have e : t ^ 2 = t * t := by ring
+  have ht2 : 0 < t²
+    have e : t² = t * t := by ring
     rw [e]
     exact mul_pos.real t t ht0 ht0
-  have hx_term : 0 ≤ (1 - t) ^ 2 * (dx1 * dx1 + dx2 * dx2) :=
-    mul_nonneg.real ((1 - t) ^ 2) (dx1 * dx1 + dx2 * dx2) (by linarith) hx_nn
-  have hy_term : 0 ≤ t ^ 2 * (dy1 * dy1 + dy2 * dy2) :=
-    mul_nonneg.real (t ^ 2) (dy1 * dy1 + dy2 * dy2) (by linarith) hy_nn
+  have hx_term : 0 ≤ (1 - t)² * (dx1 * dx1 + dx2 * dx2) :=
+    mul_nonneg.real ((1 - t)²) (dx1 * dx1 + dx2 * dx2) (by linarith) hx_nn
+  have hy_term : 0 ≤ t² * (dy1 * dy1 + dy2 * dy2) :=
+    mul_nonneg.real (t²) (dy1 * dy1 + dy2 * dy2) (by linarith) hy_nn
   have hx0 : dx1 * dx1 + dx2 * dx2 = 0
     by_contra hne
     have hpos : 0 < dx1 * dx1 + dx2 * dx2 := by linarith
-    have hp := mul_pos.real ((1 - t) ^ 2) (dx1 * dx1 + dx2 * dx2) h1t2 hpos
+    have hp := mul_pos.real ((1 - t)²) (dx1 * dx1 + dx2 * dx2) h1t2 hpos
     linarith
   have hy0 : dy1 * dy1 + dy2 * dy2 = 0
     by_contra hne
     have hpos : 0 < dy1 * dy1 + dy2 * dy2 := by linarith
-    have hp := mul_pos.real (t ^ 2) (dy1 * dy1 + dy2 * dy2) ht2 hpos
+    have hp := mul_pos.real (t²) (dy1 * dy1 + dy2 * dy2) ht2 hpos
     linarith
   exact ⟨hx0, hy0⟩
 
@@ -829,39 +829,39 @@ import sum_range
 
 -- Weighted two-term Cauchy-Schwarz: (d1*a + d2*b)^2 <= (d1 + d2) * (d1*a^2 + d2*b^2) for d1, d2 >= 0.
 + ot_stability.weighted_two_term_cs (d1 d2 a b : ℝ) (hd1 : 0 ≤ d1) (hd2 : 0 ≤ d2) :
-    (d1 * a + d2 * b) ^ 2 ≤ (d1 + d2) * (d1 * a ^ 2 + d2 * b ^ 2)
-  have hsq : 0 ≤ (a - b) ^ 2 := ot_stability.sq_nonneg _
+    (d1 * a + d2 * b) ^ 2 ≤ (d1 + d2) * (d1 * a² + d2 * b²)
+  have hsq : 0 ≤ (a - b)² := ot_stability.sq_nonneg _
   have hd : 0 ≤ d1 * d2 := mul_nonneg.real d1 d2 hd1 hd2
-  have hprod : 0 ≤ (d1 * d2) * ((a - b) ^ 2) := mul_nonneg.real (d1 * d2) ((a - b) ^ 2) hd hsq
-  have e : (d1 + d2) * (d1 * a ^ 2 + d2 * b ^ 2) - (d1 * a + d2 * b) ^ 2 =
-      (d1 * d2) * ((a - b) ^ 2) := by ring
+  have hprod : 0 ≤ (d1 * d2) * ((a - b)²) := mul_nonneg.real (d1 * d2) ((a - b)²) hd hsq
+  have e : (d1 + d2) * (d1 * a² + d2 * b²) - (d1 * a + d2 * b)² =
+      (d1 * d2) * ((a - b)²) := by ring
   linarith
 
 -- Exact Euler-Lagrange rational kernel for J_max = (7 + 4*sqrt(3))/192:
 --   for s > 0 with s^2 = 3 and any real k, 6*(4 + k)*(3 + k) <= (3 + 2*s)*(12 + 6*k + k^2),
 --   with exact equality iff k = 2*s = 2*sqrt(3).
 + ot_stability.jmax_rational_kernel (k s : ℝ) (hs0 : 0 < s) (hs : s * s = 3) :
-    6 * (4 + k) * (3 + k) ≤ (3 + 2 * s) * (12 + 6 * k + k * k)
-  have h2s3 : 0 < 2 * s - 3
+    6 * (4 + k) * (3 + k) ≤ (3 + 2s) * (12 + 6k + k * k)
+  have h2s3 : 0 < 2s - 3
     by_contra hle
-    have hp := mul_nonneg.real (3 - 2 * s) (3 + 2 * s) (by linarith) (by linarith)
-    have e : (3 - 2 * s) * (3 + 2 * s) = 9 - 4 * (s * s) := by ring
+    have hp := mul_nonneg.real (3 - 2s) (3 + 2s) (by linarith) (by linarith)
+    have e : (3 - 2s) * (3 + 2s) = 9 - 4 * (s * s) := by ring
     rw [e, hs] at hp
     linarith
-  have hsq : 0 ≤ (k - 2 * s) ^ 2 := ot_stability.sq_nonneg _
-  have hprod : 0 ≤ (2 * s - 3) * ((k - 2 * s) ^ 2) :=
-    mul_nonneg.real (2 * s - 3) ((k - 2 * s) ^ 2) (by linarith) hsq
-  have e : (3 + 2 * s) * (12 + 6 * k + k * k) - 6 * (4 + k) * (3 + k) -
-      (2 * s - 3) * ((k - 2 * s) ^ 2) =
-      (8 * k - 8 * s + 12) * (s * s - 3) := by ring
+  have hsq : 0 ≤ (k - 2s)² := ot_stability.sq_nonneg _
+  have hprod : 0 ≤ (2s - 3) * ((k - 2s)²) :=
+    mul_nonneg.real (2s - 3) ((k - 2s)²) (by linarith) hsq
+  have e : (3 + 2s) * (12 + 6k + k * k) - 6 * (4 + k) * (3 + k) -
+      (2s - 3) * ((k - 2s)²) =
+      (8k - 8s + 12) * (s * s - 3) := by ring
   rw [hs] at e
   linarith
 
 -- Sliver / CDF derivative parabola cap: 4 * y * (w - y) <= w^2 for all real y, w.
 + ot_stability.sliver_cdf_parabola_cap (y w : ℝ) :
-    4 * y * (w - y) ≤ w ^ 2
-  have hsq : 0 ≤ (2 * y - w) ^ 2 := ot_stability.sq_nonneg _
-  have e : w ^ 2 - 4 * y * (w - y) = (2 * y - w) ^ 2 := by ring
+    4y * (w - y) ≤ w²
+  have hsq : 0 ≤ (2y - w)² := ot_stability.sq_nonneg _
+  have e : w² - 4y * (w - y) = (2y - w)² := by ring
   linarith
 
 -- Semi-discrete Bregman monotonicity identity (2-cell finite-sum cancellation):
@@ -882,7 +882,7 @@ import sum_range
 --   for 2m = al + be, g^2 = al*be, m > 0, g >= 0:
 --   4*(m - g)*(m*R2 + g*u2)/m = (m*R2 + g*u2)/(m*(m + g)) * (al - be)^2.
 + ot_stability.deficit_weight_div_eq (al be m g R2 u2 : ℝ)
-    (hm : 2 * m = al + be) (hg : g * g = al * be) (hm_pos : 0 < m) (hg_nn : 0 ≤ g) :
+    (hm : 2m = al + be) (hg : g * g = al * be) (hm_pos : 0 < m) (hg_nn : 0 ≤ g) :
     4 * (m - g) * ((m * R2 + g * u2) / m) =
     ((m * R2 + g * u2) / (m * (m + g))) * ((al - be) * (al - be))
   have hfac := ot_stability.am_gm_deficit_factor al be m g hm hg
@@ -1084,7 +1084,7 @@ import sum_range
       rw [div_def.real (db_n i) (M i), div_def.real (db_n i * db_n i) (M i)]
       linear_combination (db_n i * db_n i * (1 / M i)) * h1
     rw [hlhs, hrhs] at hcs
-    have hsq : Er * Er ≤ (∑ i < N, v_n i * db_n i) ^ 2
+    have hsq : Er * Er ≤ (∑ i < N, v_n i * db_n i)²
       have e : Er * Er = Er ^ 2 := by ring
       rw [e]
       exact pow_le_pow_left.real Er (∑ i < N, v_n i * db_n i) 2 hEr_nn hdual
@@ -1103,11 +1103,11 @@ import sum_range
 --   combining Var(dot_u) <= (A + B)^2 with A^2 <= R^2 * E_v and B^2 <= R^2 * E_v gives Var(dot_u) <= 4 * R^2 * E_v.
 + ot_stability.potential_velocity_two_rcirc (var_u A B R Ev : ℝ)
     (hA : 0 ≤ A) (hB : 0 ≤ B) (hR : 0 ≤ R) (hEv : 0 ≤ Ev)
-    (hmink : var_u ≤ (A + B) ^ 2)
-    (h1 : A ^ 2 ≤ R ^ 2 * Ev) (h2 : B ^ 2 ≤ R ^ 2 * Ev) :
-    var_u ≤ 4 * R ^ 2 * Ev
-  have hAB : 2 * A * B ≤ A ^ 2 + B ^ 2 := two_mul_le_add_sq.real A B
-  have e : (A + B) ^ 2 = A ^ 2 + 2 * A * B + B ^ 2 := by ring
+    (hmink : var_u ≤ (A + B)²)
+    (h1 : A² ≤ R² * Ev) (h2 : B² ≤ R² * Ev) :
+    var_u ≤ 4R² * Ev
+  have hAB : 2A * B ≤ A² + B² := two_mul_le_add_sq.real A B
+  have e : (A + B)² = A² + 2A * B + B² := by ring
   linarith
 
 -- Circumcenter origin-shift invariance of affine potential velocity (x - x0) . v + (r + x0 . v) = x . v + r.
@@ -1121,36 +1121,36 @@ import sum_range
     (hh : 0 < h) (hd : 0 ≤ d) (hL2 : 0 ≤ L2) (hPK_nn : 0 ≤ PK) (hR2 : 0 ≤ R2)
     (hdl : ∀ k < K, 0 ≤ dl k)
     (hPK : ∀ k < K, P k ≤ PK)
-    (hlayer : ∀ k < K, G k ≤ (12 * d / (h ^ 2)) * F k + 28 * L2 * P k * h)
+    (hlayer : ∀ k < K, G k ≤ (12d / (h²)) * F k + 28L2 * P k * h)
     (hWinf : (∑ k < K, dl k) ≤ Winf)
-    (hpot : (∑ k < K, dl k * F k) ≤ 4 * R2 * (W2 ^ 2))
-    (hbal : W2 ^ 2 = h ^ 3) :
-    (∑ k < K, dl k * G k) ≤ (48 * d * R2 + 28 * L2 * Winf * PK) * h
-  have hterm : ∀ k < K, dl k * G k ≤ (12 * d / (h ^ 2)) * (dl k * F k) + (28 * L2 * PK * h) * dl k
+    (hpot : (∑ k < K, dl k * F k) ≤ 4R2 * (W2²))
+    (hbal : W2² = h³) :
+    (∑ k < K, dl k * G k) ≤ (48d * R2 + 28L2 * Winf * PK) * h
+  have hterm : ∀ k < K, dl k * G k ≤ (12d / (h²)) * (dl k * F k) + (28L2 * PK * h) * dl k
     intro k hk
-    have h1 := mul_le_mul_of_nonneg_left.real (G k) ((12 * d / (h ^ 2)) * F k + 28 * L2 * P k * h)
+    have h1 := mul_le_mul_of_nonneg_left.real (G k) ((12d / (h²)) * F k + 28L2 * P k * h)
         (dl k) (hlayer k hk) (hdl k hk)
-    have h2 : 28 * L2 * P k * h ≤ 28 * L2 * PK * h
-      have hc : 0 ≤ 28 * L2 * h := mul_nonneg.real (28 * L2) h (by linarith) (by linarith)
-      have p := mul_le_mul_of_nonneg_right.real (P k) PK (28 * L2 * h) (hPK k hk) hc
+    have h2 : 28L2 * P k * h ≤ 28L2 * PK * h
+      have hc : 0 ≤ 28L2 * h := mul_nonneg.real (28L2) h (by linarith) (by linarith)
+      have p := mul_le_mul_of_nonneg_right.real (P k) PK (28L2 * h) (hPK k hk) hc
       linarith
-    have h3 := mul_le_mul_of_nonneg_left.real (28 * L2 * P k * h) (28 * L2 * PK * h) (dl k) h2 (hdl k hk)
+    have h3 := mul_le_mul_of_nonneg_left.real (28L2 * P k * h) (28L2 * PK * h) (dl k) h2 (hdl k hk)
     linarith
   have hsum := sum_le.real _ _ K hterm
   rw [sum_add.real, sum_const_mul.real, sum_const_mul.real] at hsum
-  have hh2_pos : 0 < h ^ 2 := pow_pos.real h 2 hh
-  have hc1 : 0 ≤ 12 * d / (h ^ 2) := div_nonneg.real (12 * d) (h ^ 2) (by linarith) (by linarith)
-  have hb1 := mul_le_mul_of_nonneg_left.real _ (4 * R2 * (W2 ^ 2)) (12 * d / (h ^ 2)) hpot hc1
-  have hcancel : (12 * d / (h ^ 2)) * (4 * R2 * (W2 ^ 2)) = 48 * d * R2 * h
-    rw [hbal, div_def.real (12 * d) (h ^ 2)]
-    have hinv : (h ^ 2) * (1 / (h ^ 2)) = 1 := mul_inv_cancel.real (h ^ 2) (by linarith)
-    have e : h ^ 3 = h * (h ^ 2) := by ring
+  have hh2_pos : 0 < h² := pow_pos.real h 2 hh
+  have hc1 : 0 ≤ 12d / (h²) := div_nonneg.real (12d) (h²) (by linarith) (by linarith)
+  have hb1 := mul_le_mul_of_nonneg_left.real _ (4R2 * (W2²)) (12d / (h²)) hpot hc1
+  have hcancel : (12d / (h²)) * (4R2 * (W2²)) = 48d * R2 * h
+    rw [hbal, div_def.real (12d) (h²)]
+    have hinv : (h²) * (1 / (h²)) = 1 := mul_inv_cancel.real (h²) (by linarith)
+    have e : h³ = h * (h²) := by ring
     rw [e]
-    linear_combination (48 * d * R2 * h) * hinv
-  have hc2 : 0 ≤ 28 * L2 * PK * h
-    have q1 := mul_nonneg.real (28 * L2) PK (by linarith) hPK_nn
-    exact mul_nonneg.real (28 * L2 * PK) h q1 (by linarith)
-  have hb2 := mul_le_mul_of_nonneg_left.real (∑ k < K, dl k) Winf (28 * L2 * PK * h) hWinf hc2
+    linear_combination (48d * R2 * h) * hinv
+  have hc2 : 0 ≤ 28L2 * PK * h
+    have q1 := mul_nonneg.real (28L2) PK (by linarith) hPK_nn
+    exact mul_nonneg.real (28L2 * PK) h q1 (by linarith)
+  have hb2 := mul_le_mul_of_nonneg_left.real (∑ k < K, dl k) Winf (28L2 * PK * h) hWinf hc2
   linarith
 
 -- =============================================================================
@@ -1219,7 +1219,7 @@ import sum_range
     apply sum_nonneg.real
     intro i hi
     exact mul_nonneg.real (m i) (vn i * vn i) (hm_nn i hi) (by nlinarith)
-  have hsq : inner ^ 2 ≤ (∑ i < N, m i * (vn i * xn i)) ^ 2
+  have hsq : inner ^ 2 ≤ (∑ i < N, m i * (vn i * xn i))²
     rw [← sq_abs.real inner]
     exact pow_le_pow_left.real (|inner|) _ 2 (abs_nonneg.real inner) hadj
   have h1 : inner ^ 2 ≤ (∑ i < N, m i * (vn i * vn i)) * (∑ i < N, m i * (xn i * xn i)) := by linarith
@@ -1264,19 +1264,19 @@ import sum_range
 -- Exact zero-custom-axiom Gaussian Bathtub constant bound: 9^3 * (12 / pi) < (3751 / 1000)^6!
 --   Uses only foundational pi_bounds (3.1415926 < pi) from real.sat.
 + ot_stability.gaussian_bathtub_const_lt_3751 :
-    ((9 : ℝ) ^ 3) * (12 / pi) < (3751 / 1000 : ℝ) ^ 6
+    ((9 : ℝ)³) * (12 / pi) < (3751 / 1000 : ℝ)⁶
   have hpi : (31415926 / 10000000 : ℝ) < pi := by linarith [pi_bounds.1]
   have hpi_pos : 0 < pi := by linarith
-  have hnum : ((9 : ℝ) ^ 3) * 12 < (3751 / 1000 : ℝ) ^ 6 * (31415926 / 10000000) := by norm_num
-  have hmul : (3751 / 1000 : ℝ) ^ 6 * (31415926 / 10000000) < (3751 / 1000 : ℝ) ^ 6 * pi :=
-    mul_lt_mul_of_pos_left.real _ pi ((3751 / 1000 : ℝ) ^ 6) hpi (by norm_num)
-  have hlt : ((9 : ℝ) ^ 3) * 12 < (3751 / 1000 : ℝ) ^ 6 * pi := by linarith
-  have hdiv := div_lt_div_of_pos_right.real (((9 : ℝ) ^ 3) * 12) ((3751 / 1000 : ℝ) ^ 6 * pi) pi hlt hpi_pos
-  have hL : (((9 : ℝ) ^ 3) * 12) / pi = ((9 : ℝ) ^ 3) * (12 / pi)
-    rw [div_def.real (((9 : ℝ) ^ 3) * 12) pi, div_def.real 12 pi]
+  have hnum : ((9 : ℝ)³) * 12 < (3751 / 1000 : ℝ)⁶ * (31415926 / 10000000) := by norm_num
+  have hmul : (3751 / 1000 : ℝ)⁶ * (31415926 / 10000000) < (3751 / 1000 : ℝ)⁶ * pi :=
+    mul_lt_mul_of_pos_left.real _ pi ((3751 / 1000 : ℝ)⁶) hpi (by norm_num)
+  have hlt : ((9 : ℝ)³) * 12 < (3751 / 1000 : ℝ)⁶ * pi := by linarith
+  have hdiv := div_lt_div_of_pos_right.real (((9 : ℝ)³) * 12) ((3751 / 1000 : ℝ)⁶ * pi) pi hlt hpi_pos
+  have hL : (((9 : ℝ)³) * 12) / pi = ((9 : ℝ)³) * (12 / pi)
+    rw [div_def.real (((9 : ℝ)³) * 12) pi, div_def.real 12 pi]
     ring
-  have hR : ((3751 / 1000 : ℝ) ^ 6 * pi) / pi = (3751 / 1000 : ℝ) ^ 6 :=
-    mul_div_cancel_right.real ((3751 / 1000 : ℝ) ^ 6) pi (by linarith)
+  have hR : ((3751 / 1000 : ℝ)⁶ * pi) / pi = (3751 / 1000 : ℝ)⁶ :=
+    mul_div_cancel_right.real ((3751 / 1000 : ℝ)⁶) pi (by linarith)
   linarith
 
 -- =============================================================================
@@ -1345,35 +1345,35 @@ import sum_range
 
 -- Single chord-midpoint step using euclidean.norm2.add_le:
 + ot_stability.chord_midpoint_step_2d (a1 a2 b1 b2 a1' a2' b1' b2' : ℝ) :
-    sqrt (((a1' + b1') / 2 - (a1 + b1) / 2) ^ 2 + ((a2' + b2') / 2 - (a2 + b2) / 2) ^ 2) ≤
-    (1 / 2) * (sqrt ((a1' - a1) ^ 2 + (a2' - a2) ^ 2) + sqrt ((b1' - b1) ^ 2 + (b2' - b2) ^ 2))
+    sqrt (((a1' + b1') / 2 - (a1 + b1) / 2)² + ((a2' + b2') / 2 - (a2 + b2) / 2)²) ≤
+    (1 / 2) * (sqrt ((a1' - a1)² + (a2' - a2)²) + sqrt ((b1' - b1)² + (b2' - b2)²))
   have htri := norm2.add_le ((a1' - a1) / 2) ((a2' - a2) / 2) ((b1' - b1) / 2) ((b2' - b2) / 2)
   have e1 : (a1' - a1) / 2 + (b1' - b1) / 2 = (a1' + b1') / 2 - (a1 + b1) / 2 := by ring
   have e2 : (a2' - a2) / 2 + (b2' - b2) / 2 = (a2' + b2') / 2 - (a2 + b2) / 2 := by ring
   rw [e1, e2] at htri
-  have hhalf : ∀ u v : ℝ, sqrt ((u / 2) ^ 2 + (v / 2) ^ 2) = (1 / 2) * sqrt (u ^ 2 + v ^ 2)
+  have hhalf : ∀ u v : ℝ, sqrt ((u / 2)² + (v / 2)²) = (1 / 2) * sqrt (u² + v²)
     intro u v
-    have hnn : 0 ≤ u ^ 2 + v ^ 2 := by nlinarith [sq_nonneg.real u, sq_nonneg.real v]
-    have hsq : ((1 / 2) * sqrt (u ^ 2 + v ^ 2)) * ((1 / 2) * sqrt (u ^ 2 + v ^ 2)) = (u / 2) ^ 2 + (v / 2) ^ 2
-      have s := (sqrt_spec (u ^ 2 + v ^ 2) hnn).2
+    have hnn : 0 ≤ u² + v² := by nlinarith [sq_nonneg.real u, sq_nonneg.real v]
+    have hsq : ((1 / 2) * sqrt (u² + v²)) * ((1 / 2) * sqrt (u² + v²)) = (u / 2)² + (v / 2)²
+      have s := (sqrt_spec (u² + v²) hnn).2
       linear_combination (1 / 4) * s
-    exact sqrt_eq_of_mul_self ((u / 2) ^ 2 + (v / 2) ^ 2) ((1 / 2) * sqrt (u ^ 2 + v ^ 2))
-        (by linarith [sqrt_nonneg (u ^ 2 + v ^ 2)]) hsq
+    exact sqrt_eq_of_mul_self ((u / 2)² + (v / 2)²) ((1 / 2) * sqrt (u² + v²))
+        (by linarith [sqrt_nonneg (u² + v²)]) hsq
   rw [hhalf (a1' - a1) (a2' - a2), hhalf (b1' - b1) (b2' - b2)] at htri
   linarith
 
 -- Full arbitrary-length tree-graph path Perim(K)/4 bound (Theorem 4C):
 + ot_stability.sum_chord_midpoint_path
     (m : ℕ) (a1 a2 b1 b2 arc_a arc_b : ℕ → ℝ) (dp dq gp gq P : ℝ)
-    (harc_a : ∀ k < m, sqrt ((a1 (k + 1) - a1 k) ^ 2 + (a2 (k + 1) - a2 k) ^ 2) ≤ arc_a k)
-    (harc_b : ∀ k < m, sqrt ((b1 (k + 1) - b1 k) ^ 2 + (b2 (k + 1) - b2 k) ^ 2) ≤ arc_b k)
+    (harc_a : ∀ k < m, sqrt ((a1 (k + 1) - a1 k)² + (a2 (k + 1) - a2 k)²) ≤ arc_a k)
+    (harc_b : ∀ k < m, sqrt ((b1 (k + 1) - b1 k)² + (b2 (k + 1) - b2 k)²) ≤ arc_b k)
     (hcap_p : 2 * dp ≤ gp) (hcap_q : 2 * dq ≤ gq)
     (hperim : gp + (∑ k < m, (arc_a k + arc_b k)) + gq ≤ P) :
     (1 / 2) * (dp + (∑ k < m,
-      sqrt (((a1 (k + 1) + b1 (k + 1)) / 2 - (a1 k + b1 k) / 2) ^ 2 +
+      sqrt (((a1 (k + 1) + b1 (k + 1)) / 2 - (a1 k + b1 k) / 2)² +
             ((a2 (k + 1) + b2 (k + 1)) / 2 - (a2 k + b2 k) / 2) ^ 2)) + dq) ≤ P / 4
   have hstep : ∀ k < m,
-      sqrt (((a1 (k + 1) + b1 (k + 1)) / 2 - (a1 k + b1 k) / 2) ^ 2 +
+      sqrt (((a1 (k + 1) + b1 (k + 1)) / 2 - (a1 k + b1 k) / 2)² +
             ((a2 (k + 1) + b2 (k + 1)) / 2 - (a2 k + b2 k) / 2) ^ 2) ≤
       (1 / 2) * (arc_a k + arc_b k)
     intro k hk
@@ -1412,21 +1412,21 @@ import sum_range
   have hs3_nn : 0 ≤ s3 := by rw [hs3]; exact sum_nonneg.real B3 N3 hB3_nn
   have hA8 : A ≤ 8 := by linarith
   have hAsq : (∑ i < Nint, A_e i * A_e i) ≤ A * A := by rw [hA]; exact ot_stability.sum_sq_le_sq_sum Nint A_e hA_nn
-  have hB0sq : (∑ i < N0, B0 i * B0 i) ≤ 4 * s0
+  have hB0sq : (∑ i < N0, B0 i * B0 i) ≤ 4s0
     have h1 : (∑ i < N0, B0 i * B0 i) ≤ s0 * s0 := by rw [hs0]; exact ot_stability.sum_sq_le_sq_sum N0 B0 hB0_nn
-    have h2 : s0 * s0 ≤ 4 * s0 := mul_le_mul_of_nonneg_right.real s0 4 s0 hS0 hs0_nn
+    have h2 : s0 * s0 ≤ 4s0 := mul_le_mul_of_nonneg_right.real s0 4 s0 hS0 hs0_nn
     linarith
-  have hB1sq : (∑ i < N1, B1 i * B1 i) ≤ 4 * s1
+  have hB1sq : (∑ i < N1, B1 i * B1 i) ≤ 4s1
     have h1 : (∑ i < N1, B1 i * B1 i) ≤ s1 * s1 := by rw [hs1]; exact ot_stability.sum_sq_le_sq_sum N1 B1 hB1_nn
-    have h2 : s1 * s1 ≤ 4 * s1 := mul_le_mul_of_nonneg_right.real s1 4 s1 hS1 hs1_nn
+    have h2 : s1 * s1 ≤ 4s1 := mul_le_mul_of_nonneg_right.real s1 4 s1 hS1 hs1_nn
     linarith
-  have hB2sq : (∑ i < N2, B2 i * B2 i) ≤ 4 * s2
+  have hB2sq : (∑ i < N2, B2 i * B2 i) ≤ 4s2
     have h1 : (∑ i < N2, B2 i * B2 i) ≤ s2 * s2 := by rw [hs2]; exact ot_stability.sum_sq_le_sq_sum N2 B2 hB2_nn
-    have h2 : s2 * s2 ≤ 4 * s2 := mul_le_mul_of_nonneg_right.real s2 4 s2 hS2 hs2_nn
+    have h2 : s2 * s2 ≤ 4s2 := mul_le_mul_of_nonneg_right.real s2 4 s2 hS2 hs2_nn
     linarith
-  have hB3sq : (∑ i < N3, B3 i * B3 i) ≤ 4 * s3
+  have hB3sq : (∑ i < N3, B3 i * B3 i) ≤ 4s3
     have h1 : (∑ i < N3, B3 i * B3 i) ≤ s3 * s3 := by rw [hs3]; exact ot_stability.sum_sq_le_sq_sum N3 B3 hB3_nn
-    have h2 : s3 * s3 ≤ 4 * s3 := mul_le_mul_of_nonneg_right.real s3 4 s3 hS3 hs3_nn
+    have h2 : s3 * s3 ≤ 4s3 := mul_le_mul_of_nonneg_right.real s3 4 s3 hS3 hs3_nn
     linarith
   have hcap := ot_stability.quad_linear_budget_cap A 8 hA0 hA8
   have hprod : 0 ≤ A * (8 - A) := mul_nonneg.real A (8 - A) hA0 (by linarith)
@@ -1436,7 +1436,7 @@ import sum_range
   · linarith
 
 -- Critical (L^p, W_q) phase boundary p*(q) = 2q/(q+1) and exponent surface alpha(p,q) = min(1/2, q/(p*(q+1))):
--> ot_stability.p_star (q : ℝ) : ℝ := 2 * q / (q + 1)
+-> ot_stability.p_star (q : ℝ) : ℝ := 2q / (q + 1)
 -> ot_stability.alpha_pq (p q : ℝ) : ℝ := min (1 / 2) (q / (p * (q + 1)))
 
 + ot_stability.p_star_q2 : ot_stability.p_star 2 = 4 / 3
@@ -1448,8 +1448,8 @@ import sum_range
   unfold ot_stability.p_star
   have hq1 : 0 < q + 1 := by linarith
   constructor
-  · exact (le_div_iff.real 1 (2 * q) (q + 1) hq1).mpr (by linarith)
-  · exact (div_lt_iff.real (2 * q) 2 (q + 1) hq1).mpr (by linarith)
+  · exact (le_div_iff.real 1 (2q) (q + 1) hq1).mpr (by linarith)
+  · exact (div_lt_iff.real (2q) 2 (q + 1) hq1).mpr (by linarith)
 
 + ot_stability.alpha_pq_below_kink (p q : ℝ) (hp : 0 < p) (hq : 0 < q)
     (hle : p ≤ ot_stability.p_star q) :
@@ -1457,7 +1457,7 @@ import sum_range
   unfold ot_stability.alpha_pq
   unfold ot_stability.p_star at hle
   have hq1 : 0 < q + 1 := by linarith
-  have h1 : p * (q + 1) ≤ 2 * q := (le_div_iff.real p (2 * q) (q + 1) hq1).mp hle
+  have h1 : p * (q + 1) ≤ 2q := (le_div_iff.real p (2q) (q + 1) hq1).mp hle
   have hden : 0 < p * (q + 1) := mul_pos.real p (q + 1) hp hq1
   have h2 : (1 / 2 : ℝ) ≤ q / (p * (q + 1)) := (le_div_iff.real (1 / 2) q (p * (q + 1)) hden).mpr (by linarith)
   exact min_eq_left.real (1 / 2) (q / (p * (q + 1))) h2
@@ -1468,7 +1468,7 @@ import sum_range
   unfold ot_stability.alpha_pq
   unfold ot_stability.p_star at hge
   have hq1 : 0 < q + 1 := by linarith
-  have h1 : 2 * q ≤ p * (q + 1) := (div_le_iff.real (2 * q) p (q + 1) hq1).mp hge
+  have h1 : 2q ≤ p * (q + 1) := (div_le_iff.real (2q) p (q + 1) hq1).mp hge
   have hden : 0 < p * (q + 1) := mul_pos.real p (q + 1) hp hq1
   have h2 : q / (p * (q + 1)) ≤ 1 / 2 := (div_le_iff.real q (1 / 2) (p * (q + 1)) hden).mpr (by linarith)
   exact min_eq_right.real (1 / 2) (q / (p * (q + 1))) h2
@@ -1480,8 +1480,8 @@ import sum_range
   have hq1ne : q + 1 ≠ 0 := by linarith
   have h1 : q * (1 / q) = 1 := mul_inv_cancel.real q hqne
   have h2 : (q + 1) * (1 / (q + 1)) = 1 := mul_inv_cancel.real (q + 1) hq1ne
-  rw [div_def.real (2 * q) (q + 1)]
-  linear_combination 2 * (1 / (q + 1)) * h1 + 2 * h2
+  rw [div_def.real (2q) (q + 1)]
+  linear_combination 2 * (1 / (q + 1)) * h1 + 2h2
 
 -- =============================================================================
 -- Section 11. Weighted variance shift, Section-Monotonicity ratio, convex-hull
@@ -1553,13 +1553,13 @@ import sum_range
     (M : ℕ) (vx vy al be : ℕ → ℝ) (D2 : ℝ)
     (hal : ∀ a < M, 0 ≤ al a) (hbe : ∀ b < M, 0 ≤ be b)
     (hsum_al : (∑ a < M, al a) = 1) (hsum_be : (∑ b < M, be b) = 1)
-    (hdiam : ∀ a < M, ∀ b < M, (vx a - vx b) ^ 2 + (vy a - vy b) ^ 2 ≤ D2) :
+    (hdiam : ∀ a < M, ∀ b < M, (vx a - vx b)² + (vy a - vy b)² ≤ D2) :
     ((∑ a < M, al a * vx a) - (∑ b < M, be b * vx b)) ^ 2 +
     ((∑ a < M, al a * vy a) - (∑ b < M, be b * vy b)) ^ 2 ≤ D2
   set px := ∑ a < M, al a * vx a with hpx
   set py := ∑ a < M, al a * vy a with hpy
-  have hstep1 : (px - (∑ b < M, be b * vx b)) ^ 2 + (py - (∑ b < M, be b * vy b)) ^ 2 ≤
-      ∑ b < M, be b * ((px - vx b) ^ 2 + (py - vy b) ^ 2)
+  have hstep1 : (px - (∑ b < M, be b * vx b))² + (py - (∑ b < M, be b * vy b))² ≤
+      ∑ b < M, be b * ((px - vx b)² + (py - vy b)²)
     have hcsx := sum_below.weighted_cauchy.real M be (fun _ => (1 : ℝ)) (fun b => px - vx b) hbe
     have hcsy := sum_below.weighted_cauchy.real M be (fun _ => (1 : ℝ)) (fun b => py - vy b) hbe
     have h1 : (∑ b < M, be b * (1 * 1)) = 1
@@ -1579,11 +1579,11 @@ import sum_range
     rw [h1, hy] at hcsy
     have hcomb : (∑ b < M, be b * ((px - vx b) * (px - vx b))) +
         (∑ b < M, be b * ((py - vy b) * (py - vy b))) =
-        ∑ b < M, be b * ((px - vx b) ^ 2 + (py - vy b) ^ 2)
+        ∑ b < M, be b * ((px - vx b)² + (py - vy b)²)
       rw [← sum_add.real]
       apply sum_below.congr; intro b hb; ring
     linarith
-  have hstep2 : ∀ b < M, (px - vx b) ^ 2 + (py - vy b) ^ 2 ≤ D2
+  have hstep2 : ∀ b < M, (px - vx b)² + (py - vy b)² ≤ D2
     intro b hb
     have hcsx := sum_below.weighted_cauchy.real M al (fun _ => (1 : ℝ)) (fun a => vx a - vx b) hal
     have hcsy := sum_below.weighted_cauchy.real M al (fun _ => (1 : ℝ)) (fun a => vy a - vy b) hal
@@ -1604,16 +1604,16 @@ import sum_range
     rw [h1, hy] at hcsy
     have hcomb : (∑ a < M, al a * ((vx a - vx b) * (vx a - vx b))) +
         (∑ a < M, al a * ((vy a - vy b) * (vy a - vy b))) =
-        ∑ a < M, al a * ((vx a - vx b) ^ 2 + (vy a - vy b) ^ 2)
+        ∑ a < M, al a * ((vx a - vx b)² + (vy a - vy b)²)
       rw [← sum_add.real]
       apply sum_below.congr; intro a ha; ring
-    have hbd : (∑ a < M, al a * ((vx a - vx b) ^ 2 + (vy a - vy b) ^ 2)) ≤ ∑ a < M, al a * D2
+    have hbd : (∑ a < M, al a * ((vx a - vx b)² + (vy a - vy b)²)) ≤ ∑ a < M, al a * D2
       apply sum_le.real
       intro a ha
       exact mul_le_mul_of_nonneg_left.real _ D2 (al a) (hdiam a ha b hb) (hal a ha)
     rw [sum_mul_const.real, hsum_al] at hbd
     linarith
-  have hsum2 : (∑ b < M, be b * ((px - vx b) ^ 2 + (py - vy b) ^ 2)) ≤ ∑ b < M, be b * D2
+  have hsum2 : (∑ b < M, be b * ((px - vx b)² + (py - vy b)²)) ≤ ∑ b < M, be b * D2
     apply sum_le.real
     intro b hb
     exact mul_le_mul_of_nonneg_left.real _ D2 (be b) (hstep2 b hb) (hbe b hb)
@@ -1628,12 +1628,12 @@ import sum_range
     (horth : dx * (qx - px) + dy * (qy - py) = 0)
     (ht : t * (dx * dx + dy * dy) = dx * (qy - py) - dy * (qx - px))
     (ht_nn : 0 ≤ t) :
-    sqrt ((qx - px) ^ 2 + (qy - py) ^ 2) / sqrt (dx ^ 2 + dy ^ 2) = t
-  have hlag : ((qx - px) ^ 2 + (qy - py) ^ 2) * (dx * dx + dy * dy) =
-      (dx * (qx - px) + dy * (qy - py)) ^ 2 + (dx * (qy - py) - dy * (qx - px)) ^ 2 := by ring
+    sqrt ((qx - px)² + (qy - py)²) / sqrt (dx ^ 2 + dy ^ 2) = t
+  have hlag : ((qx - px)² + (qy - py)²) * (dx * dx + dy * dy) =
+      (dx * (qx - px) + dy * (qy - py)) ^ 2 + (dx * (qy - py) - dy * (qx - px))² := by ring
   rw [horth, ← ht] at hlag
-  have hlen_sq : (qx - px) ^ 2 + (qy - py) ^ 2 = (t * t) * (dx ^ 2 + dy ^ 2)
-    have hdiff : ((qx - px) ^ 2 + (qy - py) ^ 2 - (t * t) * (dx ^ 2 + dy ^ 2)) * (dx * dx + dy * dy) = 0 := by
+  have hlen_sq : (qx - px)² + (qy - py)² = (t * t) * (dx ^ 2 + dy ^ 2)
+    have hdiff : ((qx - px)² + (qy - py)² - (t * t) * (dx ^ 2 + dy ^ 2)) * (dx * dx + dy * dy) = 0 := by
       linear_combination hlag
     obtain z | z := (mul_eq_zero.real _ (dx * dx + dy * dy)).mp hdiff
     · linarith
@@ -1643,7 +1643,7 @@ import sum_range
   have hs_pos : 0 < sqrt (dx ^ 2 + dy ^ 2) := sqrt_pos (dx ^ 2 + dy ^ 2) hd2
   have hs_sq : sqrt (dx ^ 2 + dy ^ 2) * sqrt (dx ^ 2 + dy ^ 2) = dx ^ 2 + dy ^ 2 :=
     (sqrt_spec (dx ^ 2 + dy ^ 2) (by linarith)).2
-  have hnum : sqrt ((qx - px) ^ 2 + (qy - py) ^ 2) = t * sqrt (dx ^ 2 + dy ^ 2)
+  have hnum : sqrt ((qx - px)² + (qy - py)²) = t * sqrt (dx ^ 2 + dy ^ 2)
     apply sqrt_eq_of_mul_self
     · exact mul_nonneg.real t (sqrt (dx ^ 2 + dy ^ 2)) ht_nn (by linarith)
     · linear_combination (t * t) * hs_sq - hlen_sq

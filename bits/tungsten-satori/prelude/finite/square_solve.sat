@@ -37,7 +37,7 @@ import finite.pair_reconstruction
     rw [←fbi.adjoint]; apply sum_below.congr; intro j hj
     have y : finite_l2.transform n P v j = fp.unit i j
       rw [←b j hj]; apply sum_below.congr; intro l hl; ring
-    unfold finite_l2.transform at y; rw [y]; rfl
+    rw [y]; rfl
   rw [←fp.read n i w hi,r]
   apply sum_below.eq_zero.real; intro j hj; change v j*finite_l2.dot n (P j) w = 0; rw [t j hj]; ring
 

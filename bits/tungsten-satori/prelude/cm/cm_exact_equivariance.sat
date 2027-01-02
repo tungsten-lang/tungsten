@@ -664,7 +664,7 @@ import cm.definite_principal_stabilizer
 -- Γ ∩ G K(D) G⁻¹ (`cm_adelic.principal_stabilizer`) is {1}; hence every duplicate-free complete list of it has length 1, i.e. the
 -- class weight aut = |Γ ∩ G K G⁻¹| is 1.  (Trace argument of `cm_adelic.principal_stabilizer.rigid`: tr U − n ∈ D³ O_E has all
 -- conjugates of size ≤ 2n < D³, so it is 0, and a unitary matrix of trace n is 1.)
-+ cxeq.neat (N0 d s n D : ℕ) (hP : cm_params N0 d) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oG : cwct.ok d (cm_N1 N0 s) n G) (deep : 2 * n < D * D * D) :
++ cxeq.neat (N0 d s n D : ℕ) (hP : cm_params N0 d) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oG : cwct.ok d (cm_N1 N0 s) n G) (deep : 2n < D * D * D) :
     (∀ U : ℕ → ℕ → ℂ, cm_adelic.principal_stabilizer (cm_field d (cm_N1 N0 s)) n D G U ↔ cmat.eq_on n U cmat.id) ∧
       ∀ (k : ℕ) (A : ℕ → ℕ → ℕ → ℂ), (∀ u < k, cm_adelic.principal_stabilizer (cm_field d (cm_N1 N0 s)) n D G (A u)) →
         (∀ u < k, ∀ v < k, cmat.eq_on n (A u) (A v) → u = v) →
@@ -683,7 +683,7 @@ import cm.definite_principal_stabilizer
     (∀ u < k, ∀ v < k, cmat.eq_on n (A u) (A v) → u = v) ∧
     (∀ U : ℕ → ℕ → ℂ, cm_adelic.principal_stabilizer (cm_field d (cm_N1 N0 s)) n D G U → ∃ u < k, cmat.eq_on n (A u) U)
 
-+ cxeq.weight_one (N0 d s n D : ℕ) (hP : cm_params N0 d) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oG : cwct.ok d (cm_N1 N0 s) n G) (deep : 2 * n < D * D * D)
++ cxeq.weight_one (N0 d s n D : ℕ) (hP : cm_params N0 d) (G : (ℂ → ℝ) → ℕ → ℕ → ℂ) (oG : cwct.ok d (cm_N1 N0 s) n G) (deep : 2n < D * D * D)
     (k : ℕ) (hk : cxeq.weight_list N0 d s n D G k) : k = 1
   obtain ⟨A, mem, inj, cov⟩ := hk
   have nt := cxeq.neat N0 d s n D hP G oG deep
@@ -729,7 +729,7 @@ import cm.definite_principal_stabilizer
     (hAs : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, A e b F k y = complex.mul (ss b) (cmko.hk (D e) 1 (fun _ => Ms b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y))
     (Gc Γ Kl : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv)
     (hΓ : cspa.sub Gc Γ one mul inv) (hKl : cspa.sub Gc Kl one mul inv) (r : ℕ → α) (hcl : cspa.classes Gc Γ Kl mul (C e) r)
-    (Dl : ℕ) (hdeep : 2 * n < Dl * Dl * Dl) (hautl : ∀ k < C e, cxeq.weight_list N0 d s n Dl (R e k) (aut e k))
+    (Dl : ℕ) (hdeep : 2n < Dl * Dl * Dl) (hautl : ∀ k < C e, cxeq.weight_list N0 d s n Dl (R e k) (aut e k))
     (x : ℕ → α) (hx : ∀ b < K, Gc (x b)) (g β : ℕ → ℕ → α) (hg : ∀ b < K, cspa.dreps Gc Kl mul inv (x b) (Ms b) (g b))
     (hβ : ∀ b < K, cspa.dreps Gc Kl mul inv (inv (x b)) (Ms b) (β b)) (ε : ℕ → ℕ → ℕ → α)
     (hdec : ∀ b < K, ∀ k < C e, ∀ t < Ms b, σs b k t < C e ∧ Γ (ε b k t) ∧ ∃ w : α, Kl w ∧ mul (r k) (β b t) = mul (mul (ε b k t) (r (σs b k t))) w)

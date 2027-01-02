@@ -36,7 +36,7 @@ import cm.cm_weighted_integer_cell
 + csbe.integer_list.exists (d N : ℕ) (F : ctp.field_ok d N) (B : ℝ) (comb : cscb.comb_ok d N B)
     (W : ℕ → ℕ → ℝ) (R : ℝ) (pr : 0<R) :
     ∀ m, (∀ j<m, ∀ u<N, zmod.is_unit N u → 0<W j u) →
-      ∃ r V, csbe.integer_list d N m W R r V ∧ R^(2*euler_totient N*m)≤(r:ℝ)*(5*B)^(2*euler_totient N*m)*csbe.arch_volume N m W
+      ∃ r V, csbe.integer_list d N m W R r V ∧ R^(2*euler_totient N*m)≤(r:ℝ)*(5B)^(2*euler_totient N*m)*csbe.arch_volume N m W
   intro m; induction m with pos k ih pos
   · refine ⟨1,fun _ _ => complex.zero,⟨?_,?_,?_⟩,?_⟩
     · intro i hi j hj; omega

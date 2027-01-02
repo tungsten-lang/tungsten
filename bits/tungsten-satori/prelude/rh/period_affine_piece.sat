@@ -8,13 +8,13 @@ import rh.period_sheet_indicators
 
 + sx.line (k : ℕ) (A : ℝ → Prop) (h : sx.legal A) (a b : ℝ) :
     pw.good (sx.piece k A (fun x => a*x+b))
-  have z : ∀ x : ℝ, 0≤x+(x^2+1) := by intro x;nlinarith [sq_nonneg.real (x+1)]
+  have z : ∀ x : ℝ, 0≤x+(x²+1) := by intro x;nlinarith [sq_nonneg.real (x+1)]
   have t := pw.cut _ _ (pw.plus _ _ (sx.slope k A h _ (z a)) (sx.constant k A h _ (z b)))
-    (pw.plus _ _ (sx.slope k A h (a^2+1) (by nlinarith)) (sx.constant k A h (b^2+1) (by nlinarith)))
+    (pw.plus _ _ (sx.slope k A h (a²+1) (by nlinarith)) (sx.constant k A h (b²+1) (by nlinarith)))
   have e : sx.piece k A (fun x => a*x+b)=pw.sub
-      (fun j x => (if j=k ∧ 1<x ∧ x≤10 ∧ A x then (a+(a^2+1))*x else 0)+
-        (if j=k ∧ 1<x ∧ x≤10 ∧ A x then b+(b^2+1) else 0))
-      (fun j x => (if j=k ∧ 1<x ∧ x≤10 ∧ A x then (a^2+1)*x else 0)+
+      (fun j x => (if j=k ∧ 1<x ∧ x≤10 ∧ A x then (a+(a²+1))*x else 0)+
+        (if j=k ∧ 1<x ∧ x≤10 ∧ A x then b+(b²+1) else 0))
+      (fun j x => (if j=k ∧ 1<x ∧ x≤10 ∧ A x then (a²+1)*x else 0)+
         (if j=k ∧ 1<x ∧ x≤10 ∧ A x then b^2+1 else 0))
     funext j;funext x;unfold sx.piece pw.sub
     by_cases l : j=k ∧ 1<x ∧ x≤10 ∧ A x

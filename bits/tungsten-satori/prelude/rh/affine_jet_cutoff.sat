@@ -4,7 +4,7 @@
 -- these first 2R conditions.
 import rh.affine_free_jet
 
-+ ez.index (R i : ℕ) : ((2*R:ℕ):ℝ)-(R:ℝ)-(i:ℝ)=(R:ℝ)-(i:ℝ)
++ ez.index (R i : ℕ) : ((2R:ℕ):ℝ)-(R:ℝ)-(i:ℝ)=(R:ℝ)-(i:ℝ)
   have two : ((2:ℕ):ℝ)=2 := by norm_num
   rw [cast_mul.real,two];ring
 

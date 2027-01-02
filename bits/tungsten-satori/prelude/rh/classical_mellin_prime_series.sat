@@ -26,7 +26,7 @@ import rh.smooth_mellin_series
 -> pcount.transform (q : ℝ) (Q : ℕ) (s : ℂ) : ℂ :=
   clim (fun n : ℕ => cint (pcount.density q Q von_mangoldt s) 1 (1+(n:ℝ)))
 
-+ pcount.principal.integral (q : ℝ) (Q : ℕ) (s : ℂ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (hs : 1<complex.re s) :
++ pcount.principal.integral (q : ℝ) (Q : ℕ) (s : ℂ) (p : 2≤q) (cut : (2q)²≤(Q:ℝ)) (hs : 1<complex.re s) :
     ctends_to (fun n : ℕ => cint (pcount.density q Q von_mangoldt s) 1 (1+(n:ℝ)))
       (complex.mul (mellin.btransform q s) (vm_dseries (pcount.principal Q) s))
   have two : ((2:ℕ):ℝ)=2 := by norm_num
@@ -36,7 +36,7 @@ import rh.smooth_mellin_series
   · rw [pcount.principal.dseries];exact vm_dseries.abs_summable _ v s hs
   rw [pcount.principal.dseries];exact vm_dseries.tends_to _ v s hs
 
-+ pcount.logderiv (q : ℝ) (Q : ℕ) (s : ℂ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (hs : 1<complex.re s) :
++ pcount.logderiv (q : ℝ) (Q : ℕ) (s : ℂ) (p : 2≤q) (cut : (2q)²≤(Q:ℝ)) (hs : 1<complex.re s) :
     complex.mul (classical_L.l_fn (pcount.principal Q) s) (pcount.transform q Q s)=
       complex.neg (complex.mul (mellin.btransform q s) (cderiv_at (classical_L.l_fn (pcount.principal Q)) s))
   have two : ((2:ℕ):ℝ)=2 := by norm_num

@@ -98,7 +98,7 @@ private + hds_cabs_div (a b : ℂ) (hb : b ≠ complex.zero) :
 
 private + hds_cabs_of_real_nonneg (x : ℝ) (hx : 0 ≤ x) : complex.abs (complex.of_real x) = x
   unfold complex.abs complex.norm_sq; simp
-  have h1 : x * x = x ^ 2 := by ring
+  have h1 : x * x = x² := by ring
   rw [h1]; exact sqrt_sq x hx
 
 private + hds_sign_sq (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (i : ℕ) (hi : i < n) :
@@ -1851,7 +1851,7 @@ private + hds_cabs_czpow_exp (x : ℝ) (k : ℤ) :
       cmat.is_indef_unitary n s h ∧
       hmat.is_borel_mat n o b ∧
       (∀ i < n, ∀ j < n, hds.rank_one_perturb s v t i j = cmat.mul n h b i j) ∧
-      complex.abs (hds.diag_char n u b) ≤ exp (2 * B * η) / sqrt y
+      complex.abs (hds.diag_char n u b) ≤ exp (2B * η) / sqrt y
   set x : ℕ → ℝ := fun k => if s k = 1 then complex.norm_sq (v k) else -complex.norm_sq (v k) with hx_def
   set Spos : ℝ := sum_below n (fun k => if s k = 1 then complex.norm_sq (v k) else 0) with hSpos_def
   set Sneg : ℝ := sum_below n (fun k => if s k = -1 then complex.norm_sq (v k) else 0) with hSneg_def
@@ -2332,12 +2332,12 @@ private + hds_cabs_czpow_exp (x : ℝ) (k : ℤ) :
   -- Step 4: Exponential bound `|diag_char u b| ≤ exp(2 B η) / sqrt y`!
   have hy_pos : 0 < y := by linarith
   have hyη_pos : 0 < y - η := by linarith
-  have hlog_y_le : log y ≤ log (y - η) + 2 * η
-    have hexp_ge : 1 + 2 * η ≤ exp (2 * η) := exp_ge_one_add (2 * η)
-    have hprod : y ≤ (y - η) * exp (2 * η) := by nlinarith
-    have hle := (log_le_log y ((y - η) * exp (2 * η)) hy_pos (mul_pos.real (y - η) (exp (2 * η)) hyη_pos (exp_pos (2 * η)))).mpr hprod
-    have hlog_prod : log ((y - η) * exp (2 * η)) = log (y - η) + 2 * η
-      have h1 : (y - η) * exp (2 * η) = exp (log (y - η) + 2 * η) := by rw [exp_add, exp_log (y - η) hyη_pos]
+  have hlog_y_le : log y ≤ log (y - η) + 2η
+    have hexp_ge : 1 + 2η ≤ exp (2η) := exp_ge_one_add (2η)
+    have hprod : y ≤ (y - η) * exp (2η) := by nlinarith
+    have hle := (log_le_log y ((y - η) * exp (2η)) hy_pos (mul_pos.real (y - η) (exp (2η)) hyη_pos (exp_pos (2η)))).mpr hprod
+    have hlog_prod : log ((y - η) * exp (2η)) = log (y - η) + 2η
+      have h1 : (y - η) * exp (2η) = exp (log (y - η) + 2η) := by rw [exp_add, exp_log (y - η) hyη_pos]
       rw [h1, log_exp]
     linarith
   have hlog_y_pos : 0 < log y
@@ -2351,7 +2351,7 @@ private + hds_cabs_czpow_exp (x : ℝ) (k : ℤ) :
     have hnn2 : 0 ≤ exp (log y / 2) := by linarith [exp_pos (log y / 2)]
     have hsq1 : sqrt y * sqrt y = y
       have h1 := sqrt_sq (sqrt y) hnn1
-      have h2 : sqrt y * sqrt y = (sqrt y) ^ 2 := by ring
+      have h2 : sqrt y * sqrt y = (sqrt y)² := by ring
       have h3 : y = exp (log y) := (exp_log y hy_pos).symm
       have h4 : sqrt (exp (log y / 2) ^ 2) = exp (log y / 2) := sqrt_sq (exp (log y / 2)) hnn2
       have h5 : exp (log y / 2) ^ 2 = y
@@ -2363,7 +2363,7 @@ private + hds_cabs_czpow_exp (x : ℝ) (k : ℤ) :
     have hsq2 : exp (log y / 2) * exp (log y / 2) = y
       rw [← exp_add]; have ea : log y / 2 + log y / 2 = log y := by ring; rw [ea, exp_log y hy_pos]
     nlinarith
-  have hrhs_eq : exp (2 * B * η) / sqrt y = exp (2 * B * η - log y / 2)
+  have hrhs_eq : exp (2B * η) / sqrt y = exp (2B * η - log y / 2)
     rw [hsqrt_eq, hds_exp_sub]
   have hL_sign_neg : τ ≤ 0 → ∀ k < n, (s k = 1 → 0 ≤ L k) ∧ (s k = -1 → L k ≤ 0)
     intro hτ k hk; rw [hL_def, hp_next k hk]
@@ -2389,7 +2389,7 @@ private + hds_cabs_czpow_exp (x : ℝ) (k : ℤ) :
       have hns : 0 ≤ complex.norm_sq (v k) := by unfold complex.norm_sq; nlinarith
       have hle := (log_le_log (p (o k)) (p (o k) - τ * -complex.norm_sq (v k)) hp0 (by rw [hx_def, if_neg (by linarith)] at hp1; exact hp1)).mpr (by nlinarith)
       linarith
-  have hsum_uL_bound : sum_below n (fun k => (u k : ℝ) * (L k / 2)) ≤ 2 * B * η - log y / 2
+  have hsum_uL_bound : sum_below n (fun k => (u k : ℝ) * (L k / 2)) ≤ 2B * η - log y / 2
     have hhalf : sum_below n (fun k => (u k : ℝ) * (L k / 2)) = (1 / 2) * sum_below n (fun k => (u k : ℝ) * L k)
       rw [← hds_sum_below_scale]; apply sum_below.congr; intro k _; ring
     rw [hhalf]
@@ -2479,7 +2479,7 @@ private + hds_cabs_czpow_exp (x : ℝ) (k : ℤ) :
         · rw [if_pos h1]; have hLnp := hLs.1 h1; nlinarith
         · rw [if_neg (by linarith)]; have hLnn := hLs.2 h2; nlinarith
       have hK_eval : sum_below n (fun k => L k * (B - (if s k = 1 then 2 * B else 0) - (u k : ℝ))) =
-          B * sum_below n L - 2 * B * sum_below n (fun k => if s k = 1 then L k else 0) - sum_below n (fun k => (u k : ℝ) * L k)
+          B * sum_below n L - 2B * sum_below n (fun k => if s k = 1 then L k else 0) - sum_below n (fun k => (u k : ℝ) * L k)
         rw [← hds_sum_below_scale, ← hds_sum_below_scale, ← hds_sum_below_sub, ← hds_sum_below_sub]
         apply sum_below.congr; intro k _
         by_cases h1 : s k = 1; (rw [if_pos h1, if_pos h1]; ring); (rw [if_neg h1, if_neg h1]; ring)
@@ -3130,7 +3130,7 @@ private + hds_pos_real_czpow (a : ℂ) (ha : complex.im a = 0 ∧ 0 < complex.re
       have hm := mul_le_mul_of_nonneg_left.real _ _ _ hprod_le hnn
       linarith
     rw [hwm_va, hwm_vz, ← hwm_negz] at hmain
-    have hsq : (complex.abs (hmat.weight_minors n (fun i => -μ i) z)) ^ 2 =
+    have hsq : (complex.abs (hmat.weight_minors n (fun i => -μ i) z))² =
         complex.abs (hmat.weight_minors n (fun i => -μ i) z) * complex.abs (hmat.weight_minors n (fun i => -μ i) z) := by ring
     rw [hsq]; nlinarith
 
@@ -3307,8 +3307,8 @@ private + hds_pos_real_czpow (a : ℂ) (ha : complex.im a = 0 ∧ 0 < complex.re
   · intro ψ R v hψ0 hR0 hdec hv1 hRle
     have hbd := (hds.sq_le_norm_det_block_diag_part n s hs g hg).2 v
     rw [hv1] at hbd
-    have hdet_ge : R ^ 2 / 4 ≤ complex.abs (cmat.det n (cmat.block_diag_part s g)) := by linarith
-    have hR2_nn : 0 ≤ R ^ 2 / 4 := by nlinarith
+    have hdet_ge : R² / 4 ≤ complex.abs (cmat.det n (cmat.block_diag_part s g)) := by linarith
+    have hR2_nn : 0 ≤ R² / 4 := by nlinarith
     have hpow_mono : ∀ (a b : ℝ) (m : ℕ), 0 ≤ a → a ≤ b → a ^ m ≤ b ^ m
       intro a b m ha hab
       apply nat.induct (fun r => a ^ r ≤ b ^ r)
@@ -3317,16 +3317,16 @@ private + hds_pos_real_czpow (a : ℂ) (ha : complex.im a = 0 ∧ 0 < complex.re
         have har : 0 ≤ a ^ r
           apply nat.induct (fun t => 0 ≤ a ^ t); (rw [pow_zero.real]; linarith); (intro t iht; rw [pow_succ.real]; nlinarith)
         nlinarith
-    have hpow_le : (R ^ 2 / 4) ^ c ≤ (complex.abs (cmat.det n (cmat.block_diag_part s g))) ^ c :=
+    have hpow_le : (R² / 4) ^ c ≤ (complex.abs (cmat.det n (cmat.block_diag_part s g))) ^ c :=
       hpow_mono _ _ c hR2_nn hdet_ge
-    have hψsq : ψ ^ 2 * (R ^ 2 / 4) ^ c ≤ 1 := by nlinarith
-    have hsq_id : (R ^ 2 / 4) ^ c = ((R / 2) ^ c) ^ 2
+    have hψsq : ψ² * (R² / 4) ^ c ≤ 1 := by nlinarith
+    have hsq_id : (R² / 4) ^ c = ((R / 2) ^ c)²
       have hmul_pow : ∀ (a b : ℝ) (m : ℕ), a ^ m * b ^ m = (a * b) ^ m
         intro a b m; apply nat.induct (fun r => a ^ r * b ^ r = (a * b) ^ r)
         · rw [pow_zero.real, pow_zero.real, pow_zero.real]; ring
         · intro r ihr; rw [pow_succ.real, pow_succ.real, pow_succ.real, ← ihr]; ring
-      have he : (R / 2) * (R / 2) = R ^ 2 / 4 := by ring
-      have h2 : ((R / 2) ^ c) ^ 2 = (R / 2) ^ c * (R / 2) ^ c := by ring
+      have he : (R / 2) * (R / 2) = R² / 4 := by ring
+      have h2 : ((R / 2) ^ c)² = (R / 2) ^ c * (R / 2) ^ c := by ring
       rw [h2, hmul_pow, he]
     have hR2c_pos : 0 < (R / 2) ^ c
       apply nat.induct (fun m => 0 < (R / 2) ^ m)

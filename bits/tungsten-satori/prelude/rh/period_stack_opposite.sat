@@ -4,7 +4,7 @@
 import rh.period_stack_linearity
 
 + ms.other.site (D : GaussianDigits α) (P : PeriodPair α) (n l : ℕ) (x : α)
-    (h : ms.other D P n l x) : ms.site D P (n*l) x
+    (h : ms.other D P n l x) : ms.site D P (nl) x
   unfold ms.site;obtain z | b := h
   · left;exact z
   obtain ⟨Y,v⟩ := b;right;left;exact ⟨gr.draw n l (fun _ => Y),rfl,v⟩

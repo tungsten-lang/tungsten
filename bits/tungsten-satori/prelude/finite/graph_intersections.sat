@@ -3,13 +3,13 @@
 import finite.product_spikes
 
 -> gnb.tri (k : ℕ) (a b x y z : ℝ) : ℝ :=
-  ((k:ℝ)+1)*b/4*(3*b-x-y-z)-a*b^3+b*(x*y+x*z+y*z)
+  ((k:ℝ)+1)*b/4*(3b-x-y-z)-a*b³+b*(x*y+x*z+y*z)
 
 -> gnb.quad (k : ℕ) (b x y z u v w : ℝ) : ℝ :=
-  ((k:ℝ)+1)/8*((b-x)*(b-w)+(b-y)*(b-v)+(b-z)*(b-u))-b^4+
+  ((k:ℝ)+1)/8*((b-x)*(b-w)+(b-y)*(b-v)+(b-z)*(b-u))-b⁴+
     b*(x*y*z+x*u*v+y*u*w+z*v*w)
 
-+ gnb.triple (k n : ℕ) (a b : ℝ) (z : a = 2*b+1) (E A : ℕ → ℕ → ℝ)
++ gnb.triple (k n : ℕ) (a b : ℝ) (z : a = 2b+1) (E A : ℕ → ℕ → ℝ)
     (s : srg.graph n E) (h : gnb.rooted k n a E A)
     (i j l : ℕ) (hi : i < n) (hj : j < n) (hl : l < n) (u : i ≠ j) (v : i ≠ l) (w : j ≠ l) :
     gnb.three n E i j l = gnb.tri k a b (E i j) (E i l) (E j l)
@@ -26,7 +26,7 @@ import finite.product_spikes
   rw [gnb.base k n a b z E A h i hi,gnb.base k n a b z E A h j hj,gnb.base k n a b z E A h l hl,h.1.2.2.2.1 n (by omega)] at e
   unfold gnb.tri; linarith
 
-+ gnb.quadruple (k n : ℕ) (a b : ℝ) (z : a = 2*b+1) (E A : ℕ → ℕ → ℝ)
++ gnb.quadruple (k n : ℕ) (a b : ℝ) (z : a = 2b+1) (E A : ℕ → ℕ → ℝ)
     (s : srg.graph n E) (h : gnb.rooted k n a E A)
     (i j l m : ℕ) (hi : i < n) (hj : j < n) (hl : l < n) (hm : m < n)
     (u : i ≠ j) (v : i ≠ l) (w : i ≠ m) (p : j ≠ l) (q : j ≠ m) (r : l ≠ m) :

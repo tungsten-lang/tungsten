@@ -26,7 +26,7 @@ import dyadic.chord_w
 + xwt.map : db.oldBelow 2 (xw.lines 42 2 3) (xt.source 42)
   exact db.w_exchange 2 42 (by decide) (by decide)
 
-+ xwt.price : (1029:ℝ)^7 < 42^13
++ xwt.price : (1029:ℝ)⁷ < 42¹³
   decide
 
 + xwt.no_rounding : ¬xt.test 42 xt.whole xt.whole 1028 7 13

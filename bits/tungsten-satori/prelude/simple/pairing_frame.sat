@@ -3,7 +3,7 @@ import simple.pairing_normalization
 import symmetric_frame
 
 -> spn.frame (k r : ℕ) (A B : ℕ → ℕ → ℝ) : Prop :=
-  ∀ i < r, ∀ j < r, (finite_l2.dot k (A i) (B j))^2 = 1 ↔ i ≠ j
+  ∀ i < r, ∀ j < r, (finite_l2.dot k (A i) (B j))² = 1 ↔ i ≠ j
 
 -> spn.gap (k : ℕ) (A B : ℕ → ℕ → ℝ) (i : ℕ) : ℝ :=
   (finite_l2.dot k (A i) (B i))^2-1
@@ -24,7 +24,7 @@ import symmetric_frame
     (p : sdl.product k r x A B C D u v) (g : ∀ i < r, sfm.twin k (A i) (B i))
     (h : ∀ i < r, sfm.twin k (C i) (D i)) :
     ∃ a b : ℕ → ℝ, spn.frame k r (spn.scale A a) (spn.scale C b) ∧
-      ∀ i < r, u i*v i*spn.gap k (spn.scale A a) (spn.scale C b) i = 2*x
+      ∀ i < r, u i*v i*spn.gap k (spn.scale A a) (spn.scale C b) i = 2x
   obtain ⟨a,b,m⟩ := spn.normalize k r l x A B C D u v p g h
   refine ⟨a,b,?_,?_⟩
   · intro i hi j hj; have w := m i hi j hj; unfold fp.unit at w
@@ -37,7 +37,7 @@ import symmetric_frame
       · linarith
   · intro i hi; unfold spn.gap; rw [m i hi i hi]; unfold fp.unit; ring
 
-+ sfm.normalized (k r : ℕ) (l : 2 < k) (y : 2*r = k*(k+1))
++ sfm.normalized (k r : ℕ) (l : 2 < k) (y : 2r = k*(k+1))
     (x : ℝ) (p : x ≠ 0) (U V A B C D : ℕ → ℕ → ℝ)
     (h : sfm.simple x x k r U V A B C D) :
     ∃ a b : ℕ → ℝ, spn.frame k r (spn.scale (sdl.cols A) a) (spn.scale (sdl.cols C) b)

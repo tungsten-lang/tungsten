@@ -11,7 +11,7 @@ import rh.taylor_row_site
     ab.split A R (A.mul b e) ∧ ((D (Q m).idx).geom).A=ab.linear A R B a ∧
     (∀ j, m<j → ab.site D P A T (P.U.scale d v) d p u n j l r L b e
       (sz.sub A (a (f j)) (a 3)) (Q j)) ∧
-    ∀ i<q^2, ∃ h j, yx.distinct (vz.shift T (L (sz.sub A (a h) (a 3))) (P.node i) j) ∧
+    ∀ i<q², ∃ h j, yx.distinct (vz.shift T (L (sz.sub A (a h) (a 3))) (P.node i) j) ∧
       x i=L (sz.sub A (a h) (a 3)) v ∧
       ∃ N : ℕ, ∀ w, N<w → ∃ Z,
         ab.site D P A (vz.shift T (L (sz.sub A (a h) (a 3))) (P.node i) j)

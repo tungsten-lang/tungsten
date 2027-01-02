@@ -8,7 +8,7 @@ import rh.taylor_moving_polynomials
     (a : ℝ) (k : ℕ) (H G : α → α) (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k)
     (part : sz.partition A l r) (act : tz.action P.U A p (sz.mask A p a l r) F L)
     (prof : pz.profile P.U T v p u n a P.N d F (pz.system A p (sz.mask A p a l r)) H G)
-    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))²≤0)
     (eb : b=sz.generator A p u n (sz.piece u n l r)) (ee : e=tz.dual A p u n k (sz.piece u n l r))
     (data : ad.atlas D Y P A T v d p u n q l r F L x b e) :
     ae.atlas D Y P A T v d p u n q l r F L x b e a
@@ -117,7 +117,7 @@ import rh.taylor_moving_polynomials
     (o : iz.model M E r)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (p k : ℕ) (field : hz.field M.A p) (T : OrbitTriple α)
     (c : ℝ) (n : ℕ)
-    (hc : 0<c) (opp : (K.len (K.join T.down T.up))^2≤0)
+    (hc : 0<c) (opp : (K.len (K.join T.down T.up))²≤0)
     (x : ℕ → σ) (w : ac.window M C (yx.four T.down T.y T.up T.up) c (yx.four 0 n (p^k) 0) (p^k) x)
     (s : ℕ) (lo : 0≠s) (hi : 2≠s) (zero : ez.jet M.A s (p^k+1) x 0=M.A.J.zero) :
     ∀ i, x i=M.A.J.zero
@@ -146,7 +146,7 @@ import rh.taylor_moving_polynomials
     (o : iz.model M E r)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (p k : ℕ) (field : hz.field M.A p) (T : OrbitTriple α)
     (c : ℝ) (n : ℕ)
-    (hc : 0<c) (opp : (K.len (K.join T.down T.up))^2≤0)
+    (hc : 0<c) (opp : (K.len (K.join T.down T.up))²≤0)
     (s : ℕ) (lo : 0≠s) (hi : 2≠s) :
     dz.image M.B (ac.space M C (yx.four T.down T.y T.up T.up) c (yx.four 0 n (p^k) 0) (p^k)) (ez.O M s 1 (p^k+1))=M.B.rank (ac.space M C (yx.four T.down T.y T.up T.up) c (yx.four 0 n (p^k) 0) (p^k))
   have q := o.1.1
@@ -161,7 +161,7 @@ import rh.taylor_moving_polynomials
     (o : iz.model M E r)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (p k : ℕ) (field : hz.field M.A p) (T : OrbitTriple α)
     (c : ℝ) (n : ℕ)
-    (hc : 0<c) (opp : (K.len (K.join T.down T.up))^2≤0)
+    (hc : 0<c) (opp : (K.len (K.join T.down T.up))²≤0)
     (s : ℕ) (lo : 0≠s) (hi : 2≠s) :
     r (ez.val M (p^k+1) (ac.space M C (yx.four T.down T.y T.up T.up) c (yx.four 0 n (p^k) 0) (p^k)) s)=M.B.rank (ac.space M C (yx.four T.down T.y T.up T.up) c (yx.four 0 n (p^k) 0) (p^k))
   have small : ez.small M (p^k+1) (ac.space M C (yx.four T.down T.y T.up T.up) c (yx.four 0 n (p^k) 0) (p^k))
@@ -174,7 +174,7 @@ import rh.taylor_moving_polynomials
     (o : iz.model M E r)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (p k : ℕ) (field : hz.field M.A p) (T : OrbitTriple α)
     (c : ℝ) (n : ℕ)
-    (hc : 0<c) (opp : (K.len (K.join T.down T.up))^2≤0) (v : σ) :
+    (hc : 0<c) (opp : (K.len (K.join T.down T.up))²≤0) (v : σ) :
     iz.span M E r (p^k) (ac.window M C (yx.four T.down T.y T.up T.up) c (yx.four 0 n (p^k) 0) (p^k)) v ↔
       ez.val M (p^k+1) (ac.space M C (yx.four T.down T.y T.up T.up) c (yx.four 0 n (p^k) 0) (p^k)) 3 v
   have b := h.2.1;have j := h.2.2.2.1
@@ -192,7 +192,7 @@ import rh.taylor_moving_polynomials
 
 + ae.mass (M : JetGeometry σ η) (r : (σ → Prop) → ℝ)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (w : α) (d : ℝ) (hd : 0<d)
-    (bw : ae.band C w 0 d) : (K.len w)^2=d*(d*r (C.H w d))
+    (bw : ae.band C w 0 d) : (K.len w)²=d*(d*r (C.H w d))
   have m := ae.inner M r C K h w w 0 d d hd hd (by rw [zero_add.real];exact bw) bw
     _ (h.2.2.2.1.2.1 w d) (by intro v;rw [zero_add.real];constructor;intro a;exact ⟨a,a⟩;intro a;exact a.1)
   rw [←rc.diag K h.1.1.1 h.1.1.2.1,m];ring

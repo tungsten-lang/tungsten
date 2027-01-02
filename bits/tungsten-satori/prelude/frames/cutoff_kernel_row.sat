@@ -30,7 +30,7 @@ import frames.sampled_amplitude
     (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
     (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
     (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
-    (B : Prop) (m x : ℕ) (hx : x<n*m)
+    (B : Prop) (m x : ℕ) (hx : x<nm)
     (pull : α → β → β) (act : ∀ a b, D a → D b → ∀ y, pull (mul a b) y=pull b (pull a y))
     (W : β → ℕ → ℂ) (fixed : ∀ j<n, ∀ a, amp.stabilizer O H e j a → ∀ z, ∀ l<m, W (pull a z) l=W z l)
     (cut : ℕ → β → ℂ) (u : β) (q : ℂ) (y : ℕ) (hy : y<n*m)

@@ -295,7 +295,7 @@ import finite.range
 
 -- The exponents of item 2h: (2km)·(−i n π X/A) + n·(2π i Im(conj(m y)·(k u))/A) = 0 with X = Im(u conj y).
 + ctv.phase_exp (A : ℝ) (n k m : ℕ) (u y : ℂ) :
-    complex.add (complex.mul (complex.of_real ((2 * k * m : ℕ) : ℝ))
+    complex.add (complex.mul (complex.of_real ((2k * m : ℕ) : ℝ))
         (complex.neg (complex.mk 0 ((n : ℝ) * pi * complex.im (complex.mul u (complex.conj y)) / A))))
       (complex.mul (complex.of_real (n : ℝ))
         (complex.mk 0 (2 * pi * complex.im (complex.mul (complex.conj (complex.mul (complex.of_real (m : ℝ)) y))
@@ -327,23 +327,23 @@ import finite.range
       (complex.mul (complex.of_real (k : ℝ)) u)) / complex.im (complex.mul w2 (complex.conj w1)))) n
   rw [hR, cpow_nat.one] at hRn
   have hc := cms.exp_pow (complex.neg (complex.mk 0 ((n : ℝ) * pi * complex.im (complex.mul u (complex.conj y))
-      / complex.im (complex.mul w2 (complex.conj w1))))) (2 * k * m)
+      / complex.im (complex.mul w2 (complex.conj w1))))) (2k * m)
   have hroot : cpow_nat (complex.exp (complex.neg (complex.mk 0 ((n : ℝ) * pi * complex.im (complex.mul u (complex.conj y))
-      / complex.im (complex.mul w2 (complex.conj w1)))))) (2 * k * m) = complex.one
+      / complex.im (complex.mul w2 (complex.conj w1)))))) (2k * m) = complex.one
     rw [hc]
-    have k1 := complex.exp_add (complex.mul (complex.of_real ((2 * k * m : ℕ) : ℝ))
+    have k1 := complex.exp_add (complex.mul (complex.of_real ((2k * m : ℕ) : ℝ))
         (complex.neg (complex.mk 0 ((n : ℝ) * pi * complex.im (complex.mul u (complex.conj y)) / complex.im (complex.mul w2 (complex.conj w1))))))
       (complex.mul (complex.of_real (n : ℝ))
         (complex.mk 0 (2 * pi * complex.im (complex.mul (complex.conj (complex.mul (complex.of_real (m : ℝ)) y))
           (complex.mul (complex.of_real (k : ℝ)) u)) / complex.im (complex.mul w2 (complex.conj w1)))))
     rw [ctv.phase_exp, complex.exp_zero, ← hRn, complex.mul_one] at k1
     rw [← k1]
-  have hkm : 2 * k * m ≠ 0
+  have hkm : 2k * m ≠ 0
     have p1 : 0 < k := by omega
     have p2 : 0 < m := by omega
-    have p3 : 0 < 2 * k * m := by nlinarith
+    have p3 : 0 < 2k * m := by nlinarith
     omega
-  exact ctv.root_v l v hv _ (2 * k * m) hkm hroot
+  exact ctv.root_v l v hv _ (2k * m) hkm hroot
 
 -- ITEM 2i (Lean `norm_torsionValue_twistedTranslate`): at torsion points u, y, U^n_y G [u] and G[u + y] have the
 -- same value at every place.
@@ -711,9 +711,9 @@ import finite.range
       = (cdb_vmax v (ctv.pair w1 w2 t u).1 (ctv.pair w1 w2 t u).2) ^ (4 ^ i) := by linarith
   exact ctv.pow_inj_one _ (ctv.vmax_pos l v hv w1 w2 t a1 hC0 u) i j hij hpow
 
-+ ctv.max_sq (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (h : max (b ^ 2) (a ^ 2) = 1) : max a b = 1
-  have m1 := le_max_left.real (b ^ 2) (a ^ 2)
-  have m2 := le_max_right.real (b ^ 2) (a ^ 2)
++ ctv.max_sq (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (h : max (b²) (a²) = 1) : max a b = 1
+  have m1 := le_max_left.real (b²) (a²)
+  have m2 := le_max_right.real (b²) (a²)
   have ha1 : a ≤ 1 := by nlinarith
   have hb1 : b ≤ 1 := by nlinarith
   have hle := max_le.real a b 1 ha1 hb1
@@ -721,9 +721,9 @@ import finite.range
     by_contra hlt
     have k1 := le_max_left.real a b
     have k2 := le_max_right.real a b
-    have q1 : a ^ 2 < 1 := by nlinarith
-    have q2 : b ^ 2 < 1 := by nlinarith
-    have q := max_lt.real (b ^ 2) (a ^ 2) 1 q2 q1
+    have q1 : a² < 1 := by nlinarith
+    have q2 : b² < 1 := by nlinarith
+    have q := max_lt.real (b²) (a²) 1 q2 q1
     linarith
   linarith
 
@@ -834,7 +834,7 @@ import finite.range
 -- ITEM 4g (Lean `hasIntegralValues_monomialSection`): every monomial θ^a (σ̃²)^b G^c has integral torsion
 -- values in degree a + 2b + 3c.
 + ctv.int_mono (d : ℕ) (hd : d % 8 = 7) (w1 w2 t a1 : ℂ) (hC : cm_lat d w1 w2 t a1) (a b c : ℕ) :
-    cm_int_values w1 w2 (a + 2 * b + 3 * c) (cm_mono w1 w2 t a1 a b c)
+    cm_int_values w1 w2 (a + 2b + 3c) (cm_mono w1 w2 t a1 a b c)
   have h1 := cm_int_values.pow w1 w2 1 (cm_theta w1 w2 t) (ctv.int_theta d hd w1 w2 t a1 hC) a
   have h2 := cm_int_values.pow w1 w2 1 (cwsg_n w1 w2) (ctv.int_sigma d hd w1 w2 t a1 hC) 2
   have h3 := cm_int_values.pow w1 w2 (2 * 1) (fun z => cpow_nat (cwsg_n w1 w2 z) 2) h2 b
@@ -844,7 +844,7 @@ import finite.range
   have h6 := cm_int_values.mul w1 w2 (a * 1 + b * (2 * 1)) (c * 3)
       (fun z => complex.mul (cpow_nat (cm_theta w1 w2 t z) a) (cpow_nat (cpow_nat (cwsg_n w1 w2 z) 2) b))
       (fun z => cpow_nat (cm_G w1 w2 t a1 z) c) h5 h4
-  have e : a * 1 + b * (2 * 1) + c * 3 = a + 2 * b + 3 * c := by ring
+  have e : a * 1 + b * (2 * 1) + c * 3 = a + 2b + 3c := by ring
   have ef : cm_mono w1 w2 t a1 a b c = (fun z => complex.mul (complex.mul (cpow_nat (cm_theta w1 w2 t z) a)
       (cpow_nat (cpow_nat (cwsg_n w1 w2 z) 2) b)) (cpow_nat (cm_G w1 w2 t a1 z) c))
     funext z

@@ -115,12 +115,12 @@ import cm.cm_weil_inert_sign
   · rw [pow_zero.nat]; decide
   · rw [succ_eq_add_one.nat, pow_succ.nat, mul_mod.nat, ih, hodd]; decide
 
-+ cwce.I_pow_four (m : ℕ) : cpow_nat complex.I (4 * m) = complex.one
++ cwce.I_pow_four (m : ℕ) : cpow_nat complex.I (4m) = complex.one
   induction m with r ih
   · have z : 4 * 0 = 0 := by omega
     rw [z]; rfl
   · rw [succ_eq_add_one.nat]
-    have h : 4 * (r + 1) = 4 * r + 4 := by ring
+    have h : 4 * (r + 1) = 4r + 4 := by ring
     have h4 : cpow_nat complex.I 4 = complex.one
       have e : cpow_nat complex.I 4 = complex.mul (complex.mul (complex.mul (complex.mul complex.one complex.I) complex.I) complex.I) complex.I := by rfl
       rw [e, complex.one_mul]
@@ -315,7 +315,7 @@ import cm.cm_weil_inert_sign
 + cwce.fl_indep_one (E : ℂ → Prop) (hE : csubfield E) (l : ℕ) (w0 : ℂ → ℝ) (pw0 : cpadic_place l w0) :
     cwce.fl_indep E l w0 1 (fun _ => complex.one)
   have hl2 : 2 ≤ l := pw0.1.1
-  have hl1 : l ^ 1 = l := pow_one.nat l
+  have hl1 : l¹ = l := pow_one.nat l
   refine ⟨fun j _ => ⟨cwce.E_plus_one E hE, by rw [cpadic_place.one l w0 pw0]; linarith⟩, ?_⟩
   intro s hs t ht hst
   rw [hl1] at hs ht
@@ -900,41 +900,41 @@ import cm.cm_weil_inert_sign
         rw [hr_def]; have h := pow_le_pow_right.nat l 1 e (by omega) he1; rw [pow_one.nat] at h; omega
       omega
     set m := r / 4 with hm_def
-    have h4m : 4 * m + 1 = r
+    have h4m : 4m + 1 = r
       have h := div_add_mod.nat r 4
       rw [hr1] at h; rw [hm_def]; exact h
     have hm1 : 1 ≤ m := by omega
     -- If every `y (j + 1)` (`j < 2m + 1`) satisfied `y^(2m) ≡ 1`, we'd have `2m + 1` roots of `X^(2m) - 1`!
-    have hex_bad : ∃ t : ℕ, 1 ≤ t ∧ t < r ∧ ¬ (w0 (complex.sub (cpow_nat (y t) (2 * m)) complex.one) < 1)
+    have hex_bad : ∃ t : ℕ, 1 ≤ t ∧ t < r ∧ ¬ (w0 (complex.sub (cpow_nat (y t) (2m)) complex.one) < 1)
       by_contra hall
       set c : ℕ → ℂ := fun k => if k = 2 * m then complex.one else if k = 0 then complex.neg complex.one else complex.zero with hc_def
-      have hc1 : ∀ i ≤ 2 * m, w0 (c i) ≤ 1
+      have hc1 : ∀ i ≤ 2m, w0 (c i) ≤ 1
         intro i _; rw [hc_def]
-        by_cases h1 : i = 2 * m
+        by_cases h1 : i = 2m
         · rw [if_pos h1, cpadic_place.one l w0 pw0]; linarith
         · rw [if_neg h1]
           by_cases h2 : i = 0
           · rw [if_pos h2, cpadic_place.neg_val l w0 pw0, cpadic_place.one l w0 pw0]; linarith
           · rw [if_neg h2, cpadic_place.zero l w0 pw0]; linarith
-      have hcu : ∃ i ≤ 2 * m, w0 (c i) = 1 := ⟨2 * m, by omega, by rw [hc_def, if_pos (by omega), cpadic_place.one l w0 pw0]⟩
-      have hpev : ∀ z : ℂ, nfres.peval c (2 * m) z = complex.sub (cpow_nat z (2 * m)) complex.one
+      have hcu : ∃ i ≤ 2m, w0 (c i) = 1 := ⟨2 * m, by omega, by rw [hc_def, if_pos (by omega), cpadic_place.one l w0 pw0]⟩
+      have hpev : ∀ z : ℂ, nfres.peval c (2m) z = complex.sub (cpow_nat z (2m)) complex.one
         intro z; unfold nfres.peval
-        rw [csum.succ (2 * m)]
-        have htop : c (2 * m) = complex.one := by rw [hc_def, if_pos (by omega)]
-        have hlow : csum (2 * m) (fun k => complex.mul (c k) (cpow_nat z k)) = complex.neg complex.one
-          have hrest : ∀ k < 2 * m, k ≠ 0 → complex.mul (c k) (cpow_nat z k) = complex.zero
+        rw [csum.succ (2m)]
+        have htop : c (2m) = complex.one := by rw [hc_def, if_pos (by omega)]
+        have hlow : csum (2m) (fun k => complex.mul (c k) (cpow_nat z k)) = complex.neg complex.one
+          have hrest : ∀ k < 2m, k ≠ 0 → complex.mul (c k) (cpow_nat z k) = complex.zero
             intro k hk hne0; rw [hc_def, if_neg (by omega), if_neg hne0, complex.zero_mul]
-          have hsingle : csum (2 * m) (fun k => complex.mul (c k) (cpow_nat z k)) = complex.mul (c 0) (cpow_nat z 0)
-            have hcg : csum (2 * m) (fun k => complex.mul (c k) (cpow_nat z k)) =
-                csum (2 * m) (fun k => if k = 0 then complex.mul (c k) (cpow_nat z k) else complex.zero)
+          have hsingle : csum (2m) (fun k => complex.mul (c k) (cpow_nat z k)) = complex.mul (c 0) (cpow_nat z 0)
+            have hcg : csum (2m) (fun k => complex.mul (c k) (cpow_nat z k)) =
+                csum (2m) (fun k => if k = 0 then complex.mul (c k) (cpow_nat z k) else complex.zero)
               apply csum.congr; intro k hk
               by_cases h0 : k = 0
               · rw [if_pos h0]
               · rw [if_neg h0]; exact hrest k hk h0
-            rw [hcg, csum.single (2 * m) 0 (fun k => complex.mul (c k) (cpow_nat z k)) (by omega)]
+            rw [hcg, csum.single (2m) 0 (fun k => complex.mul (c k) (cpow_nat z k)) (by omega)]
           rw [hsingle, hc_def, if_neg (by omega), if_pos (by omega), cpow_nat.zero_def]; ring
         rw [hlow, htop, complex.one_mul]; ring
-      have hrf := nfres.roots_bound l w0 pw0 (2 * m)
+      have hrf := nfres.roots_bound l w0 pw0 (2m)
       unfold nfres.root_free at hrf
       apply hrf c hc1 hcu (fun i => y (i + 1)) (fun i hi => (hy (i + 1) (by omega)).2)
       · intro i hi
@@ -950,24 +950,24 @@ import cm.cm_weil_inert_sign
       have hs : complex.sub (y t) complex.zero = y t := by ring
       rw [hs] at h0; exact h0
     have hfrob_t := hfrob_e.2 (y t) (hy t htr).1 (hy t htr).2
-    have h4m_lt : w0 (complex.sub (cpow_nat (y t) (4 * m)) complex.one) < 1
-      have h1 : complex.sub (cpow_nat (y t) r) (y t) = complex.mul (y t) (complex.sub (cpow_nat (y t) (4 * m)) complex.one)
+    have h4m_lt : w0 (complex.sub (cpow_nat (y t) (4m)) complex.one) < 1
+      have h1 : complex.sub (cpow_nat (y t) r) (y t) = complex.mul (y t) (complex.sub (cpow_nat (y t) (4m)) complex.one)
         rw [← h4m, cpow_nat.succ_def]; ring
       rw [hr_def] at h1
       rw [h1, cpadic_place.mul l w0 pw0, hyu, one_mul.real] at hfrob_t
       exact hfrob_t
-    have hfac : complex.sub (cpow_nat (y t) (4 * m)) complex.one =
-        complex.mul (complex.sub (cpow_nat (y t) (2 * m)) complex.one) (complex.add (cpow_nat (y t) (2 * m)) complex.one)
-      have h42 : 4 * m = 2 * m + 2 * m := by ring
+    have hfac : complex.sub (cpow_nat (y t) (4m)) complex.one =
+        complex.mul (complex.sub (cpow_nat (y t) (2m)) complex.one) (complex.add (cpow_nat (y t) (2m)) complex.one)
+      have h42 : 4m = 2m + 2m := by ring
       rw [h42, cpow_nat.add]; ring
-    have hle_m1 : w0 (complex.sub (cpow_nat (y t) (2 * m)) complex.one) ≤ 1 :=
-      nfres.sub_le l w0 pw0 _ _ 1 (nfres.pow_le_one l w0 pw0 _ (hy t htr).2 (2 * m)) (by rw [cpadic_place.one l w0 pw0]; linarith)
-    have heq_m1 : w0 (complex.sub (cpow_nat (y t) (2 * m)) complex.one) = 1 := by linarith
+    have hle_m1 : w0 (complex.sub (cpow_nat (y t) (2m)) complex.one) ≤ 1 :=
+      nfres.sub_le l w0 pw0 _ _ 1 (nfres.pow_le_one l w0 pw0 _ (hy t htr).2 (2m)) (by rw [cpadic_place.one l w0 pw0]; linarith)
+    have heq_m1 : w0 (complex.sub (cpow_nat (y t) (2m)) complex.one) = 1 := by linarith
     rw [hfac, cpadic_place.mul l w0 pw0, heq_m1, one_mul.real] at h4m_lt
     -- Set `a = (y t)^m ∈ E⁺`: `a² + 1 = (y t)^(2m) + 1 ≡ 0 (mod w0)`, contradicting `plus_sq_add_one_unit`!
     set a := cpow_nat (y t) m with ha_def
-    have ha_sq : complex.mul a a = cpow_nat (y t) (2 * m)
-      rw [ha_def, ← cpow_nat.add]; have h2 : m + m = 2 * m := by ring; rw [h2]
+    have ha_sq : complex.mul a a = cpow_nat (y t) (2m)
+      rw [ha_def, ← cpow_nat.add]; have h2 : m + m = 2m := by ring; rw [h2]
     have hin0 : cnf_same (cm_field d (cm_N1 N0 s)) w0 (cm_conj_place w0) := by rw [← hE_def]; exact inert
     have hap0 : cwce.E_plus (cm_field d (cm_N1 N0 s)) a := by rw [← hE_def, ha_def]; exact cwce.E_plus_cpow E nf.1 (y t) (hy t htr).1 m
     have haw0 : w0 a ≤ 1 := by rw [ha_def]; exact nfres.pow_le_one l w0 pw0 (y t) (hy t htr).2 m
@@ -981,7 +981,7 @@ import cm.cm_weil_inert_sign
     intro z; rw [z, cpadic_place.zero l w0 pw0] at hIu; linarith
   have h2iu : w0 (complex.mul cwis.two complex.I) = 1 := by rw [cpadic_place.mul l w0 pw0, h2u, hIu]; ring
   have h2ine : complex.mul cwis.two complex.I ≠ complex.zero := complex.mul_ne_zero _ _ h2ne hIne
-  have hfrob_2e : cnf_frob E l w0 (2 * e)
+  have hfrob_2e : cnf_frob E l w0 (2e)
     refine ⟨by omega, ?_⟩
     intro x hx hx1
     have hxc : E (complex.conj x)
@@ -1057,31 +1057,31 @@ import cm.cm_weil_inert_sign
           (nfres.pow_le_one l w0 pw0 u hu (l ^ t)) (nfres.pow_le_one l w0 pw0 v hv (l ^ t))
         exact nfres.cong.trans l w0 pw0 _ _ _ hstep hd1
     have hbi1 : w0 (complex.mul b complex.I) ≤ 1 := by rw [cpadic_place.mul l w0 pw0, hIu, mul_one.real]; exact hb1
-    have hdr := hdream_iter (2 * e) a (complex.mul b complex.I) ha1 hbi1
-    have h2e_pow : l ^ (2 * e) = r * r := by rw [hr_def, ← pow_add.nat]; have h : e + e = 2 * e := by ring; rw [h]
-    have ha_frob2 : nfres.cong w0 (cpow_nat a (l ^ (2 * e))) a
+    have hdr := hdream_iter (2e) a (complex.mul b complex.I) ha1 hbi1
+    have h2e_pow : l ^ (2e) = r * r := by rw [hr_def, ← pow_add.nat]; have h : e + e = 2e := by ring; rw [h]
+    have ha_frob2 : nfres.cong w0 (cpow_nat a (l ^ (2e))) a
       have h1 := hfrob_e.2 a ha_plus ha1
       have h2 := nfres.frob_mul l w0 pw0 a ha1 e h1 2
-      have h3 : e * 2 = 2 * e := by ring
+      have h3 : e * 2 = 2e := by ring
       rw [h3] at h2; exact h2
-    have hb_frob2 : nfres.cong w0 (cpow_nat b (l ^ (2 * e))) b
+    have hb_frob2 : nfres.cong w0 (cpow_nat b (l ^ (2e))) b
       have h1 := hfrob_e.2 b hb_plus hb1
       have h2 := nfres.frob_mul l w0 pw0 b hb1 e h1 2
-      have h3 : e * 2 = 2 * e := by ring
+      have h3 : e * 2 = 2e := by ring
       rw [h3] at h2; exact h2
-    have hI_frob2 : cpow_nat complex.I (l ^ (2 * e)) = complex.I
+    have hI_frob2 : cpow_nat complex.I (l ^ (2e)) = complex.I
       apply cwce.I_pow_mod4_1
       rw [h2e_pow, mul_mod.nat, hr3]; decide
-    have hbi_frob2 : nfres.cong w0 (cpow_nat (complex.mul b complex.I) (l ^ (2 * e))) (complex.mul b complex.I)
+    have hbi_frob2 : nfres.cong w0 (cpow_nat (complex.mul b complex.I) (l ^ (2e))) (complex.mul b complex.I)
       rw [cpow_nat.mul_dist, hI_frob2]
       exact nfres.cong.mul l w0 pw0 _ _ _ _ hb_frob2 (nfres.cong.refl l w0 pw0 complex.I) (by linarith) hb1
     have hsum := nfres.cong.add l w0 pw0 _ _ _ _ ha_frob2 hbi_frob2
     have htot := nfres.cong.trans l w0 pw0 _ _ _ hdr hsum
     rw [← hdecomp] at htot
     exact htot
-  have hf_dvd : f ∣ 2 * e := by rw [hf_def]; exact cnf_frob.dvd E (2 * euler_totient (cm_N1 N0 s)) nf l w0 pw0 (2 * e) hfrob_2e
-  obtain ⟨k, hk⟩ := (dvd.iff_exists f (2 * e) (by have := hres.1.1; omega)).mp hf_dvd
-  have hfe : f = 2 * e
+  have hf_dvd : f ∣ 2e := by rw [hf_def]; exact cnf_frob.dvd E (2 * euler_totient (cm_N1 N0 s)) nf l w0 pw0 (2e) hfrob_2e
+  obtain ⟨k, hk⟩ := (dvd.iff_exists f (2e) (by have := hres.1.1; omega)).mp hf_dvd
+  have hfe : f = 2e
     have hk_pos : 1 ≤ k := by by_contra h0; have hz : k = 0 := by omega; rw [hz] at hk; omega
     by_cases hk1 : k = 1
     · rw [hk1] at hk; omega
@@ -1101,7 +1101,7 @@ import cm.cm_weil_inert_sign
     rw [cplace_norm.eq E l w0 pw0]
     unfold cnf_norm
     rw [← hf_def, hfe, hr_def, ← pow_add.nat]
-    have h2 : e + e = 2 * e := by ring
+    have h2 : e + e = 2e := by ring
     rw [h2]
   rw [hr_def] at hr3 hnorm hy hdist hcov
   exact ⟨e, y, he1, hr3, hnorm, hy0, hy, hdist, hcov⟩

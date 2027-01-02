@@ -3,20 +3,20 @@ import frames.dual_flag_normalization
 
 import frames.split_projection_kernel
 
-+ cuwa.reduced_dual.late (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
++ cuwa.reduced_dual.late (n b k : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ)
     (rows : cuwa.split_rows n b k H) (red : cuwa.reduced_dual n b k H A)
     (i j : ℕ) (hi : i<k) (hj : j<k+1) :
-    A (b+2*k-i) (b+j)=cmat.id i j
+    A (b+2k-i) (b+j)=cmat.id i j
   have e := red.1 i (by omega) j hj
   unfold cuwa.frame_product at e
-  have r : ∀ t<n, H (b+i) t=complex.mul complex.one (cmat.id (b+2*k-i) t)
-    intro t ht;rw [complex.one_mul];have d : 2*(b+k)-(b+i)=b+2*k-i := by omega
+  have r : ∀ t<n, H (b+i) t=complex.mul complex.one (cmat.id (b+2k-i) t)
+    intro t ht;rw [complex.one_mul];have d : 2*(b+k)-(b+i)=b+2k-i := by omega
     rw [rows (b+i) (by omega) (by omega) (by omega) t ht,d]
-  have v := cuwa.row_apply n H (b+i) (b+2*k-i) (by omega) complex.one r (cmat.col A (b+j))
+  have v := cuwa.row_apply n H (b+i) (b+2k-i) (by omega) complex.one r (cmat.col A (b+j))
   unfold cmat.col cmat.apply at v;rw [complex.one_mul] at v
   unfold cmat.mul at e;rw [v] at e;exact e
 
-+ cuwa.reduced_dual.center (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
++ cuwa.reduced_dual.center (n b k : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ)
     (rows : cuwa.split_rows n b k H) (red : cuwa.reduced_dual n b k H A)
     (center : ∃ N : ℝ, 1≤N ∧ ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
     (j : ℕ) (hj : j<k+1) :
@@ -47,7 +47,7 @@ import frames.split_projection_kernel
   rw [csum.add,csum.add,csum.truncate b n hb g,csum.single n x (fun _ => u) hx,csum.single n y (fun _ => v) hy] at w
   exact w
 
-+ cuwa.reduced_dual.gram (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
++ cuwa.reduced_dual.gram (n b k : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ)
     (rows : cuwa.split_rows n b k H) (red : cuwa.reduced_dual n b k H A)
     (sig : cuwa.flag_signature n b k H)
     (i j : ℕ) (hi : i<k+1) (hj : j<k+1) :
@@ -58,7 +58,7 @@ import frames.split_projection_kernel
   unfold cmat.cross_gram cmat.frame_dual
   rw [cmat.mul_assoc]
   unfold cmat.mul cmat.adj cdot cmat.col
-  apply csum.head_pair n b (b+j) (b+2*k-i) (by omega) (by omega) (by omega)
+  apply csum.head_pair n b (b+j) (b+2k-i) (by omega) (by omega) (by omega)
   intro r hr
   by_cases head : r<b
   · have e : cmat.mul n H A r (b+j)=A r (b+j)
@@ -70,19 +70,19 @@ import frames.split_projection_kernel
   · have e := red.1 (r-b) (by omega) j hj
     have a : b+(r-b)=r := by omega
     unfold cuwa.frame_product cmat.mul cmat.id at e;rw [a] at e
-    have off : (if r=b+2*k-i then (if i<k then A (b+i) (b+j) else complex.zero) else complex.zero)=complex.zero
-      by_cases h : r=b+2*k-i
+    have off : (if r=b+2k-i then (if i<k then A (b+i) (b+j) else complex.zero) else complex.zero)=complex.zero
+      by_cases h : r=b+2k-i
       · rw [if_pos h,if_neg (by omega)]
       rw [if_neg h]
     rw [e,off,complex.add_zero]
     by_cases h : r=b+j
     · rw [if_pos (by omega),if_pos h,h,complex.mul_one]
     rw [if_neg (by omega),if_neg h,complex.mul_zero]
-  have d : b+2*k-(b+2*k-r)=r := by omega
-  have e := cuwa.reduced_dual.late n b k len H A rows red (b+2*k-r) i (by omega) hi
+  have d : b+2k-(b+2k-r)=r := by omega
+  have e := cuwa.reduced_dual.late n b k len H A rows red (b+2k-r) i (by omega) hi
   rw [d] at e;unfold cmat.id at e
   rw [if_neg (by omega),complex.zero_add,e]
-  by_cases h : r=b+2*k-i
+  by_cases h : r=b+2k-i
   · have p : cmat.mul n H A r (b+j)=A (b+i) (b+j)
       have t : 2*(b+k)-r=b+i := by omega
       have row := rows r (by omega) hr (by omega);rw [t] at row

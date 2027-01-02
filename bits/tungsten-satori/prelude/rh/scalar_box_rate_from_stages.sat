@@ -11,10 +11,10 @@ import rh.scalar_stage_limit
   obtain ⟨c,f⟩ := vx.small_integers (W r b) r d r
   have n : 0≤ux.size (p^r) := sqrt_nonneg _
   have e := ux.size_sq _ (pow_pos.nat p r hp)
-  refine ⟨(c:ℝ)+4*ux.size (p^r),4+4*r,?_⟩
+  refine ⟨(c:ℝ)+4*ux.size (p^r),4+4r,?_⟩
   intro q l pq m wide X flat
   have big : c<q := (cast_lt.real c q).mp (by linarith)
-  have pm : 0<m := by have v := pow_pos.nat q (4+4*r) pq;omega
+  have pm : 0<m := by have v := pow_pos.nat q (4+4r) pq;omega
   apply vx.pass H L p r b (W r b) d a h m pm X flat
   intro k s ops mass
   exact vx.boxes (W r b k) r d q c m s ops _ n (by rw [mass,e]) pq wide (f k s (by omega) q big)

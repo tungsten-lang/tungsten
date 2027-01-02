@@ -8,7 +8,7 @@ import number_theory.hecke_u1
   ∃ y, cuwa.flag_span n b (t-b+1) y ∧ cuwa.flag_span n b (t-b+1) (cmat.apply n A y) ∧
     cmat.apply n A y t=c ∧ y t=e
 
-+ cuwa.shared_lead.middle (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
++ cuwa.shared_lead.middle (n b k : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (u : cmat.is_unitary n H A)
     (c e : ℂ) (top : cuwa.shared_lead n b A c e (b+k)) :
     complex.norm_sq c=complex.norm_sq e

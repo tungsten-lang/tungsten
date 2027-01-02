@@ -49,7 +49,7 @@ prop_structure LaplacePair.geometry (P : LaplacePair α) (l l2 : ℕ → ℤ) (C
   rw [eq]; exact (div_le_iff.real _ _ _ p).mpr h
 
 -> BesselGraphSum.tests (G : BesselGraphSum) (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : (ℕ → ℕ → ℂ) → Prop) (j : (ℕ → ℕ → ℂ) → α) (move : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) : Prop :=
-  ∃ A : ℝ, 0<A ∧ ∀ K : ℕ, ∃ t, K≤t ∧ A≤(G.sample t).mass (P.ball j) ∧ (G.sample t).mass (P.ball j)≤3*A ∧
+  ∃ A : ℝ, 0<A ∧ ∀ K : ℕ, ∃ t, K≤t ∧ A≤(G.sample t).mass (P.ball j) ∧ (G.sample t).mass (P.ball j)≤3A ∧
     (∀ X, C X → (P.ball j) X → (G.sample t).mass (fun S => P.small l l2 (j (move X S)))≤(G.sample t).mass (fun S => P.small l l2 (j S))+A/P.beta^(20*P.N)) ∧
     ∀ X, C X → (G.sample t).mass (fun S => (P.ball j) (move X S))≤(G.sample t).mass (P.ball j)+A
 
@@ -83,7 +83,7 @@ prop_structure LaplacePair.geometry (P : LaplacePair α) (l l2 : ℕ → ℤ) (C
   exact fcoord.layers.translate (P.d+P.r) (P.first j) avg.dim P.sign avg.sign x y (move x y) (h.H.2.1 (j x)) shift.1 near
 
 + LaplacePair.geometry.standard (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
-    (h : P.factors l l2) (L : ℕ) (big : (10 : ℝ)^12≤P.beta) (up : P.T≤P.beta^3)
+    (h : P.factors l l2) (L : ℕ) (big : (10 : ℝ)¹²≤P.beta) (up : P.T≤P.beta^3)
     (dim : (P.d+P.r+P.m : ℕ)≤L) (bound : (L : ℝ)≤P.beta)
     (lab : dsnear.labels (P.d+P.r) L l) (lab2 : dsnear.labels P.m L l2)
     (count : (P.d+P.r)*(P.d+P.r)+P.m*P.m≤P.N)

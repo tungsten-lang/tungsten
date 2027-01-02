@@ -43,7 +43,7 @@ prop_structure dsnear.polar (n : ℕ) (s : ℕ → ℝ) (w μ : ℕ → ℤ) (ga
     intro x hx; unfold dsnear.polar.term dsnear.polar.mass
     exact polar.quotient _ _ _ _ dn (den x hx)
   have b := AmpRule.polar.limit R _ p.positive _ _ _ _ H (ψ g) dn p.norm (p.shifted K k) p.base v pt
-  have e : dsnear.block n s g gap=(complex.abs d^gap)^2
+  have e : dsnear.block n s g gap=(complex.abs d^gap)²
     unfold dsnear.block; rw [hd,←complex.abs_sq,mul_pow.real]; ring
   rw [e]; exact b
 

@@ -1,2 +1,2 @@
 -> permuted (a b c d : ℚ) : ℚ :=
-    a^2*d^2 - 4*b*d^3 - 4*a^3*c - 27*b^2*c^2 + 18*a*b*c*d
+    a^2*d² - 4b*d³ - 4a³*c - 27b²*c² + 18a*b*c*d

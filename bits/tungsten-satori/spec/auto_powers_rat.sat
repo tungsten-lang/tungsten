@@ -33,7 +33,7 @@ import arith
 + pointwise (f g : ℕ → ℚ) (h0 : ∀ i, 0 ≤ f i) (h : ∀ i, f i ≤ g i) (i n : ℕ) : f i ^ n ≤ g i ^ n
   auto
 
-+ large_exponent (a : ℚ) (h : 0 < a) : 0 < a^64
++ large_exponent (a : ℚ) (h : 0 < a) : 0 < a⁶⁴
   auto
 
 + decay (a : ℚ) (m n : ℕ) (h0 : 0 ≤ a) (h1 : a ≤ 1) (h : m ≤ n) : a^n ≤ a^m

@@ -26,12 +26,12 @@ import cm.cm_schrodinger_name
   unfold pfr.e; rw [Ireal,hR,hD,cast_mul.real]; congr 1; apply complex.ext <;> simp <;> field_simp <;> ring
 
 + cm_split.squared_mode (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (u : ℂ) (nz : u≠complex.zero) (d r : ℕ) (x : ℂ)
-    (digit : w (complex.sub x (cmat.nat_entry d))≤(1/(p : ℝ))^2) :
+    (digit : w (complex.sub x (cmat.nat_entry d))≤(1/(p : ℝ))²) :
     cm_split.pure_modulation p w u (cm_split.dual_frequency u (p*p) r) x=cpow_nat (zeta_q (p*p)) (r*d)
   have pos : 0<p := by have ge := ok.1.1; omega
   set P := complex.of_real (p : ℝ) with hP; have pnz : P≠complex.zero := by rw [hP]; exact complex.of_real_nat_ne_zero p pos
   have primary : padic_phase.primary p (complex.inv (complex.of_real ((p*p : ℕ) : ℝ))) := by rw [cast_mul.real,complex.of_real_mul,←hP,complex.inv_mul P P pnz pnz]; apply padic_phase.primary_mul <;> rw [hP] <;> exact padic_phase.primary_inv_prime p ok.1
-  have abs : w (complex.of_real ((p*p : ℕ) : ℝ))=(1/(p : ℝ))^2 := by rw [cast_mul.real,complex.of_real_mul,cpadic_place.mul p w ok,cm_prime_ideal.val_p_eq p w ok]; ring
+  have abs : w (complex.of_real ((p*p : ℕ) : ℝ))=(1/(p : ℝ))² := by rw [cast_mul.real,complex.of_real_mul,cpadic_place.mul p w ok,cm_prime_ideal.val_p_eq p w ok]; ring
   unfold cm_split.pure_modulation cm_split.dual_frequency; rw [complex.conj_conj]
   have ident : ∀ a b : ℂ, complex.mul u (complex.mul (complex.mul (complex.inv u) (complex.mul a b)) x)=complex.mul (complex.mul u (complex.inv u)) (complex.mul a (complex.mul b x)) := by intro a b; ring
   rw [ident,complex.mul_inv_cancel u nz,complex.one_mul]; apply padic_phase.primary_digit_value p (p*p) w ok (mul_pos.nat p p pos pos) primary; rw [abs]; exact digit

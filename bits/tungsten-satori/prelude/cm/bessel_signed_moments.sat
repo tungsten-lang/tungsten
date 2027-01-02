@@ -11,12 +11,12 @@ import cm.signed_column_pairing
   complex.of_real (bframe.power t c i a)
 
 -> bframe.inner (k : ℕ) (U V : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
-  cmat.cross_gram (2*k+2) (cmat.diag_real bframe.sign) U V
+  cmat.cross_gram (2k+2) (cmat.diag_real bframe.sign) U V
 
 -> bframe.moments (k : ℕ) (V : ℕ → ℕ → ℂ) : Prop :=
-  ∀ a b, a+b≤2*k+2 → (a+b=2*k+2 → 1≤a ∧ 1≤b) →
+  ∀ a b, a+b≤2k+2 → (a+b=2k+2 → 1≤a ∧ 1≤b) →
     bframe.inner k V V a b=
-      if a+b=0 then complex.one else if a+b=2*k+2 then complex.neg complex.one else complex.zero
+      if a+b=0 then complex.one else if a+b=2k+2 then complex.neg complex.one else complex.zero
 
 + bframe.columns.exists (ϱ : ℕ) (t : ℕ → ℤ)
     (anti : ∀ i<2*ϱ+2, ∀ j<2*ϱ+2, i<j → t j<t i) (neg : t 0<0) :

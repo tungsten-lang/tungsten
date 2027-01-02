@@ -15,9 +15,9 @@ opaque valid : ℚ → Prop
 + witness_unfinished (b : ℚ) : ∃ i, score i ≤ i ∧ valid i := by auto [unfinished b]
 + witness_failed (c : ℚ) : ∃ i, score i ≤ i ∧ valid i := by auto [copied c]
 
-+ interval_checked (a b z : ℚ) (h : a ≤ b) : ∃ x, a < 3*x ∧ 3*x < b ∧ score z ≤ z := by auto [checked z]
-+ interval_unfinished (a b z : ℚ) (h : a ≤ b) : ∃ x, a < 3*x ∧ 3*x < b ∧ score z ≤ z := by auto [unfinished z]
-+ interval_failed (a b z : ℚ) (h : a ≤ b) : ∃ x, a < 3*x ∧ 3*x < b ∧ score z ≤ z := by auto [copied z]
++ interval_checked (a b z : ℚ) (h : a ≤ b) : ∃ x, a < 3x ∧ 3x < b ∧ score z ≤ z := by auto [checked z]
++ interval_unfinished (a b z : ℚ) (h : a ≤ b) : ∃ x, a < 3x ∧ 3x < b ∧ score z ≤ z := by auto [unfinished z]
++ interval_failed (a b z : ℚ) (h : a ≤ b) : ∃ x, a < 3x ∧ 3x < b ∧ score z ≤ z := by auto [copied z]
 
 opaque enabled : ℚ → Prop
 axiom enable (x : ℚ) : score x ≤ x → valid x → enabled x

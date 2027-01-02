@@ -5,7 +5,7 @@ import cm.graded_chart_flat_volume
 import cm.graded_chart_local_columns
 import cm.graded_frame_values
 
-+ cuwa.chart_lift.flat (n b k h : ℕ) (len : n=b+(2*k+1)) (H A U B : ℕ → ℕ → ℂ)
++ cuwa.chart_lift.flat (n b k h : ℕ) (len : n=b+(2k+1)) (H A U B : ℕ → ℕ → ℂ)
     (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
     (v x y : ℕ → ℂ)
     (zero : cmat.apply (b+1) (cmat.inv (b+1) U) (cmat.apply h (cuwa.flat_cols b B) v) b=complex.zero)

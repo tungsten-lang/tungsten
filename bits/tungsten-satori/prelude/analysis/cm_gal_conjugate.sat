@@ -130,8 +130,8 @@ import analysis.uniformisation
     rw [e0, e1, e2, ih, ccs.mul_assoc_f]
 
 + cgc.pow_two_mul (X : ℕ → ℂ) (N : ℕ) :
-    sernau.fps_pow X (2 * N) = sernau.fps_mul (sernau.fps_pow X N) (sernau.fps_pow X N)
-  have e : 2 * N = N + N := by omega
+    sernau.fps_pow X (2N) = sernau.fps_mul (sernau.fps_pow X N) (sernau.fps_pow X N)
+  have e : 2N = N + N := by omega
   rw [e, cgc.pow_add]
 
 + cgc.fps_mul_zero (X Y : ℕ → ℂ) : sernau.fps_mul X Y 0 = complex.mul (X 0) (Y 0)
@@ -215,7 +215,7 @@ import analysis.uniformisation
     (ha1 : a1' = s a1) (haD : aD' = s aD) (a : ℂ) (N : ℕ)
     (hsub : ∀ x : ℂ, clattice w1 w2 x → clattice u1 u2 (complex.mul a x))
     (hN : complex.norm_sq a * complex.im (complex.mul w2 (complex.conj w1)) = (N : ℝ) * complex.im (complex.mul u2 (complex.conj u1))) :
-    ∃ A B : ℂ → ℂ, cm_sections v1 v2 t' (2 * N) A ∧ cm_sections v1 v2 t' N B ∧
+    ∃ A B : ℂ → ℂ, cm_sections v1 v2 t' (2N) A ∧ cm_sections v1 v2 t' N B ∧
       A complex.zero = complex.zero ∧ B complex.zero = complex.one ∧
       (A t' = complex.zero → clattice u1 u2 (complex.mul a t)) ∧
       ∀ z : ℂ, complex.mul (A z) (cpow_nat (cm_theta y1 y2 tD' (complex.mul (s a) z)) 2)
@@ -236,16 +236,16 @@ import analysis.uniformisation
     have e : 1 + 2 * 0 + 3 * 0 = 1 := by norm_num
     rw [e] at h
     exact h
-  have hF2 : cm_sections w1 w2 t (2 * N) (fun z => cm_mono u1 u2 tD aD 0 1 0 (complex.mul a z)) :=
+  have hF2 : cm_sections w1 w2 t (2N) (fun z => cm_mono u1 u2 tD aD 0 1 0 (complex.mul a z)) :=
     cm_sections.comp_mul d hd w1 w2 t a1 u1 u2 tD aD hC hD a N hsub hN 2 (cm_mono u1 u2 tD aD 0 1 0) hM2
   have hF1 : cm_sections w1 w2 t N (fun z => cm_mono u1 u2 tD aD 1 0 0 (complex.mul a z))
     have h := cm_sections.comp_mul d hd w1 w2 t a1 u1 u2 tD aD hC hD a N hsub hN 1 (cm_mono u1 u2 tD aD 1 0 0) hM1
     have e : 1 * N = N := by omega
     rw [e] at h
     exact h
-  obtain ⟨A, hA, hAser, hAt⟩ := htr (2 * N) (fun z => cm_mono u1 u2 tD aD 0 1 0 (complex.mul a z)) hF2
+  obtain ⟨A, hA, hAser, hAt⟩ := htr (2N) (fun z => cm_mono u1 u2 tD aD 0 1 0 (complex.mul a z)) hF2
   obtain ⟨B, hB, hBser, hBt⟩ := htr N (fun z => cm_mono u1 u2 tD aD 1 0 0 (complex.mul a z)) hF1
-  have hAs : cth_space v1 v2 (2 * N) (fun l => cpow_nat (cm_mult v1 v2 t' l) (2 * N)) A := hA
+  have hAs : cth_space v1 v2 (2N) (fun l => cpow_nat (cm_mult v1 v2 t' l) (2N)) A := hA
   have hBs : cth_space v1 v2 N (fun l => cpow_nat (cm_mult v1 v2 t' l) N) B := hB
   have hAan : ∀ z : ℂ, is_canalytic_at A z := hAs.1
   have hBan : ∀ z : ℂ, is_canalytic_at B z := hBs.1
@@ -276,8 +276,8 @@ import analysis.uniformisation
   have hAtl : A t' = complex.zero → clattice u1 u2 (complex.mul a t)
     intro h0
     rw [hAt, hut, cgc.mono010] at h0
-    have h1 := cgc.eq_zero_of_mul (cpow_nat mu (2 * N)) (s (cpow_nat (cwsg_n u1 u2 (complex.mul a t)) 2)) h0
-        (cpow_nat.ne_zero mu hmu (2 * N))
+    have h1 := cgc.eq_zero_of_mul (cpow_nat mu (2N)) (s (cpow_nat (cwsg_n u1 u2 (complex.mul a t)) 2)) h0
+        (cpow_nat.ne_zero mu hmu (2N))
     have h2 := cgc.eq_zero_of_sq (cwsg_n u1 u2 (complex.mul a t)) (cgc.s_eq_zero s hs (cpow_nat (cwsg_n u1 u2 (complex.mul a t)) 2) h1)
     exact (cwsg_n.zero_iff u1 u2 hD.pos (complex.mul a t)).mp h2
   -- Taylor series
@@ -360,7 +360,7 @@ import analysis.uniformisation
   intro l hl
   have hI := cm_conj.isogeny_sections d hd s hs w1 w2 t a1 u1 u2 tD aD v1 v2 t' a1' y1 y2 tD' aD' hC hD hC' hD' ha1 haD a N hsub hN
   obtain ⟨A, B, hA, hB, hA0, hB0, hAt, hid⟩ := hI
-  have hAs : cth_space v1 v2 (2 * N) (fun x => cpow_nat (cm_mult v1 v2 t' x) (2 * N)) A := hA
+  have hAs : cth_space v1 v2 (2N) (fun x => cpow_nat (cm_mult v1 v2 t' x) (2N)) A := hA
   have hBs : cth_space v1 v2 N (fun x => cpow_nat (cm_mult v1 v2 t' x) N) B := hB
   have eA := hAs.2 l hl complex.zero
   have eB := hBs.2 l hl complex.zero

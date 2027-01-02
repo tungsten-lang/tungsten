@@ -18,7 +18,7 @@ import continuity
   have a := le_max_right.real (1/2) 1
   rw [max_eq_right.real _ 0 (by linarith),mul_zero.real]
 
-+ mellin.window.right (q x : ℝ) (p : 1≤q) (h : 2*q≤x) : mellin.window q x=0
++ mellin.window.right (q x : ℝ) (p : 1≤q) (h : 2q≤x) : mellin.window q x=0
   have u : 1≤x := by linarith
   have v : q*(1/x)≤1/2
     rw [←mul_div_assoc.real];apply (div_le_iff.real _ _ _ (by linarith)).mpr;linarith
@@ -36,7 +36,7 @@ import continuity
   exact continuous_at.mul _ _ x (continuous_at.const 2 x) (continuous_at.max _ _ x (continuous_at.sub _ _ x (continuous_at.min _ _ x (continuous_at.const 1 x) (continuous_at.mul _ _ x (continuous_at.const q x) u)) (continuous_at.max _ _ x (continuous_at.const (1/2) x) u)) (continuous_at.const 0 x))
 
 -> mellin.bump (q y : ℝ) : ℝ :=
-  darboux.integral 1 (2*q) (fun t => mellin.window q (y*t)*mellin.window q t)
+  darboux.integral 1 (2q) (fun t => mellin.window q (y*t)*mellin.window q t)
 
 + mellin.bump.cont (q y x : ℝ) : continuous_at (fun t => mellin.window q (y*t)*mellin.window q t) x
   have h := continuous_at.comp (mellin.window q) (fun t => y*t) x (mellin.window.cont q (y*x)) (continuous_at.mul _ _ x (continuous_at.const y x) (continuous_at.id x))
@@ -47,22 +47,22 @@ import continuity
   · intro x a b;exact mellin.bump.cont q y x
   intro x a b;exact mul_nonneg.real _ _ (mellin.window.nn q (y*x)) (mellin.window.nn q x)
 
-+ mellin.bump.right (q y : ℝ) (p : 1≤q) (h : 2*q≤y) : mellin.bump q y=0
-  have hi := darboux.agrees.continuous darboux.integral darboux.integral_agrees 1 (2*q) (fun x => mellin.window q (y*x)*mellin.window q x) (by linarith) (by intro x a b;exact mellin.bump.cont q y x)
-  have le : ∀ x : ℝ, 1≤x → x≤2*q → mellin.window q (y*x)*mellin.window q x≤0
++ mellin.bump.right (q y : ℝ) (p : 1≤q) (h : 2q≤y) : mellin.bump q y=0
+  have hi := darboux.agrees.continuous darboux.integral darboux.integral_agrees 1 (2q) (fun x => mellin.window q (y*x)*mellin.window q x) (by linarith) (by intro x a b;exact mellin.bump.cont q y x)
+  have le : ∀ x : ℝ, 1≤x → x≤2q → mellin.window q (y*x)*mellin.window q x≤0
     intro x a b;rw [mellin.window.right q (y*x) p (by nlinarith),zero_mul.real];linarith
   have nn := mellin.bump.nn q y p;unfold mellin.bump at nn ⊢
   linarith [darboux.le_const _ _ _ _ 0 hi le]
 
-+ mellin.bump.left (q y : ℝ) (p : 1≤q) (hy : 0≤y) (h : y*(2*q)≤1) : mellin.bump q y=0
-  have hi := darboux.agrees.continuous darboux.integral darboux.integral_agrees 1 (2*q) (fun x => mellin.window q (y*x)*mellin.window q x) (by linarith) (by intro x a b;exact mellin.bump.cont q y x)
-  have le : ∀ x : ℝ, 1≤x → x≤2*q → mellin.window q (y*x)*mellin.window q x≤0
++ mellin.bump.left (q y : ℝ) (p : 1≤q) (hy : 0≤y) (h : y*(2q)≤1) : mellin.bump q y=0
+  have hi := darboux.agrees.continuous darboux.integral darboux.integral_agrees 1 (2q) (fun x => mellin.window q (y*x)*mellin.window q x) (by linarith) (by intro x a b;exact mellin.bump.cont q y x)
+  have le : ∀ x : ℝ, 1≤x → x≤2q → mellin.window q (y*x)*mellin.window q x≤0
     intro x a b;rw [mellin.window.left q (y*x) (by nlinarith),zero_mul.real];linarith
   have nn := mellin.bump.nn q y p;unfold mellin.bump at nn ⊢
   linarith [darboux.le_const _ _ _ _ 0 hi le]
 
--> mellin.main_mass (q : ℝ) : ℝ := darboux.integral 1 (2*q) (mellin.window q)*log q
+-> mellin.main_mass (q : ℝ) : ℝ := darboux.integral 1 (2q) (mellin.window q)*log q
 
 + mellin.main_mass.nn (q : ℝ) (p : 1≤q) : 0≤mellin.main_mass q
-  have h := darboux.integral.nonneg (mellin.window q) 1 (2*q) (by linarith) (by intro x a b;exact mellin.window.cont q x) (by intro x a b;exact mellin.window.nn q x)
+  have h := darboux.integral.nonneg (mellin.window q) 1 (2q) (by linarith) (by intro x a b;exact mellin.window.cont q x) (by intro x a b;exact mellin.window.nn q x)
   exact mul_nonneg.real _ _ h (log_nonneg q p)

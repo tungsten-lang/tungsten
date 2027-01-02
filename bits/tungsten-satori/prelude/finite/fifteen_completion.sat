@@ -3,7 +3,7 @@
 import finite.overlap_restore
 
 + fov.insert (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1113 A A 48 1) :
-    ∃ v, finite_l2.dot 47 v v = 7 ∧ ∀ i < 1113, (finite_l2.dot 47 (A i) v)^2 = 1
+    ∃ v, finite_l2.dot 47 v v = 7 ∧ ∀ i < 1113, (finite_l2.dot 47 (A i) v)² = 1
   have r : ((47:ℕ):ℝ)+1 = 48 := by decide
   have c : fqm.scale 47 7 = 168 := by decide
   rw [←r] at h
@@ -35,7 +35,7 @@ import finite.overlap_restore
 + fov.fifteen (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1113 A A 48 1) :
     ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1113, B i = A i) ∧
       ∀ x, finite_l2.dot 47 x x = 7 →
-        ((∀ i < 1113, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, 1113 ≤ i ∧ fqh.line 47 x (B i))
+        ((∀ i < 1113, (finite_l2.dot 47 (A i) x)² = 1) ↔ ∃ i < 1128, 1113 ≤ i ∧ fqh.line 47 x (B i))
   obtain ⟨B,t,e⟩ := fov.complete 1113 (by decide) (by decide) A h
   refine ⟨B,t,e,?_⟩; intro x q
   rw [←fqh.recover 47 1128 1113 B 7 t (by decide) (by left; decide) x q]

@@ -168,15 +168,15 @@ prop_structure SplitPrincipalPlaces.square_character (V : SplitPrincipalPlaces) 
     (split : V.at_split d N piG) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
     (mem : ∀ k<V.count, ∀ i<n, ∀ c<r, cm_field d N (X (V.place k) i c)) (integer : ∀ k<V.count, ∀ i<n, ∀ c<r, V.place k (X (V.place k) i c)≤1) :
     ∀ k<V.count, ∀ i<n, ∀ c<r, let p := V.prime k in let w := V.place k in let a := V.field_digits n r X k i c in
-    a<p*p ∧ w (complex.sub (X w i c) (cmat.nat_entry a))≤(1/(p : ℝ))^2 ∧
-    ∀ b<p*p, w (complex.sub (X w i c) (cmat.nat_entry b))≤(1/(p : ℝ))^2 → a=b
+    a<p*p ∧ w (complex.sub (X w i c) (cmat.nat_entry a))≤(1/(p : ℝ))² ∧
+    ∀ b<p*p, w (complex.sub (X w i c) (cmat.nat_entry b))≤(1/(p : ℝ))² → a=b
   have rep := (SplitPrincipalPlaces.matrix_code_spec V d N n r piG prime d4 np nd split (fun k => X (V.place k)) mem integer).2
   intro k kk i ii c cc; set p := V.prime k with hp; set w := V.place k with hw; set a := V.field_digits n r X k i c with ha
   have pw : cpadic_place p w := by rw [hp,hw]; exact split.valid k kk
   have pp := pw.1.1; have p2 : 0<p*p := by nlinarith
   have size : a<p*p := by rw [ha]; unfold SplitPrincipalPlaces.field_digits; rw [←hp]; exact frect.decode_valid (p*p) n r (V.matrix_label n r (V.matrix_code n r (fun j => X (V.place j))) k) p2 i ii c cc
   have near := rep k kk i ii c cc; unfold frect.square_lift at near; rw [←hp,←hw] at near
-  have close : w (complex.sub (X w i c) (cmat.nat_entry a))≤(1/(p : ℝ))^2 := by rw [ha]; unfold SplitPrincipalPlaces.field_digits; rw [←hp]; exact near
+  have close : w (complex.sub (X w i c) (cmat.nat_entry a))≤(1/(p : ℝ))² := by rw [ha]; unfold SplitPrincipalPlaces.field_digits; rw [←hp]; exact near
   refine ⟨size,close,?_⟩; intro b bb xb; exact cpadic_place.square_digit_unique p w pw (X w i c) a b size bb close xb
 
 + SplitPrincipalPlaces.field_digits_integer (V : SplitPrincipalPlaces) (d N n r : ℕ) (piG : ℂ) (prime : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N))
@@ -212,7 +212,7 @@ prop_structure SplitPrincipalPlaces.square_character (V : SplitPrincipalPlaces) 
     (mem : ∀ k<V.count, ∀ i<n, ∀ c<fixed+r, cm_field d N (X (V.place k) i c))
     (integer : ∀ k<V.count, ∀ i<n, ∀ c<fixed+r, V.place k (X (V.place k) i c)≤1)
     (squares : ∀ k<V.count, ∀ i<n, ∀ c<fixed+r, let p := V.prime k in let w := V.place k in
-       D k i c<p*p ∧ w (complex.sub (X w i c) (cmat.nat_entry (D k i c)))≤(1/(p : ℝ))^2)
+       D k i c<p*p ∧ w (complex.sub (X w i c) (cmat.nat_entry (D k i c)))≤(1/(p : ℝ))²)
     (tame : ∀ k<Q.count, ∀ i<n, ∀ c<fixed, nfres.cong (Q.place k) (X (Q.place k) i c) (W k i c)) :
     V.line_field_datum Q n r offset fixed X u chi=V.line_residue_datum Q n r offset fixed D W u chi
   have ok := SplitPrincipalPlaces.field_digits_spec V d N n (fixed+r) piG prime d4 np nd split X mem integer

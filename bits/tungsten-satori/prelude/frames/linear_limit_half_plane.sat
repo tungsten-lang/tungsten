@@ -3,7 +3,7 @@
 import frames.ultralimit_graph
 
 + ltest.dist_square (s : ℝ) (z : ℂ) :
-    complex.norm_sq (complex.sub (complex.of_real s) z)=s*s-2*s*complex.re z+complex.abs z*complex.abs z
+    complex.norm_sq (complex.sub (complex.of_real s) z)=s*s-2s*complex.re z+complex.abs z*complex.abs z
   rw [complex.abs_sq]; unfold complex.norm_sq;simp;ring
 
 + ltest.controlled.lower (L : (ℕ → ℂ) → ℂ) (h : ltest.controlled L)
@@ -14,7 +14,7 @@ import frames.ultralimit_graph
   have p : 0<a-complex.re (L x) := by linarith
   set s := (B*B+1)/(a-complex.re (L x)) with hs
   have pos : 0<s := by rw [hs]; exact div_pos.real _ _ (by nlinarith) p
-  set D := s*s-2*s*a+B*B with hd
+  set D := s*s-2s*a+B*B with hd
   have sq : ∀ t, complex.norm_sq (complex.sub (complex.of_real s) (x t))≤D
     intro t; rw [ltest.dist_square,hd]
     nlinarith [lo t,bound t,complex.abs_nonneg (x t)]

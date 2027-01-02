@@ -8,9 +8,9 @@ import finite.normal_bound
   (∀ j : ℕ, j < d → c < (j:ℝ)+1 → ∀ i < n, fcm.range d j (fbi.map k (U i))) ∧
   c*(r+(d:ℝ)) ≤ (d:ℝ)*((d:ℝ)-1) ∧
   ∀ l, (∀ i < n, ∀ j < n, l ≤ smq.inner d (N i) (N j)) →
-    ∀ s u, r*(2*s*u*c+u*u*(l-c)) ≤ s*s*(d:ℝ)*((d:ℝ)-1)
+    ∀ s u, r*(2s*u*c+u*u*(l-c)) ≤ s*s*(d:ℝ)*((d:ℝ)-1)
 
-+ fva.trace (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (a r : ℝ) (ar : a^2 = r+1) (pr : 0 < r)
++ fva.trace (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (a r : ℝ) (ar : a² = r+1) (pr : 0 < r)
     (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = r*fp.unit i j+1)
     (t0 : ∀ i < d, smq.tr k (M i) = a) (H P X : ℕ → ℕ → ℝ)
     (tot : H = fbt.total d M) (inv : fsv.inv k H P X) :
@@ -18,7 +18,7 @@ import finite.normal_bound
   obtain ⟨t,y⟩ := fbt.moments k d M a r t0 g H (by rw [tot]; intro i hi j hj; rfl)
   have v := ftr.cauchy k P H
   rw [fxt.inclusion k P H inv.2.2.1,fov.tr k P inv.2.1,t,y] at v
-  have e : ((d:ℝ)*a)^2 = (d:ℝ)*(d:ℝ)*(r+1)
+  have e : ((d:ℝ)*a)² = (d:ℝ)*(d:ℝ)*(r+1)
     linear_combination ((d:ℝ)*(d:ℝ))*ar
   by_cases empty : d = 0
   · have h : (d:ℝ) = 0 := by rw [empty,cast_zero.real]
@@ -33,8 +33,8 @@ import finite.normal_bound
 
 + fva.build (k n d : ℕ) (o : 0 < n) (lt : d < k)
     (T : ℕ → ℕ → ℕ → ℝ) (a r b : ℝ) (h : smq.data k (n+d) T r b)
-    (t : ∀ i < n, smq.tr k (T i) = a) (x : a^2 = (k:ℝ)+2) (pa : 0 < a)
-    (pr : 0 < r) (ar : a^2 = r+1)
+    (t : ∀ i < n, smq.tr k (T i) = a) (x : a² = (k:ℝ)+2) (pa : 0 < a)
+    (pr : 0 < r) (ar : a² = r+1)
     (A : ℕ → ℕ → ℝ) (a0 : ∀ i < n, T i = smq.dyad (A i)) (detect : flr.detect k n A)
     (M : ℕ → ℕ → ℕ → ℝ) (m0 : M = fbt.tail n T) (v : ∀ i < d, smq.sym (M i))
     (e : fbt.cross k d M)
@@ -70,7 +70,7 @@ import finite.normal_bound
 + fva.joint (k n d : ℕ) (U : ℕ → ℕ → ℕ → ℝ) (r c : ℝ) (N : ℕ → ℕ → ℕ → ℝ)
     (p : fva.profile k n d U r c N)
     (j : ∀ i < n, ∀ l < n, fpl.joint d (fbi.map k (U i)) (fbi.map k (U l))) :
-    r*(8*c+16) ≤ 9*(d:ℝ)*((d:ℝ)-1)
+    r*(8c+16) ≤ 9*(d:ℝ)*((d:ℝ)-1)
   have v : ∀ i < n, ∀ l < n, 1 ≤ smq.inner d (N i) (N l)
     intro i hi l hl; exact fva.common k d _ _ _ _ (p.1 i hi).1 (p.1 l hl).1 (j i hi l hl)
   linarith [p.2.2.2 1 v 3 4]

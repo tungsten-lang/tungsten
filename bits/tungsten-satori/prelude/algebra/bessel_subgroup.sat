@@ -3,14 +3,14 @@
 import algebra.level_character
 
 -> fmat.bessel (n k : ℕ) (X : ℕ → ℕ → ℕ) : Prop :=
-  ∀ i<n, ∀ j<n, fmat.grade k j≤fmat.grade k i → (i≤2*k ∨ j≤2*k) → X i j=fmat.id i j
+  ∀ i<n, ∀ j<n, fmat.grade k j≤fmat.grade k i → (i≤2k ∨ j≤2k) → X i j=fmat.id i j
 
 + fmat.flag_unipotent.bessel (n k : ℕ) (X : ℕ → ℕ → ℕ) (h : fmat.flag_unipotent n k X) :
     fmat.bessel n k X
   intro i hi j hj low _; exact h i hi j hj low
 
-+ fmat.grade.edge (k i j : ℕ) (lt : fmat.grade k j<fmat.grade k i) : i≤2*k ∨ j≤2*k
-  by_cases x : i≤2*k
++ fmat.grade.edge (k i j : ℕ) (lt : fmat.grade k j<fmat.grade k i) : i≤2k ∨ j≤2k
+  by_cases x : i≤2k
   · left; exact x
   right; by_contra y
   rw [fmat.grade.middle k i (by omega),fmat.grade.middle k j (by omega)] at lt; omega
@@ -32,13 +32,13 @@ import algebra.level_character
     · have edge1 := fmat.grade.edge k t j gt
       have z : fmat.id t j=0 := by unfold fmat.id rmat.id; rw [if_neg (by intro e; rw [e] at gt; omega)]
       rw [b t ht j hj (by omega) edge1,z,FinField.mul_zero q add neg mul inv F _ (U i hi t ht),FinField.mul_zero q add neg mul inv F _ (H i hi t ht)]
-    by_cases first : i≤2*k
+    by_cases first : i≤2k
     · rw [a i hi t ht (by omega) (by left; exact first)]
       by_cases same : i=t
       · rw [←same,b i hi j hj low edge]
       have z : fmat.id i t=0 := by unfold fmat.id rmat.id; rw [if_neg same]
       rw [z,FinField.zero_mul q add neg mul inv F _ (V t ht j hj),FinField.zero_mul q add neg mul inv F _ (H t ht j hj)]
-    have last : j≤2*k
+    have last : j≤2k
       obtain e | e := edge
       · exfalso; exact first e
       exact e
@@ -53,7 +53,7 @@ import algebra.level_character
     (F : FinField q add neg mul inv) (n k : ℕ) (X Y : ℕ → ℕ → ℕ)
     (U : fmat.valid q n X) (V : fmat.valid q n Y)
     (a : fmat.bessel n k X) (b : fmat.bessel n k Y)
-    (i j : ℕ) (hi : i<n) (hj : j<n) (ei : i≤2*k) (ej : j≤2*k) (low : fmat.grade k j≤fmat.grade k i+1) :
+    (i j : ℕ) (hi : i<n) (hj : j<n) (ei : i≤2k) (ej : j≤2k) (low : fmat.grade k j≤fmat.grade k i+1) :
     fmat.mul add mul n X Y i j=add (fmat.flag_upper k X i j) (Y i j)
   have R := FinField.to_sub_comm_ring q add neg mul inv F
   have H := fmat.id_valid q add neg mul inv F n
@@ -85,13 +85,13 @@ import algebra.level_character
   have R := FinField.to_sub_comm_ring q add neg mul inv F
   have pos := FinField.zero_lt q add neg mul inv F
   have good : ∀ T : ℕ → ℕ → ℕ, fmat.valid q n T → ∀ i<n, (if 0<i ∧ i≤2*k then T (i-1) i else 0)<q
-    intro T v i hi; by_cases ok : 0<i ∧ i≤2*k
+    intro T v i hi; by_cases ok : 0<i ∧ i≤2k
     · rw [if_pos ok]; exact v _ (by omega) i hi
     rw [if_neg ok]; exact pos
   unfold fmat.simple_roots
   rw [←scr.sum_add (fun z => z<q) 0 1 add neg mul R n _ _ (good X U) (good Y V)]
   apply scr.sum_congr; intro i hi
-  by_cases ok : 0<i ∧ i≤2*k
+  by_cases ok : 0<i ∧ i≤2k
   · have a0 := fmat.grade.chain k (i-1) (by omega)
     have a1 := fmat.grade.chain k i ok.2
     have low : fmat.grade k i≤fmat.grade k (i-1)+1 := by omega
@@ -160,7 +160,7 @@ import algebra.level_character
   rw [if_pos (fmat.flag_unipotent.bessel _ _ _ flag),if_pos flag]
 
 -- Projection to the complementary block.
--> fmat.middle (k : ℕ) (X : ℕ → ℕ → ℕ) (i j : ℕ) : ℕ := X (2*k+1+i) (2*k+1+j)
+-> fmat.middle (k : ℕ) (X : ℕ → ℕ → ℕ) (i j : ℕ) : ℕ := X (2k+1+i) (2k+1+j)
 
 + fmat.middle.id (k i j : ℕ) : fmat.middle k fmat.id i j=fmat.id i j
   unfold fmat.middle fmat.id rmat.id
@@ -169,21 +169,21 @@ import algebra.level_character
   rw [if_neg eq,if_neg (by omega)]
 
 + fmat.bessel.kernel (n k : ℕ) (X : ℕ → ℕ → ℕ) (s : fmat.bessel n k X) :
-    fmat.flag_unipotent n k X ↔ fmat.eq_on (n-(2*k+1)) (fmat.middle k X) fmat.id
+    fmat.flag_unipotent n k X ↔ fmat.eq_on (n-(2k+1)) (fmat.middle k X) fmat.id
   constructor
   · intro flag i hi j hj
     rw [←fmat.middle.id k i j]; unfold fmat.middle
     exact flag _ (by omega) _ (by omega) (by rw [fmat.grade.middle k _ (by omega),fmat.grade.middle k _ (by omega)]; omega)
   intro eq i hi j hj low
-  by_cases x : i≤2*k
+  by_cases x : i≤2k
   · exact s i hi j hj low (by left; exact x)
-  by_cases y : j≤2*k
+  by_cases y : j≤2k
   · exact s i hi j hj low (by right; exact y)
-  have a := eq (i-(2*k+1)) (by omega) (j-(2*k+1)) (by omega)
+  have a := eq (i-(2k+1)) (by omega) (j-(2k+1)) (by omega)
   rw [←fmat.middle.id k _ _] at a
   unfold fmat.middle at a
-  have ui : 2*k+1+(i-(2*k+1))=i := by omega
-  have vj : 2*k+1+(j-(2*k+1))=j := by omega
+  have ui : 2k+1+(i-(2k+1))=i := by omega
+  have vj : 2k+1+(j-(2k+1))=j := by omega
   rw [ui,vj] at a
   exact a
 
@@ -191,14 +191,14 @@ import algebra.level_character
     (F : FinField q add neg mul inv) (n k : ℕ) (X Y : ℕ → ℕ → ℕ)
     (U : fmat.valid q n X) (V : fmat.valid q n Y)
     (a : fmat.bessel n k X) (b : fmat.bessel n k Y) :
-    fmat.eq_on (n-(2*k+1)) (fmat.middle k (fmat.mul add mul n X Y))
-      (fmat.mul add mul (n-(2*k+1)) (fmat.middle k X) (fmat.middle k Y))
+    fmat.eq_on (n-(2k+1)) (fmat.middle k (fmat.mul add mul n X Y))
+      (fmat.mul add mul (n-(2k+1)) (fmat.middle k X) (fmat.middle k Y))
   intro i hi j hj
   have R := FinField.to_sub_comm_ring q add neg mul inv F
-  set u := 2*k+1+i with hu; set v := 2*k+1+j with hv
+  set u := 2k+1+i with hu; set v := 2k+1+j with hv
   have lu : u<n := by omega
   have lv : v<n := by omega
-  have pre : scr.sum 0 add (2*k+1) (fun t => mul (X u t) (Y t v))=0
+  have pre : scr.sum 0 add (2k+1) (fun t => mul (X u t) (Y t v))=0
     apply scr.sum_zero_all (fun z => z<q) 0 1 add neg mul R; intro t ht
     have chain := fmat.grade.chain k t (by omega)
     by_cases low : t≤k
@@ -208,8 +208,8 @@ import algebra.level_character
     have h : fmat.grade k v≤fmat.grade k t := by rw [fmat.grade.middle k v (by omega)]; omega
     have z : fmat.id t v=0 := by unfold fmat.id rmat.id; rw [if_neg (by omega)]
     rw [b t (by omega) v lv h (by left; omega),z,FinField.mul_zero q add neg mul inv F _ (U u lu t (by omega))]
-  have e := scr.sum_split (fun z => z<q) 0 1 add neg mul R (2*k+1) (n-(2*k+1)) (fun t => mul (X u t) (Y t v)) (fun t ht => F.mul_lt _ (U u lu t (by omega)) _ (V t (by omega) v lv))
-  have tail := scr.sum_mem (fun z => z<q) 0 1 add neg mul R (n-(2*k+1)) (fun t => mul (X u (2*k+1+t)) (Y (2*k+1+t) v)) (fun t ht => F.mul_lt _ (U u lu (2*k+1+t) (by omega)) _ (V (2*k+1+t) (by omega) v lv))
-  have len : 2*k+1+(n-(2*k+1))=n := by omega
+  have e := scr.sum_split (fun z => z<q) 0 1 add neg mul R (2k+1) (n-(2k+1)) (fun t => mul (X u t) (Y t v)) (fun t ht => F.mul_lt _ (U u lu t (by omega)) _ (V t (by omega) v lv))
+  have tail := scr.sum_mem (fun z => z<q) 0 1 add neg mul R (n-(2k+1)) (fun t => mul (X u (2k+1+t)) (Y (2k+1+t) v)) (fun t ht => F.mul_lt _ (U u lu (2k+1+t) (by omega)) _ (V (2k+1+t) (by omega) v lv))
+  have len : 2k+1+(n-(2k+1))=n := by omega
   rw [len,pre,F.zero_add _ tail,hu,hv] at e
   exact e

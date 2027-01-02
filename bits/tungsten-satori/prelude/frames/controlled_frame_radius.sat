@@ -5,17 +5,17 @@ import frames.controlled_basis_choice
 import cm.short_lattice_radius_bound
 
 + bframe.sample_radius.height (n d k h t : ℕ) (b N C L : ℝ)
-    (size : n=d+(2*k+2)) (big : 4≤b) (rank : (n:ℝ)≤b)
-    (pos : 1≤N) (level : N≤b^n) (cp : 0≤C) (cut : C≤b^3) (lp : 0≤L) (red : L≤b^t)
+    (size : n=d+(2k+2)) (big : 4≤b) (rank : (n:ℝ)≤b)
+    (pos : 1≤N) (level : N≤b^n) (cp : 0≤C) (cut : C≤b³) (lp : 0≤L) (red : L≤b^t)
     (F : (ℕ → ℕ → ℂ) → Prop) (U : ℕ → ℕ → ℂ) (mem : F U) (u : bframe.size n d U≤b^h) :
     |bframe.sample_radius n (cmat.block_diag d cmat.id (bframe.select n d F)) (bframe.metric d k N) C L|≤b^(3+t+(1+h*2)+(1+(1+n)+1))
   have p : 2≤b := by linarith
   have q : 1≤b := by linarith
-  have rank1 : (n:ℝ)≤b^1 := by rw [pow_one.real]; exact rank
+  have rank1 : (n:ℝ)≤b¹ := by rw [pow_one.real]; exact rank
   have e := (bframe.select.control n d F U mem (b^h) u).2.2
   have w := bframe.distortion.nn n (cmat.block_diag d cmat.id (bframe.select n d F))
   have c := bframe.distortion.nn n (bframe.metric d k N)
-  have a := cmbs.bound_mul b 4 ((b^h)^2) 1 (h*2) p (by rw [pow_one.real]; exact big) (by rw [pow_mul.real]; linarith) (by nlinarith)
+  have a := cmbs.bound_mul b 4 ((b^h)²) 1 (h*2) p (by rw [pow_one.real]; exact big) (by rw [pow_mul.real]; linarith) (by nlinarith)
   have f := cmbs.bound_mul b (n:ℝ) N 1 n p rank1 level (by linarith)
   have m := cmbs.bound_mul b (n:ℝ) _ 1 _ p rank1 f (mul_nonneg.real _ N (cast_nonneg.real n) (by linarith))
   have r := le_trans.real _ _ _ (bframe.metric.distortion n d k N size pos) m

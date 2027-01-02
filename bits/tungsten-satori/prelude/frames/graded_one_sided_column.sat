@@ -4,7 +4,7 @@ import cm.definite_head_column
 
 + cuwa.head_column.side (n b k : ℕ) (le : b≤n) (d : ℕ → ℕ) (H X : Mat n n)
     (head : ∀ i<n, ∀ t<n, i<b ∨ t<b → H i t=cmat.id i t)
-    (opp : cuwa.opposite n (2*k) d H) (u : cmat.is_unitary n H X)
+    (opp : cuwa.opposite n (2k) d H) (u : cmat.is_unitary n H X)
     (j : ℕ) (hj : j<n) (out : b≤j)
     (mid : ∀ t<n, b≤t → d t=k → X t j=cmat.id t j)
     (side : (d j≤k ∧ ∀ t<n, k<d t → X t j=complex.zero) ∨
@@ -18,7 +18,7 @@ import cm.definite_head_column
     by_cases a : l<b
     · have z : H l t=complex.zero := by rw [head l hl t ht (by left; exact a)]; unfold cmat.id; rw [if_neg (by omega)]
       rw [z]; ring
-    by_cases e : d l+d t=2*k
+    by_cases e : d l+d t=2k
     · by_cases h : d l=k
       · have v : cmat.adj X j l=cmat.id j l
           rw [←cmat.adj_id j l]; unfold cmat.adj; rw [mid l hl (by omega) h]

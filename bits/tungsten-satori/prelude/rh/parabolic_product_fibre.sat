@@ -24,7 +24,7 @@ import rh.cone_restriction_loss
     (v : α) (Δ : ℝ) (w : δ) (d : ℝ) (orb : tx.orbit P v Δ w d)
     (x : ℕ → α) (y : ℕ → β) (fixed : ∀ i<m, tx.along S (x i) (y i))
     (c : ℕ → ℝ) (hit : ∀ i<m, P.N*d*c i≤P.X.contact (P.node i) (tx.weights P x i) w)
-    (e : β) (r : ℝ) (id : e=tx.restrict G S v) (n : 0≤r) (loss : (P.U.len v)^2≤(Q.U.len e)^2+r^2) :
+    (e : β) (r : ℝ) (id : e=tx.restrict G S v) (n : 0≤r) (loss : (P.U.len v)²≤(Q.U.len e)²+r²) :
     (∑ i<m, c i)-Δ≤Q.U.inner e (Q.read y)+r*(∑ i<m, P.U.len (x i))
   have same := tx.pass S P Q m F act x y fixed
   have a := tx.test P m p v Δ w d orb x c hit

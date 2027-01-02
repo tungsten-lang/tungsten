@@ -21,7 +21,7 @@ import finite.equiangular_pair
 
 + g47.room (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1126 A A 48 1)
     (b : fop.form 47 1126 A g47.probe g47.probe = 2518) :
-    ∃ w, (∀ i < 1126, (finite_l2.dot 47 (A i) w)^2 = 1) ∧ (finite_l2.dot 47 g47.probe w)^2 ≤ 2
+    ∃ w, (∀ i < 1126, (finite_l2.dot 47 (A i) w)² = 1) ∧ (finite_l2.dot 47 g47.probe w)² ≤ 2
   obtain ⟨w,v,g⟩ := fqm.complete_pair 47 1126 (by decide) 7 A (by decide) (by decide) h
   have p : fqm.data 47 (1127+1) 7 (fbi.more 1127 (fbi.more 1126 A w) v) := g
   refine ⟨w,?_,?_⟩
@@ -29,7 +29,7 @@ import finite.equiangular_pair
     rw [fbi.more,if_neg (by omega),if_neg (by omega),if_neg (by decide),if_pos (by rfl),fp.unit,if_neg (by omega)] at e; linarith
   have f := fqm.test 47 1127 7 _ v p g47.probe g47.probe
   have q : fqm.scale 47 7 = 168 := by decide
-  have d : fop.form 47 1127 (fbi.more 1126 A w) g47.probe g47.probe = 2518+(finite_l2.dot 47 g47.probe w)^2
+  have d : fop.form 47 1127 (fbi.more 1126 A w) g47.probe g47.probe = 2518+(finite_l2.dot 47 g47.probe w)²
     have e : 1127 = 1126+1 := by decide
     rw [e,fop.fold,sum_below_succ,←b,fop.fold,pow_two.real]
     congr 1

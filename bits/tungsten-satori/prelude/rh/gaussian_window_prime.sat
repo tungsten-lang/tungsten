@@ -22,8 +22,8 @@ import rh.gaussian_frobenius_labels
   constructor
   · intro h
     set a := (z.re+2*z.im)/5 with eq
-    have e : 5*a=z.re+2*z.im := by rw [eq];omega
-    refine ⟨GaussInt.mk (2*a-z.im) a,?_⟩
+    have e : 5a=z.re+2*z.im := by rw [eq];omega
+    refine ⟨GaussInt.mk (2a-z.im) a,?_⟩
     ext <;> (unfold gi.mul;simp;linarith)
   intro h
   obtain ⟨v,eq⟩ := h

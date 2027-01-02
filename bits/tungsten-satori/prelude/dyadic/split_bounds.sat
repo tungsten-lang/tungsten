@@ -13,10 +13,10 @@ import dyadic.shifted_gap
 + dmix.near_test : xy.test dmix.near_plan := by decide
 + dmix.mass_test : xy.test dmix.mass_plan := by decide
 
-+ dmix.near_fit (X L : ℝ) (p : 29*X ≤ 33*L) : xz.fits dmix.near_root X L
++ dmix.near_fit (X L : ℝ) (p : 29X ≤ 33L) : xz.fits dmix.near_root X L
   change ((29:ℕ):ℝ)*X ≤ ((33:ℕ):ℝ)*L; linarith
 
-+ dmix.mass_fit (X L : ℝ) (p : 27*X ≤ 29*L) : xz.fits dmix.mass_root X L
++ dmix.mass_fit (X L : ℝ) (p : 27X ≤ 29L) : xz.fits dmix.mass_root X L
   change ((27:ℕ):ℝ)*X ≤ ((29:ℕ):ℝ)*L; linarith
 
 + dmix.midpoint_bound (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (a b x y : ℕ) (p : xw.valid d a b x y)

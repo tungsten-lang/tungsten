@@ -37,13 +37,13 @@ import cm.paired_orbit_derivative
   unfold cmat.diag_real; by_cases a : i=j
   · rw [if_pos a,if_pos a]; ring
   rw [if_neg a,if_neg a]; ring
-+ bframe.operator.action (k : ℕ) (w : ℕ → ℤ) (U : ℕ → ℕ → ℂ) (reg : cmat.det (2*k+2) U≠complex.zero) :
-    cmat.eq_on (2*k+2) (cmat.mul (2*k+2) U (bframe.operator k w U)) (cmat.mul (2*k+2) (dsnear.int_diag w) U)
-  have h := cmat.mul_inv_eq_id (2*k+2) U reg
++ bframe.operator.action (k : ℕ) (w : ℕ → ℤ) (U : ℕ → ℕ → ℂ) (reg : cmat.det (2k+2) U≠complex.zero) :
+    cmat.eq_on (2k+2) (cmat.mul (2k+2) U (bframe.operator k w U)) (cmat.mul (2k+2) (dsnear.int_diag w) U)
+  have h := cmat.mul_inv_eq_id (2k+2) U reg
   intro i hi j hj; unfold bframe.operator
-  rw [←cmat.mul_assoc,cmat.mul_congr_left (2*k+2) _ cmat.id _ i j (h i hi),cmat.mul_id_left _ _ i j hi]
+  rw [←cmat.mul_assoc,cmat.mul_congr_left (2k+2) _ cmat.id _ i j (h i hi),cmat.mul_id_left _ _ i j hi]
 
 + bframe.basis.self_adjoint (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
     (h : bframe.basis k w a N p U) :
     bframe.adjoint k (complex.of_real N) (bframe.operator k w U) (bframe.operator k w U)
-  exact cmat.cross_gram.self_adjoint (2*k+2) (cmat.diag_real bframe.sign) (dsnear.int_diag w) U (bframe.form k (complex.of_real N)) (bframe.operator k w U) h.gram (bframe.operator.action k w U h.regular) (dsnear.int_diag.self_adjoint (2*k+2) bframe.sign w)
+  exact cmat.cross_gram.self_adjoint (2k+2) (cmat.diag_real bframe.sign) (dsnear.int_diag w) U (bframe.form k (complex.of_real N)) (bframe.operator k w U) h.gram (bframe.operator.action k w U h.regular) (dsnear.int_diag.self_adjoint (2k+2) bframe.sign w)

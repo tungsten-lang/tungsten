@@ -15,7 +15,7 @@ import rh.cone_reduced_translation
     (a : bp.cut D R s y x s) (b : bp.cut D R s x y s)
     (u : bp.cut D R t X s y) (v : bp.cut D R s y D.zero X)
     (exchange : R (D.space.join y s) (D.space.join x s)≤R (D.space.join y s) (D.space.join X t)) :
-    R x y-((D.inner y t+D.inner X s)-(bp.len D s)^2)≤R X y
+    R x y-((D.inner y t+D.inner X s)-(bp.len D s)²)≤R X y
   rw [bp.red_pair D p fr R red y x s s a b,bp.diag D fr.2.1 s,
     bp.red_comm D p fr R red y s (D.space.join X t),red.1.1 (D.space.join s y) (D.space.join X t)] at exchange
   have right := bp.red_drop D p fr R red t X s y u

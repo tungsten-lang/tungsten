@@ -4,12 +4,12 @@
 import dyadic.quartet_cuts
 
 -> dmix.focus (n i j : ℕ) (L : ℝ) (k : ℕ) : ℝ :=
-  (25*L/54)*(if k = i then 1 else 0)+(25*L/54)*(if k = j then 1 else 0)+(2*L/27)/(n:ℝ)
+  (25L/54)*(if k = i then 1 else 0)+(25L/54)*(if k = j then 1 else 0)+(2L/27)/(n:ℝ)
 
 + dmix.focus_pos (n i j : ℕ) (L : ℝ) (p : 0 < L) (hi : i < n) (k : ℕ) :
     0 < dmix.focus n i j L k
   have u : 0 < (n:ℝ) := by rw [←cast_zero.real,cast_lt.real]; omega
-  have v := div_pos.real (2*L/27) (n:ℝ) (by linarith) u
+  have v := div_pos.real (2L/27) (n:ℝ) (by linarith) u
   unfold dmix.focus; by_cases a : k = i
   · rw [if_pos a]; by_cases b : k = j <;> simp [b] <;> linarith
   rw [if_neg a]; by_cases b : k = j <;> simp [b] <;> linarith
@@ -18,14 +18,14 @@ import dyadic.quartet_cuts
     (∑ k < n, dmix.focus n i j L k) = L
   have u : 0 < (n:ℝ) := by rw [←cast_zero.real,cast_lt.real]; omega
   unfold dmix.focus; rw [sum_add.real,sum_add.real,sum_const.real,
-    sum_below.single.real (fun _ => 25*L/54) n i hi,
-    sum_below.single.real (fun _ => 25*L/54) n j hj,mul_comm.real (n:ℝ) _,mul_div_cancel.real _ _ (by linarith)]
+    sum_below.single.real (fun _ => 25L/54) n i hi,
+    sum_below.single.real (fun _ => 25L/54) n j hj,mul_comm.real (n:ℝ) _,mul_div_cancel.real _ _ (by linarith)]
   ring
 
 + dmix.focus_large (n i j : ℕ) (L : ℝ) (p : 0 < L) (hi : i < n) :
-    25*L < 54*dmix.focus n i j L i ∧ 25*L < 54*dmix.focus n i j L j
+    25L < 54*dmix.focus n i j L i ∧ 25L < 54*dmix.focus n i j L j
   have u : 0 < (n:ℝ) := by rw [←cast_zero.real,cast_lt.real]; omega
-  have v := div_pos.real (2*L/27) (n:ℝ) (by linarith) u
+  have v := div_pos.real (2L/27) (n:ℝ) (by linarith) u
   unfold dmix.focus; constructor
   · by_cases a : i = j <;> simp [a] <;> linarith
   by_cases b : j = i <;> simp [b] <;> linarith

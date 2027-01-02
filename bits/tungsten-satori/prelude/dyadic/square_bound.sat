@@ -11,7 +11,7 @@ import dyadic.scalar_gap
 + xz.full_cap (x L : ℝ) (a : x ≤ L) : xz.fits xz.whole x L
   change ((1:ℕ):ℝ)*x ≤ ((1:ℕ):ℝ)*L; rw [cast_one.real]; linarith
 
-+ xz.half_cap (x L : ℝ) (a : 2*x ≤ L) : xz.fits xz.half x L
++ xz.half_cap (x L : ℝ) (a : 2x ≤ L) : xz.fits xz.half x L
   change ((2:ℕ):ℝ)*x ≤ ((1:ℕ):ℝ)*L
   have e : ((2:ℕ):ℝ) = 2 := by decide
   rw [e,cast_one.real]; linarith

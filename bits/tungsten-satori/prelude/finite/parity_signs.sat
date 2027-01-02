@@ -17,19 +17,19 @@ import finite.parity_extension
     · rw [a,if_pos (by omega)]; exact t
     · rw [if_neg a]; exact g i (by omega)
 
-+ fpar.split (x : ℝ) (h : x^2 = 1) : x = 1 ∨ x = -1
++ fpar.split (x : ℝ) (h : x² = 1) : x = 1 ∨ x = -1
   obtain a | a := (mul_eq_zero.real (x-1) (x+1)).mp (by linarith)
   · left; linarith
   · right; linarith
 
-+ fpar.diff (x y : ℝ) (p : x^2 = 1) (q : y^2 = 1) : fpar.rem (x-y) 0
++ fpar.diff (x y : ℝ) (p : x² = 1) (q : y² = 1) : fpar.rem (x-y) 0
   obtain a | a := fpar.split x p <;> obtain b | b := fpar.split y q <;> rw [a,b]
   · exact ⟨0,by decide⟩
   · exact ⟨1,by decide⟩
   · exact ⟨0-1,by decide⟩
   · exact ⟨0,by decide⟩
 
-+ fpar.doubled (x y : ℝ) (p : x^2 = 1) (q : y^2 = 1) (t : x-y ≠ 0) :
++ fpar.doubled (x y : ℝ) (p : x² = 1) (q : y² = 1) (t : x-y ≠ 0) :
     (x-y)^2 = 4
   obtain a | a := fpar.split x p <;> obtain b | b := fpar.split y q <;> rw [a,b] at t ⊢
   · exfalso; exact t (by decide)
@@ -37,7 +37,7 @@ import finite.parity_extension
   · decide
   · exfalso; exact t (by decide)
 
-+ fpar.adjust (m : ℤ) (x a s : ℝ) (p : fpar.rem ((m:ℝ)*(x-1)) a) (q : s^2 = 1) :
++ fpar.adjust (m : ℤ) (x a s : ℝ) (p : fpar.rem ((m:ℝ)*(x-1)) a) (q : s² = 1) :
     fpar.rem ((m:ℝ)*(x-s)) a
   obtain ⟨u,h⟩ := p; obtain ⟨v,g⟩ := fpar.diff 1 s (by decide) q
   refine ⟨u+m*v,?_⟩

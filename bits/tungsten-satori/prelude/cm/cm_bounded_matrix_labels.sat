@@ -6,7 +6,7 @@ import algebra.vandermonde_siegel
   ∀ i<p, ∀ j<p, cnf_int (cm_field d N) (A i j) ∧ cscb.small d N R (A i j)
 
 + csbe.bounded_matrix.labels (N0 d s p Q : ℕ) (par : cm_params N0 d)
-    (q : 1≤Q) (R : ℝ) (size : 4*R≤(Q:ℝ)) :
+    (q : 1≤Q) (R : ℝ) (size : 4R≤(Q:ℝ)) :
     let N := cm_N1 N0 s in
     ∃ L : (ℕ → ℕ → ℂ) → ℕ,
       (∀ A, csbe.bounded_matrix d N p R A → L A<(Q^(2*euler_totient N*p))^p) ∧

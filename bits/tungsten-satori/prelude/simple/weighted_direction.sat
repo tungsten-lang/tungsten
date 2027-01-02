@@ -24,7 +24,7 @@ import simple.weighted_span
 + fwg.cancel (E C H d s u v m y : ℝ) (a : E ≠ 0) (b : m ≠ 0)
     (p : E*C = u*d) (q : E*H = v*d) (g : u*m = d*y) (h : v*m = s*y) : H*d = C*s
   have t : E*m*(H*d-C*s) = 0
-    linear_combination (m*d)*q - (m*s)*p + (d^2)*h - (d*s)*g
+    linear_combination (m*d)*q - (m*s)*p + (d²)*h - (d*s)*g
   obtain f | f := (mul_eq_zero.real _ _).mp t
   · exfalso; exact mul_ne_zero.real E m a b f
   · linarith

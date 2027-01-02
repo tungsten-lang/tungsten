@@ -4,14 +4,14 @@ import finite.variance_room
 
 + fva.limit (k n d : ℕ) (A : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)
     (r c : ℝ) (N : ℕ → ℕ → ℕ → ℝ) (p : 0 < r) (h : fva.blocked k n d A M r c N) :
-    16*r ≤ 3*(d:ℝ)*((d:ℝ)-1)
+    16r ≤ 3*(d:ℝ)*((d:ℝ)-1)
   have v := fva.joint k n d _ r c N h.1 h.2.2.1
   linarith [mul_le_mul_of_nonneg_left.real _ _ r h.2.1 (by linarith)]
 
 + fva.insert (k n l : ℕ) (u : 32 ≤ k) (y : 2*(n+(l+1)) = k*(k+1)) (b : fva.room k (l+1))
-    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2)
     (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
-    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)² = 1
   by_cases j : l+1 ≤ 16
   · exact nef.insert k n l u y (fva.small k (l+1) b j) a A p z h
   have f := fqr.span k n (l+1) (by omega) (by have w := b.1; omega) y a A p z h

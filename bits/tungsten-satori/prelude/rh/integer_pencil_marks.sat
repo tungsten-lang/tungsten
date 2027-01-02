@@ -17,8 +17,8 @@ import rh.parabolic_light_conditions
 
 -> pl.tests (D : GaussianDigits α) (Z : IntegerDigits α) (P : LiftPencil α)
     (W : FiniteDraw GaussInt) (p q n : ℕ) (a t δ R : ℝ) : Prop :=
-  pl.light D P p q δ R 0 (D.scale ((p:ℝ)*t) (rd.info Z (bx.bottom W) (q^4))) ((p:ℝ)*t*rd.mass n+bx.hub (p:ℝ) a t) ∧
-  ∀ s m, (s<p ∧ m=q^6) ∨ bx.probe q p m s →
+  pl.light D P p q δ R 0 (D.scale ((p:ℝ)*t) (rd.info Z (bx.bottom W) (q⁴))) ((p:ℝ)*t*rd.mass n+bx.hub (p:ℝ) a t) ∧
+  ∀ s m, (s<p ∧ m=q⁶) ∨ bx.probe q p m s →
     pl.light D P p q δ R (s+1) (D.scale a (rd.info Z (bx.line W s) m)) (a*rd.mass (p*n))
 
 + pl.marks (D : GaussianDigits α) (Z : IntegerDigits α) (P : LiftPencil α) (H : ResidueCone γ)
@@ -42,9 +42,9 @@ import rh.parabolic_light_conditions
     have bot : ∀ W, pl.line W 0=bx.bottom W := by intro W;rfl
     rw [bot] at full
     have flat := bx.bottom.tight V q v h b
-    exact mark 0 (bx.bottom (bx.sample V q)) (q^4) ((p:ℝ)*t) ((p:ℝ)*t*rd.mass n+bx.hub (p:ℝ) a t) pole pu up flat (bound _ _ _ h flat) full
+    exact mark 0 (bx.bottom (bx.sample V q)) (q⁴) ((p:ℝ)*t) ((p:ℝ)*t*rd.mass n+bx.hub (p:ℝ) a t) pole pu up flat (bound _ _ _ h flat) full
   intro s m c
-  have z : (s≤p ∨ s=q^3) ∧ rd.tight (bx.line (bx.sample V q) s) q m
+  have z : (s≤p ∨ s=q³) ∧ rd.tight (bx.line (bx.sample V q) s) q m
     obtain r | u := c
     · rw [r.2];exact ⟨by left;omega,bx.near.tight V q s v h b (by omega)⟩
     refine ⟨?_,bx.probe.tight V p q v h b l m s u⟩

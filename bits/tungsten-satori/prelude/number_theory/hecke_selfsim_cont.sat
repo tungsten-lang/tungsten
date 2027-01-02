@@ -110,7 +110,7 @@ import choice
 -- `log N(z) ≤ size(z)^(2g)` for a nonzero integer.
 + hsc.logN_le (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
     (h : ccm_lattice E r J phi g b) (z : ℂ) (hz0 : z ≠ complex.zero) :
-    log (ccm_norm r J phi z) ≤ (ccm_size r J phi z) ^ (2 * g)
+    log (ccm_norm r J phi z) ≤ (ccm_size r J phi z) ^ (2g)
   have hp := ccm_norm.pos E r J phi g b h z hz0
   have h1 := log_le_sub_one (ccm_norm r J phi z) hp
   have h2 := ccm_norm.le_size E r J phi g b h z
@@ -164,12 +164,12 @@ import choice
     rw [← rpow.add]
     have e0 : 2 * (g : ℝ) + 1 + -(2 * (g : ℝ) + 1) = 0 := by ring
     rw [e0, nflc.rpow_zero_exp]
-  have hQ0 : 0 ≤ (R0 + ccm_size r J phi d) ^ (2 * g) :=
-    pow_nonneg.real (R0 + ccm_size r J phi d) (2 * g) (by linarith)
-  have hQP : 0 ≤ (R0 + ccm_size r J phi d) ^ (2 * g) * rpow R0 (2 * (g : ℝ) + 1) :=
-    mul_nonneg.real ((R0 + ccm_size r J phi d) ^ (2 * g)) (rpow R0 (2 * (g : ℝ) + 1)) hQ0 (by linarith)
+  have hQ0 : 0 ≤ (R0 + ccm_size r J phi d) ^ (2g) :=
+    pow_nonneg.real (R0 + ccm_size r J phi d) (2g) (by linarith)
+  have hQP : 0 ≤ (R0 + ccm_size r J phi d) ^ (2g) * rpow R0 (2 * (g : ℝ) + 1) :=
+    mul_nonneg.real ((R0 + ccm_size r J phi d) ^ (2g)) (rpow R0 (2 * (g : ℝ) + 1)) hQ0 (by linarith)
   refine ⟨C + 2 * rpow R0 (2 * (g : ℝ) + 1),
-    C + 2 * (R0 + ccm_size r J phi d) ^ (2 * g) * rpow R0 (2 * (g : ℝ) + 1), by linarith, by linarith, ?_⟩
+    C + 2 * (R0 + ccm_size r J phi d) ^ (2g) * rpow R0 (2 * (g : ℝ) + 1), by linarith, by linarith, ?_⟩
   intro y hy hy0 hz hz0 s s' hs1 hs2 hs1' hs2'
   have hS1 := ccm_size.ge_one E r J phi g b h y hy hy0
   have hSp : 0 < ccm_size r J phi y := by linarith
@@ -185,10 +185,10 @@ import choice
   have hCs : 0 ≤ C * (|s - s'| * (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) * (1 + log (ccm_size r J phi y)))) :=
     mul_nonneg.real C (|s - s'| * (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) * (1 + log (ccm_size r J phi y))))
       hC hsml
-  have eL : (C + 2 * (R0 + ccm_size r J phi d) ^ (2 * g) * rpow R0 (2 * (g : ℝ) + 1)) * |s - s'|
+  have eL : (C + 2 * (R0 + ccm_size r J phi d) ^ (2g) * rpow R0 (2 * (g : ℝ) + 1)) * |s - s'|
         * (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) * (1 + log (ccm_size r J phi y)))
       = C * (|s - s'| * (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) * (1 + log (ccm_size r J phi y)))) +
-          2 * (R0 + ccm_size r J phi d) ^ (2 * g) * |s - s'|
+          2 * (R0 + ccm_size r J phi d) ^ (2g) * |s - s'|
           * (rpow R0 (2 * (g : ℝ) + 1) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
             * (1 + log (ccm_size r J phi y))) := by ring
   have eA : (C + 2 * rpow R0 (2 * (g : ℝ) + 1)) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
@@ -213,13 +213,13 @@ import choice
     have e3 : C * |s - s'| * (1 + log (ccm_size r J phi y)) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
         = C * (|s - s'| * (rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)) * (1 + log (ccm_size r J phi y)))) := by ring
     rw [e3] at d2
-    have hPml : 0 ≤ 2 * (R0 + ccm_size r J phi d) ^ (2 * g) * |s - s'|
+    have hPml : 0 ≤ 2 * (R0 + ccm_size r J phi d) ^ (2g) * |s - s'|
         * (rpow R0 (2 * (g : ℝ) + 1) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
           * (1 + log (ccm_size r J phi y)))
-      have a1 := mul_nonneg.real (2 * (R0 + ccm_size r J phi d) ^ (2 * g)) (|s - s'|) (by linarith) hsig
+      have a1 := mul_nonneg.real (2 * (R0 + ccm_size r J phi d) ^ (2g)) (|s - s'|) (by linarith) hsig
       have a2 := mul_nonneg.real (rpow R0 (2 * (g : ℝ) + 1) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1)))
           (1 + log (ccm_size r J phi y)) hPm (by linarith)
-      exact mul_nonneg.real (2 * (R0 + ccm_size r J phi d) ^ (2 * g) * |s - s'|)
+      exact mul_nonneg.real (2 * (R0 + ccm_size r J phi d) ^ (2g) * |s - s'|)
           (rpow R0 (2 * (g : ℝ) + 1) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
             * (1 + log (ccm_size r J phi y))) a1 a2
     constructor
@@ -257,14 +257,14 @@ import choice
       have n2 := hsc.logN_le E r J phi g b h y hy0
       have sz := ccm_size.add_le E r J phi g b h y d
       have hzs : ccm_size r J phi (complex.add y d) ≤ R0 + ccm_size r J phi d := by linarith
-      have p1 := pow_le_pow_left.real (ccm_size r J phi (complex.add y d)) (R0 + ccm_size r J phi d) (2 * g)
+      have p1 := pow_le_pow_left.real (ccm_size r J phi (complex.add y d)) (R0 + ccm_size r J phi d) (2g)
           (ccm_size.nonneg r J phi (complex.add y d)) hzs
-      have p2 := pow_le_pow_left.real (ccm_size r J phi y) (R0 + ccm_size r J phi d) (2 * g)
+      have p2 := pow_le_pow_left.real (ccm_size r J phi y) (R0 + ccm_size r J phi d) (2g)
           (ccm_size.nonneg r J phi y) (by linarith)
       have q1 := mul_le_mul_of_nonneg_right.real (log (ccm_norm r J phi (complex.add y d)))
-          ((R0 + ccm_size r J phi d) ^ (2 * g)) (|s - s'|) (by linarith) hsig
+          ((R0 + ccm_size r J phi d) ^ (2g)) (|s - s'|) (by linarith) hsig
       have q2 := mul_le_mul_of_nonneg_right.real (log (ccm_norm r J phi y))
-          ((R0 + ccm_size r J phi d) ^ (2 * g)) (|s - s'|) (by linarith) hsig
+          ((R0 + ccm_size r J phi d) ^ (2g)) (|s - s'|) (by linarith) hsig
       have hu : 1 ≤ rpow R0 (2 * (g : ℝ) + 1) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
           * (1 + log (ccm_size r J phi y))
         have k := mul_le_mul_of_nonneg_left.real 1 (1 + log (ccm_size r J phi y))
@@ -273,11 +273,11 @@ import choice
       have hq := mul_le_mul_of_nonneg_left.real 1
           (rpow R0 (2 * (g : ℝ) + 1) * rpow (ccm_size r J phi y) (-(2 * (g : ℝ) + 1))
             * (1 + log (ccm_size r J phi y)))
-          (2 * (R0 + ccm_size r J phi d) ^ (2 * g) * |s - s'|) hu
-          (mul_nonneg.real (2 * (R0 + ccm_size r J phi d) ^ (2 * g)) (|s - s'|) (by linarith) hsig)
+          (2 * (R0 + ccm_size r J phi d) ^ (2g) * |s - s'|) hu
+          (mul_nonneg.real (2 * (R0 + ccm_size r J phi d) ^ (2g)) (|s - s'|) (by linarith) hsig)
       rw [eL]; linarith
 
-+ hsc.tau_gt (g : ℕ) : (2 * g : ℝ) < 2 * (g : ℝ) + 1
++ hsc.tau_gt (g : ℕ) : (2g : ℝ) < 2 * (g : ℝ) + 1
   have e := cast_mul.real 2 g
   rw [e]
   simp

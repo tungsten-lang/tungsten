@@ -27,7 +27,7 @@ import dyadic.laser_bounds
   linarith [db.extension_limit _ lzr.legal lzr.sound d s hs H G g]
 
 + db.laser_near (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (t : ℝ)
-    (w : 9*(s*log 2) ≤ 10*H db.wire) (p : 16*(s*log 2) < 25*t) :
+    (w : 9*(s*log 2) ≤ 10*H db.wire) (p : 16*(s*log 2) < 25t) :
     db.relative d s H db.spokes db.ab t
   apply (db.relative_iff d s hs H db.spokes db.ab t).mpr
   intro G g; rw [←db.excess_eq d s H G g]

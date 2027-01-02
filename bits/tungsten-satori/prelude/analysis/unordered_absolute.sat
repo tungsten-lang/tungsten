@@ -3,7 +3,7 @@ import analysis.family_sum
 
 + cfs.coordinate_variation (P : α → Prop) (g : α → ℝ) (M : ℝ)
     (parts : ∀ (n : ℕ) (x : ℕ → α), cfam_list P n x → |∑ i<n, g (x i)|≤M) :
-    ∀ (n : ℕ) (x : ℕ → α), cfam_list P n x → (∑ i<n, |g (x i)|)≤2*M
+    ∀ (n : ℕ) (x : ℕ → α), cfam_list P n x → (∑ i<n, |g (x i)|)≤2M
   intro n x hx; set Q := fun a => 0≤g a with hQ
   obtain ⟨a,u,b,v,up,vp,_,_,_,_,split⟩ := cfs.partition P Q n x hx
   have left := parts a u (cfs.list_mono _ P a u (by intro t h; exact h.1) up)
@@ -16,7 +16,7 @@ import analysis.family_sum
   have hi := le_abs_self.real (∑ i<a, g (u i)); have lo := neg_le_abs.real (∑ i<b, g (v i)); linarith
 
 + cfam_abs.of_bounded_parts (P : α → Prop) (f : α → ℂ) (M : ℝ)
-    (parts : ∀ (n : ℕ) (x : ℕ → α), cfam_list P n x → complex.abs (csum n (fun i => f (x i)))≤M) : cfam_abs P f (4*M)
+    (parts : ∀ (n : ℕ) (x : ℕ → α), cfam_list P n x → complex.abs (csum n (fun i => f (x i)))≤M) : cfam_abs P f (4M)
   have re := cfs.coordinate_variation P (fun t => complex.re (f t)) M (by intro n x members; rw [←csum.re_eq]; exact le_trans.real _ _ _ (complex.re_abs_le (csum n (fun i => f (x i)))) (parts n x members))
   have im := cfs.coordinate_variation P (fun t => complex.im (f t)) M (by intro n x members; rw [←csum.im_eq]; exact le_trans.real _ _ _ (complex.im_abs_le (csum n (fun i => f (x i)))) (parts n x members))
   intro n x members; have a := re n x members; have b := im n x members

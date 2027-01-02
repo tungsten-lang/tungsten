@@ -10,7 +10,7 @@ import rh.parabolic_fibre_unit
   0<B ∧ (∀ x t u v, u≤t → H x t v → H x u v) ∧
   (∀ c x t v, H (S c x) t v ↔ H x (t-c) v) ∧
   (∀ c x y, K.inner (S c x) y=K.inner x y+c*K.inner y a) ∧
-  (∀ c x, K.inner (S c x) a=K.inner x a+c*B^2) ∧
+  (∀ c x, K.inner (S c x) a=K.inner x a+c*B²) ∧
   ∀ x y z w, az.le H x y → az.le H z w →
     K.inner x w-K.inner x z≤K.inner y w-K.inner y z
 
@@ -23,5 +23,5 @@ import rh.parabolic_fibre_unit
   have k := h.1.1.1
   rw [k x (S c x),f c x x,f c y (S c x),f c y y,k y (S c x),f c x y,m c x] at l
   rw [rc.diag K h.1.1 h.1.2.1,rc.diag K h.1.1 h.1.2.1] at l
-  have d : (K.dist x y)^2≤(c*B)^2 := by rw [h.1.1.2.2.1];linarith
+  have d : (K.dist x y)²≤(c*B)² := by rw [h.1.1.2.2.1];linarith
   nlinarith [mul_nonneg.real c B p (by linarith)]

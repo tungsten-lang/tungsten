@@ -37,7 +37,7 @@ import cm.graded_link_gap
   cuwa.middle_lift n b k (cuwa.link_in b U i) x ∧
   cuwa.middle_lift n b k (cuwa.link_out b U i) (cmat.apply n A x)
 
-+ cuwa.mixed.lifts (n b k : ℕ) (len : n=b+(2*k+1)) (H A B U V : ℕ → ℕ → ℂ)
++ cuwa.mixed.lifts (n b k : ℕ) (len : n=b+(2k+1)) (H A B U V : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (c : ℂ)
     (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg c) (cmat.id (b+k) j))
     (i j : ℕ) (hi : i<b+1) (hj : j<b+1) (x y : ℕ → ℂ)

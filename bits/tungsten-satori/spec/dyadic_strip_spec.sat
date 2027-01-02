@@ -18,10 +18,10 @@ import dyadic.strip_solver
 -> thin.left : sc.Expr := thin.shift (ic.copies thin.y 12)
 -> thin.right : sc.Expr := thin.shift (sc_sum (ic.copies (thin.sq thin.y) 4) (ic.integer 8))
 
-+ thin.square (x y : ℝ) : bi.at thin.b x y - bi.at thin.a x y = ((x*y)^2-3)^2
-  change (x*y*(x*y)*(x*y*(x*y))+bi.at (ic.integer 8) x y)-bi.at (ic.copies thin.u 6) x y = ((x*y)^2-3)^2
++ thin.square (x y : ℝ) : bi.at thin.b x y - bi.at thin.a x y = ((x*y)^2-3)²
+  change (x*y*(x*y)*(x*y*(x*y))+bi.at (ic.integer 8) x y)-bi.at (ic.copies thin.u 6) x y = ((x*y)^2-3)²
   rw [bi.integer,bi.copies thin.u 6 (by decide)]
-  change (x*y*(x*y)*(x*y*(x*y))+9)-6*(x*y*(x*y)) = ((x*y)^2-3)^2
+  change (x*y*(x*y)*(x*y*(x*y))+9)-6*(x*y*(x*y)) = ((x*y)^2-3)²
   ring
 
 + thin.diagonal : ¬bc.applies thin.a thin.b ∧ ¬sw.both_ways prd.small thin.a thin.b ∧
@@ -41,12 +41,12 @@ import dyadic.strip_solver
     ∃ n, db.strip_solve d thin.a thin.b n = bi_yes
   exact db.strip_iff d thin.a thin.b (by decide)
 
-+ thin.cut (x y : ℝ) : bi.at thin.d x y - bi.at thin.c x y = ((x*y)^2-4)*(x*y-3)^2
++ thin.cut (x y : ℝ) : bi.at thin.d x y - bi.at thin.c x y = ((x*y)^2-4)*(x*y-3)²
   change x*y*(x*y)*(x*y*(x*y))+(bi.at (ic.copies thin.u 5) x y+bi.at (ic.copies thin.t 24) x y)-
-    (bi.at (ic.copies (sc_product thin.u thin.t) 6) x y+bi.at (ic.integer 35) x y) = ((x*y)^2-4)*(x*y-3)^2
+    (bi.at (ic.copies (sc_product thin.u thin.t) 6) x y+bi.at (ic.integer 35) x y) = ((x*y)^2-4)*(x*y-3)²
   rw [bi.copies thin.u 5 (by decide),bi.copies thin.t 24 (by decide),bi.copies (sc_product thin.u thin.t) 6 (by decide),bi.integer]
   change x*y*(x*y)*(x*y*(x*y))+(5*(x*y*(x*y))+24*(x*y))-
-    (6*(x*y*(x*y)*(x*y))+36) = ((x*y)^2-4)*(x*y-3)^2
+    (6*(x*y*(x*y)*(x*y))+36) = ((x*y)^2-4)*(x*y-3)²
   ring
 
 + thin.zero : db.strip_solve 0 thin.c thin.d 0 = bi_yes

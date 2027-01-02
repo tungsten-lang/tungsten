@@ -7,7 +7,7 @@ import finite.frame_extension_tests
   fbi.more (n+1) (fbi.more n A u) v
 
 + fqm.from_dyads (k n : ℕ) (a : ℝ) (A : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)
-    (p : 0 < a) (z : a^2 = (k:ℝ)+2) (h : smq.data k n M ((k:ℝ)+1) (fqm.scale k a))
+    (p : 0 < a) (z : a² = (k:ℝ)+2) (h : smq.data k n M ((k:ℝ)+1) (fqm.scale k a))
     (b : ∀ t < n, ∀ i < k, ∀ j < k, M t i j = A t i*A t j) :
     fqm.data k n a A
   have f : sqf.frame k n A A ((k:ℝ)+1) 1
@@ -17,7 +17,7 @@ import finite.frame_extension_tests
     exact w
   exact ⟨h.1,p,z,fqm.diagonal k n a A p z f,f⟩
 
-+ fqm.split_tail (k n : ℕ) (a : ℝ) (z : a^2 = (k:ℝ)+2) (A : ℕ → ℕ → ℝ)
++ fqm.split_tail (k n : ℕ) (a : ℝ) (z : a² = (k:ℝ)+2) (A : ℕ → ℕ → ℝ)
     (T : ℕ → ℕ → ℕ → ℝ) (h : smq.data k (n+1+1) T ((k:ℝ)+1) (fqm.scale k a))
     (t : ∀ i < n+1+1, smq.tr k (T i) = a) (b : ∀ i < n, T i = smq.dyad (A i)) :
     ∃ u v, (∀ i < k, ∀ j < k, T n i j = u i*u j) ∧ ∀ i < k, ∀ j < k, T (n+1) i j = v i*v j
@@ -39,7 +39,7 @@ import finite.frame_extension_tests
   · rw [g n (by omega) (n+1) (by omega),fp.unit,if_neg (by omega)]; ring
 
 + fqm.complete_pair (k n : ℕ) (y : 2*(n+2) = k*(k+1)) (a : ℝ) (A : ℕ → ℕ → ℝ)
-    (p : 0 < a) (z : a^2 = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    (p : 0 < a) (z : a² = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
     ∃ u v, fqm.data k (n+2) a (fqm.append_pair n A u v)
   have r : n+2 = n+1+1 := by omega
   rw [r] at y ⊢

@@ -23,7 +23,7 @@ import rh.rational_abc_transfer
   rw [e] at u;linarith
 
 + places.differential_excess (r h R δ : ℝ) (pos : 0<r) (nn : 0≤h) (small : δ≤h/r)
-    (ineq : (r-2900)*h<r*(R+δ+96*(h/r))) : r*(h-R)<3000*h
+    (ineq : (r-2900)*h<r*(R+δ+96*(h/r))) : r*(h-R)<3000h
   have b := (le_div_iff.real _ _ _ pos).mp small
   have eq : r*(h/r)=h := by field_simp <;> nlinarith
   linarith
@@ -38,15 +38,15 @@ import rh.rational_abc_transfer
         (abc.order l-2900)*log (c:ℝ)<abc.order l*(
           places.truncated (a*b*c+1+1) 1 (fun i => a*b*c+1≤i) (ratplace.local a b c) divisorial.cap+
           δ+96*(log (c:ℝ)/abc.order l))) : abc.triples
-  apply abc.of_slopes (fun n => T (6*n+9))
+  apply abc.of_slopes (fun n => T (6n+9))
   intro n a b c ha hb cop eq
   have u := (cast_le.real 1 c).mpr (by omega);rw [cast_one.real] at u
   have nn := log_nonneg _ u
-  have hi : 3000*(1*((n:ℝ)+1)+1)≤abc.order (6*n+9)
+  have hi : 3000*(1*((n:ℝ)+1)+1)≤abc.order (6n+9)
     unfold abc.order;rw [cast_add.real,cast_mul.real];norm_num;linarith [cast_nonneg.real n]
-  apply places.slope 1 _ _ _ _ 3000 n (by linarith) (divisorial.rad.log_nn (a*b*c)) (nt (6*n+9)) (by linarith) hi
+  apply places.slope 1 _ _ _ _ 3000 n (by linarith) (divisorial.rad.log_nn (a*b*c)) (nt (6n+9)) (by linarith) hi
   intro large _
-  obtain ⟨δ,small,v⟩ := estimate (6*n+9) (by omega) a b c ha hb cop eq large
+  obtain ⟨δ,small,v⟩ := estimate (6n+9) (by omega) a b c ha hb cop eq large
   rw [(ratplace.formula a b c ha hb eq cop).2] at v
-  have pos : 0<abc.order (6*n+9) := by linarith [cast_nonneg.real n]
+  have pos : 0<abc.order (6n+9) := by linarith [cast_nonneg.real n]
   linarith [places.differential_excess _ _ _ _ pos nn small v]

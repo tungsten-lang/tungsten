@@ -15,7 +15,7 @@ import algebra.orbital_products
 
 + galg.grid.ratio (q b : ℕ) (L R : ℕ → ℕ → ℕ) (l r : ℕ → ℕ) (H : FinGroup q b R r)
     (i j x y : ℕ) (hx : x<q) (hy : y<q) :
-    galg.grid.mul q L R (galg.grid.inv q l r (i*q+x)) (j*q+y)=L (l i) j*q+R (r x) y
+    galg.grid.mul q L R (galg.grid.inv q l r (iq+x)) (jq+y)=L (l i) j*q+R (r x) y
   have a := galg.flat_coord q i x hx
   have c := galg.flat_coord q j y hy
   have h := galg.flat_coord q (l i) (r x) (H.inv_lt x hx)

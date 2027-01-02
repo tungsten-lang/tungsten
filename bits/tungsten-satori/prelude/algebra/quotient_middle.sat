@@ -9,7 +9,7 @@ import algebra.highest_middle
     (l = 7 ∧ m+l = 63 ∧ t = 1) ∨ (l = 5 ∧ m+l = 55 ∧ t = 2 ∧ a = 1) ∨
     (l = 6 ∧ m+l = 66 ∧ t = 0 ∧ a = 1 ∧ b = 1)
   unfold dyn.family at shape
-  have norm : 2*l*l = 2*(l*l) := by ring
+  have norm : 2l*l = 2*(l*l) := by ring
   obtain ⟨simple,pos⟩ | ⟨pos,edge⟩ | ⟨branch,pos,arms⟩ := shape
   · have count := D.chain simple
     rw [dyn.linear] at count

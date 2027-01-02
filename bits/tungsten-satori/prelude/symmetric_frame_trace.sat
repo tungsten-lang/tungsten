@@ -2,7 +2,7 @@
 -- coordinates. The dimension fixes the ratio of squared pairings.
 import symmetric_quadratic_recovery
 
-+ sqf.recover (k n : ℕ) (y : 2*n = k*(k+1)) (A B M : ℕ → ℕ → ℝ) (d e c R : ℝ)
++ sqf.recover (k n : ℕ) (y : 2n = k*(k+1)) (A B M : ℕ → ℕ → ℝ) (d e c R : ℝ)
     (p : sqf.frame k n A B d e) (u : c*e = d+(n:ℝ)*e) (v : c*d ≠ 0)
     (g : sqf.sends k n A B M) (s : ∀ i < k, ∀ j < k, M i j = M j i)
     (r : ∀ t < n, finite_l2.dot k (A t) (B t) = R)
@@ -41,10 +41,10 @@ import symmetric_quadratic_recovery
     rw [←sum_const_mul.real,←sum_const_mul.real]; apply sum_below.congr; intro j hj; ring
   rw [p i a,mul_one.real] at h; exact h
 
-+ sqf.trace (k n : ℕ) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ) (d e c R : ℝ)
++ sqf.trace (k n : ℕ) (y : 2n = k*(k+1)) (A B : ℕ → ℕ → ℝ) (d e c R : ℝ)
     (p : sqf.frame k n A B d e) (u : c*e = d+(n:ℝ)*e) (v : c*d ≠ 0)
     (s : sqf.sym k n A B) (r : ∀ t < n, finite_l2.dot k (A t) (B t) = R) :
-    (k:ℝ)*(d+(n:ℝ)*e) = (n:ℝ)*R^2
+    (k:ℝ)*(d+(n:ℝ)*e) = (n:ℝ)*R²
   obtain ⟨W,h⟩ := sqf.axes k n y A B d e c p u v
   obtain ⟨Y,b⟩ := sqf.axes k n y B A d e c (sqf.reverse k n A B d e p) u v
   have l : sqf.sym k n B A

@@ -188,7 +188,7 @@ private + rv_ult_csum_lt (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (n : ℕ
 + rouv.ult_cpow_nat (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (z : ℂ) (k : ℕ) :
     v (cpow_nat z k) = (v z) ^ k
   induction k with m ih
-  · change v complex.one = (v z) ^ 0
+  · change v complex.one = (v z)⁰
     rw [hv.1.2.1]; simp
   · rw [succ_eq_add_one.nat]
     change v (complex.mul (cpow_nat z m) z) = (v z) ^ (m + 1)
@@ -405,8 +405,8 @@ def rouv.cpoly_linear (b : ℂ) (i : ℕ) : ℂ :=
   have hl0 : rouv.cpoly_linear b 0 = complex.neg b := by rfl
   have hl1 : rouv.cpoly_linear b 1 = complex.one := by rfl
   rw [hl0, hl1, hv.2.1 b, hv.1.2.1]
-  have hp0 : r ^ 0 = 1 := by simp
-  have hp1 : r ^ 1 = r
+  have hp0 : r⁰ = 1 := by simp
+  have hp1 : r¹ = r
     have h01 : (1 : ℕ) = 0 + 1 := by omega
     rw [h01, pow_succ.real, pow_zero.real]; ring
   rw [hp0, hp1, mul_one.real, one_mul.real]
@@ -1066,7 +1066,7 @@ private + rv_cpadic_lift_pow_prime (ell : ℕ) (v : ℂ → ℝ) (hv : cpadic_pl
     · rw [hje, rouv.binom_self ell, cast_one.real, complex.of_real_one, hv_u.1.2.1, one_mul.real]
       have hmj : m + 1 ≤ m * ell
         have h2 : ell = (ell - 2) + 2 := by omega
-        have hexp : m * ((ell - 2) + 2) = m * (ell - 2) + 2 * m := by ring
+        have hexp : m * ((ell - 2) + 2) = m * (ell - 2) + 2m := by ring
         rw [← h2] at hexp; omega
       have h2 := rouv.pow_le_pow_of_le_one (1 / (ell : ℝ)) hinv_nn hinv_le1 (m + 1) (m * ell) hmj
       rw [hje] at hw_pow; linarith
@@ -1251,7 +1251,7 @@ private + rv_harmonic_unbounded (B : ℝ) : ∃ N : ℕ, B < ∑ j < N, (1 : ℝ
           nlinarith [h1, h3, h2m_pos]
         linarith
       rw [hsplit, cast_add.real, cast_one.real]; linarith
-  obtain ⟨k, hk⟩ := exists_nat_gt.real (2 * B)
+  obtain ⟨k, hk⟩ := exists_nat_gt.real (2B)
   use 2 ^ k
   have h1 := hpow2 k
   linarith
@@ -1314,7 +1314,7 @@ private + rv_euler_totient_prime_pow (p j : ℕ) (hp : is_prime_nat p) :
                   have hexp1 : p * ((u - 1) + 1) = p * (u - 1) + p := by ring
                   rw [← hu1] at hexp1
                   have hr2 : r = (r - 2) + 2 := by omega
-                  have hexp2 : ((r - 2) + 2) * q = (r - 2) * q + 2 * q := by ring
+                  have hexp2 : ((r - 2) + 2) * q = (r - 2) * q + 2q := by ring
                   rw [← hr2] at hexp2
                   omega
             rw [if_neg hnd]
@@ -1557,7 +1557,7 @@ private + rv_pow_add_one_deriv_eq_sum_prod (M : ℕ) (hM : 1 ≤ M) (z : ℂ) :
       rw [hterm_last, hterm_prev]
   set L := rouv.cpoly_prod_len (fun _ => 2) M with hL_def
   have hL_ge : M + 1 ≤ L
-    have hlen_eq : ∀ t, rouv.cpoly_prod_len (fun _ => 2) t = 2 * t + 1
+    have hlen_eq : ∀ t, rouv.cpoly_prod_len (fun _ => 2) t = 2t + 1
       intro t; induction t with s ihs
       · rw [rouv.cpoly_prod_len_zero]; omega
       · rw [succ_eq_add_one.nat, rouv.cpoly_prod_len_succ, ihs]; omega

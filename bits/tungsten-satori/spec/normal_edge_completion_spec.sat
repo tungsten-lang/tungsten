@@ -2,7 +2,7 @@ import normal_edge_completion
 import finite_six_equations_spec
 
 -- Reuse the seven-dimensional model of the six edge equations.
-+ xtt.edge_signs : ∃ v, (∀ i < 4, (finite_l2.dot 4 (fp.unit i) v)^2 = 1) ∧
++ xtt.edge_signs : ∃ v, (∀ i < 4, (finite_l2.dot 4 (fp.unit i) v)² = 1) ∧
     ∀ x, (∀ i < 4, ∀ w, finite_l2.dot 7 w (xtt.L i x) = 0) → finite_l2.dot 4 x v = 0
   apply nef.signs 4 7 4 xtt.L fp.unit xtt.net xtt.tetra
   have e : ∀ i < 4, ∀ j < 7, xtt.L i (fp.unit i) j = fp.unit 6 j

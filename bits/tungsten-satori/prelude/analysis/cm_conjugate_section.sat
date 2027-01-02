@@ -341,11 +341,11 @@ import analysis.cm_monomial_span
 -- Near 0 the monomial is θ^(a+2b+3c) · ξ^b φ^c.
 + ccs.mono_taylor (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (a b c : ℕ) :
     ctaylor (cm_mono w1 w2 t a1 a b c)
-      = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) (a + 2 * b + 3 * c))
+      = sernau.fps_mul (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) (a + 2b + 3c))
         (ctaylor (fun z => complex.mul (cpow_nat (cm_xi w1 w2 t z) b) (cpow_nat (cm_phi w1 w2 t a1 z) c)))
   obtain ⟨r, hr, hnear⟩ := cct.near w1 w2 t a1 hC
   have hcong : ctaylor (cm_mono w1 w2 t a1 a b c)
-      = ctaylor (fun z => complex.mul (cpow_nat (cm_theta w1 w2 t z) (a + 2 * b + 3 * c))
+      = ctaylor (fun z => complex.mul (cpow_nat (cm_theta w1 w2 t z) (a + 2b + 3c))
         (complex.mul (cpow_nat (cm_xi w1 w2 t z) b) (cpow_nat (cm_phi w1 w2 t a1 z) c)))
     apply ctaylor.congr
     refine ⟨r, hr, ?_⟩
@@ -357,38 +357,38 @@ import analysis.cm_monomial_span
   have hM : is_canalytic_at (fun z => complex.mul (cpow_nat (cm_xi w1 w2 t z) b) (cpow_nat (cm_phi w1 w2 t a1 z) c)) complex.zero :=
     is_canalytic_at.mul (fun z => cpow_nat (cm_xi w1 w2 t z) b) (fun z => cpow_nat (cm_phi w1 w2 t a1 z) c) complex.zero
       (tay.an_pow (cm_xi w1 w2 t) complex.zero hX b) (tay.an_pow (cm_phi w1 w2 t a1) complex.zero hY c)
-  rw [hcong, ctaylor.mul (fun z => cpow_nat (cm_theta w1 w2 t z) (a + 2 * b + 3 * c))
+  rw [hcong, ctaylor.mul (fun z => cpow_nat (cm_theta w1 w2 t z) (a + 2b + 3c))
       (fun z => complex.mul (cpow_nat (cm_xi w1 w2 t z) b) (cpow_nat (cm_phi w1 w2 t a1 z) c))
-      (tay.an_pow (cm_theta w1 w2 t) complex.zero hT (a + 2 * b + 3 * c)) hM,
-    ctaylor.pow (cm_theta w1 w2 t) hT (a + 2 * b + 3 * c)]
+      (tay.an_pow (cm_theta w1 w2 t) complex.zero hT (a + 2b + 3c)) hM,
+    ctaylor.pow (cm_theta w1 w2 t) hT (a + 2b + 3c)]
 
 -- ITEM 3 (Lean `taylorAtZero_monomialSection`): the Taylor series of the conjugate monomial is
 -- (θ′/σθ)^(a+2b+3c) times the s-conjugate of the Taylor series of the monomial.
 + cm_conj.taylor_monomial (s : ℂ → ℂ) (hs : cfield_aut s) (w1 w2 t a1 v1 v2 t' a1' : ℂ)
     (hC : cm_lat0 w1 w2 t a1) (hC' : cm_lat0 v1 v2 t' a1') (ha : a1' = s a1) :
     ∀ a b c : ℕ, ctaylor (cm_mono v1 v2 t' a1' a b c)
-      = sernau.fps_mul (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') (a + 2 * b + 3 * c))
+      = sernau.fps_mul (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') (a + 2b + 3c))
         (fun n => s (ctaylor (cm_mono w1 w2 t a1 a b c) n))
   intro a b c
   have hsT : (fun n => s (ctaylor (cm_mono w1 w2 t a1 a b c) n))
-      = sernau.fps_mul (sernau.fps_pow (fun n => s (ctaylor (cm_theta w1 w2 t) n)) (a + 2 * b + 3 * c))
+      = sernau.fps_mul (sernau.fps_pow (fun n => s (ctaylor (cm_theta w1 w2 t) n)) (a + 2b + 3c))
         (ctaylor (fun z => complex.mul (cpow_nat (cm_xi v1 v2 t' z) b) (cpow_nat (cm_phi v1 v2 t' a1' z) c)))
     funext n
     rw [ccs.mono_taylor w1 w2 t a1 hC a b c, cct.aut_fps_mul s hs]
-    have e1 : (fun i => s (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) (a + 2 * b + 3 * c) i))
-        = sernau.fps_pow (fun i => s (ctaylor (cm_theta w1 w2 t) i)) (a + 2 * b + 3 * c)
+    have e1 : (fun i => s (sernau.fps_pow (ctaylor (cm_theta w1 w2 t)) (a + 2b + 3c) i))
+        = sernau.fps_pow (fun i => s (ctaylor (cm_theta w1 w2 t) i)) (a + 2b + 3c)
       funext i
-      exact cct.aut_fps_pow s hs (ctaylor (cm_theta w1 w2 t)) (a + 2 * b + 3 * c) i
+      exact cct.aut_fps_pow s hs (ctaylor (cm_theta w1 w2 t)) (a + 2b + 3c) i
     have e2 : (fun i => s (ctaylor (fun z => complex.mul (cpow_nat (cm_xi w1 w2 t z) b) (cpow_nat (cm_phi w1 w2 t a1 z) c)) i))
         = ctaylor (fun z => complex.mul (cpow_nat (cm_xi v1 v2 t' z) b) (cpow_nat (cm_phi v1 v2 t' a1' z) c))
       funext i
       exact cm_conj.taylor_mono s hs w1 w2 t a1 v1 v2 t' a1' hC hC' ha b c i
     rw [e1, e2]
   rw [hsT, ccs.mono_taylor v1 v2 t' a1' hC' a b c]
-  rw [← ccs.mul_assoc_f (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') (a + 2 * b + 3 * c))
-      (sernau.fps_pow (fun n => s (ctaylor (cm_theta w1 w2 t) n)) (a + 2 * b + 3 * c))
+  rw [← ccs.mul_assoc_f (sernau.fps_pow (cm_theta_quot s w1 w2 t v1 v2 t') (a + 2b + 3c))
+      (sernau.fps_pow (fun n => s (ctaylor (cm_theta w1 w2 t) n)) (a + 2b + 3c))
       (ctaylor (fun z => complex.mul (cpow_nat (cm_xi v1 v2 t' z) b) (cpow_nat (cm_phi v1 v2 t' a1' z) c)))]
-  rw [← ccs.pow_mul (cm_theta_quot s w1 w2 t v1 v2 t') (fun n => s (ctaylor (cm_theta w1 w2 t) n)) (a + 2 * b + 3 * c),
+  rw [← ccs.pow_mul (cm_theta_quot s w1 w2 t v1 v2 t') (fun n => s (ctaylor (cm_theta w1 w2 t) n)) (a + 2b + 3c),
     ccs.quot_mul s hs w1 w2 t a1 v1 v2 t' hC]
 
 -- ====================================================================================
@@ -408,31 +408,31 @@ import analysis.cm_monomial_span
   rw [hX, cpow_nat.mul_dist mu x a]
 
 + ccs.pow_scale2 (Y y mu : ℂ) (b : ℕ) (hY : Y = complex.mul (cpow_nat mu 2) y) :
-    cpow_nat Y b = complex.mul (cpow_nat mu (2 * b)) (cpow_nat y b)
+    cpow_nat Y b = complex.mul (cpow_nat mu (2b)) (cpow_nat y b)
   rw [hY, cpow_nat.mul_dist (cpow_nat mu 2) y b, cpow_nat.mul mu 2 b]
 
 + ccs.pow_scale3 (Z z mu : ℂ) (c : ℕ) (hZ : Z = complex.mul (cpow_nat mu 3) z) :
-    cpow_nat Z c = complex.mul (cpow_nat mu (3 * c)) (cpow_nat z c)
+    cpow_nat Z c = complex.mul (cpow_nat mu (3c)) (cpow_nat z c)
   rw [hZ, cpow_nat.mul_dist (cpow_nat mu 3) z c, cpow_nat.mul mu 3 c]
 
 + ccs.pow_deg (mu : ℂ) (a b c : ℕ) :
-    cpow_nat mu (a + 2 * b + 3 * c) = complex.mul (complex.mul (cpow_nat mu a) (cpow_nat mu (2 * b))) (cpow_nat mu (3 * c))
-  rw [cpow_nat.add mu (a + 2 * b) (3 * c), cpow_nat.add mu a (2 * b)]
+    cpow_nat mu (a + 2b + 3c) = complex.mul (complex.mul (cpow_nat mu a) (cpow_nat mu (2b))) (cpow_nat mu (3c))
+  rw [cpow_nat.add mu (a + 2b) (3c), cpow_nat.add mu a (2b)]
 
 -- X = μ x, Y = μ² y, Z = μ³ z ⇒ X^a Y^b Z^c = μ^(a+2b+3c) x^a y^b z^c.
 + ccs.mono_scale (X Y Z x y z mu : ℂ) (a b c : ℕ) (hX : X = complex.mul mu x)
     (hY : Y = complex.mul (cpow_nat mu 2) y) (hZ : Z = complex.mul (cpow_nat mu 3) z) :
     complex.mul (complex.mul (cpow_nat X a) (cpow_nat Y b)) (cpow_nat Z c)
-      = complex.mul (cpow_nat mu (a + 2 * b + 3 * c)) (complex.mul (complex.mul (cpow_nat x a) (cpow_nat y b)) (cpow_nat z c))
+      = complex.mul (cpow_nat mu (a + 2b + 3c)) (complex.mul (complex.mul (cpow_nat x a) (cpow_nat y b)) (cpow_nat z c))
   rw [ccs.pow_scale1 X x mu a hX, ccs.pow_scale2 Y y mu b hY, ccs.pow_scale3 Z z mu c hZ, ccs.pow_deg mu a b c]
-  exact ccs.alg_scale (cpow_nat mu a) (cpow_nat mu (2 * b)) (cpow_nat mu (3 * c)) (cpow_nat x a) (cpow_nat y b) (cpow_nat z c)
+  exact ccs.alg_scale (cpow_nat mu a) (cpow_nat mu (2b)) (cpow_nat mu (3c)) (cpow_nat x a) (cpow_nat y b) (cpow_nat z c)
 
 -- Values of conjugate monomials at matching points.
 + ccs.mono_point (s : ℂ → ℂ) (hs : cfield_aut s) (w1 w2 t a1 v1 v2 t' a1' z u mu : ℂ)
     (hθ : cm_theta v1 v2 t' z = complex.mul mu (s (cm_theta w1 w2 t u)))
     (hσ : cpow_nat (cwsg_n v1 v2 z) 2 = complex.mul (cpow_nat mu 2) (s (cpow_nat (cwsg_n w1 w2 u) 2)))
     (hG : cm_G v1 v2 t' a1' z = complex.mul (cpow_nat mu 3) (s (cm_G w1 w2 t a1 u))) (a b c : ℕ) :
-    cm_mono v1 v2 t' a1' a b c z = complex.mul (cpow_nat mu (a + 2 * b + 3 * c)) (s (cm_mono w1 w2 t a1 a b c u))
+    cm_mono v1 v2 t' a1' a b c z = complex.mul (cpow_nat mu (a + 2b + 3c)) (s (cm_mono w1 w2 t a1 a b c u))
   rw [cms.mono_def, cms.mono_def, ccp.s_mul s hs, ccp.s_mul s hs, ccp.s_pow s hs (cm_theta w1 w2 t u) a,
     ccp.s_pow s hs (cpow_nat (cwsg_n w1 w2 u) 2) b, ccp.s_pow s hs (cm_G w1 w2 t a1 u) c]
   exact ccs.mono_scale (cm_theta v1 v2 t' z) (cpow_nat (cwsg_n v1 v2 z) 2) (cm_G v1 v2 t' a1' z)

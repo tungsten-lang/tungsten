@@ -1,17 +1,17 @@
 + problem.short_axis :
     ∃ f : ℚ → ℚ, ∃ g : ℚ → ℚ → ℚ,
-      ∀ x y : ℚ, f (g x y) = x^4 + 8*x^3*y + 24*x^2*y^2 + 32*x*y^3 + 16*y^4
+      ∀ x y : ℚ, f (g x y) = x⁴ + 8x³*y + 24x²*y² + 32x*y³ + 16y⁴
 
 + problem.constrained_axis :
     ∃ f : ℚ → ℚ, ∃ g : ℚ → ℚ → ℚ,
-      (∀ x y : ℚ, f (g x y) = (x + 2*y)^4) ∧ g 0 1 = 4
+      (∀ x y : ℚ, f (g x y) = (x + 2y)⁴) ∧ g 0 1 = 4
 
 + problem.third_degree :
-    ∃ f g : ℚ → ℚ, (∀ x : ℚ, f (g x) = x^12) ∧ g 2 = 8
+    ∃ f g : ℚ → ℚ, (∀ x : ℚ, f (g x) = x¹²) ∧ g 2 = 8
 
 + problem.shifted_axis :
-    ∃ f g : ℝ → ℝ, (∀ x : ℝ, f (g x) = x^6 + 9*x^4 + 27*x^2 + 27) ∧ g 0 = 3
+    ∃ f g : ℝ → ℝ, (∀ x : ℝ, f (g x) = x⁶ + 9x⁴ + 27x² + 27) ∧ g 0 = 3
 
 + problem.rational_axis :
     ∃ f : ℚ → ℚ, ∃ g : ℚ → ℚ → ℚ,
-      (∀ x y : ℚ, f (g x y) = 4*x^4 - 8*x^2*y + 4*y^2 - 4*x^2 + 4*y + 1) ∧ g 0 0 = -1/2
+      (∀ x y : ℚ, f (g x y) = 4x⁴ - 8x²*y + 4y² - 4x² + 4y + 1) ∧ g 0 0 = -1/2

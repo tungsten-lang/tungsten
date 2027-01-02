@@ -3,7 +3,7 @@ import finite.sixteen_restore
 import finite.completion_cutoff
 
 + fxt.insert (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1112 A A 48 1) :
-    ∃ v, finite_l2.dot 47 v v = 7 ∧ ∀ i < 1112, (finite_l2.dot 47 (A i) v)^2 = 1
+    ∃ v, finite_l2.dot 47 v v = 7 ∧ ∀ i < 1112, (finite_l2.dot 47 (A i) v)² = 1
   have r : ((47:ℕ):ℝ)+1 = 48 := by decide
   have c : fqm.scale 47 7 = 168 := by decide
   rw [←r] at h
@@ -24,7 +24,7 @@ import finite.completion_cutoff
     (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 n A A 48 1) :
     ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < n, B i = A i) ∧
       ∀ x, finite_l2.dot 47 x x = 7 →
-        ((∀ i < n, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, n ≤ i ∧ fqh.line 47 x (B i))
+        ((∀ i < n, (finite_l2.dot 47 (A i) x)² = 1) ↔ ∃ i < 1128, n ≤ i ∧ fqh.line 47 x (B i))
   have r : ((47:ℕ):ℝ)+1 = 48 := by decide
   rw [←r] at h
   exact fxt.recognize 47 1128 1112 7 fxt.threshold n l u (by left; omega) A h
@@ -32,5 +32,5 @@ import finite.completion_cutoff
 + fxt.sixteen (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1112 A A 48 1) :
     ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1112, B i = A i) ∧
       ∀ x, finite_l2.dot 47 x x = 7 →
-        ((∀ i < 1112, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, 1112 ≤ i ∧ fqh.line 47 x (B i))
+        ((∀ i < 1112, (finite_l2.dot 47 (A i) x)² = 1) ↔ ∃ i < 1128, 1112 ≤ i ∧ fqh.line 47 x (B i))
   exact fxt.complete 1112 (by decide) (by decide) A h

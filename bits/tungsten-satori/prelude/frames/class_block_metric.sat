@@ -14,7 +14,7 @@ import analysis.series_normal_form
   rw [if_neg e,if_neg (by omega)]; ring
 
 + cmat.class_blocks.product (n m : ℕ) (A B : ℕ → ℕ → ℕ → ℂ) :
-    cmat.eq_on (n*m) (cmat.mul (n*m) (cmat.class_blocks m A) (cmat.class_blocks m B))
+    cmat.eq_on (nm) (cmat.mul (nm) (cmat.class_blocks m A) (cmat.class_blocks m B))
       (cmat.class_blocks m (fun j => cmat.mul m (A j) (B j)))
   intro x hx y hy
   have bound : ∀ i<n, i<n := by intro i hi; exact hi

@@ -26,7 +26,7 @@ ALL = [
   "zero_mul (a : T) : 0 * a = 0",
   "left_distrib (a b c : T) : a * (b + c) = a * b + a * c",
   "right_distrib (a b c : T) : (a + b) * c = a * c + b * c",
-  "pow_zero (a : T) : a ^ 0 = 1",
+  "pow_zero (a : T) : a⁰ = 1",
   "pow_succ (a : T) (n : ℕ) : a ^ (n + 1) = a ^ n * a",
   "le_refl (a : T) : a ≤ a",
   "le_trans (a b c : T) : a ≤ b → b ≤ c → a ≤ c",

@@ -25,10 +25,10 @@ import algebra.f4_moments
   have eq : k+1-1 = k := by omega
   rw [eq,cast_pow.real,branch.wt]
   have two : ((2 : ℕ) : ℝ) = 2 := by decide
-  by_cases low : 2*i ≤ k
-  · have cut : 2*i-k = 0 := by omega
+  by_cases low : 2i ≤ k
+  · have cut : 2i-k = 0 := by omega
     rw [cut,add_zero.nat,cast_sub.real _ _ low,cast_mul.real,two]
-  have cut : k-2*i = 0 := by omega
+  have cut : k-2i = 0 := by omega
   rw [cut,zero_add.nat,cast_sub.real _ _ (by omega),cast_mul.real,two]
   obtain e | e := which <;> rw [e] <;> ring
 
@@ -53,7 +53,7 @@ import algebra.f4_moments
     (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t)
     (w : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (rs.root n B P T) 48 w)
     (H : ℕ → ℂ) (mem : T H) (data : branch.Restriction n B P H 16) (dim : cx.codim P n = 52)
-    (trace : 108*(∑ i < 48, complex.re (w i H)^4) = 5*(∑ i < 48, complex.re (w i H)^2)^2) : False
+    (trace : 108*(∑ i < 48, complex.re (w i H)^4) = 5*(∑ i < 48, complex.re (w i H)^2)²) : False
   obtain ⟨l,d,count,size,parts,values⟩ := branch.character n B P S K T R sys zero 48 w L H mem 16 data
   have rest : cx.codim P n - (16+4) = 32 := by omega
   rw [rest] at count size parts

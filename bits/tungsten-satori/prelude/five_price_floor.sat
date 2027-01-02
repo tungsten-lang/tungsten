@@ -33,21 +33,21 @@ import five_rank_witness
   u*((x03+x04+x13+x14+x23+x24)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) ≤ v*t
 
 -> fp.All (u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) : Prop :=
-  ∀ d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 : ℝ, fr.Fits (2*u+v) (6*u+2*v) d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 →
+  ∀ d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 : ℝ, fr.Fits (2u+v) (6u+2v) d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 →
     0 ≤ d01*x01+d02*x02+d03*x03+d04*x04+d12*x12+d13*x13+d14*x14+d23*x23+d24*x24+d34*x34
 
 + fp.reserve (u v t R A W Z : ℝ) (h : 0 < R) (ht : 0 ≤ t) (c : u*R ≤ v*t)
-    (l : 2*(2*u+v)+W ≤ A) (z : Z ≤ 6*u+2*v) :
-    0 ≤ R*(A-W-Z)+t*(3*A-3*W-2*Z)
-  have a := mul_le_mul_of_nonneg_left.real _ _ (R+3*t) l (by linarith)
-  have b := mul_le_mul_of_nonneg_left.real _ _ (R+2*t) z (by linarith)
+    (l : 2*(2u+v)+W ≤ A) (z : Z ≤ 6u+2v) :
+    0 ≤ R*(A-W-Z)+t*(3A-3W-2Z)
+  have a := mul_le_mul_of_nonneg_left.real _ _ (R+3t) l (by linarith)
+  have b := mul_le_mul_of_nonneg_left.real _ _ (R+2t) z (by linarith)
   linarith
 
 + fp.resolve (u v t : ℝ) (x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ)
     (d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 : ℝ) (R : ℝ) (h : 0 < R)
     (eq : R = (x02+x03+x04+x12+x13+x14)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34))
-    (p : fr.window (2*u+v) (6*u+2*v) d01 d02 d03 d04 d12 d13 d14 d23 d24 d34)
-    (ht : 0 ≤ t) (cost : u*R ≤ v*t)
+    (p : fr.window (2u+v) (6u+2v) d01 d02 d03 d04 d12 d13 d14 d23 d24 d34)
+    (ht : 0 ≤ t) (cost : u*R ≤ vt)
     (e0 : t ≤ x02+x12+x23+x24)
     (e1 : t ≤ x03+x13+x23+x34)
     (e2 : t ≤ x04+x14+x24+x34)

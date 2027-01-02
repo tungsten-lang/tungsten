@@ -1,7 +1,7 @@
 import realx
 
-+ log_growth (u p : ℝ) (hu : 0 ≤ u) (hp : 1024*u ≤ p) :
-    log (2+1024*u) ≤ log (2+p)
++ log_growth (u p : ℝ) (hu : 0 ≤ u) (hp : 1024u ≤ p) :
+    log (2+1024u) ≤ log (2+p)
   auto
 
 -> decay (a x : ℝ) : ℝ := exp (0-a*x)

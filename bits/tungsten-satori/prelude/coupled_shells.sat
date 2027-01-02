@@ -39,33 +39,33 @@ import finite.field
         r * ((x - r) * (∑ j < s + 1, r ^ (s - j) * x ^ j)) + (x - r) * x ^ (s + 1) := by ring
     rw [hshift, hdist, ← ihs, pow_succ.int x (s + 1), pow_succ.int r (s + 1)]; ring
 
-+ cshell.neg_odd_pow (m : ℕ) (y : ℤ) : (-y) ^ (2 * m + 1) = -(y ^ (2 * m + 1))
++ cshell.neg_odd_pow (m : ℕ) (y : ℤ) : (-y) ^ (2m + 1) = -(y ^ (2m + 1))
   induction m with r ihr
   · have h1 : 2 * 0 + 1 = 1 := by decide
     rw [h1, pow_one.int, pow_one.int]
   · rw [succ_eq_add_one.nat]
-    have he : 2 * (r + 1) + 1 = ((2 * r + 1) + 1) + 1 := by omega
-    rw [he, pow_succ.int (-y) ((2 * r + 1) + 1), pow_succ.int (-y) (2 * r + 1), ihr]
-    rw [pow_succ.int y ((2 * r + 1) + 1), pow_succ.int y (2 * r + 1)]; ring
+    have he : 2 * (r + 1) + 1 = ((2r + 1) + 1) + 1 := by omega
+    rw [he, pow_succ.int (-y) ((2r + 1) + 1), pow_succ.int (-y) (2r + 1), ihr]
+    rw [pow_succ.int y ((2r + 1) + 1), pow_succ.int y (2r + 1)]; ring
 
-+ cshell.even_pow_neg (m : ℕ) (x : ℤ) : (-x) ^ (2 * m) = x ^ (2 * m)
++ cshell.even_pow_neg (m : ℕ) (x : ℤ) : (-x) ^ (2m) = x ^ (2m)
   induction m with r ihr
   · have h0 : 2 * 0 = 0 := by decide
     rw [h0, pow_zero.int, pow_zero.int]
   · rw [succ_eq_add_one.nat]
-    have he : 2 * (r + 1) = (2 * r + 1) + 1 := by omega
-    rw [he, pow_succ.int (-x) (2 * r + 1), pow_succ.int (-x) (2 * r), ihr]
-    rw [pow_succ.int x (2 * r + 1), pow_succ.int x (2 * r)]; ring
+    have he : 2 * (r + 1) = (2r + 1) + 1 := by omega
+    rw [he, pow_succ.int (-x) (2r + 1), pow_succ.int (-x) (2r), ihr]
+    rw [pow_succ.int x (2r + 1), pow_succ.int x (2r)]; ring
 
 + cshell.odd_pow_add_factor (p : ℕ) (hp_odd : p % 2 = 1) (x y : ℤ) :
     x ^ p + y ^ p = (x + y) * cshell.cross_section p x y
   set m := p / 2
-  have hp_eq : p = 2 * m + 1 := by have hdm := div_add_mod.nat p 2; omega
-  have hfac := cshell.sub_pow_factor (2 * m) x (-y)
+  have hp_eq : p = 2m + 1 := by have hdm := div_add_mod.nat p 2; omega
+  have hfac := cshell.sub_pow_factor (2m) x (-y)
   have hneg := cshell.neg_odd_pow m y
   have hsub : x - (-y) = x + y := by ring
   unfold cshell.cross_section
-  have hpm1 : p - 1 = 2 * m := by omega
+  have hpm1 : p - 1 = 2m := by omega
   rw [hpm1]
   rw [hp_eq] at ⊢
   rw [hneg, hsub] at hfac
@@ -185,8 +185,8 @@ import finite.field
     (hcop_yz : nat.coprime_primes (nat_of_int (|y|)) (nat_of_int (|z|))) :
     ∃ a b c u v : ℤ,
       a ^ p + b ^ p + c ^ p = 0 ∧
-      a ^ p = 4 * u + 1 ∧
-      c ^ p = 16 * v ∧
+      a ^ p = 4u + 1 ∧
+      c ^ p = 16v ∧
       v % 2 = 0 ∧
       |a| = |x| ∧ |b| = |y| ∧ |c| = |z| ∧
       nat.coprime_primes (nat_of_int (|a|)) (nat_of_int (|b|)) ∧
@@ -196,7 +196,7 @@ import finite.field
   set kz := z / 2
   have hz_2 : z = 2 * kz := by linarith
   have hp_m5 : p = (p - 5) + 5 := by omega
-  have hz_32 : ∃ w0 : ℤ, z ^ p = 32 * w0
+  have hz_32 : ∃ w0 : ℤ, z ^ p = 32w0
     use (2 : ℤ) ^ (p - 5) * kz ^ p
     have hmul_pow : ∀ m : ℕ, (2 * kz) ^ m = (2 : ℤ) ^ m * kz ^ m
       intro m; induction m with r ihr
@@ -204,7 +204,7 @@ import finite.field
       · rw [succ_eq_add_one.nat, pow_succ.int, pow_succ.int, pow_succ.int, ihr]; ring
     have h25 : (2 : ℤ) ^ ((p - 5) + 5) = 32 * (2 : ℤ) ^ (p - 5)
       rw [pow_add.int 2 (p - 5) 5]
-      have h32 : (2 : ℤ) ^ 5 = 32 := by decide
+      have h32 : (2 : ℤ)⁵ = 32 := by decide
       rw [h32]; ring
     rw [hz_2, hmul_pow p]
     rw [hp_m5] at ⊢
@@ -216,7 +216,7 @@ import finite.field
   have hltq := mod_lt.int qx 2 (by decide)
   have hdq := div_add_mod.int qx 2
   set m := p / 2
-  have hp_2m1 : p = 2 * m + 1 := by have hdm := div_add_mod.nat p 2; omega
+  have hp_2m1 : p = 2m + 1 := by have hdm := div_add_mod.nat p 2; omega
   have h4c : ((4 : ℕ) : ℤ) = 4 := by decide
   by_cases hq0 : qx % 2 = 0
   · -- x = 4*(qx/2) + 1 ≡ 1 (mod 4): choose s = +1!
@@ -228,10 +228,10 @@ import finite.field
       rw [← h1p]; exact cshell.dvd_pow_sub 4 p x 1 hx_m1
     unfold int_dvd at hxp_m1
     obtain ⟨u, hu⟩ := hxp_m1
-    have hv_ev : (2 * w0) % 2 = 0
-      have he : 2 * w0 = 0 + 2 * w0 := by ring
+    have hv_ev : (2w0) % 2 = 0
+      have he : 2w0 = 0 + 2w0 := by ring
       rw [he, add_mul_mod.int 0 w0 2 (by decide)]; decide
-    exact ⟨x, y, z, u, 2 * w0, hsum, by linarith, by linarith, hv_ev, rfl, rfl, rfl, hcop_xy, hcop_xz, hcop_yz⟩
+    exact ⟨x, y, z, u, 2w0, hsum, by linarith, by linarith, hv_ev, rfl, rfl, rfl, hcop_xy, hcop_xz, hcop_yz⟩
   · -- qx % 2 = 1 => x = 4*(qx/2) + 3 => -x = 4*(-qx/2 - 1) + 1 ≡ 1 (mod 4): choose s = -1!
     have hq1 : qx % 2 = 1 := by omega
     rw [hq1] at hdq
@@ -245,17 +245,17 @@ import finite.field
     have hneg_sum : (-x) ^ p + (-y) ^ p + (-z) ^ p = 0
       rw [hp_2m1, cshell.neg_odd_pow m x, cshell.neg_odd_pow m y, cshell.neg_odd_pow m z, ← hp_2m1]
       linarith
-    have hneg_c : (-z) ^ p = 16 * (-2 * w0)
+    have hneg_c : (-z) ^ p = 16 * (-2w0)
       rw [hp_2m1, cshell.neg_odd_pow m z, ← hp_2m1, hw0]; ring
-    have hv_ev : (-2 * w0) % 2 = 0
-      have he : -2 * w0 = 0 + 2 * (-w0) := by ring
+    have hv_ev : (-2w0) % 2 = 0
+      have he : -2w0 = 0 + 2 * (-w0) := by ring
       rw [he, add_mul_mod.int 0 (-w0) 2 (by decide)]; decide
     have habs_neg : ∀ t : ℤ, |-t| = |t|
       intro t; obtain ⟨e1, _⟩ | ⟨e1, _⟩ := abs_cases.int t <;> obtain ⟨e2, _⟩ | ⟨e2, _⟩ := abs_cases.int (-t) <;> linarith
     have ha_abs := habs_neg x
     have hb_abs := habs_neg y
     have hc_abs := habs_neg z
-    exact ⟨-x, -y, -z, u, -2 * w0, hneg_sum, by linarith, hneg_c, hv_ev, ha_abs, hb_abs, hc_abs,
+    exact ⟨-x, -y, -z, u, -2w0, hneg_sum, by linarith, hneg_c, hv_ev, ha_abs, hb_abs, hc_abs,
       by rw [ha_abs, hb_abs]; exact hcop_xy,
       by rw [ha_abs, hc_abs]; exact hcop_xz,
       by rw [hb_abs, hc_abs]; exact hcop_yz⟩
@@ -271,8 +271,8 @@ import finite.field
     (hcop_yz : nat.coprime_primes (nat_of_int (|y|)) (nat_of_int (|z|))) :
     ∃ a b c u v : ℤ,
       a ^ p + b ^ p + c ^ p = 0 ∧
-      a ^ p = 4 * u + 1 ∧
-      c ^ p = 16 * v ∧
+      a ^ p = 4u + 1 ∧
+      c ^ p = 16v ∧
       v % 2 = 0 ∧
       nat.coprime_primes (nat_of_int (|a|)) (nat_of_int (|b|)) ∧
       nat.coprime_primes (nat_of_int (|a|)) (nat_of_int (|c|)) ∧
@@ -464,7 +464,7 @@ import finite.field
     (hW : |W| = (u : ℤ) ^ p) :
     ∃ w0 : ℤ, W = w0 ^ p ∧ |w0| = (u : ℤ)
   set m := p / 2
-  have hp_eq : p = 2 * m + 1 := by have hdm := div_add_mod.nat p 2; omega
+  have hp_eq : p = 2m + 1 := by have hdm := div_add_mod.nat p 2; omega
   have hu_nn : (0 : ℤ) ≤ (u : ℤ) := (cast_le.int 0 u).mpr (by omega)
   have hu_abs : |(u : ℤ)| = (u : ℤ)
     obtain ⟨e, _⟩ | ⟨_, hlt⟩ := abs_cases.int (u : ℤ); exact e; linarith
@@ -512,7 +512,7 @@ import finite.field
   induction n with r ihr
   · rw [sum_below_zero]; decide
   · rw [succ_eq_add_one.nat, sum_below_succ r]
-    have hmul : 2 * ((∑ j < r, j) + r) = 2 * (∑ j < r, j) + 2 * r := by ring
+    have hmul : 2 * ((∑ j < r, j) + r) = 2 * (∑ j < r, j) + 2r := by ring
     rw [hmul, ihr]
     by_cases hr0 : r = 0
     · rw [hr0]; decide
@@ -751,8 +751,8 @@ import finite.field
   have hp2_bc_pow : int_dvd (p * p) (b0 ^ p + c0 ^ p) :=
     cshell.int_dvd_p_sq_of_dvd_add p hp3 hp_odd b0 c0 hp_bc
   -- Since b0^p + c0^p = (x + y) + 2*z and p^2 | (x + y), we obtain p^2 | 2*z, hence p^2 | z!
-  have hp2_2z : int_dvd (p * p) (2 * z)
-    have hre : 2 * z = (b0 ^ p + c0 ^ p) - (x + y) := by linarith
+  have hp2_2z : int_dvd (p * p) (2z)
+    have hre : 2z = (b0 ^ p + c0 ^ p) - (x + y) := by linarith
     rw [hre]; exact cshell.dvd_sub (p * p) _ _ hp2_bc_pow hp2_xy
   have hp2_z : int_dvd (p * p) z
     obtain ⟨q2z, hq2z⟩ := hp2_2z
@@ -765,11 +765,11 @@ import finite.field
         _ = 2 * (2 * kp * kp + 2 * kp) + 1 := by ring
     set K := 2 * kp * kp + 2 * kp
     have hp2_z_eq : ((p * p : ℕ) : ℤ) = 2 * (K : ℤ) + 1
-      rw [hp2_odd, cast_add.int (2 * K) 1, cast_mul.int 2 K, cast_one.int]
+      rw [hp2_odd, cast_add.int (2K) 1, cast_mul.int 2 K, cast_one.int]
       have h2c : ((2 : ℕ) : ℤ) = 2 := by decide; rw [h2c]
     unfold int_dvd
     use z - (K : ℤ) * q2z
-    calc z = (2 * (K : ℤ) + 1) * z - (K : ℤ) * (2 * z) := by ring
+    calc z = (2 * (K : ℤ) + 1) * z - (K : ℤ) * (2z) := by ring
       _ = ((p * p : ℕ) : ℤ) * z - (K : ℤ) * (((p * p : ℕ) : ℤ) * q2z) := by rw [← hp2_z_eq, hq2z]
       _ = ((p * p : ℕ) : ℤ) * (z - (K : ℤ) * q2z) := by ring
   exact ⟨hp2_z, hp2_xy⟩
@@ -856,16 +856,16 @@ import finite.field
 
 -- Helper: for even m = 2*k, `(q - s)^m % q = s^m % q` whenever `s <= q`!
 + cshell.neg_mod_even_pow (q s k : ℕ) (hq : 0 < q) (hs : s ≤ q) :
-    ((q - s) ^ (2 * k)) % q = (s ^ (2 * k)) % q
-  apply cshell.nat_mod_eq_of_int_dvd q ((q - s) ^ (2 * k)) (s ^ (2 * k)) hq
+    ((q - s) ^ (2k)) % q = (s ^ (2k)) % q
+  apply cshell.nat_mod_eq_of_int_dvd q ((q - s) ^ (2k)) (s ^ (2k)) hq
   have hcast_sub : ((q - s : ℕ) : ℤ) = (q : ℤ) - (s : ℤ)
     have hadd : (q - s) + s = q := by omega
     have hc : (((q - s) + s : ℕ) : ℤ) = (q : ℤ) := by rw [hadd]
     rw [cast_add.int (q - s) s] at hc; linarith
-  rw [cast_pow.int (q - s) (2 * k), cast_pow.int s (2 * k), hcast_sub]
+  rw [cast_pow.int (q - s) (2k), cast_pow.int s (2k), hcast_sub]
   have hd_diff : int_dvd q (((q : ℤ) - (s : ℤ)) - (-(s : ℤ)))
     unfold int_dvd; exact ⟨1, by ring⟩
-  have hd_pow := cshell.dvd_pow_sub q (2 * k) ((q : ℤ) - (s : ℤ)) (-(s : ℤ)) hd_diff
+  have hd_pow := cshell.dvd_pow_sub q (2k) ((q : ℤ) - (s : ℤ)) (-(s : ℤ)) hd_diff
   rw [cshell.even_pow_neg k (s : ℤ)] at hd_pow
   exact hd_pow
 
@@ -1231,7 +1231,7 @@ import finite.field
         · rw [zmod.pow_mod_eq] at hadj_ne; exact hadj_ne htp1_m
 
 -- Helper for p = 3 (`flt.exp_three` lifts directly to signed Z-triples):
-+ cshell.signed_exp_three (x y z : ℤ) (heq : x ^ 3 + y ^ 3 + z ^ 3 = 0)
++ cshell.signed_exp_three (x y z : ℤ) (heq : x³ + y³ + z³ = 0)
     (hx : x ≠ 0) (hy : y ≠ 0) (hz : z ≠ 0) : False
   set nx := nat_of_int (|x|) with hnx_def
   set ny := nat_of_int (|y|) with hny_def
@@ -1242,24 +1242,24 @@ import finite.field
   have hnx_pos : 0 < nx := by by_contra h0; have hz0 : nx = 0 := by omega; rw [hz0, cast_zero.int] at hnx; obtain ⟨e, _⟩ | ⟨e, _⟩ := abs_cases.int x <;> omega
   have hny_pos : 0 < ny := by by_contra h0; have hz0 : ny = 0 := by omega; rw [hz0, cast_zero.int] at hny; obtain ⟨e, _⟩ | ⟨e, _⟩ := abs_cases.int y <;> omega
   have hnz_pos : 0 < nz := by by_contra h0; have hz0 : nz = 0 := by omega; rw [hz0, cast_zero.int] at hnz; obtain ⟨e, _⟩ | ⟨e, _⟩ := abs_cases.int z <;> omega
-  have hx_pm : x ^ 3 = (nx : ℤ) ^ 3 ∨ x ^ 3 = -((nx : ℤ) ^ 3)
+  have hx_pm : x³ = (nx : ℤ)³ ∨ x³ = -((nx : ℤ)³)
     obtain ⟨e, _⟩ | ⟨e, _⟩ := abs_cases.int x
     · left; have ex : x = (nx : ℤ) := by linarith; rw [ex]
     · right; have ex : x = -(nx : ℤ) := by linarith; rw [ex]; ring
-  have hy_pm : y ^ 3 = (ny : ℤ) ^ 3 ∨ y ^ 3 = -((ny : ℤ) ^ 3)
+  have hy_pm : y³ = (ny : ℤ)³ ∨ y³ = -((ny : ℤ)³)
     obtain ⟨e, _⟩ | ⟨e, _⟩ := abs_cases.int y
     · left; have ey : y = (ny : ℤ) := by linarith; rw [ey]
     · right; have ey : y = -(ny : ℤ) := by linarith; rw [ey]; ring
-  have hz_pm : z ^ 3 = (nz : ℤ) ^ 3 ∨ z ^ 3 = -((nz : ℤ) ^ 3)
+  have hz_pm : z³ = (nz : ℤ)³ ∨ z³ = -((nz : ℤ)³)
     obtain ⟨e, _⟩ | ⟨e, _⟩ := abs_cases.int z
     · left; have ez : z = (nz : ℤ) := by linarith; rw [ez]
     · right; have ez : z = -(nz : ℤ) := by linarith; rw [ez]; ring
-  have hpos3_x : (0 : ℤ) < (nx : ℤ) ^ 3 := by rw [← cast_pow.int nx 3]; exact (cast_pos.int (nx ^ 3)).mpr (pow_pos.nat nx 3 hnx_pos)
-  have hpos3_y : (0 : ℤ) < (ny : ℤ) ^ 3 := by rw [← cast_pow.int ny 3]; exact (cast_pos.int (ny ^ 3)).mpr (pow_pos.nat ny 3 hny_pos)
-  have hpos3_z : (0 : ℤ) < (nz : ℤ) ^ 3 := by rw [← cast_pow.int nz 3]; exact (cast_pos.int (nz ^ 3)).mpr (pow_pos.nat nz 3 hnz_pos)
-  have hrefute : ∀ a b c : ℕ, 0 < a → 0 < b → (a : ℤ) ^ 3 + (b : ℤ) ^ 3 = (c : ℤ) ^ 3 → False
+  have hpos3_x : (0 : ℤ) < (nx : ℤ)³ := by rw [← cast_pow.int nx 3]; exact (cast_pos.int (nx ^ 3)).mpr (pow_pos.nat nx 3 hnx_pos)
+  have hpos3_y : (0 : ℤ) < (ny : ℤ)³ := by rw [← cast_pow.int ny 3]; exact (cast_pos.int (ny ^ 3)).mpr (pow_pos.nat ny 3 hny_pos)
+  have hpos3_z : (0 : ℤ) < (nz : ℤ)³ := by rw [← cast_pow.int nz 3]; exact (cast_pos.int (nz ^ 3)).mpr (pow_pos.nat nz 3 hnz_pos)
+  have hrefute : ∀ a b c : ℕ, 0 < a → 0 < b → (a : ℤ)³ + (b : ℤ)³ = (c : ℤ)³ → False
     intro a b c ha hb hc_eq
-    exact flt.exp_three a b c ha hb ((cast_inj.int (a ^ 3 + b ^ 3) (c ^ 3)).mp (by rw [cast_add.int, cast_pow.int, cast_pow.int, cast_pow.int]; exact hc_eq))
+    exact flt.exp_three a b c ha hb ((cast_inj.int (a³ + b³) (c³)).mp (by rw [cast_add.int, cast_pow.int, cast_pow.int, cast_pow.int]; exact hc_eq))
   obtain hxp | hxn := hx_pm <;> obtain hyp | hyn := hy_pm <;> obtain hzp | hzn := hz_pm
   · linarith
   · exact hrefute nx ny nz hnx_pos hny_pos (by linarith)
@@ -1345,17 +1345,17 @@ import finite.field
 
 -- Cauchy-Lamé-Lebesgue degree-7 factorization in primary coordinates (x, y, z):
 + cshell.lame_lebesgue_deg7 (x y z : ℤ) :
-    (x + y + z) ^ 7 - (x ^ 7 + y ^ 7 + z ^ 7) =
+    (x + y + z) ^ 7 - (x⁷ + y⁷ + z⁷) =
     7 * (x + y) * (y + z) * (z + x) *
-      ((x ^ 2 + y ^ 2 + z ^ 2 + x * y + y * z + z * x) ^ 2 + x * y * z * (x + y + z))
+      ((x² + y² + z² + x * y + y * z + z * x)² + x * y * z * (x + y + z))
   ring
 
 -- Coupled-shell degree-7 identity in terms of the three shell runs u = y + z, v = z + x, w = x + y:
 -- When x^7 + y^7 + z^7 = 0, `(u + v + w)^7 = 56 * u * v * w * (3*(u^4 + v^4 + w^4) + 10*(u^2*v^2 + v^2*w^2 + w^2*u^2))`!
 + cshell.lame_coupled_widths_deg7 (x y z u v w : ℤ)
     (hu : u = y + z) (hv : v = z + x) (hw : w = x + y) :
-    (u + v + w) ^ 7 - 128 * (x ^ 7 + y ^ 7 + z ^ 7) =
-    56 * u * v * w * (3 * (u ^ 4 + v ^ 4 + w ^ 4) + 10 * (u ^ 2 * v ^ 2 + v ^ 2 * w ^ 2 + w ^ 2 * u ^ 2))
+    (u + v + w) ^ 7 - 128 * (x⁷ + y⁷ + z⁷) =
+    56u * v * w * (3 * (u⁴ + v⁴ + w⁴) + 10 * (u² * v² + v² * w² + w² * u²))
   rw [hu, hv, hw]; ring
 
 -- THEOREM 4C (COUPLED CASE-II HENSEL SMOOTHNESS BARRIER — 0 CUSTOM AXIOMS!):
@@ -1366,12 +1366,12 @@ import finite.field
 -- and NONZERO linear w-derivative `896 * t^6 = 128 * 7 * t^6`, which Hensel-lifts to smooth Z_ell-solutions
 -- at EVERY prime ell (explaining why Case-II elimination cannot be purely local on the n-sided shells!).
 -> cshell.coupled_poly7 (u v w : ℤ) : ℤ :=
-  (u + v + w) ^ 7 - 56 * u * v * w * (3 * (u ^ 4 + v ^ 4 + w ^ 4) + 10 * (u ^ 2 * v ^ 2 + v ^ 2 * w ^ 2 + w ^ 2 * u ^ 2))
+  (u + v + w) ^ 7 - 56u * v * w * (3 * (u⁴ + v⁴ + w⁴) + 10 * (u² * v² + v² * w² + w² * u²))
 
 + cshell.case2_coupled_hensel_barrier (t w : ℤ) :
     cshell.coupled_poly7 t (-t) 0 = 0 ∧
     cshell.coupled_poly7 t (-t) w =
-      896 * t ^ 6 * w + w ^ 3 * (1120 * t ^ 4 + 168 * t ^ 2 * w ^ 2 + w ^ 4)
+      896t⁶ * w + w³ * (1120t⁴ + 168t² * w² + w⁴)
   unfold cshell.coupled_poly7
   constructor <;> ring
 

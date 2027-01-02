@@ -351,14 +351,14 @@ import choice
       (complex.mul u (complex.inv (cfl.U d T i))) hD h hc hL
   obtain ⟨k, hk, hkc⟩ := cfl.roots_four (complex.mul u (complex.inv (cfl.U d T i))) h4
   refine ⟨4 * i + k, by omega, ?_⟩
-  have hdiv : (4 * i + k) / 4 = i := by omega
-  have hmod : (4 * i + k) % 4 = k := by omega
-  have eW1 : cfl.W1 d T (4 * i + k) = u
-    have e : cfl.W1 d T (4 * i + k)
-        = complex.mul (cpow_nat complex.I ((4 * i + k) % 4)) (cfl.U d T ((4 * i + k) / 4)) := by rfl
+  have hdiv : (4i + k) / 4 = i := by omega
+  have hmod : (4i + k) % 4 = k := by omega
+  have eW1 : cfl.W1 d T (4i + k) = u
+    have e : cfl.W1 d T (4i + k)
+        = complex.mul (cpow_nat complex.I ((4i + k) % 4)) (cfl.U d T ((4i + k) / 4)) := by rfl
     rw [e, hdiv, hmod, hkc, complex.mul_assoc, complex.inv_mul_cancel (cfl.U d T i) hU, complex.mul_one]
-  have eW2 : cfl.W2 d T (4 * i + k) = complex.mul u (T i)
-    have e : cfl.W2 d T (4 * i + k) = complex.mul (cfl.W1 d T (4 * i + k)) (T ((4 * i + k) / 4)) := by rfl
+  have eW2 : cfl.W2 d T (4i + k) = complex.mul u (T i)
+    have e : cfl.W2 d T (4i + k) = complex.mul (cfl.W1 d T (4i + k)) (T ((4i + k) / 4)) := by rfl
     rw [e, eW1, hdiv]
   rw [eW1, eW2]
   exact cfl.lat_eq_scale w1 w2 u (T i) hu hiso

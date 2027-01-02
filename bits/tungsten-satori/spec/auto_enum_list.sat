@@ -17,7 +17,7 @@ inductive token
   | [] => 0
   | rest :: xs => scaled.nat k xs
   | one :: xs => k+scaled.nat k xs
-  | two :: xs => 2*k+scaled.nat k xs
+  | two :: xs => 2k+scaled.nat k xs
 -> coordinates.nat : list token → ℕ × ℕ
   | [] => (0, 0)
   | rest :: xs => coordinates.nat xs
@@ -43,7 +43,7 @@ inductive token
   | [] => 0
   | rest :: xs => scaled.int k xs
   | one :: xs => k+scaled.int k xs
-  | two :: xs => 2*k+scaled.int k xs
+  | two :: xs => 2k+scaled.int k xs
 -> coordinates.int : list token → ℤ × ℤ
   | [] => (0, 0)
   | rest :: xs => coordinates.int xs
@@ -69,7 +69,7 @@ inductive token
   | [] => 0
   | rest :: xs => scaled.rat k xs
   | one :: xs => k+scaled.rat k xs
-  | two :: xs => 2*k+scaled.rat k xs
+  | two :: xs => 2k+scaled.rat k xs
 -> coordinates.rat : list token → ℚ × ℚ
   | [] => (0, 0)
   | rest :: xs => coordinates.rat xs
@@ -95,7 +95,7 @@ inductive token
   | [] => 0
   | rest :: xs => scaled.real k xs
   | one :: xs => k+scaled.real k xs
-  | two :: xs => 2*k+scaled.real k xs
+  | two :: xs => 2k+scaled.real k xs
 -> coordinates.real : list token → ℝ × ℝ
   | [] => (0, 0)
   | rest :: xs => coordinates.real xs

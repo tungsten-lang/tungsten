@@ -16,7 +16,7 @@ import cm.gluing_residue_labels
 
 + SplitPrincipalPlaces.matrix_labels_separate (V : SplitPrincipalPlaces) (n r u v : ℕ) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k))
     (uu : u<V.matrix_count n r) (vv : v<V.matrix_count n r)
-    (near : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (V.matrix_lift n r u k i j) (V.matrix_lift n r v k i j))≤(1/(V.prime k : ℝ))^2) : u=v
+    (near : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (V.matrix_lift n r u k i j) (V.matrix_lift n r v k i j))≤(1/(V.prime k : ℝ))²) : u=v
   set R := V.matrix_radix n r with hR
   have pos : ∀ k<V.count, 0<R k := by intro k kk; rw [hR]; unfold SplitPrincipalPlaces.matrix_radix; have hp := (valid k kk).1.1; exact pow_pos.nat _ _ (by nlinarith)
   have coords : ∀ k<V.count, nfmk.digit R V.count u k=nfmk.digit R V.count v k
@@ -95,8 +95,8 @@ import cm.gluing_residue_labels
 
 -- The marking makes the small inclusion distinguish the principal translates.
 + cmat.principal_factor_separates (p r u v : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (S : Mat r r) (integer : cmat.is_val_int w r S)
-    (uu : u<p^(r*r)) (vv : v<p^(r*r)) (one : cmat.principal r w ((1/(p : ℝ))^2) (cmat.mul r S (cmat.digit_matrix p r u)))
-    (two : cmat.principal r w ((1/(p : ℝ))^2) (cmat.mul r S (cmat.digit_matrix p r v))) : u=v
+    (uu : u<p^(r*r)) (vv : v<p^(r*r)) (one : cmat.principal r w ((1/(p : ℝ))²) (cmat.mul r S (cmat.digit_matrix p r u)))
+    (two : cmat.principal r w ((1/(p : ℝ))²) (cmat.mul r S (cmat.digit_matrix p r v))) : u=v
   set q := 1/(p : ℝ) with hq; set A := cmat.digit_matrix p r u with hA; set B := cmat.digit_matrix p r v with hB
   have hv := cpadic_place.ultrametric p w pw; have hp : 0<p := by have ge := pw.1.1; omega
   have val : w (ccm_box.den p)=q := by rw [hq]; exact cm_prime_ideal.val_p_eq p w pw
@@ -113,7 +113,7 @@ import cm.gluing_residue_labels
   have a := (cmat.principal_normalizer r w q S A hv nn sp ap).mp one
   have b := (cmat.principal_normalizer r w q S B hv nn sp bp).mp two
   have dig : fmat.eq_on r (fmat.decode p r u) (fmat.decode p r v)
-    intro i ii j jj; have close := nfres.sub_le p w pw _ _ (q^2) (a i ii j jj) (b i ii j jj)
+    intro i ii j jj; have close := nfres.sub_le p w pw _ _ (q²) (a i ii j jj) (b i ii j jj)
     have eq : complex.sub (complex.sub (A i j) (cmat.principal_inverse S i j)) (complex.sub (B i j) (cmat.principal_inverse S i j))=complex.sub (A i j) (B i j) := by ring
     rw [eq,hA,hB,←frect.principal_lift p r u i j,←frect.principal_lift p r v i j,hq] at close
     have small : ∀ t : ℕ, frect.principal_entry p r t i j<p*p
@@ -139,7 +139,7 @@ import cm.gluing_residue_labels
     intro k kk; set p := V.prime k with hp; set w := V.place k with hw; set Y := V.matrix_lift B.small r t k with hY
     set F := fun i => Y (B.marked i) with hF; have ok := valid k kk; rw [←hp,←hw] at ok
     have integral : cmat.is_val_int w r F := by intro i ii j jj; rw [hF,hY]; unfold SplitPrincipalPlaces.matrix_lift frect.square_lift cmat.nat_entry; exact cpadic_place.nat_le_one p w ok _
-    have hits : ∀ a : ℕ, S.move a t=V.inclusion_code B → cmat.principal r w ((1/(p : ℝ))^2) (cmat.mul r F (cmat.digit_matrix p r (V.label r a k)))
+    have hits : ∀ a : ℕ, S.move a t=V.inclusion_code B → cmat.principal r w ((1/(p : ℝ))²) (cmat.mul r F (cmat.digit_matrix p r (V.label r a k)))
       intro a ha i ii j jj; have h := laws.2 a t k kk (B.marked i) (bound i ii) j jj
       rw [ha,spec.2 k kk (B.marked i) (bound i ii) j jj,cmat.inclusion_marked r B.marked i j ii jj inj,←hw,←hp,←hY] at h
       set D := cmat.digit_matrix p r (V.label r a k) with hD; have row : cmat.mul r F D i j=cmat.mul r Y D (B.marked i) j := by rw [hF]; unfold cmat.mul; trivial

@@ -5,9 +5,9 @@ import cm.orbit_packing_majorant
   ∃ w, packing.factor C E w K ∧ ∀ x, C x → F x≤w x
 
 -> bframe.packing_cost (n N : ℕ) (W : Mat n n) (ε B : ℝ) : ℝ :=
-  (2*16^(8*N))*(1+|B*2^(10*N)*(fcoord.zoom (bframe.distortion n W) ε)^(8*N)|)
+  (2*16^(8N))*(1+|B*2^(10N)*(fcoord.zoom (bframe.distortion n W) ε)^(8N)|)
 
-+ bframe.orbit.scalar (n N d k : ℕ) (M ε : ℝ) (p : 0<ε) (size : n=d+(2*k+2)) (dim : n*n≤N)
++ bframe.orbit.scalar (n N d k : ℕ) (M ε : ℝ) (p : 0<ε) (size : n=d+(2k+2)) (dim : n*n≤N)
     (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (W : Mat n n) (w : cmat.det n W≠complex.zero)
     (C : α → Prop) (Y : α → ℕ → ℕ → ℂ) (X : α → α → ℕ → ℕ → ℂ)
     (unit : ∀ x, C x → ∀ S, bframe.member d k M S → cmat.is_indef_unitary n s (bframe.orbit n W (Y x) S))
@@ -15,7 +15,7 @@ import cm.orbit_packing_majorant
     (F : α → ℝ) (nn : ∀ x, C x → 0≤F x) (B : ℝ)
     (dec : ∀ x, C x → ∀ R : ℝ, 0≤R →
       (∀ S, bframe.member d k M S → R≤cmat.radius n (bframe.orbit n W (Y x) S)) →
-      F x*R^(10*N)≤B) :
+      F x*R^(10N)≤B) :
     packing.scalar C (fun x y => bframe.near d k M ε (X x y)) F (bframe.packing_cost n N W ε B)
   set r := fun x S => cmat.radius n (bframe.orbit n W (Y x) S) with hr
   have low : ∀ x, C x → ∀ S, bframe.member d k M S → 1≤r x S
@@ -33,7 +33,7 @@ import cm.orbit_packing_majorant
   have h := bframe.orbit.factor n N d k M ε p size dim s hs W w C S Y X mem (by intro x cx; exact unit x cx _ (mem x cx)) rel
   set D := fcoord.zoom (bframe.distortion n W) ε with hD
   have z : 1≤D := by rw [hD]; exact fcoord.zoom.low _ _ (bframe.distortion.nn n W) p
-  set A := B*2^(10*N)*D^(8*N) with hA
+  set A := B*2^(10N)*D^(8N) with hA
   have pos : 0<1+|A| := by linarith [abs_nonneg.real A]
   unfold bframe.packing_cost; rw [←hD,←hA]
   refine ⟨fun x => (1+|A|)*bframe.weight n N W ε (bframe.orbit n W (Y x) (S x)),packing.factor.mul _ _ _ _ (1+|A|) h pos,?_⟩
@@ -43,6 +43,6 @@ import cm.orbit_packing_majorant
   have b := packing.scale_decay N D _ _ B z u (nn x cx) e
   rw [←hA] at b
   have f : A≤1+|A| := by linarith [le_abs_self.real A]
-  have v := pow_nonneg.real (1/(D*r x (S x))) (8*N) (by linarith [one_div_pos.real (D*r x (S x)) (by nlinarith)])
+  have v := pow_nonneg.real (1/(D*r x (S x))) (8N) (by linarith [one_div_pos.real (D*r x (S x)) (by nlinarith)])
   have t := le_trans.real _ _ _ b (mul_le_mul_of_nonneg_right.real _ _ _ f v)
   rw [hr,hD] at t; exact t

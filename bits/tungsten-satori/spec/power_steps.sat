@@ -7,6 +7,6 @@ axiom neighbor (i : ℕ) : 1 < i → top i = previous i + 1
 + offset (a b : ℚ) (n : ℕ) : a^(n+2) + b = b + a^(n+1)*a := by auto
 + opposite (a k : ℕ) (m n : ℕ) (h : m+1 = n) : k*a^n = k*a^m*a := by auto
 + hinted (a k : ℝ) (i : ℕ) (h : 2 < i) : k*a^(top i) = a^(previous i)*k*a := by auto [neighbor]
-+ masked (a : ℚ) (n : ℕ) : (n : ℚ)^2*a^n = a^(n-1)*(n : ℚ)^2*a := by auto
++ masked (a : ℚ) (n : ℕ) : (n : ℚ)²a^n = a^(n-1)*(n : ℚ)²a := by auto
 + sum_weight (a : ℝ) (m n : ℕ) :
     ((m : ℝ) + (n : ℝ))*a^(m+n) = a*((m : ℝ) + (n : ℝ))*a^((m+n)-1) := by auto

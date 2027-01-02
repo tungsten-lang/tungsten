@@ -20,7 +20,7 @@ import frames.real_quadrature_mean
     (same : ∀ x, C x → f x≠complex.zero → (D x ↔ H x))
     (test : ∀ x y, C x → C y → E x y → complex.abs (complex.sub (f x) (f y))≤δ) :
     complex.abs (complex.sub ((packing.scaled u n F).sum f) ((packing.scaled v m G).sum f))≤
-      2*δ*((packing.scaled u n F).mass D+(packing.scaled v m G).mass H)
+      2δ*((packing.scaled u n F).mass D+(packing.scaled v m G).mass H)
   have eq : v=u := by have a := h.largest v Y l.base;have b := l.largest u X h.base;omega
   have p := (cast_le.real _ _).mpr h.reference;rw [cast_one.real] at p
   have r := le_of_lt.real _ _ (one_div_pos.real (u:ℝ) (by linarith))
@@ -40,7 +40,7 @@ import frames.real_quadrature_mean
     (f : α → ℂ) (same : ∀ x, C x → f x≠complex.zero → (D x ↔ H x)) (test : packing.uniform_test C E f) :
     ctends_to (fun t => complex.sub ((S t).sum f) ((R t).sum f)) complex.zero
   intro ε ep
-  set δ := ε/(4*M) with hd
+  set δ := ε/(4M) with hd
   have pos : 0<δ := by rw [hd];exact div_pos.real _ _ ep (by linarith)
   obtain ⟨k,g⟩ := test δ pos
   refine ⟨k,?_⟩;intro t ht
@@ -49,7 +49,7 @@ import frames.real_quadrature_mean
   have c := packing.windows.common C B D H (E t) u v n m X Y F G a b (sym t) f δ (by linarith) same (g t ht)
   rw [←e,←r] at c
   have z := mul_le_mul_of_nonneg_left.real _ _ δ (mass t) (by linarith)
-  have d : δ*(4*M)=ε := by rw [hd,mul_div_cancel.real _ _ (by linarith)]
+  have d : δ*(4M)=ε := by rw [hd,mul_div_cancel.real _ _ (by linarith)]
   have q : ∀ x, complex.sub x complex.zero=x := by intro x;ring
   rw [q];linarith
 

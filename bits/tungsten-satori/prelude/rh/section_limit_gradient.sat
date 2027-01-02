@@ -32,10 +32,10 @@ import rh.affine_step_inner_product
   have m := v W W w w l l z z
   rw [rc.diag U.B s.1.1 s.1.2.1] at m
   have t := jz.primal Z.F f p _ _ (fun k => jz.eval E (W k) (ez.quotient P E)) _ _ (u W w l z) m d (by intro k i;exact (h k i).1)
-  have r := jz.witness P E p Z U b w (a w-(U.B.len w)^2) ⟨W,l,z,t⟩
+  have r := jz.witness P E p Z U b w (a w-(U.B.len w)²) ⟨W,l,z,t⟩
   refine ⟨r.1,by linarith [r.2],?_⟩
   intro y j
-  have test : ∀ e : ℝ, 0<e → a y-U.X.deg y≤U.B.inner w y+3*e
+  have test : ∀ e : ℝ, 0<e → a y-U.X.deg y≤U.B.inner w y+3e
     intro e g
     obtain ⟨Y,q,y1,y2⟩ := jz.nearly P E p Z U b y j e g
     apply jz.dual Z.F f p hp _ _ _ _ _ _ e g (u Y y q y1) (v W Y w y l q z y1) y2 d

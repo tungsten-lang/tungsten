@@ -86,7 +86,7 @@ import dyadic.lower
 -- range. The deliberately loose bound need only be independent of n.
 -> dr.mix (a b : ℕ) : ℕ := 2*(a+b+1)
 
-+ dr.pair_bound (a b n x y : ℕ) (hn : 0 < n) (hx : x < 2^(a*n)) (hy : y < 2^(b*n)) :
++ dr.pair_bound (a b n x y : ℕ) (hn : 0 < n) (hx : x < 2^(a*n)) (hy : y < 2^(bn)) :
     db.pair x y < 2^(dr.mix a b*n)
   have l := pow_le_pow_right.nat 2 (a*n) ((a+b)*n) (by decide) (by rw [right_distrib.nat]; omega)
   have r := pow_le_pow_right.nat 2 (b*n) ((a+b)*n) (by decide) (by rw [right_distrib.nat]; omega)
@@ -112,8 +112,8 @@ import dyadic.lower
 -> dr.key_rate (d b : ℕ) : ℕ :=
   dr.mix (dr.mix (dr.end_rate b) (dr.end_rate b)) (dr.pack_rate (dr.mix b b) d)
 
-+ dr.end_bound (b n x : ℕ) (hn : 0 < n) (hz : db.fst x < 2^(b*n))
-    (ha : db.fst (db.snd x) < 2^(b*n)) (hi : db.snd (db.snd x) < 2^(b*n)) :
++ dr.end_bound (b n x : ℕ) (hn : 0 < n) (hz : db.fst x < 2^(bn))
+    (ha : db.fst (db.snd x) < 2^(bn)) (hi : db.snd (db.snd x) < 2^(bn)) :
     dr.end x < 2^(dr.end_rate b*n)
   exact dr.pair_bound b (dr.mix b b) n _ _ hn hz (dr.pair_bound b b n _ _ hn ha hi)
 

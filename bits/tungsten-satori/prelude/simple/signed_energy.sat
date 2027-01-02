@@ -9,10 +9,10 @@ import simple.signed_strict
     (p : ∀ i < n, ∀ j < n, finite_l2.dot n (P i) (P j) = fsw.form k n A w (B i) (B j))
     (q : ∀ i < n, ∀ j < n, finite_l2.dot n (Q i) (Q j) = fsw.form k n B w (B i) (B j))
     (v : ℕ → ℝ) :
-    2*c*fse.diagonal n w (finite_l2.transform n (fsw.tests k A B) v) =
+    2c*fse.diagonal n w (finite_l2.transform n (fsw.tests k A B) v) =
       2*fse.product n P Q v+
-        c*((finite_l2.dot n v (fun i => finite_l2.dot k (B i) (B i)))^2+fse.value n v (fsw.squared k B))
-  have a : ∀ T : ℕ → ℝ, (finite_l2.dot n v T)^2 = fse.value n v (fun i j => T i*T j)
+        c*((finite_l2.dot n v (fun i => finite_l2.dot k (B i) (B i)))²+fse.value n v (fsw.squared k B))
+  have a : ∀ T : ℕ → ℝ, (finite_l2.dot n v T)² = fse.value n v (fun i j => T i*T j)
     intro T; unfold finite_l2.dot; unfold fse.value; rw [pow_two.real,←sum_mul_const.real]
     apply sum_below.congr; intro i hi
     rw [←sum_const_mul.real,←sum_const_mul.real]; apply sum_below.congr; intro j hj; ring
@@ -20,7 +20,7 @@ import simple.signed_strict
   unfold fse.value; simp only [←sum_const_mul.real,←sum_add.real]
   apply sum_below.congr; intro i hi
   apply sum_below.congr; intro j hj
-  have t : 2*c*(∑ l < n, w l*fsw.tests k A B i l*fsw.tests k A B j l) =
+  have t : 2c*(∑ l < n, w l*fsw.tests k A B i l*fsw.tests k A B j l) =
       2*fse.gram n P i j*fse.gram n Q i j+
         c*(finite_l2.dot k (B i) (B i)*finite_l2.dot k (B j) (B j)+fsw.squared k B i j)
     unfold fse.gram; unfold fsw.squared

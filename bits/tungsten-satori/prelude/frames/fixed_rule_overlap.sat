@@ -35,7 +35,7 @@ import frames.integrable_cutoff
     (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
     (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
     (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
-    (B : Prop) (m x : ℕ) (hx : x<n*m) (s : ℕ) (hs : s<N)
+    (B : Prop) (m x : ℕ) (hx : x<nm) (s : ℕ) (hs : s<N)
     (σ π : ℕ → ℕ) (bound : ∀ j<n, σ j<n) (back : ∀ j<n, π j<n)
     (right : ∀ j<n, σ (π j)=j)
     (A : ℕ → α) (lift : ∀ j<n, O (σ j) s j (A j) ∧ H (A j))

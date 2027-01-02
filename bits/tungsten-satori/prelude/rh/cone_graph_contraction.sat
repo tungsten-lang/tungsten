@@ -9,7 +9,7 @@ import rh.parabolic_stage_limit
     nz.short K B (nz.graph K B R)
   intro x y v w f g;apply tx.erase _ _ 4;intro e p
   obtain ⟨a,u,h,i,j⟩ := f e p;obtain ⟨d,z,l,m,n⟩ := g e p
-  have t : B.dist a d≤B.dist x y+2*e
+  have t : B.dist a d≤B.dist x y+2e
     linarith [tx.triangle B b a x d,tx.triangle B b x y d,zx.reverse B b x a]
   linarith [tx.triangle K k v u w,tx.triangle K k u z w,zx.reverse K k w z,s a d u z h l]
 

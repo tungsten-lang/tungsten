@@ -4,8 +4,8 @@
 -- is at the interior vertex. Its sign is that of 4ac-b^2.
 import quadratic_minimum
 
--> qm.middle (a b c : ℝ) : ℝ := 4*a+3*b+2*c
--> qm.det (a b c : ℝ) : ℝ := 4*a*c-b*b
+-> qm.middle (a b c : ℝ) : ℝ := 4a+3b+2c
+-> qm.det (a b c : ℝ) : ℝ := 4a*c-b*b
 
 + qm.coordinates (a b c y : ℝ) :
     qm.value a b c y = qm.value a b c 1*(2-y)*(2-y) +
@@ -13,7 +13,7 @@ import quadratic_minimum
   unfold qm.value; unfold qm.middle; ring
 
 + qm.square (a b c y : ℝ) :
-    4*a*qm.value a b c y = (2*a*y+b)*(2*a*y+b) + qm.det a b c
+    4a*qm.value a b c y = (2a*y+b)*(2a*y+b) + qm.det a b c
   unfold qm.value; unfold qm.det; ring
 
 + qm.interior (a b c : ℝ) (l : 0 ≤ qm.value a b c 1) (h : 0 ≤ qm.value a b c 2)
@@ -34,9 +34,9 @@ import quadratic_minimum
     · right
       obtain ⟨pos,i,j⟩ := qm.interior a b c l h (by linarith)
       obtain ⟨lo,hi,k⟩ := qm.vertex a b c 1 2 pos i j
-      have e : 2*a*((0-b)/(2*a))+b = 0
-        have z := mul_div_cancel.real (0-b) (2*a) (by linarith); nlinarith
-      have u := mul_nonneg.real (4*a) _ (by linarith) (p _ lo hi)
+      have e : 2a*((0-b)/(2a))+b = 0
+        have z := mul_div_cancel.real (0-b) (2a) (by linarith); nlinarith
+      have u := mul_nonneg.real (4a) _ (by linarith) (p _ lo hi)
       rw [qm.square,e] at u; linarith
   · intro p y lo hi
     obtain ⟨l,h,q⟩ := p
@@ -50,7 +50,7 @@ import quadratic_minimum
     · obtain e | f := q
       · exfalso; exact m e
       · have pos := (qm.interior a b c l h (by linarith)).1
-        have w : 0 ≤ (2*a*y+b)*(2*a*y+b) := by nlinarith
+        have w : 0 ≤ (2a*y+b)*(2a*y+b) := by nlinarith
         by_contra bad
-        have t := mul_pos.real (4*a) (0-qm.value a b c y) (by linarith) (by linarith)
+        have t := mul_pos.real (4a) (0-qm.value a b c y) (by linarith) (by linarith)
         have s := qm.square a b c y; nlinarith

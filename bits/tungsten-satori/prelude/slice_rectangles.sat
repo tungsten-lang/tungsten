@@ -39,7 +39,7 @@ import dyadic.size
 
 + sl.rectangular (m h l : ℕ) : sl.Regular (sl.rect m h l) (sl.first l) (sl.last h l)
   refine ⟨?_,?_,?_,?_,sl.energy m h l⟩
-  · intro k hk; exact (ds.split (m*h) l k hk).1
+  · intro k hk; exact (ds.split (mh) l k hk).1
   · intro k hk; obtain ⟨p,q⟩ := ds.split (m*h) l k hk
     change k/l/h*l+k%l < m*l
     rw [mul_comm.nat (k/l/h) l]; exact dr.join_lt _ _ _ _ (ds.split m h _ p).1 q

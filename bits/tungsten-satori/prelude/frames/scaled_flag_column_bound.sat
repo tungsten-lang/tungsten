@@ -15,10 +15,10 @@ import frames.extended_basis_size
   rw [if_neg a,if_neg (by omega),sub]; exact col (r-d) (by omega)
 
 + bframe.scale.reserve (m n : ℕ) (B M x : ℝ) (big : 1≤B) (dim : (n:ℝ)≤B)
-    (cut : M≤B^2) (nn : 0≤x) :
-    (n:ℝ)^3*M*(B^(2*m)*x)≤B^(2*m+5)*x
+    (cut : M≤B²) (nn : 0≤x) :
+    (n:ℝ)^3*M*(B^(2m)*x)≤B^(2m+5)*x
   have t := mul_le_mul_of_nonneg_right.real _ _ _ (pow_le_pow_left.real (n:ℝ) B 3 (cast_nonneg.real n) dim) (pow_nonneg.real B 2 (by linarith))
   have u := mul_le_mul_of_nonneg_left.real _ _ _ cut (pow_nonneg.real (n:ℝ) 3 (cast_nonneg.real n))
-  have a : (n:ℝ)^3*M≤B^3*B^2 := by linarith
-  have e := mul_le_mul_of_nonneg_right.real _ _ _ a (mul_nonneg.real _ _ (pow_nonneg.real B (2*m) (by linarith)) nn)
+  have a : (n:ℝ)³M≤B³*B² := by linarith
+  have e := mul_le_mul_of_nonneg_right.real _ _ _ a (mul_nonneg.real _ _ (pow_nonneg.real B (2m) (by linarith)) nn)
   rw [pow_add.real]; nlinarith

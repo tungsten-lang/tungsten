@@ -205,7 +205,7 @@ import cm.cm_exact_equivariance
     (hAs : ∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, A e b F k y = complex.mul (cshv.sg (complex.of_real (p : ℝ)) complex.one b) (cmko.hk (D e) 1 (fun _ => csof.mt p n b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y))
     (Gc Γ Kl : α → Prop) (one : α) (mul : α → α → α) (inv : α → α) (hG : cspa.grp Gc one mul inv)
     (hΓ : cspa.sub Gc Γ one mul inv) (hKl : cspa.sub Gc Kl one mul inv) (r : ℕ → α) (hcl : cspa.classes Gc Γ Kl mul (C e) r)
-    (Dl : ℕ) (hdeep : 2 * n < Dl * Dl * Dl) (hautl : ∀ k < C e, cxeq.weight_list N0 d s n Dl (R e k) (aut e k))
+    (Dl : ℕ) (hdeep : 2n < Dl * Dl * Dl) (hautl : ∀ k < C e, cxeq.weight_list N0 d s n Dl (R e k) (aut e k))
     (x : ℕ → α) (hx : ∀ b < K, Gc (x b)) (g β : ℕ → ℕ → α) (hg : ∀ b < K, cspa.dreps Gc Kl mul inv (x b) (csof.mt p n b) (g b))
     (hβ : ∀ b < K, cspa.dreps Gc Kl mul inv (inv (x b)) (csof.mt p n b) (β b)) (ε : ℕ → ℕ → ℕ → α)
     (hdec : ∀ b < K, ∀ k < C e, ∀ t < csof.mt p n b, σs b k t < C e ∧ Γ (ε b k t) ∧ ∃ w3 : α, Kl w3 ∧ mul (r k) (β b t) = mul (mul (ε b k t) (r (σs b k t))) w3)
@@ -410,7 +410,7 @@ import cm.cm_exact_equivariance
     (∀ i < K, ∀ l < C (e + 1), ∀ t < csof.mt p N i, Wt i l t = schur.weyl_rep_fam (euler_totient (cm_N1 N0 s)) (fun _ => N) κ (fun _ => 0) (ckgp.emb_fam d (cm_N1 N0 s) (cmat.map complex.conj (εt i l t)))) ∧
     (∀ b < K, ∀ F : ℕ → ℕ → ℂ, ∀ k < C e, ∀ y < D e, A e b F k y = complex.mul (cshv.sg (complex.of_real (p : ℝ)) complex.one b) (cmko.hk (D e) 1 (fun _ => csof.mt p n b) (fun _ => complex.one) (fun _ => σs b) (fun _ => Ws b) F k y)) ∧
     cspa.grp Gc one mul inv ∧ cspa.sub Gc Γ one mul inv ∧ cspa.sub Gc Kl one mul inv ∧ cspa.classes Gc Γ Kl mul (C e) r ∧
-    2 * n < Dl * Dl * Dl ∧ (∀ k < C e, cxeq.weight_list N0 d s n Dl (R e k) (aut e k)) ∧
+    2n < Dl * Dl * Dl ∧ (∀ k < C e, cxeq.weight_list N0 d s n Dl (R e k) (aut e k)) ∧
     (∀ b < K, Gc (x b)) ∧ (∀ b < K, cspa.dreps Gc Kl mul inv (x b) (csof.mt p n b) (g b)) ∧ (∀ b < K, cspa.dreps Gc Kl mul inv (inv (x b)) (csof.mt p n b) (β b)) ∧
     (∀ b < K, ∀ k < C e, ∀ t < csof.mt p n b, σs b k t < C e ∧ Γ (ε b k t) ∧ ∃ w3 : α, Kl w3 ∧ mul (r k) (β b t) = mul (mul (ε b k t) (r (σs b k t))) w3) ∧
     (∀ b < K, ∀ k < C e, ∀ t < csof.mt p n b, ∀ y < D e, ∀ z < D e, Ws b k t y z = ρ (ε b k t) y z) ∧

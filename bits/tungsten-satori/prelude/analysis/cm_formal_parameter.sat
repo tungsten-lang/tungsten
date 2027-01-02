@@ -244,7 +244,7 @@ import analysis.cm_log_theta
     v (complex.sub (cpow_nat (complex.add a b) p) (complex.add (cpow_nat a p) (cpow_nat b p))) < 1
   have hR := cfp2.ring p v hv
   have hd := scr.prime_dvd_add_pow_prime_pow (fun c => v c ≤ 1) complex.zero complex.one complex.add complex.neg complex.mul hR p hv.1 a b ha hb 1
-  have e1 : p ^ 1 = p := by ring
+  have e1 : p¹ = p := by ring
   rw [e1, cfp2.scr_nat, cfp2.scr_pow, cfp2.scr_pow, cfp2.scr_pow] at hd
   obtain ⟨c, hc, hce⟩ := hd
   have hs : scr.sub complex.add complex.neg (cpow_nat (complex.add a b) p) (complex.add (cpow_nat a p) (cpow_nat b p))
@@ -580,7 +580,7 @@ import analysis.cm_log_theta
     have hdv := cfp2.nat_dvd p v hv (t * t + t + (d + 1) / 4) hprod
     obtain ⟨k, hk⟩ := (dvd.iff_exists p (t * t + t + (d + 1) / 4) (by omega)).mp hdv
     refine ⟨2 * t + 1, ?_⟩
-    apply (dvd.iff_exists p ((2 * t + 1) * (2 * t + 1) + d) (by omega)).mpr
+    apply (dvd.iff_exists p ((2t + 1) * (2t + 1) + d) (by omega)).mpr
     refine ⟨4 * k, ?_⟩
     nlinarith
 
@@ -622,7 +622,7 @@ import analysis.cm_log_theta
 
 -- At a prime that does not split, α^(p²) ≡ α for α ∈ 𝒪_K.
 + cfp2.inert_q (d : ℕ) (hd4 : d % 4 = 3) (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (hns : ¬ cm_ksplit d p)
-    (al : ℂ) (hal : quad_int d al) : v (complex.sub (cpow_nat al (p ^ 2)) al) < 1
+    (al : ℂ) (hal : quad_int d al) : v (complex.sub (cpow_nat al (p²)) al) < 1
   have hcal := quad_int.conj_closed d al hal
   have h1 := cfp2.inert_conj d hd4 p v hv hns al hal
   have h2 := cfp2.inert_conj d hd4 p v hv hns (complex.conj al) hcal
@@ -631,7 +631,7 @@ import analysis.cm_log_theta
   have hv1 : v (cpow_nat al p) ≤ 1 := sfe.v_pow_le p v hv al hv0 p
   have hv2 : v (complex.conj al) ≤ 1 := cpn.quad_int_le_one d hd4 p v hv (complex.conj al) hcal
   have h3 := cfp2.pow_sub_le p v hv (cpow_nat al p) (complex.conj al) hv1 hv2 p
-  have e : cpow_nat al (p ^ 2) = cpow_nat (cpow_nat al p) p := by rw [pow_two.nat, cpow_nat.mul]
+  have e : cpow_nat al (p²) = cpow_nat (cpow_nat al p) p := by rw [pow_two.nat, cpow_nat.mul]
   rw [e]
   exact cfp2.v_sub_lt p v hv (cpow_nat (cpow_nat al p) p) (cpow_nat (complex.conj al) p) al 1 (by linarith) h2
 
@@ -751,7 +751,7 @@ import analysis.cm_log_theta
   have hu := cfp2.irep_unit d hdp hd4 p v hv hns hpd i hi
   refine ⟨by linarith, ?_⟩
   apply cfp2.unit_root p v hv (cfp2.irep d p i) hu (p * p - 1)
-  have e : p * p - 1 + 1 = p ^ 2
+  have e : p * p - 1 + 1 = p²
     rw [pow_two.nat]
     omega
   rw [e]

@@ -10,17 +10,17 @@ import finite.sign_border_rank
   have l : 14-1 = 13 := by decide
   rw [l] at z a
   let H := fun j i => walsh.row 4 (U i) (V j)
-  have s : ∀ j < 14, ∀ i < 14, (H j i)^2 = 1
+  have s : ∀ j < 14, ∀ i < 14, (H j i)² = 1
     intro j hj i hi; rw [H_def]; exact sws.square 4 _ _
   have b : ∀ i < 14, H 13 i = 1
     intro i hi; rw [H_def,z]; exact (wbr.axes 4 (U i)).2
   have e : ∀ i < 14, ∀ j < 14, i ≠ j → finite_l2.dot 5 (X i) (Y j) = H j i
     intro i hi j hj g; rw [H_def]; exact t i hi j hj g
-  have c : (2:ℝ)^4 = 16 := by decide
+  have c : (2:ℝ)⁴ = 16 := by decide
   apply fpc.no_five H X Y s b e a
   · intro Q q; rw [H_def,←c]
-    exact forr.energy 14 (2^4) (2^4) (walsh.row 4) _ (walsh.orthogonal 4) U V u v Q q
-  · have g := forr.restrict 14 (2^4) (2^4) 14 (walsh.row 4) _ (walsh.orthogonal 4) U V u v fpc.ones
+    exact forr.energy 14 (2⁴) (2⁴) (walsh.row 4) _ (walsh.orthogonal 4) U V u v Q q
+  · have g := forr.restrict 14 (2⁴) (2⁴) 14 (walsh.row 4) _ (walsh.orthogonal 4) U V u v fpc.ones
     have p : finite_l2.dot 14 fpc.ones fpc.ones = 14
       have y : ((14:ℕ):ℝ) = 14 := by decide
       rw [←y]; exact fpc.length 14

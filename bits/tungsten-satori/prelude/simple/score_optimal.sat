@@ -30,7 +30,7 @@ import simple.pairing_minimum
   · exact ⟨by intro t; exact g (by linarith),d⟩
   · exact ⟨g,by intro t; linarith [d t]⟩
 
-+ sfm.triangular_range (k n : ℕ) (l : 4 ≤ k) (y : 2*n = k*(k+1))
++ sfm.triangular_range (k n : ℕ) (l : 4 ≤ k) (y : 2n = k*(k+1))
     (x z : ℝ) (p : x ≠ 0 ∨ z ≠ 0) : sfm.realizes k n x z ↔ x = z ∧ sqf.exists_at k
   obtain u | u := p
   · exact sfm.triangular_frame k n l y x z u
@@ -40,8 +40,8 @@ import simple.pairing_minimum
     · intro t; exact sfm.interchange k n z x ((sfm.triangular_frame k n l y z x u).mpr ⟨t.1.symm,t.2⟩)
 
 + sfm.extra (k n : ℕ) (a : 4 ≤ k) (x z : ℝ) (p : x ≠ 0 ∨ z ≠ 0)
-    (f : sfm.realizes k n x z) (g : x ≠ z ∨ ¬sqf.exists_at k) : k*(k+1)+2 ≤ 2*n
-  have l : k*(k+1) ≤ 2*n
+    (f : sfm.realizes k n x z) (g : x ≠ z ∨ ¬sqf.exists_at k) : k*(k+1)+2 ≤ 2n
+  have l : k*(k+1) ≤ 2n
     obtain u | u := p
     · obtain ⟨U,V,A,B,C,D,h⟩ := f
       exact sfm.simple_rank x z u k n (by omega) U V A B C D h

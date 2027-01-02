@@ -16,7 +16,7 @@ import dyadic.chord_shifted
 + xyt.singular : xy.check xyt.eight (xy.overhead 8) ∧ ¬xy.test xyt.eight
   decide
 
-+ xyt.power : (433:ℝ)^19 < 27^35 ∧ 27^35 ≤ (434:ℝ)^19
++ xyt.power : (433:ℝ)¹⁹ < 27³⁵ ∧ 27³⁵ ≤ (434:ℝ)¹⁹
   decide
 
 + xyt.under : ¬xy.test (xy.Plan.mk 27 xy.whole xy.whole 432 19 35)

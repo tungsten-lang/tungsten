@@ -1292,14 +1292,14 @@ private theorem csl_rpow_mono (a b : ℝ) (ha : 0 ≤ a) (hab : a ≤ b) (n : �
     (hpivot_zero : ∀ m g, (∀ σ, inGT m σ → ¬kernNz (mulG σ g)) → pivotMod m g = 0)
     (hpivot_step : ∀ m g, ∀ B : α → ℝ, m < ϱ →
       (∀ σ, inGT m σ → floorWt (m + 1) (mulG σ g) * upperNorm (m + 1) (mulG σ g) ^ 2 ≤ B σ) →
-      pivotMod m g ^ 2 ≤ (Λ ^ (10000 * n) / floorWt m g) * avgFloor m B)
+      pivotMod m g ^ 2 ≤ (Λ ^ (10000n) / floorWt m g) * avgFloor m B)
     (g : α)
     (hc : ∀ σ, inGT l σ → kernNz (mulG σ g) →
       ∃ a : ℕ, a < ϱ ∧ l ≤ a ∧ floorVol a (mulG σ g) ≤ ε) :
     pivotMod l g ^ 2 ≤
-      ε ^ s * (Λ ^ (10000 * n)) ^ (ϱ - l) * (wSqSum l g / floorWt l g) := by
-  set C : ℝ := Λ ^ (10000 * n) with hC_def
-  have hC_ge : 1 ≤ C := by rw [hC_def]; exact csl_rpow_ge_one Λ hΛ_ge (10000 * n)
+      ε ^ s * (Λ ^ (10000n)) ^ (ϱ - l) * (wSqSum l g / floorWt l g) := by
+  set C : ℝ := Λ ^ (10000n) with hC_def
+  have hC_ge : 1 ≤ C := by rw [hC_def]; exact csl_rpow_ge_one Λ hΛ_ge (10000n)
   have hεs_nn : 0 ≤ ε ^ s := csl_rpow_nonneg ε hε_nn s
   have H : ∀ i : ℕ, ∀ m : ℕ, ∀ x : α,
       ϱ - m = i →

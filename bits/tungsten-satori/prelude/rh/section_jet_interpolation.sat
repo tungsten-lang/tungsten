@@ -16,7 +16,7 @@ import rh.section_jet_deficit_bound
 + dz.replace (R : ℕ) (I P F O : ℕ → ℕ → ℝ) (a r x : ℝ)
     (b : cz.limit (cz.deficit r (F 0)) x) (h : dz.divide R F O)
     (t : ∀ k : ℕ, I 0 k=(k:ℝ)*r)
-    (s : ∀ k, dz.delay (2*R) k (dz.missing I F k) (dz.missing P O k) (I 0 k-F 0 k))
+    (s : ∀ k, dz.delay (2R) k (dz.missing I F k) (dz.missing P O k) (I 0 k-F 0 k))
     (l : cz.slope (dz.weight R I P) a) :
     cz.slope (fun k => ∑ i<k, cz.gain R F i) a
   obtain ⟨N,d⟩ := b 1 (by linarith)

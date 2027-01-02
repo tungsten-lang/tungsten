@@ -21,5 +21,5 @@ import rh.gaussian_window_periods
 
 + gi.sheet_uniform.mass (V : FiniteDraw (ℕ → GaussInt)) (n τ g : ℕ) (s : ℝ)
     (p : 0<s) (h : gi.sheet_uniform V n τ g) :
-    gi.digit_entropy V n τ g=(g:ℝ)*darboux.integral s (10*s) (fun t => mellin.windows 5 n (t/s)*(1/t))
+    gi.digit_entropy V n τ g=(g:ℝ)*darboux.integral s (10s) (fun t => mellin.windows 5 n (t/s)*(1/t))
   rw [gi.sheet_uniform.entropy V n τ g h,gi.sheet.mass n g s p]

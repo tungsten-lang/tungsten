@@ -85,7 +85,7 @@ first = Session.new(".")
 second = Session.new(".")
 first.quiet = true
 second.quiet = true
-first.run_source("-> sample (n : ℕ) : ℕ := n+1\n-> mirror (n : ℕ) : ℕ := 2*n\n")
+first.run_source("-> sample (n : ℕ) : ℕ := n+1\n-> mirror (n : ℕ) : ℕ := 2n\n")
 second.run_source("-> sample (n : ℕ) : ℕ := n+3\n")
 first.run_source("+ values : sample 5=6 ∧ mirror 5=10 := by decide\n+ repeat : sample (2+3)=6 := by decide\n")
 second.run_source("+ distinct : sample 5=8 := by decide\n+ wrong : sample 5=6 := by decide\n")
@@ -99,7 +99,7 @@ if !tm_eq(KEvalRef.new(first.k).eval(at_five), mk_nat(6))
   raise "a neutral application lost its input"
 # Check repeated literal calls against substitution, including inputs outside
 # the cache range, different definitions, signed fractions and a neutral input.
-first.run_source("-> weigh (x y : ℕ) : ℕ := 3*x+y\n-> flip (x y : ℕ) : ℕ := x+3*y\n")
+first.run_source("-> weigh (x y : ℕ) : ℕ := 3x+y\n-> flip (x y : ℕ) : ℕ := x+3y\n")
 first.run_source("-> half (x y : ℕ) : ℚ := ((x : ℚ) - (y : ℚ))/2\n")
 first.run_source("+ order : weigh 1 2=5 ∧ weigh 2 1=7 ∧ flip 1 2=7 ∧ weigh 1 2=5 := by decide\n")
 first.run_source("+ edges : weigh 1 0=3 ∧ weigh 0 65536=65536 ∧ weigh 0 0=0 ∧ weigh 4294967296 0=12884901888 := by decide\n")

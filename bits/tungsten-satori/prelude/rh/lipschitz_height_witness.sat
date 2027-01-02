@@ -29,9 +29,9 @@ structure HeightSpace α :=
 
 + height.move (X : HeightSpace α) (L : ℝ) (b : α → ℝ) (p : α) (r D : ℝ)
     (nn : 0≤L) (lip : height.lip X L b) (h : height.near X p r D) :
-    height.moved X L b p (D+2*L*r-b p)
+    height.moved X L b p (D+2L*r-b p)
   intro ε pos
-  obtain ⟨u,c,w,v⟩ := h (2*L) (by linarith) ε pos
+  obtain ⟨u,c,w,v⟩ := h (2L) (by linarith) ε pos
   exact ⟨u,c,w,by linarith [lip u p]⟩
 
 + height.join (X : HeightSpace α) (valid : X.valid) (L : ℝ) (b : α → ℝ)
@@ -58,7 +58,7 @@ structure HeightSpace α :=
     (nn : 0≤L) (lip : height.lip X L b) (sym : ∀ x y, X.dist x y=X.dist y x)
     (pen : height.pencil X L b) (p q o : α) (r s A B : ℝ)
     (hp : height.near X p r A) (hq : height.near X q s B) (free : height.near X o 0 0) :
-    b p+b q+b o-b (X.join (X.join p q) o)≤A+B+2*L*(r+s)
+    b p+b q+b o-b (X.join (X.join p q) o)≤A+B+2L*(r+s)
   have a := height.move X L b p r A nn lip hp
   have k := height.move X L b q s B nn lip hq
   have c := height.move X L b o 0 0 nn lip free

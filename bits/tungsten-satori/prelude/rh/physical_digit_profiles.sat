@@ -44,7 +44,7 @@ import rh.period_inner_addition
   intro j hj x;have m := stair.level.le n s x
   unfold fm.window;rw [if_neg (by omega)]
 
-+ fm.window.band (p n : ℕ) (a s : ℝ) (pa : 0<a) (l : a≤s) (r : 10*s≤(p:ℝ)*a) :
++ fm.window.band (p n : ℕ) (a s : ℝ) (pa : 0<a) (l : a≤s) (r : 10s≤(p:ℝ)*a) :
     fm.band p a (fm.window n s)
   intro j x t
   have ps : 0<s := by linarith

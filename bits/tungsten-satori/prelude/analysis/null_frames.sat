@@ -812,7 +812,7 @@ structure congruence_choice := (source_entries : ℕ → Prop) (source_pairing :
   have e1 : ∀ form : ℕ, nfr.weight p pr S c t h e s 1 form = (if S e ∧ pr e s = t then (1 : ℝ) else 0) * (if congruence_choice.imposes (c e s) h 1 form then (1 : ℝ) else 0)
     intro form
     have ew : nfr.weight p pr S c t h e s 1 form = (if S e ∧ pr e s = t ∧ congruence_choice.imposes (c e s) h 1 form then 1 / (p : ℝ) ^ 0 else 0) := by rfl
-    have e10 : 1 / (p : ℝ) ^ 0 = 1
+    have e10 : 1 / (p : ℝ)⁰ = 1
       rw [pow_zero.real]
       norm_num
     rw [ew, e10]

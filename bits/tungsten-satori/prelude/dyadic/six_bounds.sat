@@ -8,7 +8,7 @@ import dyadic.radix_bounds
 
 + cw6.times3 : dwg.sound (dwg.Cap.mk 13 26 55)
   apply dwg.shrink 13 26 55 434 (by decide)
-  exact db.six_cap (cw6.Plan.mk 7 10790 6030 2010 2010 10 365 365 (2^10341) (2^8090) 23870) 5642 11284 (by decide)
+  exact db.six_cap (cw6.Plan.mk 7 10790 6030 2010 2010 10 365 365 (2^10341) (2⁸⁰⁹⁰) 23870) 5642 11284 (by decide)
 
 + cw6.times4 : dwg.sound (dwg.Cap.mk 5 15 26)
   apply dwg.shrink 5 15 26 1470 (by decide)
@@ -16,19 +16,19 @@ import dyadic.radix_bounds
 
 + cw6.times5 : dwg.sound (dwg.Cap.mk 16 64 99)
   apply dwg.shrink 16 64 99 312 (by decide)
-  exact db.six_cap (cw6.Plan.mk 10 11221 7515 1503 1503 0 350 350 (2^9364) (2^7161) 30888) 4992 19968 (by decide)
+  exact db.six_cap (cw6.Plan.mk 10 11221 7515 1503 1503 0 350 350 (2⁹³⁶⁴) (2⁷¹⁶¹) 30888) 4992 19968 (by decide)
 
 + cw6.times8 : dwg.sound (dwg.Cap.mk 13 91 119)
   apply dwg.shrink 13 91 119 401 (by decide)
-  exact db.six_cap (cw6.Plan.mk 13 14864 11272 1409 1409 0 387 387 (2^10370) (2^7739) 47719) 5213 36491 (by decide)
+  exact db.six_cap (cw6.Plan.mk 13 14864 11272 1409 1409 0 387 387 (2^10370) (2⁷⁷³⁹) 47719) 5213 36491 (by decide)
 
 + cw6.times16 : dwg.sound (dwg.Cap.mk 8 120 137)
   apply dwg.shrink 8 120 137 418 (by decide)
-  exact db.six_cap (cw6.Plan.mk 22 13978 12000 750 750 0 239 239 (2^6830) (2^4907) 57266) 3344 50160 (by decide)
+  exact db.six_cap (cw6.Plan.mk 22 13978 12000 750 750 0 239 239 (2⁶⁸³⁰) (2⁴⁹⁰⁷) 57266) 3344 50160 (by decide)
 
 + cw6.times32 : dwg.sound (dwg.Cap.mk 9 279 298)
   apply dwg.shrink 9 279 298 250 (by decide)
-  exact db.six_cap (cw6.Plan.mk 41 14574 13440 420 420 0 147 147 (2^4592) (2^3187) 74500) 2250 69750 (by decide)
+  exact db.six_cap (cw6.Plan.mk 41 14574 13440 420 420 0 147 147 (2⁴⁵⁹²) (2³¹⁸⁷) 74500) 2250 69750 (by decide)
 
 -> db.six_bounds : list dwg.Cap :=
   [dwg.Cap.mk 18 0 43, dwg.Cap.mk 22 11 62, dwg.Cap.mk 40 40 131, dwg.Cap.mk 13 26 55, dwg.Cap.mk 5 15 26, dwg.Cap.mk 16 64 99, dwg.Cap.mk 13 91 119, dwg.Cap.mk 8 120 137, dwg.Cap.mk 9 279 298]

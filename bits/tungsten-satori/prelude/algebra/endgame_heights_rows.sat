@@ -642,7 +642,7 @@ def ehr.is_spread
     (hspread : ehr.is_spread dimW dimV dimF dimComap η) :
     ∃ k : ℕ, ∃ T : α, Reachable k T ∧
       ((k : ℝ) * (dimV : ℝ) ≤ 5 * (dimW : ℝ) * log (1 + 1 / η)) ∧
-      ((1 - 4 * η) * (dimW : ℝ) ≤ (dimF T : ℝ)) := by
+      ((1 - 4η) * (dimW : ℝ) ≤ (dimF T : ℝ)) := by
   by_cases hW0 : dimW = 0
   · refine ⟨0, bot, hbot_reach, ?_, ?_⟩
     · rw [hW0]
@@ -658,9 +658,9 @@ def ehr.is_spread
       linarith
     set W : ℝ := (dimW : ℝ) with hW_def
     set V : ℝ := (dimV : ℝ) with hV_def
-    set B : ℝ := 5 * W * log (1 + 1 / η) with hB_def
+    set B : ℝ := 5W * log (1 + 1 / η) with hB_def
     -- Potential function `ψ(d) = 5 * W * log (1 + (W - d) / (W * η))`:
-    let psi : ℝ → ℝ := fun d => 5 * W * log (1 + (W - d) / (W * η))
+    let psi : ℝ → ℝ := fun d => 5W * log (1 + (W - d) / (W * η))
     have hpsi_nonneg : ∀ d : ℝ, d ≤ W → 0 ≤ psi d := by
       intro d hd
       rw [psi_def]
@@ -679,14 +679,14 @@ def ehr.is_spread
         (k : ℝ) * V + psi (dimF F : ℝ) ≤ B →
         ∃ k' : ℕ, ∃ T : α, Reachable k' T ∧
           (k' : ℝ) * V ≤ B ∧
-          (1 - 4 * η) * W ≤ (dimF T : ℝ) := by
+          (1 - 4η) * W ≤ (dimF T : ℝ) := by
       apply ehr_nat_ind (fun rem => ∀ k : ℕ, ∀ F : α,
         dimW - dimF F ≤ rem →
         Reachable k F →
         (k : ℝ) * V + psi (dimF F : ℝ) ≤ B →
         ∃ k' : ℕ, ∃ T : α, Reachable k' T ∧
           (k' : ℝ) * V ≤ B ∧
-          (1 - 4 * η) * W ≤ (dimF T : ℝ))
+          (1 - 4η) * W ≤ (dimF T : ℝ))
       · intro k F hrem hreach hinv
         have hFW : dimF F = dimW := by
           have hle := hdim_le F
@@ -697,14 +697,14 @@ def ehr.is_spread
         · rw [hFW, ← hW_def]
           nlinarith
       · intro rem ih k F hrem hreach hinv
-        by_cases hdone : (1 - 4 * η) * W ≤ (dimF F : ℝ)
+        by_cases hdone : (1 - 4η) * W ≤ (dimF F : ℝ)
         · refine ⟨k, F, hreach, ?_, hdone⟩
           have hFle : (dimF F : ℝ) ≤ W := by
             have h1 := hdim_le F
             omega
           have hp := hpsi_nonneg (dimF F : ℝ) hFle
           linarith
-        · have hlt : (dimF F : ℝ) < (1 - 4 * η) * W := by linarith
+        · have hlt : (dimF F : ℝ) < (1 - 4η) * W := by linarith
           obtain ⟨s, hs⟩ := hspread F
           set F1 := addSpan F s with hF1_def
           have hstep := hdim_step F s
@@ -719,7 +719,7 @@ def ehr.is_spread
           have hdW_mul : (d / W) * W = d := mul_div_cancel.real d W (by linarith)
           set R : ℝ := (W - d) / W with hR_def
           have hRW : R * W = W - d := by rw [hR_def]; exact mul_div_cancel.real (W - d) W (by linarith)
-          have hR_gt : 4 * η < R := by nlinarith
+          have hR_gt : 4η < R := by nlinarith
           have h1dW : (1 + d / W) / 2 = 1 - R / 2 := by nlinarith
           -- Dimension increment `Δ = d1 - d = V - c ≥ (R / 2 - η) * V > 0`:
           set Δ : ℝ := d1 - d with hΔ_def
@@ -786,17 +786,17 @@ def ehr.is_spread
           have hpsi_drop : psi d1 - psi d ≤ -V := by
             rw [psi_def]
             rw [← hX1_def, ← hX_def]
-            have h1 : 5 * W * (log X1 - log X) ≤ 5 * W * (-(Δ / (W * (η + R)))) := by nlinarith
+            have h1 : 5W * (log X1 - log X) ≤ 5W * (-(Δ / (W * (η + R)))) := by nlinarith
             have hWηR_pos : 0 < W * (η + R) := by nlinarith
             have h2 := mul_div_cancel.real Δ (W * (η + R)) (by linarith)
             -- `5 * Δ ≥ 5 * (R / 2 - η) * V ≥ (η + R) * V` since `R > 4 * η`:
-            have h5Δ : (η + R) * V ≤ 5 * Δ := by nlinarith
-            have h3 : 5 * W * (Δ / (W * (η + R))) ≥ V := by
+            have h5Δ : (η + R) * V ≤ 5Δ := by nlinarith
+            have h3 : 5W * (Δ / (W * (η + R))) ≥ V := by
               have h5 : W * (Δ / (W * (η + R))) * (η + R) = Δ := by
                 have hr : W * (Δ / (W * (η + R))) * (η + R) = Δ / (W * (η + R)) * (W * (η + R)) := by ring
                 rw [hr, h2]
-              have h4 : (5 * W * (Δ / (W * (η + R))) - V) * (η + R) = 5 * Δ - V * (η + R) := by
-                have hr : (5 * W * (Δ / (W * (η + R))) - V) * (η + R) =
+              have h4 : (5W * (Δ / (W * (η + R))) - V) * (η + R) = 5Δ - V * (η + R) := by
+                have hr : (5W * (Δ / (W * (η + R))) - V) * (η + R) =
                     5 * (W * (Δ / (W * (η + R))) * (η + R)) - V * (η + R) := by ring
                 rw [hr, h5]
               have hηR_pos : 0 < η + R := by linarith
@@ -869,7 +869,7 @@ def ehr.is_spread
       exp (-e (primeOf ι)) * (normP ι (gam ι)) ^ k ≤ normP ι d1 ∧
       exp (-e (primeOf ι)) * (normP ι (gam ι)) ^ k ≤ normP ι d2 ∧
       normP ι (complex.mul d1 (complex.mul (detGramTheta ι) d2)) ≤ 1) :
-    ehr.height_le IsPrime primeOf normA normP (α + 2 * δ + (k : ℝ) * g) volRatio := by
+    ehr.height_le IsPrime primeOf normA normP (α + 2δ + (k : ℝ) * g) volRatio := by
   -- Step 1: `HeightLe (α + 2 * δ)` for `y1 ι = volRatio ι * (gam ι * gam ι)^k`?
   -- Equivalently, `volRatio ι = (volRatio ι / gamSqInv ι ^ k) * (gamSqInv ι ^ k)`!
   set y1 : γ → complex := fun ι =>
@@ -897,7 +897,7 @@ def ehr.is_spread
     · rw [ehr_cpow_zero, hnormP_one ι]; simp
     · intro m ih
       rw [ehr_cpow_succ, hnormP_mul ι, ih, pow_add.real, pow_one.real]
-  have hy1_ht : ehr.height_le IsPrime primeOf normA normP (α + 2 * δ) y1 := by
+  have hy1_ht : ehr.height_le IsPrime primeOf normA normP (α + 2δ) y1 := by
     refine ⟨detGramO, α, fun l => 2 * e l, hdetO_ne, hα, ?_, 0, ?_⟩
     · intro ι
       -- `detGramO * y1 ι = detGramTheta ι / (gamSqInv ι ^ k)`:
@@ -1003,9 +1003,9 @@ def ehr.is_spread
     · exact hnormP_mul
     · exact hnormP_nonneg
     · exact hγ
-  have hmul : ehr.height_le IsPrime primeOf normA normP (α + 2 * δ + (k : ℝ) * g)
+  have hmul : ehr.height_le IsPrime primeOf normA normP (α + 2δ + (k : ℝ) * g)
       (fun ι => complex.mul (y1 ι) (y2 ι)) := by
-    apply ehr.height_le_mul IsPrime primeOf normA normP (α + 2 * δ) ((k : ℝ) * g) y1 y2
+    apply ehr.height_le_mul IsPrime primeOf normA normP (α + 2δ) ((k : ℝ) * g) y1 y2
     · exact hnormA_mul
     · exact hnormA_nonneg
     · exact hnormP_mul
@@ -1127,11 +1127,11 @@ def ehr.is_spread
         (fun l => if IsPrime l then gamP l + 2 * (forced l * log ((l : ℕ) : ℝ)) else 0) ≤
       c_V - dirCost)
     -- (d) total budget inequality `c_triv + 2 * c_q2 + c_V ≤ 6 * B0`:
-    (hbudget : c_triv + 2 * c_q2 + c_V ≤ 6 * B0)
+    (hbudget : c_triv + 2 * c_q2 + c_V ≤ 6B0)
     -- (e) `p`-adic norm bound relating `1 / ratio` to the product of the three families:
     (hpointwise : ∀ ι, normP ι (invRatio ι) ≤
       normP ι (complex.mul (complex.mul (normTrivSq ι) (scr.pow complex.one complex.mul (q2Inv ι) 2)) (yTest ι))) :
-    ehr.height_le IsPrime primeOf normA normP (6 * B0 - dirCost) invRatio := by
+    ehr.height_le IsPrime primeOf normA normP (6B0 - dirCost) invRatio := by
   have h_q2_sq : ehr.height_le IsPrime primeOf normA normP (((2 : ℕ) : ℝ) * c_q2)
       (fun ι => scr.pow complex.one complex.mul (q2Inv ι) 2) := by
     apply ehr.height_le_pow
@@ -1163,14 +1163,14 @@ def ehr.is_spread
     · exact hnormP_nonneg
     · exact h_prod1
     · exact h_test
-  have hle_b : (c_triv + ((2 : ℕ) : ℝ) * c_q2) + (c_V - dirCost) ≤ 6 * B0 - dirCost := by
+  have hle_b : (c_triv + ((2 : ℕ) : ℝ) * c_q2) + (c_V - dirCost) ≤ 6B0 - dirCost := by
     have h2r : ((2 : ℕ) : ℝ) = 2 := by omega
     rw [h2r]
     linarith
   set csrc := (c_triv + ((2 : ℕ) : ℝ) * c_q2) + (c_V - dirCost) with hcsrc_def
   set ysrc := fun ι => complex.mul (complex.mul (normTrivSq ι) (scr.pow complex.one complex.mul (q2Inv ι) 2)) (yTest ι) with hysrc_def
   have hpt : ∀ ι, normP ι (invRatio ι) ≤ normP ι (ysrc ι) := by intro ι; rw [hysrc_def]; exact hpointwise ι
-  exact ehr.height_le_mono IsPrime primeOf normA normP csrc (6 * B0 - dirCost) ysrc invRatio hnormP_mul hnormP_nonneg h_prod2 hle_b hpt
+  exact ehr.height_le_mono IsPrime primeOf normA normP csrc (6B0 - dirCost) ysrc invRatio hnormP_mul hnormP_nonneg h_prod2 hle_b hpt
 
 -- 2.3: `heightLe_inv_heckeValueProd_div` (`HeckeValueHeight.lean:223`):
 -- Product of `khalf` rank-one inverse ratios (height `6 * B0 - dirCost` each) and `5 * m` ramified
@@ -1194,20 +1194,20 @@ def ehr.is_spread
     (invHeckeProd : γ → complex)
     -- Each of the `khalf` rank-one ratios has height `6 * B0 - dirCost`:
     (hrank1 : ∀ i : ℕ, i < khalf →
-      ehr.height_le IsPrime primeOf normA normP (6 * B0 - dirCost) (rankOneInv i))
+      ehr.height_le IsPrime primeOf normA normP (6B0 - dirCost) (rankOneInv i))
     -- Each of the `5 * m` ramified ratios has height `x999`:
-    (hram : ∀ i : ℕ, i < 5 * m →
+    (hram : ∀ i : ℕ, i < 5m →
       ehr.height_le IsPrime primeOf normA normP x999 (ramInv i))
     -- Pointwise `p`-adic norm equality/bound with the squared product (absorbing `levelNorm^e` unit factor):
     (hnorm_eq : ∀ ι, normP ι (invHeckeProd ι) ≤
       normP ι (scr.pow complex.one complex.mul
         (complex.mul
           (scr.prod complex.one complex.mul khalf (fun i => rankOneInv i ι))
-          (scr.prod complex.one complex.mul (5 * m) (fun i => ramInv i ι))) 2)) :
+          (scr.prod complex.one complex.mul (5m) (fun i => ramInv i ι))) 2)) :
     ehr.height_le IsPrime primeOf normA normP
-      (10 * (m : ℝ) * x999 + (k : ℝ) * (6 * B0 - dirCost)) invHeckeProd := by
+      (10 * (m : ℝ) * x999 + (k : ℝ) * (6B0 - dirCost)) invHeckeProd := by
   have hp1 : ehr.height_le IsPrime primeOf normA normP
-      (scr.sum (0 : ℝ) (fun a => fun b => a + b) khalf (fun _ => 6 * B0 - dirCost))
+      (scr.sum (0 : ℝ) (fun a => fun b => a + b) khalf (fun _ => 6B0 - dirCost))
       (fun ι => scr.prod complex.one complex.mul khalf (fun i => rankOneInv i ι)) := by
     apply ehr.height_le_prod
     · exact hnormA_one
@@ -1219,8 +1219,8 @@ def ehr.is_spread
     · exact hrank1
   rw [ehr_rsum_const] at hp1
   have hp2 : ehr.height_le IsPrime primeOf normA normP
-      (scr.sum (0 : ℝ) (fun a => fun b => a + b) (5 * m) (fun _ => x999))
-      (fun ι => scr.prod complex.one complex.mul (5 * m) (fun i => ramInv i ι)) := by
+      (scr.sum (0 : ℝ) (fun a => fun b => a + b) (5m) (fun _ => x999))
+      (fun ι => scr.prod complex.one complex.mul (5m) (fun i => ramInv i ι)) := by
     apply ehr.height_le_prod
     · exact hnormA_one
     · exact hnormA_mul
@@ -1231,10 +1231,10 @@ def ehr.is_spread
     · exact hram
   rw [ehr_rsum_const] at hp2
   have hmul : ehr.height_le IsPrime primeOf normA normP
-      ((khalf : ℝ) * (6 * B0 - dirCost) + ((5 * m : ℕ) : ℝ) * x999)
+      ((khalf : ℝ) * (6B0 - dirCost) + ((5m : ℕ) : ℝ) * x999)
       (fun ι => complex.mul
         (scr.prod complex.one complex.mul khalf (fun i => rankOneInv i ι))
-        (scr.prod complex.one complex.mul (5 * m) (fun i => ramInv i ι))) := by
+        (scr.prod complex.one complex.mul (5m) (fun i => ramInv i ι))) := by
     apply ehr.height_le_mul
     · exact hnormA_mul
     · exact hnormA_nonneg
@@ -1243,11 +1243,11 @@ def ehr.is_spread
     · exact hp1
     · exact hp2
   have hsq : ehr.height_le IsPrime primeOf normA normP
-      (((2 : ℕ) : ℝ) * ((khalf : ℝ) * (6 * B0 - dirCost) + ((5 * m : ℕ) : ℝ) * x999))
+      (((2 : ℕ) : ℝ) * ((khalf : ℝ) * (6B0 - dirCost) + ((5m : ℕ) : ℝ) * x999))
       (fun ι => scr.pow complex.one complex.mul
         (complex.mul
           (scr.prod complex.one complex.mul khalf (fun i => rankOneInv i ι))
-          (scr.prod complex.one complex.mul (5 * m) (fun i => ramInv i ι))) 2) := by
+          (scr.prod complex.one complex.mul (5m) (fun i => ramInv i ι))) 2) := by
     apply ehr.height_le_pow
     · exact hnormA_one
     · exact hnormA_mul
@@ -1256,17 +1256,17 @@ def ehr.is_spread
     · exact hnormP_mul
     · exact hnormP_nonneg
     · exact hmul
-  have hle_b : ((2 : ℕ) : ℝ) * ((khalf : ℝ) * (6 * B0 - dirCost) + ((5 * m : ℕ) : ℝ) * x999) ≤
-      10 * (m : ℝ) * x999 + (k : ℝ) * (6 * B0 - dirCost) := by
+  have hle_b : ((2 : ℕ) : ℝ) * ((khalf : ℝ) * (6B0 - dirCost) + ((5m : ℕ) : ℝ) * x999) ≤
+      10 * (m : ℝ) * x999 + (k : ℝ) * (6B0 - dirCost) := by
     have h2r : ((2 : ℕ) : ℝ) = 2 := by omega
     have hkr : (k : ℝ) = 2 * (khalf : ℝ) := by omega
-    have h5mr : ((5 * m : ℕ) : ℝ) = 5 * (m : ℝ) := by omega
+    have h5mr : ((5m : ℕ) : ℝ) = 5 * (m : ℝ) := by omega
     rw [h2r, hkr, h5mr]
     linarith
-  set csrc := ((2 : ℕ) : ℝ) * ((khalf : ℝ) * (6 * B0 - dirCost) + ((5 * m : ℕ) : ℝ) * x999) with hcsrc_def
-  set ysrc := fun ι => scr.pow complex.one complex.mul (complex.mul (scr.prod complex.one complex.mul khalf (fun i => rankOneInv i ι)) (scr.prod complex.one complex.mul (5 * m) (fun i => ramInv i ι))) 2 with hysrc_def
+  set csrc := ((2 : ℕ) : ℝ) * ((khalf : ℝ) * (6B0 - dirCost) + ((5m : ℕ) : ℝ) * x999) with hcsrc_def
+  set ysrc := fun ι => scr.pow complex.one complex.mul (complex.mul (scr.prod complex.one complex.mul khalf (fun i => rankOneInv i ι)) (scr.prod complex.one complex.mul (5m) (fun i => ramInv i ι))) 2 with hysrc_def
   have hne : ∀ ι, normP ι (invHeckeProd ι) ≤ normP ι (ysrc ι) := by intro ι; rw [hysrc_def]; exact hnorm_eq ι
-  exact ehr.height_le_mono IsPrime primeOf normA normP csrc (10 * (m : ℝ) * x999 + (k : ℝ) * (6 * B0 - dirCost)) ysrc invHeckeProd hnormP_mul hnormP_nonneg hsq hle_b hne
+  exact ehr.height_le_mono IsPrime primeOf normA normP csrc (10 * (m : ℝ) * x999 + (k : ℝ) * (6B0 - dirCost)) ysrc invHeckeProd hnormP_mul hnormP_nonneg hsq hle_b hne
 
 -- 2.4: `det_compressedGramOp` (`LiftVolumeHeight.lean:35`):
 -- Algebraic volume ratio identity from `u.normDet² * det(compressedGramOp k (range u) gl) = k^D * normDet(gl* ∘ u)²`
@@ -1430,7 +1430,7 @@ def ehr.is_spread
       (fun l => if IsPrime l then β_padic l else 0) ≤ β_sum)
     -- (c) `heightLe_inv_heckeValueProd_div`:
     (hhecke : ehr.height_le IsPrime primeOf normA normP
-      (10 * (m : ℝ) * x999 + (k : ℝ) * (6 * B0 - dirCost)) invHeckeProd)
+      (10 * (m : ℝ) * x999 + (k : ℝ) * (6B0 - dirCost)) invHeckeProd)
     -- (d) ratio identity from `ehr.det_compressed_gram_op_ratio`:
     (hratio_eq : ∀ ι, normP ι (complex.div liftVol1 (liftVolT ι)) ≤
       normP ι (complex.mul (complex.div (uDetT ι) uDet1)
@@ -1470,7 +1470,7 @@ def ehr.is_spread
       nlinarith
   -- Step 2: `HeightLe (D * (10 * m * x999 + k * (6 * B0 - dirCost))) (invHeckeProd^D)`:
   have hh_pow : ehr.height_le IsPrime primeOf normA normP
-      ((D : ℝ) * (10 * (m : ℝ) * x999 + (k : ℝ) * (6 * B0 - dirCost)))
+      ((D : ℝ) * (10 * (m : ℝ) * x999 + (k : ℝ) * (6B0 - dirCost)))
       (fun ι => scr.pow complex.one complex.mul (invHeckeProd ι) D) := by
     apply ehr.height_le_pow
     · exact hnormA_one
@@ -1482,7 +1482,7 @@ def ehr.is_spread
     · exact hhecke
   -- Step 3: Multiply and apply `height_le_mono`:
   have hprod : ehr.height_le IsPrime primeOf normA normP
-      ((D : ℝ) * (β_arch + (r : ℝ) * β_sum) + (D : ℝ) * (10 * (m : ℝ) * x999 + (k : ℝ) * (6 * B0 - dirCost)))
+      ((D : ℝ) * (β_arch + (r : ℝ) * β_sum) + (D : ℝ) * (10 * (m : ℝ) * x999 + (k : ℝ) * (6B0 - dirCost)))
       (fun ι => complex.mul (complex.div (uDetT ι) uDet1)
         (scr.pow complex.one complex.mul (invHeckeProd ι) D)) := by
     apply ehr.height_le_mul
@@ -1492,11 +1492,11 @@ def ehr.is_spread
     · exact hnormP_nonneg
     · exact hu_ht
     · exact hh_pow
-  have hle_b : (D : ℝ) * (β_arch + (r : ℝ) * β_sum) + (D : ℝ) * (10 * (m : ℝ) * x999 + (k : ℝ) * (6 * B0 - dirCost)) ≤
+  have hle_b : (D : ℝ) * (β_arch + (r : ℝ) * β_sum) + (D : ℝ) * (10 * (m : ℝ) * x999 + (k : ℝ) * (6B0 - dirCost)) ≤
       (D : ℝ) * ((k : ℝ) * (logB * B0 - dirCost)) := by
     have hD_nn : (0 : ℝ) ≤ (D : ℝ) := by omega
     nlinarith
-  set csrc := (D : ℝ) * (β_arch + (r : ℝ) * β_sum) + (D : ℝ) * (10 * (m : ℝ) * x999 + (k : ℝ) * (6 * B0 - dirCost)) with hcsrc_def
+  set csrc := (D : ℝ) * (β_arch + (r : ℝ) * β_sum) + (D : ℝ) * (10 * (m : ℝ) * x999 + (k : ℝ) * (6B0 - dirCost)) with hcsrc_def
   set ysrc := fun ι => complex.mul (complex.div (uDetT ι) uDet1) (scr.pow complex.one complex.mul (invHeckeProd ι) D) with hysrc_def
   have hrat : ∀ ι, normP ι (complex.div liftVol1 (liftVolT ι)) ≤ normP ι (ysrc ι) := by intro ι; rw [hysrc_def]; exact hratio_eq ι
   exact ehr.height_le_mono IsPrime primeOf normA normP csrc ((D : ℝ) * ((k : ℝ) * (logB * B0 - dirCost))) ysrc (fun ι => complex.div liftVol1 (liftVolT ι)) hnormP_mul hnormP_nonneg hprod hle_b hrat
@@ -2050,12 +2050,12 @@ def ehr.is_spread
       exp (-e (primeOf ι)) * (normP ι (gam ι)) ^ k_ext ≤ normP ι d1 ∧
       exp (-e (primeOf ι)) * (normP ι (gam ι)) ^ k_ext ≤ normP ι d2 ∧
       normP ι (complex.mul d1 (complex.mul (detGramTheta ι) d2)) ≤ 1) :
-    ehr.height_le IsPrime primeOf normA normP (V + 2 * Δ + (D : ℝ) * b) volRatio := by
+    ehr.height_le IsPrime primeOf normA normP (V + 2Δ + (D : ℝ) * b) volRatio := by
   have h1 := ehr.one_determinant IsPrime primeOf normA normP detGramO detGramTheta volRatio
     (V + (k_ext : ℝ) * α_aux) Δ g_crude k_ext gam gamSqInv e
     hnormA_one hnormA_mul hnormA_nonneg hnormP_mul hnormP_div hnormP_one hnormP_nonneg hnormP_pos
     hvol_eq hdetO_ne hα hgam_ne hgam_sq_inv_ne hgam_sq_inv_norm hγ he hrecomb
-  have hbound : (V + (k_ext : ℝ) * α_aux) + 2 * Δ + (k_ext : ℝ) * g_crude ≤ V + 2 * Δ + (D : ℝ) * b := by
+  have hbound : (V + (k_ext : ℝ) * α_aux) + 2Δ + (k_ext : ℝ) * g_crude ≤ V + 2Δ + (D : ℝ) * b := by
     have hk_eq : (k_ext : ℝ) = (D : ℝ) - (n : ℝ) := by omega
     have hk_le : (k_ext : ℝ) ≤ (4 / (b * b)) * (D : ℝ) := by nlinarith
     have hb2_pos : 0 < b * b := by nlinarith
@@ -2079,7 +2079,7 @@ def ehr.is_spread
     rw [hrearr, hprod_eq] at h1_le
     linarith
   have hrefl : ∀ ι, normP ι (volRatio ι) ≤ normP ι (volRatio ι) := fun _ => by linarith
-  exact ehr.height_le_mono IsPrime primeOf normA normP ((V + (k_ext : ℝ) * α_aux) + 2 * Δ + (k_ext : ℝ) * g_crude) (V + 2 * Δ + (D : ℝ) * b) volRatio volRatio hnormP_mul hnormP_nonneg h1 hbound hrefl
+  exact ehr.height_le_mono IsPrime primeOf normA normP ((V + (k_ext : ℝ) * α_aux) + 2Δ + (k_ext : ℝ) * g_crude) (V + 2Δ + (D : ℝ) * b) volRatio volRatio hnormP_mul hnormP_nonneg h1 hbound hrefl
 
 -- 4.3: FLAGSHIP 20.6 — THEOREM C (`Data.integral_forms_long`, `LongForms.lean:63`):
 -- Combines `height_le_volume_rows` (squared), `height_le_volume_ratio_sq`, and the Product Formula
@@ -2114,7 +2114,7 @@ def ehr.is_spread
     (hz1_ne : zVol1 ≠ complex.zero)
     (hzT_ne : ∀ ι, zVolT ι ≠ complex.zero)
     -- From `heightLe_volume_rows`:
-    (hrows : ehr.height_le IsPrime primeOf normA normP (V + 2 * Δ + (D : ℝ) * b)
+    (hrows : ehr.height_le IsPrime primeOf normA normP (V + 2Δ + (D : ℝ) * b)
       (fun ι => complex.div (zVolT ι) zVol1))
     -- From `heightLe_volume_ratio_sq`:
     (hratio_sq : ehr.height_le IsPrime primeOf normA normP
@@ -2122,9 +2122,9 @@ def ehr.is_spread
       (fun ι => complex.div (complex.mul zVol1 zVol1) (complex.mul (zVolT ι) (zVolT ι))))
     -- Scale bound `b ≤ logB * budget`:
     (hb_le : b ≤ logB * budget) :
-    (D : ℝ) * (mainHeight - 3 * (logB * budget)) ≤ V + 2 * Δ := by
+    (D : ℝ) * (mainHeight - 3 * (logB * budget)) ≤ V + 2Δ := by
   have hrows_sq : ehr.height_le IsPrime primeOf normA normP
-      (((2 : ℕ) : ℝ) * (V + 2 * Δ + (D : ℝ) * b))
+      (((2 : ℕ) : ℝ) * (V + 2Δ + (D : ℝ) * b))
       (fun ι => scr.pow complex.one complex.mul (complex.div (zVolT ι) zVol1) 2) := by
     apply ehr.height_le_pow
     · exact hnormA_one
@@ -2135,7 +2135,7 @@ def ehr.is_spread
     · exact hnormP_nonneg
     · exact hrows
   have hprod : ehr.height_le IsPrime primeOf normA normP
-      (((2 : ℕ) : ℝ) * (V + 2 * Δ + (D : ℝ) * b) + 2 * (D : ℝ) * (2 * (logB * budget) - mainHeight))
+      (((2 : ℕ) : ℝ) * (V + 2Δ + (D : ℝ) * b) + 2 * (D : ℝ) * (2 * (logB * budget) - mainHeight))
       (fun ι => complex.mul
         (scr.pow complex.one complex.mul (complex.div (zVolT ι) zVol1) 2)
         (complex.div (complex.mul zVol1 zVol1) (complex.mul (zVolT ι) (zVolT ι)))) := by
@@ -2174,9 +2174,9 @@ def ehr.is_spread
       · simp; ring
     rw [hr, complex.mul_inv_cancel _ hzz_ne, complex.mul_inv_cancel zVol1 hz1_ne, ehr_c_mul_one, ehr_c_mul_one]
   rw [hprod_one] at hprod
-  have hnonneg : 0 ≤ ((2 : ℕ) : ℝ) * (V + 2 * Δ + (D : ℝ) * b) + 2 * (D : ℝ) * (2 * (logB * budget) - mainHeight) :=
+  have hnonneg : 0 ≤ ((2 : ℕ) : ℝ) * (V + 2Δ + (D : ℝ) * b) + 2 * (D : ℝ) * (2 * (logB * budget) - mainHeight) :=
     ehr.height_le_nonneg IsPrime primeOf normA normP
-      (((2 : ℕ) : ℝ) * (V + 2 * Δ + (D : ℝ) * b) + 2 * (D : ℝ) * (2 * (logB * budget) - mainHeight))
+      (((2 : ℕ) : ℝ) * (V + 2Δ + (D : ℝ) * b) + 2 * (D : ℝ) * (2 * (logB * budget) - mainHeight))
       hnorm_alg hprod
   have h2r : ((2 : ℕ) : ℝ) = 2 := by omega
   rw [h2r] at hnonneg
@@ -2204,9 +2204,9 @@ def ehr.is_spread
     (hcrude : -(mainHeight - m * remainder) ≤ b * b * x99)
     -- Theorem C (`integral_forms_long`) applied with `V = n * (mainHeight - m * remainder + logB * budget)`:
     (hthmC : (D : ℝ) * (mainHeight - 3 * (logB * budget)) ≤
-      (n : ℝ) * (mainHeight - m * remainder + logB * budget) + 2 * Δ)
+      (n : ℝ) * (mainHeight - m * remainder + logB * budget) + 2Δ)
     -- Final scale domination (`D.le_of_hasLogBound`):
-    (hscale : 4 * (logB * budget) + 4 * x99 + 10 * log (1 + b * b) * budget ≤ logB * logB * budget) :
+    (hscale : 4 * (logB * budget) + 4x99 + 10 * log (1 + b * b) * budget ≤ logB * logB * budget) :
     m * remainder ≤ logB * logB * budget := by
   have hDr_pos : (0 : ℝ) < (D : ℝ) := by
     have h1 : (1 : ℝ) ≤ (D : ℝ) := by omega
@@ -2223,7 +2223,7 @@ def ehr.is_spread
   have hd_sub_n_le : d - (n : ℝ) ≤ (4 / (b * b)) * d := by nlinarith
   have hb2_pos : 0 < b * b := by nlinarith
   have h4b2 : (4 / (b * b)) * (b * b) = 4 := mul_div_cancel.real 4 (b * b) (by linarith)
-  have hmissing : (d - (n : ℝ)) * (-h) ≤ 4 * d * x99 := by
+  have hmissing : (d - (n : ℝ)) * (-h) ≤ 4d * x99 := by
     have hbx_nn : 0 ≤ b * b * x99 := by nlinarith
     have hstep1 : (d - (n : ℝ)) * (-h) ≤ (d - (n : ℝ)) * (b * b * x99) := by nlinarith
     have hstep2 : (d - (n : ℝ)) * (b * b * x99) ≤ ((4 / (b * b)) * d) * (b * b * x99) := by nlinarith
@@ -2231,19 +2231,19 @@ def ehr.is_spread
     rw [hrearr, h4b2] at hstep2
     linarith
   -- Combine `hthmC` (`d * (mainHeight - 3 * L) ≤ n * h + 2 * Δ = d * h + (d - n) * (-h) + 2 * Δ`):
-  have hboth : d * (mainHeight - 3 * L) ≤
-      d * (mainHeight - m * remainder + L + 4 * x99 + 10 * log (1 + b * b) * budget) := by
+  have hboth : d * (mainHeight - 3L) ≤
+      d * (mainHeight - m * remainder + L + 4x99 + 10 * log (1 + b * b) * budget) := by
     have hsplit : (n : ℝ) * h = d * h + (d - (n : ℝ)) * (-h) := by ring
-    have hstep : d * (mainHeight - 3 * L) ≤ d * h + (d - (n : ℝ)) * (-h) + 2 * Δ := by
+    have hstep : d * (mainHeight - 3L) ≤ d * h + (d - (n : ℝ)) * (-h) + 2Δ := by
       linarith
-    have hrhs : d * h + 4 * d * x99 + 2 * (5 * d * log (1 + b * b) * budget) =
-        d * (mainHeight - m * remainder + L + 4 * x99 + 10 * log (1 + b * b) * budget) := by
+    have hrhs : d * h + 4d * x99 + 2 * (5d * log (1 + b * b) * budget) =
+        d * (mainHeight - m * remainder + L + 4x99 + 10 * log (1 + b * b) * budget) := by
       rw [hh_def]
       ring
     linarith
   -- Cancel `d > 0` and `mainHeight`:
-  have hcancel : m * remainder ≤ 4 * L + 4 * x99 + 10 * log (1 + b * b) * budget := by
-    have hd_mul : d * (m * remainder) ≤ d * (4 * L + 4 * x99 + 10 * log (1 + b * b) * budget) := by
+  have hcancel : m * remainder ≤ 4L + 4x99 + 10 * log (1 + b * b) * budget := by
+    have hd_mul : d * (m * remainder) ≤ d * (4L + 4x99 + 10 * log (1 + b * b) * budget) := by
       nlinarith
     nlinarith
   linarith
@@ -2264,8 +2264,8 @@ def ehr.is_spread
     (hwin : R_N0_x1 - (cardTops / cardThick) * R_1_x1 ≤ exp (-(1000000 * logX)))
     -- Final scale comparison (`D'.le_of_hasLogBound`):
     (hscale : (logB * logB * budget) / (m * a * cardThick) + exp (-(1000000 * logX)) ≤
-      exp ((8 * ε - 1 / 2) * logX)) :
-    R_N0_x ≤ exp ((8 * ε - 1 / 2) * logX) := by
+      exp ((8ε - 1 / 2) * logX)) :
+    R_N0_x ≤ exp ((8ε - 1 / 2) * logX) := by
   have hden_pos : 0 < m * a * cardThick := by
     have hma : 0 < m * a := by nlinarith
     nlinarith
@@ -2313,10 +2313,10 @@ def ehr.is_spread
     -- Induced character at modulus `18480 * q` preserves zeros in `Re ρ > 1/2` (away from pole `ρ = 1`):
     (hinduce_zero : ∀ q : ℕ, 1 ≤ q → ∀ χ : α, ∀ ρ : complex,
       1 / 2 < complex.re ρ → (NonTriv q χ ∨ ρ ≠ complex.one) →
-      Lfn q χ ρ = complex.zero → entireL (18480 * q) (induce18480 q χ) ρ = complex.zero)
+      Lfn q χ ρ = complex.zero → entireL (18480q) (induce18480 q χ) ρ = complex.zero)
     -- One-sided prime error bound holds at modulus `18480 * q` for every `0 < ε < 1/100`:
     (hprime_bound : ∀ q : ℕ, 1 ≤ q → ∀ ε : ℝ, 0 < ε → ε < 1 / 100 →
-      PrimeBound (18480 * q) (8 * ε + 1 / 2))
+      PrimeBound (18480q) (8ε + 1 / 2))
     -- One-sided Landau criterion (`entireL_ne_zero_of_primeError_le`):
     (hlandau : ∀ M : ℕ, 1 ≤ M → ∀ β : ℝ, 1 / 2 < β → PrimeBound M β →
       ∀ ρ : complex, β < complex.re ρ → ∀ χ' : α, entireL M χ' ρ ≠ complex.zero)
@@ -2356,12 +2356,12 @@ def ehr.is_spread
     have hε_lt : ε < 1 / 100 := by
       rw [hε_def]
       linarith
-    have hβ_gt : 1 / 2 < 8 * ε + 1 / 2 := by linarith
-    have hβ_lt_re : 8 * ε + 1 / 2 < complex.re ρ := by
+    have hβ_gt : 1 / 2 < 8ε + 1 / 2 := by linarith
+    have hβ_lt_re : 8ε + 1 / 2 < complex.re ρ := by
       rw [hε_def]
       linarith
     have hpb := hprime_bound q hq ε hε_pos hε_lt
-    have hne := hlandau (18480 * q) (by omega) (8 * ε + 1 / 2) hβ_gt hpb ρ hβ_lt_re (induce18480 q χ)
+    have hne := hlandau (18480q) (by omega) (8ε + 1 / 2) hβ_gt hpb ρ hβ_lt_re (induce18480 q χ)
     have hez := hinduce_zero q hq χ ρ hρ hpole hzero
     exact hne hez
   -- Part 2: Critical-Line GRH (`New.zeros_on_line`):

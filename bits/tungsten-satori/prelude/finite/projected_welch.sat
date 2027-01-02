@@ -50,7 +50,7 @@ import finite.two_distance_bound
 
 + fqh.equiangular (k m : ℕ) (A Q : ℕ → ℕ → ℝ) (a : ℝ) (q : fp.proj k Q)
     (h : ∀ i < m, fp.null k Q (A i)) (b : ftd.roots k m A a 0 (-1)) (u : 0 < m) :
-    (m:ℝ)*a^2 ≤ (a^2-1+(m:ℝ))*fp.loss k Q
+    (m:ℝ)*a² ≤ (a^2-1+(m:ℝ))*fp.loss k Q
   have e := fqh.welch k m A Q a q h b.1
   have t : ftd.square k m A = (m:ℝ)*(a^2-1+(m:ℝ)) := by linarith [ftd.polynomial k m A a 0 (-1) b]
   rw [t] at e; by_contra bad

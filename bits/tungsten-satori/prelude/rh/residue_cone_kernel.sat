@@ -13,9 +13,9 @@ structure ResidueCone β :=
 -> rc.metric (K : ResidueCone β) : Prop :=
   (∀ x y, K.inner x y=K.inner y x) ∧
   (∀ t : ℝ, 0≤t → ∀ x y, K.inner x (K.scale t y)=t*K.inner x y) ∧
-  (∀ x y, (K.dist x y)^2=(K.len x)^2+(K.len y)^2-2*K.inner x y) ∧
+  (∀ x y, (K.dist x y)²=(K.len x)²+(K.len y)^2-2*K.inner x y) ∧
   ∀ a b x y, 2*(K.inner b x-K.inner b y-(K.inner a x-K.inner a y))≤
-    (K.dist x y)^2+(K.dist b a)^2
+    (K.dist x y)^2+(K.dist b a)²
 
 -> rc.map (D : GaussianDigits α) (K : ResidueCone β) (A : α → β) : Prop :=
   (∀ x, K.len (A x)=bp.len D x) ∧ ∀ t : ℝ, 0≤t → ∀ x, A (D.scale t x)=K.scale t (A x)

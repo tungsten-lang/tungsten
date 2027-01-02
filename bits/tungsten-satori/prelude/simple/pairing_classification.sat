@@ -5,9 +5,9 @@ import simple.pairing_no_four
 import simple.pairing_six
 import simple.pairing_outer
 
-+ spn.forced (k n : ℕ) (a : 4 ≤ k) (tri : 2*n = k*(k+1))
++ spn.forced (k n : ℕ) (a : 4 ≤ k) (tri : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (p : spn.frame k n A B) :
-    (∃ u < k, k+2 = (2*u+1)^2) ∧ ∀ i < n, (finite_l2.dot k (A i) (B i))^2 = (k:ℝ)+2
+    (∃ u < k, k+2 = (2u+1)²) ∧ ∀ i < n, (finite_l2.dot k (A i) (B i))² = (k:ℝ)+2
   by_cases l : k ≤ 4
   · have e : k = 4 := by omega
     rw [e] at tri p; have g : n = 10 := by omega
@@ -16,7 +16,7 @@ import simple.pairing_outer
     intro i hi; unfold spn.gap
     rw [spn.constant_square k n (by omega) tri A B p i hi]; linarith [cast_nonneg.real k]
 
-+ spn.equivalent (k n : ℕ) (a : 4 ≤ k) (tri : 2*n = k*(k+1)) :
++ spn.equivalent (k n : ℕ) (a : 4 ≤ k) (tri : 2n = k*(k+1)) :
     spn.exists_at k n ↔ sqf.exists_at k
   constructor
   · intro f; obtain ⟨A,B,p⟩ := f
@@ -28,13 +28,13 @@ import simple.pairing_outer
     have l : m = n := by omega
     rw [l] at p
     have s : 0 ≤ (d+e)/e := by linarith [div_pos.real (d+e) e (by linarith) g]
-    have t : ∀ i < n, (sqrt ((d+e)/e))^2*e = d+e
+    have t : ∀ i < n, (sqrt ((d+e)/e))²e = d+e
       intro i hi; rw [pow_two.real,(sqrt_spec _ s).2,mul_div_cancel.real _ _ (by linarith)]
     obtain ⟨X,Y,r,_⟩ := spn.assign k n A B d e p h g (fun i => sqrt ((d+e)/e)) t
     exact ⟨X,Y,r⟩
 
-+ spn.prescribed (k n : ℕ) (a : 4 ≤ k) (tri : 2*n = k*(k+1)) (D : ℕ → ℝ) :
-    spn.fills k n D ↔ sqf.exists_at k ∧ ∀ i < n, (D i)^2 = (k:ℝ)+2
++ spn.prescribed (k n : ℕ) (a : 4 ≤ k) (tri : 2n = k*(k+1)) (D : ℕ → ℝ) :
+    spn.fills k n D ↔ sqf.exists_at k ∧ ∀ i < n, (D i)² = (k:ℝ)+2
   constructor
   · intro t; obtain ⟨A,B,h,v⟩ := t
     refine ⟨(spn.equivalent k n a tri).mp ⟨A,B,h⟩,?_⟩
@@ -45,7 +45,7 @@ import simple.pairing_outer
     have v := sqf.any_ratio k n (by omega) tri A B d e h g p
     apply spn.assign k n A B d e p h g D; intro i hi; rw [u i hi]; linarith
 
-+ spn.through_forty_six (k n : ℕ) (a : 2 ≤ k) (b : k < 47) (tri : 2*n = k*(k+1)) :
++ spn.through_forty_six (k n : ℕ) (a : 2 ≤ k) (b : k < 47) (tri : 2n = k*(k+1)) :
     spn.exists_at k n ↔ k = 2 ∨ k = 3 ∨ k = 7 ∨ k = 23
   by_cases t : 4 ≤ k
   · rw [spn.equivalent k n t tri]; exact sqf.small k (by omega) b
@@ -58,8 +58,8 @@ import simple.pairing_outer
         rw [v] at tri ⊢; have r : n = 6 := by omega
         rw [r]; exact ⟨sp6.A,sp6.B,sp6.frame⟩
 
-+ spn.classify (k n : ℕ) (a : 4 ≤ k) (b : k < 47) (tri : 2*n = k*(k+1)) (D : ℕ → ℝ) :
-    spn.fills k n D ↔ (k = 7 ∨ k = 23) ∧ ∀ i < n, (D i)^2 = (k:ℝ)+2
++ spn.classify (k n : ℕ) (a : 4 ≤ k) (b : k < 47) (tri : 2n = k*(k+1)) (D : ℕ → ℝ) :
+    spn.fills k n D ↔ (k = 7 ∨ k = 23) ∧ ∀ i < n, (D i)² = (k:ℝ)+2
   rw [spn.prescribed k n a tri,sqf.small k (by omega) b]
   constructor
   · intro h; refine ⟨?_,h.2⟩; have u := h.1; omega

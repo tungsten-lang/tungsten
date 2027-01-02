@@ -34,7 +34,7 @@ import dyadic.wire_certificates
   sc_sum (sc_product cert_test.four cert_test.xx) (sc_product cert_test.three cert_test.three)
 
 + cert_test.gap (q : ℝ) :
-    db.poly cert_test.right q - db.poly cert_test.left q = (2*q-3)*(2*q-3)
+    db.poly cert_test.right q - db.poly cert_test.left q = (2q-3)*(2q-3)
   simp only [db.poly,cert_test.right,cert_test.left,cert_test.four,cert_test.three,cert_test.two,
     cert_test.xx,cert_test.x,sc.eval]; ring
 

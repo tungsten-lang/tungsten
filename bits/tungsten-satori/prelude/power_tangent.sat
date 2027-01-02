@@ -7,7 +7,7 @@ import arith
   · simp [pow_one.real]; linarith
   · have scaled := mul_le_mul_of_nonneg_right.real (a^(k+1)+((k:ℝ)+1)*a^k*(x-a)) (x^(k+1)) x ih hx
     have weight := mul_nonneg.real ((k:ℝ)+1) (a^k) (by linarith [cast_nonneg.real k]) (pow_nonneg.real a k ha)
-    have rem := mul_nonneg.real (((k:ℝ)+1)*a^k) ((x-a)^2) weight (sq_nonneg.real (x-a))
+    have rem := mul_nonneg.real (((k:ℝ)+1)*a^k) ((x-a)²) weight (sq_nonneg.real (x-a))
     rw [pow_succ.real a k] at scaled
     rw [succ_eq_add_one.nat,cast_succ.real,pow_succ.real a (k+1),pow_succ.real x (k+1),pow_succ.real a k]
     linarith

@@ -2,7 +2,7 @@ import finite.plane_ranked
 import simple.pairing_basis
 
 + pxt.forty_nine (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1079 A A 48 1) (g : fqr.regular 47 1079 7 A)
-    (v : ℕ → ℝ) (b : finite_l2.dot 47 v v = 7) (w : ∀ i < 1079, (finite_l2.dot 47 (A i) v)^2 = 1) :
+    (v : ℕ → ℝ) (b : finite_l2.dot 47 v v = 7) (w : ∀ i < 1079, (finite_l2.dot 47 (A i) v)² = 1) :
     ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1079, B i = A i) ∧ B 1079 = v
   exact fpl.any 47 1079 48 0 (by decide) (by decide) (by decide) 7 A fp.unit (by decide) (by decide) h ((fqr.no_extra 47 1079 7 _ fp.unit).mpr g) v b w
 

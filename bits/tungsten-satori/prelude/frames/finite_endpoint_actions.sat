@@ -3,7 +3,7 @@ import frames.finite_weighted_actions
 import cm.finite_relative_character
 
 + cwct.rows.times_columns (a b : ℕ) (ap : 0<a) (g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) :
-    cmat.eq_on (b*a) (frame_ring.prod (b*a) (cwct.rows a (ccpa.ginv h)) (cwct.columns a (ccpa.ginv g)) w) (chwp.pt a g h w)
+    cmat.eq_on (ba) (frame_ring.prod (ba) (cwct.rows a (ccpa.ginv h)) (cwct.columns a (ccpa.ginv g)) w) (chwp.pt a g h w)
   have r : cwct.rows a (ccpa.ginv h)=chwp.pt a (fun _ => cmat.id) h := cwct.rows.action a (ccpa.ginv h)
   have m := chwp.pt_mul b a ap g (fun _ => cmat.id) (fun _ => cmat.id) h
   have e := chwp.pt_congr b a (fun w => cmat.mul a (g w) cmat.id) g (fun w => cmat.mul b cmat.id (h w)) h (by intro v i hi j hj; exact cmat.mul_id_right a _ i j hj) (by intro v i hi j hj; exact cmat.mul_id_left b _ i j hi) w
@@ -11,7 +11,7 @@ import cm.finite_relative_character
   rw [←m] at e; exact e
 
 + chwp.arrows.finish_left (a b c : ℕ) (bp : 0<b) (g h k : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) :
-    cmat.eq_on (b*a+c*b)
+    cmat.eq_on (ba+c*b)
       (frame_ring.prod (b*a+c*b) (cwct.target a b (ccpa.ginv k)) (chwp.arrows a b g h (fun _ => cmat.id)) w)
       (chwp.arrows a b g h k w)
   unfold chwp.arrows cwct.target

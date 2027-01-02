@@ -21,7 +21,7 @@ import algebra.matrix_character_elimination
     (g : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ g basis)
     (x y z : ℂ) (a : E x) (d : E y) (N : ℕ) (unit : complex.mul z (complex.conj z)=complex.one)
     (h : x=complex.mul (complex.mul (complex.neg (complex.of_real (N:ℝ))) z) y) :
-    ccm_norm r J φ x=(N:ℝ)^(2*g)*ccm_norm r J φ y
+    ccm_norm r J φ x=(N:ℝ)^(2g)*ccm_norm r J φ y
   have f := lat.nf.1
   have t := f.1.2.2.2.2 _ _ (csubfield.of_nat_mem E f N) d
   rw [←ccm_norm.nat_cast E r J φ g basis lat N,←ccm_norm.mul E r J φ g basis lat]

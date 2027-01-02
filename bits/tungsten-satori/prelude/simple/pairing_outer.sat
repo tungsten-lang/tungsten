@@ -2,9 +2,9 @@
 -- the unit interval through dimension 46.
 import simple.pairing_diagonal
 
-+ spn.outer (k n : ℕ) (s : 3 < k) (b : k < 47) (y : 2*n = k*(k+1))
-    (D : ℕ → ℝ) (a : ∀ i < n, 1 < (D i)^2) :
-    spn.fills k n D ↔ (k = 7 ∨ k = 23) ∧ ∀ i < n, (D i)^2 = (k:ℝ)+2
++ spn.outer (k n : ℕ) (s : 3 < k) (b : k < 47) (y : 2n = k*(k+1))
+    (D : ℕ → ℝ) (a : ∀ i < n, 1 < (D i)²) :
+    spn.fills k n D ↔ (k = 7 ∨ k = 23) ∧ ∀ i < n, (D i)² = (k:ℝ)+2
   constructor
   · intro h; obtain ⟨A,B,g,t⟩ := h
     have p : ∀ i < n, 0 < spn.gap k A B i

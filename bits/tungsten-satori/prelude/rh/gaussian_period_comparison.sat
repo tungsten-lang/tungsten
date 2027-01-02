@@ -21,7 +21,7 @@ import rh.gaussian_period_profiles
         D.pair p (D.scale s (Z.point W g τ s w)) y≤D.pair p (D.scale R (D.info V g (p^r))) y
 
 + stair.weight.le (r : ℕ) (w : ℕ → ℝ → ℝ) (h : stair.allowed r w)
-    (s t : ℝ) (ps : 0<s) (l : 10*s≤t) (j : ℕ) (u : ℝ) (pu : 1<u) (hi : u≤10) :
+    (s t : ℝ) (ps : 0<s) (l : 10s≤t) (j : ℕ) (u : ℝ) (pu : 1<u) (hi : u≤10) :
     s*(u*w j u)≤(r:ℝ)*t
   have a := stair.allowed.bound r w h j u
   have b : s*u≤t := by nlinarith
@@ -31,7 +31,7 @@ import rh.gaussian_period_profiles
 + gi.dominates (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ) (hp : 0<p)
     (same : gi.same_mod D Z p) (cap : gi.box_cap D Z p)
     (V : FiniteDraw (ℕ → GaussInt)) (g r t τ : ℕ) (pg : 0<g) (hv : gi.uniform V (p^r) g)
-    (ht : τ<2) (s : ℝ) (ps : 0<s) (wide : 10*s≤(t:ℝ)) (w : ℕ → ℝ → ℝ) (h : stair.allowed r w)
+    (ht : τ<2) (s : ℝ) (ps : 0<s) (wide : 10s≤(t:ℝ)) (w : ℕ → ℝ → ℝ) (h : stair.allowed r w)
     (y : α) (hy : gi.observer D y) :
     D.pair p (D.scale s (Z.point V g τ s w)) y≤D.pair p (gi.direction D g (p^r) r t V) y
   have pm := pow_pos.nat p r hp

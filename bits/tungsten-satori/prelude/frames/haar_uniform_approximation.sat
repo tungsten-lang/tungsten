@@ -7,7 +7,7 @@ import frames.bounded_pairing_exchange
     packing.uniform_test (cmat.is_unitary n H) (uhaar.mesh n) f
   intro δ pd
   obtain ⟨R,supp⟩ := v (δ/3) (by linarith)
-  obtain ⟨m,a⟩ := uhaar.cofinal n (2*R)
+  obtain ⟨m,a⟩ := uhaar.cofinal n (2R)
   have h : ∀ t, ∀ X Y, cmat.double_ball n R X → uhaar.mesh n t X Y → cmat.double_ball n (uhaar.radius n m) Y
     intro t X Y x e
     have le : 1/((t:ℝ)+1)≤1

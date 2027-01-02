@@ -31,7 +31,7 @@ import rh.section_grid_model
   obtain ⟨val,read⟩ := jz.output P E r b o p g Z C U V f.1 j v X d L n w S e l y rep
   rw [cz.unique U h.2.1 n s X x y q gr]
   constructor
-  · have t : (U.B.len y)^2≤(U.U.len (V y))^2
+  · have t : (U.B.len y)²≤(U.U.len (V y))²
       apply cz.cancel _ _ _ (jz.positive p g.1.1.1 d);linarith
     nlinarith [h.1.2.1 (V y)]
   intro t y0

@@ -245,7 +245,7 @@ private + sat_transport_integral (E : ℂ → Prop) (field : csubfield E) (v w :
   have nf := cm_field.cnf d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at nf
   have G := cm_field.norm_data d N F.prime F.d4 F.N1_pos F.not_dvd; rw [←hE] at G
   obtain ⟨B,bd⟩ := rep.restricted
-  obtain ⟨M0,pr,w0,finite,cover⟩ := cnf.places_below E (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) G B
+  obtain ⟨M0,pr,w0,finite,cover⟩ := cnf.places_below E (2*euler_totient N) nf (2N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) G B
   have small : ∀ w : ℂ → ℝ, cfin_place w → ¬cmat.is_val_int w n (g w) → ∃ i<M0, cnf_same E w (w0 i)
     intro w fw nonint; obtain ⟨p,pw⟩ := fw
     have b : p≤B := by by_contra big; exact nonint (bd p w pw (by omega)).1

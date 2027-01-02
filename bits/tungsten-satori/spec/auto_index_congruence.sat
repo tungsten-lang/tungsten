@@ -51,7 +51,7 @@ import arith
 + strict (f : ℕ → ℝ) (s i : ℕ) (h : f ((s+1)+i) < 7) : f (s+(i+1))+1 < 8
   auto
 
-+ scaled (f : ℤ → α) (x : ℤ) : f (2*x+3*x) = f (5*x)
++ scaled (f : ℤ → α) (x : ℤ) : f (2x+3x) = f (5x)
   auto
 
 + branch (f : ℕ → ℚ) (i j : ℕ) (e : i+1 = j ∨ i+1 = j) (h : f j ≤ 7) : f (i+1)+1 ≤ 8

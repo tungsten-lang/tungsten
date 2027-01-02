@@ -39,12 +39,12 @@ import arith
 -- If one spoke is tight through the pair then so are both others.
 + five.close (m z v w : ℝ) (neg : m < 0)
     (a : m+v+w = 0) (b : 0 ≤ m+z+w) (c : 0 ≤ m+z+v)
-    (d : m+z+w = 0 ∨ 0 ≤ 2*m+v) (e : m+z+v = 0 ∨ 0 ≤ 2*m+w) :
-    m+2*z = 0 ∧ m+2*v = 0 ∧ m+2*w = 0
+    (d : m+z+w = 0 ∨ 0 ≤ 2m+v) (e : m+z+v = 0 ∨ 0 ≤ 2m+w) :
+    m+2z = 0 ∧ m+2v = 0 ∧ m+2w = 0
   obtain p | q := d <;> obtain r | s := e <;> refine ⟨?_,?_,?_⟩ <;> linarith
 
 + five.large (m x y z v w : ℝ) (u : 0 ≤ m+x+z) (t : 0 ≤ m+y+z)
-    (h : m+v+w = 0 ∨ x ≤ m ∨ y ≤ m) : m+v+w = 0 ∨ 0 ≤ 2*m+z
+    (h : m+v+w = 0 ∨ x ≤ m ∨ y ≤ m) : m+v+w = 0 ∨ 0 ≤ 2m+z
   obtain a | b := h
   · left; exact a
   · right; obtain l | r := b <;> linarith
@@ -83,8 +83,8 @@ import arith
     (j : five.Zero (r+b+v) (r+w+c) (r+z+y) (b+w+s) (b+z+x) (w+z+m))
     (k : five.Zero (s+c+w) (s+z+y) (s+v+b) (c+z+x) (c+v+r) (z+v+m))
     (neg : m < 0) :
-    0 ≤ m+2*x ∧ 0 ≤ m+2*r ∧ 0 ≤ m+2*s ∧ 0 ≤ m+2*y ∧ 0 ≤ m+2*b ∧ 0 ≤ m+2*c ∧
-    m+2*z = 0 ∧ m+2*v = 0 ∧ m+2*w = 0
+    0 ≤ m+2x ∧ 0 ≤ m+2r ∧ 0 ≤ m+2s ∧ 0 ≤ m+2y ∧ 0 ≤ m+2b ∧ 0 ≤ m+2c ∧
+    m+2z = 0 ∧ m+2v = 0 ∧ m+2w = 0
   have no := five.pigeon m x r s y b c z v w neg a d
   obtain ⟨l,n,o,_,_,_,_⟩ := a
   obtain ⟨p,q,t,_,_,_,_⟩ := d
@@ -95,7 +95,7 @@ import arith
   have H := five.large _ _ _ _ _ _ n q h
   have F := five.large _ _ _ _ _ _ o t f
   have u := i.2.2.2.2.2.1; have e := j.2.2.2.2.2.1; have b1 := k.2.2.2.2.2.1
-  have all : m+2*z = 0 ∧ m+2*v = 0 ∧ m+2*w = 0
+  have all : m+2z = 0 ∧ m+2v = 0 ∧ m+2w = 0
     obtain w1 | g1 := g
     · exact five.close m z v w neg w1 (by linarith) (by linarith)
         (by obtain a1 | a2 := H; left; linarith; right; exact a2) F

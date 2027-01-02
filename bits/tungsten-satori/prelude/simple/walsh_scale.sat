@@ -18,7 +18,7 @@ import finite.walsh_compression
       exact ⟨⟨a,by rfl⟩,⟨b,f⟩⟩
     · rw [if_neg p]; exact g i (by omega)
 
-+ sws.diag (x s d : ℝ) (g : fpar.rem d 1) (h : fpar.rem (d*x) 1) (f : s^2 = 1) :
++ sws.diag (x s d : ℝ) (g : fpar.rem d 1) (h : fpar.rem (d*x) 1) (f : s² = 1) :
     wph.whole (d*(1/2)*(x-s))
   obtain ⟨a,u⟩ := g; obtain ⟨b,v⟩ := h
   obtain p | p := fpar.split _ f
@@ -29,7 +29,7 @@ import finite.walsh_compression
   obtain ⟨a,u⟩ := g
   refine ⟨d*a,?_⟩; rw [int_cast_mul.real,u]; ring
 
-+ sws.decode (x s d : ℝ) (p : x^2 = 1) (q : s^2 = 1) (h : fpar.rem d 1) :
++ sws.decode (x s d : ℝ) (p : x² = 1) (q : s² = 1) (h : fpar.rem d 1) :
     wph.sign (d*(1/2)*(x-s)) = x*s
   obtain ⟨i,t⟩ := h
   have a : wph.sign 0 = 1 := wph.even 0 ⟨0,by decide⟩

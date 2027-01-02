@@ -27,7 +27,7 @@ import cm.cm_tight_frames
   rw [galg.pi_tensor.product N f m j,ctf.cprod_zero_factor m (fun l => f l (green.pi_coord N m j l)) t ht (zero _),complex.mul_zero]
 
 + BesselGraphSum.field.off (G : BesselGraphSum) (n d k : ℕ) (N : ℝ) (K : (ℕ → ℕ → ℂ) → ℂ)
-    (size : n=d+(2*k+2)) (rank : G.n=n) (kernel : G.kernel=unitary.extend n (bframe.metric d k N) K)
+    (size : n=d+(2k+2)) (rank : G.n=n) (kernel : G.kernel=unitary.extend n (bframe.metric d k N) K)
     (sample : ∀ t, (G.sample t).positive (bframe.member d k N))
     (L : (ℕ → ℂ) → ℂ) (h : ltest.linear L)
     (Y : ℕ → ℕ → ℂ) (u : ¬cmat.is_unitary n (bframe.metric d k N) Y) (i : ℕ) :

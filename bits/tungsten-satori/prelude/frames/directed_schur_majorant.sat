@@ -9,7 +9,7 @@ import frames.schur_density_product
 + amp.directed_row.schur_upper (pull : α → β → β) (X Y V : β → ℝ) (K : α → β → ℝ)
     (n : ℕ) (p : ℕ → α) (x : β)
     (bound : ∀ t<n, X x≠0 → Y (pull (p t) x)≠0 → V x/V (pull (p t) x)≤K (p t) x) :
-    amp.directed_row pull (amp.schur_weight X Y V) n p x≤(X x)^2*amp.masked_row pull Y K n p x
+    amp.directed_row pull (amp.schur_weight X Y V) n p x≤(X x)²*amp.masked_row pull Y K n p x
   unfold amp.directed_row amp.masked_row
   rw [←sum_const_mul.real]
   apply sum_le.real; intro t ht
@@ -24,7 +24,7 @@ import frames.schur_density_product
 + amp.directed_row.schur_eq (pull : α → β → β) (X Y V : β → ℝ) (K : α → β → ℝ)
     (n : ℕ) (p : ℕ → α) (x : β)
     (eq : ∀ t<n, X x≠0 → Y (pull (p t) x)≠0 → V x/V (pull (p t) x)=K (p t) x) :
-    amp.directed_row pull (amp.schur_weight X Y V) n p x=(X x)^2*amp.masked_row pull Y K n p x
+    amp.directed_row pull (amp.schur_weight X Y V) n p x=(X x)²*amp.masked_row pull Y K n p x
   unfold amp.directed_row amp.masked_row
   apply sum_below.scale.real; intro t ht
   unfold amp.schur_weight

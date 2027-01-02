@@ -8,7 +8,7 @@ import finite.symmetric_kernel
 
 + stq.remainder (k n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (a r c d : ℝ)
     (g : stq.list k n M a r) (e : a*c = r+(n:ℝ)+d) (b : ((n:ℝ)+d)*a = (k:ℝ)*c) :
-    smq.sym (smq.fill n M c n) ∧ smq.tr k (smq.fill n M c n) = d*a ∧
+    smq.sym (smq.fill n M c n) ∧ smq.tr k (smq.fill n M c n) = da ∧
     (∀ i < n, smq.inner k (M i) (smq.fill n M c n) = d) ∧
     smq.inner k (smq.fill n M c n) (smq.fill n M c n) = d*(r+d)
   have v : smq.tr k (smq.fill n M c n) = d*a

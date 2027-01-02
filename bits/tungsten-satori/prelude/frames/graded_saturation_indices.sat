@@ -11,7 +11,7 @@ import cm.graded_integral_flag
     fher.lattice_volume E n (p+k) (cuwa.placed_pair n b p X A) u ∧ u*(s*q)=1 ∧ u*(s*v)≤1
 
 + cuwa.saturation_indices.exists (d N n b k p : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
-    (len : n=b+(2*k+1)) (le : p≤k) (H A : ℕ → ℕ → ℂ)
+    (len : n=b+(2k+1)) (le : p≤k) (H A : ℕ → ℕ → ℂ)
     (h : ∀ i<n, ∀ j<n, cm_field d N (H i j)) (a : ∀ i<n, ∀ j<n, cm_field d N (A i j))
     (pair : cuwa.paired_flag n b k H) (z : ℂ) (flags : ∀ r, b+p≤r → r<b+k → cuwa.common_flag n b A z r)
     (nz : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero)

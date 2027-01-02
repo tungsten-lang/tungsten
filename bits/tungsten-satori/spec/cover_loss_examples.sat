@@ -1,13 +1,13 @@
 import cover_loss
 
 + loss.test (n a p u e : ℝ)
-    (excess : n*a = u+e) (cycle : n*p ≤ e)
-    (large : n*a < 1+n*p) : u < 1
+    (excess : na = u+e) (cycle : np ≤ e)
+    (large : na < 1+np) : u < 1
   have bound := loss.edges n a p u e excess cycle
   linarith
 
 + loss.test_pairs (n a p u e : ℝ)
-    (excess : n*a = u+e) (sparse : n*p = e)
-    (full : u = 1) : n*a = 1+n*p
+    (excess : na = u+e) (sparse : np = e)
+    (full : u = 1) : na = 1+np
   have bound := loss.pairs n a p u e excess sparse
   linarith

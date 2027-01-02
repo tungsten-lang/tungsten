@@ -11,7 +11,7 @@ import rh.taylor_graded_reading
 + rz.tracked (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
     (T : OrbitTriple α) (g : δ) (p : ℕ) (C : DigitRing σ) (F : α → ℝ → σ → σ → Prop)
     (z : α) (a : ℕ → σ) (l : yx.distinct T) (t : hn.gradient P.B P.X (yx.sum P T) g)
-    (opp : (P.U.len (P.U.join T.down T.up))^2≤0) (len : P.U.len T.y≤P.U.len z)
+    (opp : (P.U.len (P.U.join T.down T.up))²≤0) (len : P.U.len T.y≤P.U.len z)
     (q : rz.track D P T p C F z a) : pz.track D P T g p C F z a
   obtain ⟨L,b,r⟩ := q
   refine ⟨L,b+yx.last T,?_⟩;intro i hi
@@ -27,16 +27,16 @@ import rh.taylor_graded_reading
     rz.track D P S p C F (G (P.U.scale d v)) u
 
 -> rz.frames (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
-  nz.initial A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
-  tx.action A.S A.P A.Q (q^2) A.F ∧ 0<A.d ∧
+  nz.initial A.P (q²) ∧ tx.problem A.Q (q²) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q²) A.F ∧ 0<A.d ∧
   (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
-    ∃ T, yx.distinct T ∧ (A.P.U.len (A.P.U.join T.down T.up))^2≤0 ∧
+    ∃ T, yx.distinct T ∧ (A.P.U.len (A.P.U.join T.down T.up))²≤0 ∧
       hn.gradient A.P.B A.P.X (yx.sum A.P T) A.w ∧
       A.P.X.contact T.lo (A.P.U.scale A.P.N (A.P.U.scale a A.v)) A.w≤
         A.P.U.inner (A.P.fibre A.w) (A.P.U.scale A.P.N (A.P.U.scale a A.v)) ∧
       ∃ F : α → ℝ → σ → σ → Prop, ∃ C H R o, pz.profile A.P.U T A.v p u j a A.P.N A.d F C H R ∧
       rz.track D A.P T p C F (A.P.U.scale A.d A.v) o ∧
-      ∀ i<q^2, rz.chart D A.P T A.v p A.d C F o (A.P.node i) (x i))
+      ∀ i<q², rz.chart D A.P T A.v p A.d C F o (A.P.node i) (x i))
 
 + rz.lift (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ)
     (x : ℕ → α) (r : rz.frames D A p u j q a x) : pz.frames D A p u j q a x
@@ -58,6 +58,6 @@ import rh.taylor_graded_reading
 
 + rz.construct (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α)
     (hp : 0<p) (pa : 0<a) (r : rz.frames D A p u j q a x)
-    (mass : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j) :
+    (mass : (A.P.U.len A.v)²=wx.mass p u a (j+1)+wx.mass p u a j) :
     wx.orbit A p u j q a x
   exact pz.construct D A p u j q a x hp pa (rz.lift D A p u j q a x r) mass

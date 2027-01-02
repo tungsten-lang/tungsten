@@ -5,7 +5,7 @@ import frames.graded_frame_congruence
 import cm.graded_isotropic_pair
 import cm.cm_divided_pullback
 
-+ cuwa.frame_head.moved (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
++ cuwa.frame_head.moved (n b k : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ)
     (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
     (i j : ℕ) (hi : i<k+1) (hj : j<k) :
     cmat.mul n (cuwa.frame_head n b H A) A i (b+j)=complex.zero
@@ -19,7 +19,7 @@ import cm.cm_divided_pullback
   obtain ⟨c,_,e⟩ := pair (b+i) (by omega) (by omega)
   rw [eq,e (b+j) (by omega)]; unfold cmat.id; rw [if_neg (by omega),complex.mul_zero]
 
-+ cuwa.frame_head.pair (n b k g : ℕ) (len : n=b+(2*k+1)) (H A Z : ℕ → ℕ → ℂ)
++ cuwa.frame_head.pair (n b k g : ℕ) (len : n=b+(2k+1)) (H A Z : ℕ → ℕ → ℂ)
     (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
     (eq : cmat.eq_on (k+1) (cuwa.frame_product n b H A) Z)
     (w : ℂ → ℝ) (i : ℕ) (hi : i<k+1) (j : ℕ) (hj : j<k+k) :

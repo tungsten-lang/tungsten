@@ -6,7 +6,7 @@ import cm.vacuum_period_balance
 prop_structure SplitPrincipalPlaces.isometric_weil_transfer (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large) :=
   names : V.weil_name_transfer B E e piG beta s
   column_volume : let det := cm_split.det_abs (cm_split.stack_lattice e B.large piG s) V.count V.place in ((V.column_kernel_count B e s : ℕ) : ℝ)=(V.frequency_count (B.large*B.columns) : ℝ)*det^B.columns
-  index : ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)^2
+  index : ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)²
   isometry : (V.sample_frame B).fiber_isometry (V.refined_left B (V.gamma_digits B e piG s)) beta
   pairing : let J := V.sample_frame B in let T := V.refined_left B (V.gamma_digits B e piG s) in ∀ g : Vec J.ambient,
     J.sample_pairing (V.source_name B E piG) (fun b => g (T b))=J.sample_pairing (fun v => complex.mul beta (V.target_name B e piG s v)) (fun v => complex.mul beta (g v))

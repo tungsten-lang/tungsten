@@ -4,7 +4,7 @@ import simple.rational_window
 
 + spn.parity_window :
     (∃ k r x z, 1 < k ∧ x ≠ 0 ∧ spn.beats k r x z) ↔
-      ∃ k r A B, 24 ≤ k ∧ k ≤ 30 ∧ 2*r = k*(k+1) ∧
+      ∃ k r A B, 24 ≤ k ∧ k ≤ 30 ∧ 2r = k*(k+1) ∧
         spn.rat k r A ∧ spn.rat k r B ∧ spn.frame k r A B ∧
         (∃ i < r, spn.gap k A B i ≠ spn.gap k A B 0) ∧
         r+2 ≤ k + sel.count r (fun i => fpar.unit (finite_l2.dot k (A i) (B i)))

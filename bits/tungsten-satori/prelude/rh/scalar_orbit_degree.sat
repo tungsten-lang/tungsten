@@ -18,7 +18,7 @@ import rh.scalar_orbit_norm
   exact ⟨T,g,s,⟨0,by intro i hi;rfl⟩,rfl,t⟩
 
 + yx.opposite (K : ResidueCone α) (s : tx.space K) (N : ℝ) (p : 0<N) (x y : α)
-    (v : (K.len (K.join (K.scale N y) (K.scale N x)))^2≤0) : (K.len (K.join x y))^2≤0
+    (v : (K.len (K.join (K.scale N y) (K.scale N x)))²≤0) : (K.len (K.join x y))²≤0
   have n : 0≤N := by linarith
   rw [s.1.2.1.2.1,tx.len K s _ N n,tx.len K s _ N n,s.1.1.2.1 N n,s.1.1.1 _ x,s.1.1.2.1 N n] at v
   rw [s.1.2.1.2.1]

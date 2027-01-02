@@ -15,16 +15,16 @@ import list_sum
   apply sum_list_multiple.int 0 xs f
   intro x hx
   exact ⟨0, by rw [h x hx]; ring⟩
-+ negative_multiple (xs : list α) (f : α → ℤ) (h : ∀ x ∈ xs, ∃ k : ℤ, f x = -3 * k) : ∃ k : ℤ, (∑ x ∈ xs, f x) = -3 * k := sum_list_multiple.int (-3) xs f h
++ negative_multiple (xs : list α) (f : α → ℤ) (h : ∀ x ∈ xs, ∃ k : ℤ, f x = -3k) : ∃ k : ℤ, (∑ x ∈ xs, f x) = -3k := sum_list_multiple.int (-3) xs f h
 + empty_multiple (m : ℤ) (f : ℕ → ℤ) : ∃ k : ℤ, sum_list [] f = m * k
   apply sum_list_multiple.int m ([] : list ℕ) f
   intro x hx
   simp at hx
-+ repeated_multiple : ∃ k : ℕ, (∑ x ∈ [1, 1, 2], 3 * x) = 3 * k
-  apply sum_list_multiple.nat 3 [1, 1, 2] (fun x => 3 * x)
++ repeated_multiple : ∃ k : ℕ, (∑ x ∈ [1, 1, 2], 3x) = 3k
+  apply sum_list_multiple.nat 3 [1, 1, 2] (fun x => 3x)
   intro x hx
   exact ⟨x, rfl⟩
-+ repeated_sum : (∑ x ∈ [1, 1, 2], 3 * x) = 12 := by decide
++ repeated_sum : (∑ x ∈ [1, 1, 2], 3x) = 12 := by decide
 + reverse_divisibility_false : 3 ∣ sum [1, 2] ∧ ¬ (3 ∣ (1 : ℕ)) := by decide
 #axioms sum_multiple
 #axioms invariant_sum

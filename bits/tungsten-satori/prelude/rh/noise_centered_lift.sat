@@ -13,12 +13,12 @@ import rh.noise_profile_recovery
 
 -> nf.cut (D : GaussianDigits α) (H : ResidueCone γ) (J : α → γ)
     (q : α) (e : γ) (w : ℝ) : Prop :=
-  (H.len e)^2=w → ∃ x z, (bp.len D x)^2≤w ∧ D.inner q z≤0 ∧
+  (H.len e)^2=w → ∃ x z, (bp.len D x)²≤w ∧ D.inner q z≤0 ∧
     w≤H.inner e (J (D.space.join z x))
 
 + nf.lower (D : GaussianDigits α) (H : ResidueCone γ) (J : α → γ)
     (rad : bp.radial D) (h : nf.space H) (j : nf.embedding D H J)
-    (q : α) (e : γ) (near : nf.nearest H J q e) : (bp.len D q)^2≤(H.len e)^2
+    (q : α) (e : γ) (near : nf.nearest H J q e) : (bp.len D q)²≤(H.len e)²
   have t := h.1.2.2.1 e (J q)
   rw [near.1,←rc.diag H h.1 h.2.1 (J q),j q q,bp.diag D rad q] at t
   linarith [sq_nonneg.real (H.dist e (J q))]
@@ -26,7 +26,7 @@ import rh.noise_profile_recovery
 + nf.lift (D : GaussianDigits α) (H : ResidueCone γ) (J : α → γ)
     (p : ℕ) (fr : bp.frame D p) (h : nf.space H) (j : nf.embedding D H J)
     (q : α) (e : γ) (w : ℝ) (near : nf.nearest H J q e)
-    (cut : nf.cut D H J q e w) (full : (H.len e)^2=w) : J q=e
+    (cut : nf.cut D H J q e w) (full : (H.len e)²=w) : J q=e
   obtain ⟨x,z,short,off,gain⟩ := cut full
   have hi := near.2 (D.space.join z x)
   rw [j q _] at hi
@@ -35,7 +35,7 @@ import rh.noise_profile_recovery
   have b := m.2.2.2.2.2 (D.space.join z x) (D.space.join z q)
   have t := m.2.2.2.2.2 z (D.space.join z x)
   rw [(c z x).1] at t
-  have long : w≤(bp.len D q)^2
+  have long : w≤(bp.len D q)²
     linarith [(c z q).2.2,bp.sym D m q z,bp.sym D m (D.space.join z x) z,
       bp.sym D m (D.space.join z x) q,sq_nonneg.real (D.space.dist (D.space.join z x) (D.space.join z q))]
   apply h.2.2;rw [h.1.2.2.1,h.1.1 (J q) e,near.1,←rc.diag H h.1 h.2.1 (J q),j q q,bp.diag D m q]

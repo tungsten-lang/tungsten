@@ -4,15 +4,15 @@ import finite.double_budget
 
 + fjn.build (k n d : ℕ) (o : 0 < n) (lt : d < k)
     (T : ℕ → ℕ → ℕ → ℝ) (a r b : ℝ) (h : smq.data k (n+d) T r b)
-    (t : ∀ i < n, smq.tr k (T i) = a) (x : a^2 = (k:ℝ)+2) (pa : 0 < a)
-    (pr : 0 < r) (ar : a^2 = r+1)
+    (t : ∀ i < n, smq.tr k (T i) = a) (x : a² = (k:ℝ)+2) (pa : 0 < a)
+    (pr : 0 < r) (ar : a² = r+1)
     (A : ℕ → ℕ → ℝ) (a0 : ∀ i < n, T i = smq.dyad (A i)) (detect : flr.detect k n A)
     (M : ℕ → ℕ → ℕ → ℝ) (m0 : M = fbt.tail n T) (v : ∀ i < d, smq.sym (M i))
     (e : fbt.cross k d M)
     (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = r*fp.unit i j+1)
     (t0 : ∀ i < d, smq.tr k (M i) = a)
     (z : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1)
-    (l : 21 ≤ d) (room : (d:ℝ)*((d:ℝ)-1) < 9*r)
+    (l : 21 ≤ d) (room : (d:ℝ)*((d:ℝ)-1) < 9r)
     (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (le : L = fun i => fbt.B k M (A i))
     (tests : fhn.tests d n L A)
     (eq : ∀ i < n, ∀ j < n, ∀ w, finite_l2.dot d w (L i (A i)) = finite_l2.dot d w (L j (A j)))
@@ -57,7 +57,7 @@ import finite.double_budget
     have u : ((21:ℕ):ℝ) = 21 := by decide
     linarith [(cast_le.real _ _).mpr l]
   obtain ⟨i,hi,j0,hj,c,q⟩ := fjn.choose k n d T a r b h t x pa pr ar A a0 detect M e m0 v g t0 z H P X
-    H_def inv less U U_def form N _ (9/4) (((d:ℝ)-14)^2) pj o (by nlinarith) low
+    H_def inv less U U_def form N _ (9/4) (((d:ℝ)-14)²) pj o (by nlinarith) low
     (fjn.limit _ r a _ dl pr ar room (by linarith) bound) (by linarith)
   obtain ⟨proj,trace⟩ := fsv.project k d (U i) H P X (form i hi) inv
   rw [U_def] at form five pj proj trace q

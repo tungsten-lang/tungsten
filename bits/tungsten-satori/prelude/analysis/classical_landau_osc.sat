@@ -148,7 +148,7 @@ import analysis.power_series
     rw [hk12, cast_add.real k 1]; simp; linarith
 
 + classical_G.upper_bound (chi : DChar) (hval : dchar.valid chi) (x : ℝ) (hx : 1 ≤ x) :
-    classical_G chi x ≤ 2 * x * x
+    classical_G chi x ≤ 2x * x
   unfold classical_G classical_psi_chi
   have hsp := nat_floor.spec x (by linarith)
   set N := nat_floor x with hN
@@ -166,7 +166,7 @@ import analysis.power_series
     have h1 := exp_ge_one_add (log ((N + 1 : ℕ) : ℝ))
     rw [exp_log ((N + 1 : ℕ) : ℝ) ((cast_pos.real (N + 1)).mpr (by omega))] at h1
     rw [cast_add.real N 1] at h1; simp at h1; linarith
-  have hm3 := mul_le_mul_of_nonneg_left.real (log ((N + 1 : ℕ) : ℝ)) x (2 * x) hlog_sub (by linarith)
+  have hm3 := mul_le_mul_of_nonneg_left.real (log ((N + 1 : ℕ) : ℝ)) x (2x) hlog_sub (by linarith)
   linarith
 
 -- Complex interior congruence (4-line wrapper around `darboux.congr_interior`):
@@ -275,7 +275,7 @@ import analysis.power_series
     is_canalytic_at (fun s => cint (fun x => complex.mul (complex.of_real (classical_G chi x)) (cpow_real x (complex.neg (complex.add s complex.one)))) 1 X0) s0
   set F := (fun (s : ℂ) => cint (fun x => complex.mul (complex.of_real (classical_G chi x)) (cpow_real x (complex.neg (complex.add s complex.one)))) 1 X0) with hF
   set a := (fun (k : ℕ) => cint (fun x => complex.mul (complex.of_real (classical_G chi x)) (complex.smul ((-log x) ^ k / ((fact k : ℕ) : ℝ)) (cpow_real x (complex.neg (complex.add s0 complex.one))))) 1 X0) with ha
-  have hG_abs : ∀ x : ℝ, 1 ≤ x → x ≤ X0 → |classical_G chi x| ≤ 2 * X0 * X0 + X0
+  have hG_abs : ∀ x : ℝ, 1 ≤ x → x ≤ X0 → |classical_G chi x| ≤ 2X0 * X0 + X0
     intro x hx1 hx2
     have hhi := classical_G.upper_bound chi hval x hx1
     have hlo : -x ≤ classical_G chi x := by unfold classical_G classical_psi_chi; linarith [psi_chi_seq.nonneg chi hval (nat_floor x)]
@@ -284,9 +284,9 @@ import analysis.power_series
       have hm2 := mul_le_mul_of_nonneg_left.real x X0 X0 hx2 (by linarith)
       linarith
     have hX0sq_nn : 0 ≤ X0 * X0 := mul_nonneg.real X0 X0 (by linarith) (by linarith)
-    have h1 : classical_G chi x ≤ 2 * X0 * X0 + X0 := by linarith
-    exact abs_le_of.real (classical_G chi x) (2 * X0 * X0 + X0) (by linarith) h1
-  set MG := 2 * X0 * X0 + X0 with hMG
+    have h1 : classical_G chi x ≤ 2X0 * X0 + X0 := by linarith
+    exact abs_le_of.real (classical_G chi x) (2X0 * X0 + X0) (by linarith) h1
+  set MG := 2X0 * X0 + X0 with hMG
   have hMG_nn : 0 ≤ MG := by rw [hMG]; linarith [mul_nonneg.real X0 X0 (by linarith) (by linarith)]
   set M0 := MG * exp (|complex.re s0 + 1| * log X0) * exp (log X0) * (X0 - 1) with hM0
   have hlogX_nn : 0 ≤ log X0 := log_nonneg X0 hX0
@@ -618,7 +618,7 @@ import analysis.power_series
     have hlog_u := log_le_rpow_div u d hu_ge1 hd_pos
     have hpsi_le : psi_chi_seq chi N ≤ (2 / d) * (u * rpow u d)
       have hm1 := mul_le_mul_of_nonneg_right.real (N : ℝ) u (log u) hN_le_u (log_nonneg u hu_ge1)
-      have hm2 := mul_le_mul_of_nonneg_left.real (log u) ((1 / d) * rpow u d) (2 * u) hlog_u (by linarith)
+      have hm2 := mul_le_mul_of_nonneg_left.real (log u) ((1 / d) * rpow u d) (2u) hlog_u (by linarith)
       rw [div_def.real 1 d] at hm2; rw [div_def.real 2 d]; linarith
     have hu_rpow : u * rpow u d * rpow u (-complex.re s) = rpow u (-d)
       have hu1 : rpow u 1 = u := by unfold rpow; simp [exp_log u (by linarith)]
@@ -709,14 +709,14 @@ import analysis.power_series
   have hK1_pos : 0 < K1 := by rw [hK1]; linarith [complex.abs_nonneg (complex.sub s0 complex.one)]
   set K2 := complex.abs V + 1 with hK2
   have hK2_pos : 0 < K2 := by rw [hK2]; linarith [complex.abs_nonneg V]
-  obtain ⟨d1, hd1_pos, hd1⟩ := hd (e / (2 * K1)) (div_pos.real e (2 * K1) he (by linarith))
-  set d := min (min d1 1) (e / (2 * K2)) with hd_def
-  have hd_pos : 0 < d := by rw [hd_def]; exact lt_min.real (min d1 1) (e / (2 * K2)) 0 (lt_min.real d1 1 0 hd1_pos (by decide)) (div_pos.real e (2 * K2) he (by linarith))
+  obtain ⟨d1, hd1_pos, hd1⟩ := hd (e / (2K1)) (div_pos.real e (2K1) he (by linarith))
+  set d := min (min d1 1) (e / (2K2)) with hd_def
+  have hd_pos : 0 < d := by rw [hd_def]; exact lt_min.real (min d1 1) (e / (2K2)) 0 (lt_min.real d1 1 0 hd1_pos (by decide)) (div_pos.real e (2K2) he (by linarith))
   use d; constructor; exact hd_pos
   intro s hs
-  have hs_d1 : complex.abs (complex.sub s s0) < d1 := by linarith [min_le_left.real (min d1 1) (e / (2 * K2)), min_le_left.real d1 1]
-  have hs_1 : complex.abs (complex.sub s s0) < 1 := by linarith [min_le_left.real (min d1 1) (e / (2 * K2)), min_le_right.real d1 1]
-  have hs_K2 : complex.abs (complex.sub s s0) < e / (2 * K2) := by linarith [min_le_right.real (min d1 1) (e / (2 * K2))]
+  have hs_d1 : complex.abs (complex.sub s s0) < d1 := by linarith [min_le_left.real (min d1 1) (e / (2K2)), min_le_left.real d1 1]
+  have hs_1 : complex.abs (complex.sub s s0) < 1 := by linarith [min_le_left.real (min d1 1) (e / (2K2)), min_le_right.real d1 1]
+  have hs_K2 : complex.abs (complex.sub s s0) < e / (2K2) := by linarith [min_le_right.real (min d1 1) (e / (2K2))]
   have hsplit : complex.sub (complex.sub (complex.mul (complex.sub s complex.one) (f s)) (complex.mul (complex.sub s0 complex.one) (f s0))) (complex.mul (complex.add (f s0) (complex.mul (complex.sub s0 complex.one) V)) (complex.sub s s0)) = complex.add (complex.mul (complex.sub s complex.one) (complex.sub (complex.sub (f s) (f s0)) (complex.mul V (complex.sub s s0)))) (complex.mul (complex.mul V (complex.sub s s0)) (complex.sub s s0)) := by ring
   rw [hsplit]
   have htri := complex.abs_add_le (complex.mul (complex.sub s complex.one) (complex.sub (complex.sub (f s) (f s0)) (complex.mul V (complex.sub s s0)))) (complex.mul (complex.mul V (complex.sub s s0)) (complex.sub s s0))
@@ -725,11 +725,11 @@ import analysis.power_series
     have ht := complex.abs_sub_triangle s s0 complex.one
     rw [hK1]; linarith
   have h1a := hd1 s hs_d1
-  have hm1 := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub (complex.sub (f s) (f s0)) (complex.mul V (complex.sub s s0)))) (e / (2 * K1) * complex.abs (complex.sub s s0)) (complex.abs (complex.sub s complex.one)) h1a (complex.abs_nonneg (complex.sub s complex.one))
-  have hm2 := mul_le_mul_of_nonneg_right.real (complex.abs (complex.sub s complex.one)) K1 (e / (2 * K1) * complex.abs (complex.sub s s0)) hs1_le (mul_nonneg.real (e / (2 * K1)) (complex.abs (complex.sub s s0)) (div_nonneg.real e (2 * K1) (by linarith) (by linarith)) (complex.abs_nonneg (complex.sub s s0)))
-  have hre1 : K1 * (e / (2 * K1) * complex.abs (complex.sub s s0)) = (e / 2) * complex.abs (complex.sub s s0) := by field_simp
+  have hm1 := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub (complex.sub (f s) (f s0)) (complex.mul V (complex.sub s s0)))) (e / (2K1) * complex.abs (complex.sub s s0)) (complex.abs (complex.sub s complex.one)) h1a (complex.abs_nonneg (complex.sub s complex.one))
+  have hm2 := mul_le_mul_of_nonneg_right.real (complex.abs (complex.sub s complex.one)) K1 (e / (2K1) * complex.abs (complex.sub s s0)) hs1_le (mul_nonneg.real (e / (2K1)) (complex.abs (complex.sub s s0)) (div_nonneg.real e (2K1) (by linarith) (by linarith)) (complex.abs_nonneg (complex.sub s s0)))
+  have hre1 : K1 * (e / (2K1) * complex.abs (complex.sub s s0)) = (e / 2) * complex.abs (complex.sub s s0) := by field_simp
   have hm3 : complex.abs V * complex.abs (complex.sub s s0) ≤ e / 2
-    have h1 := (lt_div_iff.real (complex.abs (complex.sub s s0)) e (2 * K2) (by linarith)).mp hs_K2
+    have h1 := (lt_div_iff.real (complex.abs (complex.sub s s0)) e (2K2) (by linarith)).mp hs_K2
     have hle : complex.abs V ≤ K2 := by rw [hK2]; linarith
     have hm := mul_le_mul_of_nonneg_right.real (complex.abs V) K2 (complex.abs (complex.sub s s0)) hle (complex.abs_nonneg (complex.sub s s0))
     exact (le_div_iff.real (complex.abs V * complex.abs (complex.sub s s0)) e 2 (by decide)).mpr (by linarith)
@@ -1322,7 +1322,7 @@ import analysis.power_series
     rw [hf] at h; exact h
   have hcp : ∀ j : ℕ, continuous_at (fun x => (-log x) ^ j) t
     intro j; induction j with m ihm
-    · have hf : (fun (x : ℝ) => (-log x) ^ 0) = (fun _ => (1 : ℝ)) := by funext x; rw [pow_zero.real]
+    · have hf : (fun (x : ℝ) => (-log x)⁰) = (fun _ => (1 : ℝ)) := by funext x; rw [pow_zero.real]
       rw [hf]; exact continuous_at.const 1 t
     · rw [succ_eq_add_one.nat]
       have hf : (fun (x : ℝ) => (-log x) ^ (m + 1)) = (fun x => (-log x) ^ m * (-log x)) := by funext x; rw [pow_succ.real]
@@ -1814,7 +1814,7 @@ import analysis.power_series
   field_simp
 
 + div_two_mul_eq (a : ℝ) (ha : a ≠ 0) :
-    1 / (2 * a) = (1 / 2) * (1 / a)
+    1 / (2a) = (1 / 2) * (1 / a)
   field_simp
 
 -- Top-level analytic pieces E_fin_shift, F_ana_shift, N_tot_shift:
@@ -2079,7 +2079,7 @@ import analysis.power_series
       have hxb_le : rpow x beta ≤ rpow x 2 := by unfold rpow; exact (exp_le_exp (beta * log x) (2 * log x)).mpr (mul_le_mul_of_nonneg_right.real beta 2 (log x) (by linarith) (log_nonneg x (by linarith)))
       have hH_le : classical_G chi x + c * rpow x beta ≤ (2 + c) * rpow x 2
         have hm := mul_le_mul_of_nonneg_left.real (rpow x beta) (rpow x 2) c hxb_le (by linarith)
-        have h2xx : 2 * x * x = 2 * (x * x) := by ring
+        have h2xx : 2x * x = 2 * (x * x) := by ring
         rw [h2xx, hx_rpow2] at hG_le; linarith
       have hm2 := mul_le_mul_of_nonneg_right.real (classical_G chi x + c * rpow x beta) ((2 + c) * rpow x 2) (rpow x (-3 - 1)) hH_le (by linarith [rpow.pos x (-3 - 1)])
       have hcomb : rpow x 2 * rpow x (-3 - 1) = rpow x (-1 - 1)

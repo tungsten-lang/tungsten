@@ -231,7 +231,7 @@ import analysis.fundamental_theorem_algebra
     intro x hx
     exact hs x ((cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd x).mpr hx)
   exact cnf.same_of_int (cm_field d N1) (2 * euler_totient N1) (cm_field.cnf d N1 hprime hd4 hN1 hnd)
-      (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1)
+      (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1)
       (cm_field.norm_data d N1 hprime hd4 hN1 hnd) l v1 v2 h1 h2 hid
 
 #axioms cm_same_place.cnf_same

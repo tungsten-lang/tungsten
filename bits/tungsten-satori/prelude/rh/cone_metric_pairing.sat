@@ -7,7 +7,7 @@ import rh.parabolic_off_node
   nf.space K ∧ (∀ x, 0≤K.len x) ∧ ∀ x y, 0≤K.dist x y
 
 + tx.scaled (K : ResidueCone β) (h : nf.space K) (x y : β) (t : ℝ) (ht : 0≤t) :
-    (K.dist (K.scale t x) (K.scale t y))^2=t^2*(K.dist x y)^2
+    (K.dist (K.scale t x) (K.scale t y))^2=t²*(K.dist x y)²
   rw [h.1.2.2.1,h.1.2.2.1,rc.norm_scaled K h.1 h.2.1 x t ht,rc.norm_scaled K h.1 h.2.1 y t ht]
   rw [h.1.2.1 t ht,h.1.1 (K.scale t x) y,h.1.2.1 t ht,h.1.1 y x];ring
 

@@ -77,12 +77,12 @@ import algebra.shift_packing
     (F : FinField q add neg mul inv) (n : ℕ)
     (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v) (u : ℕ → ℕ)
     (U : FinMonoid.rep N e m (q^(n*n)) (fmat.encode q n fmat.id) (fmat.code_mul q add mul n) u)
-    (inj : ∀ g<N, ∀ h<N, u g=u h → g=h) (k : ℕ) (large : 2*k<n) (a : ℕ) (ha : a<q^(n*n)) :
+    (inj : ∀ g<N, ∀ h<N, u g=u h → g=h) (k : ℕ) (large : 2k<n) (a : ℕ) (ha : a<q^(n*n)) :
     fmat.flag_family q add mul n k
       (fun g => g<N ∧ fmat.shift_set q n k (FinMonoid.inner (fmat.code_mul q add mul n) u v g a))
       (fun g => fmat.decode q n (FinMonoid.inner (fmat.code_mul q add mul n) u v g a))
       (fun g t => fmat.decode q n (u (m g (v t))))
-      (fun g i => fmat.decode q n (u (v g)) i 0) (fun g => fmat.decode q n (u g) (2*k))
+      (fun g i => fmat.decode q n (u (v g)) i 0) (fun g => fmat.decode q n (u g) (2k))
   have pos := FinField.zero_lt q add neg mul inv F
   have hn : 0<n := by omega
   have H := fmat.codes.monoid q add neg mul inv F n
@@ -105,7 +105,7 @@ import algebra.shift_packing
     have e := fmat.rep.column q add neg mul inv F n N e m v G u U (v t) (v g) g (G.inv_lt t ht.1) (G.inv_lt g hg.1) hg.1 0 hn col i hi
     rw [G.mul_inv g hg.1,U.one,I i hi 0 hn] at e; exact e
   · intro g t hg ht same i hi
-    have row : ∀ b<n, fmat.decode q n (u g) (2*k) b=fmat.decode q n (u t) (2*k) b
+    have row : ∀ b<n, fmat.decode q n (u g) (2k) b=fmat.decode q n (u t) (2k) b
       intro b hb; rw [same]
     have e := fmat.rep.row q add neg mul inv F n N e m v G u U g t (v t) hg.1 ht.1 (G.inv_lt t ht.1) _ large row i hi
     rw [G.mul_inv t ht.1,U.one,I _ large i hi] at e; exact e
@@ -124,7 +124,7 @@ import algebra.shift_packing
   exact FinGroup.mul_right_cancel N e m v G g h (v t) hg.1 hh.1 (G.inv_lt t ht.1) (inj _ ag _ ah same)
 
 + fmat.shift_set.count (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
-    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n) (a : ℕ) (ha : a<q^(n*n)) :
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2k<n) (a : ℕ) (ha : a<q^(n*n)) :
     (∑ g<fmat.gl_card q add neg mul n, if fmat.shift_set q n k (fmat.code_conj q add neg mul inv n g a) then 1 else 0)≤fmat.shift_size q n k
   have G := fmat.gl_is_group q add neg mul inv F n
   have U := fmat.gl_code.rep q add neg mul inv F n
@@ -143,7 +143,7 @@ import algebra.shift_packing
   fmat.slice_phase q add neg mul n ψ (fmat.shift_set q n k) (fmat.shift_size q n k)
 
 + fmat.shift_phase.budget (q : ℕ) (add : ℕ → ℕ → ℕ) (neg : ℕ → ℕ) (mul : ℕ → ℕ → ℕ) (inv : ℕ → ℕ)
-    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2*k<n) (big : 2<(q:ℝ))
+    (F : FinField q add neg mul inv) (n : ℕ) (k : ℕ) (large : 2k<n) (big : 2<(q:ℝ))
     (ψ : ℕ → ℂ) (h : ff.faithful_additive q add ψ) :
     galg.phase_budget (fmat.gl_card q add neg mul n) (fmat.gl_one q add neg mul n) (fmat.gl_mul q add neg mul n) (fmat.gl_inv q add neg mul inv n) (fmat.shift_phase q add neg mul n k ψ) (1+1/((q:ℝ)-2))
   unfold fmat.shift_phase

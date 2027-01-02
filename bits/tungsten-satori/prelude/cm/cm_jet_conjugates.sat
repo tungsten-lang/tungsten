@@ -47,22 +47,22 @@ import cm.cm_standard_data_divisibility
 
 -- Lean `New.exp_neg_pi_div_mul_sq_le`: completing the square, exp(−π t²/a) ≤ exp(a D²) · (exp t)^(−D) for a > 0.
 + cjg.exp_neg_pi_div_mul_sq_le (a : ℝ) (ha : 0 < a) (t D : ℝ) :
-    exp (-(pi / a * t ^ 2)) ≤ exp (a * D ^ 2) * rpow (exp t) (-D)
-  have hw : a * (pi / a * t ^ 2) = pi * t ^ 2 := by field_simp
+    exp (-(pi / a * t²)) ≤ exp (a * D²) * rpow (exp t) (-D)
+  have hw : a * (pi / a * t²) = pi * t² := by field_simp
   have hpi := pi_bounds.1
-  have ht2 : 0 ≤ t ^ 2 := by positivity
-  have hsq : 0 ≤ (a * D - t / 2) ^ 2 := by positivity
-  have h1 : 0 ≤ a * (a * D ^ 2 + -D * t + pi / a * t ^ 2) := by nlinarith
-  have h2 : 0 ≤ a * D ^ 2 + -D * t + pi / a * t ^ 2 := by nlinarith
+  have ht2 : 0 ≤ t² := by positivity
+  have hsq : 0 ≤ (a * D - t / 2)² := by positivity
+  have h1 : 0 ≤ a * (a * D² + -D * t + pi / a * t²) := by nlinarith
+  have h2 : 0 ≤ a * D² + -D * t + pi / a * t² := by nlinarith
   unfold rpow
   rw [log_exp, ← exp_add, exp_le_exp]
   linarith
 
 -- Lean `New.sqrt_mul_sq_add_le_of_le`: if δ ≤ 2 M then √d (δ + 1)² + 3 δ ≤ 2 (2 d + 6) (M + 1)².
-+ cjg.sqrt_mul_sq_add_le_of_le (d M δ : ℕ) (hδ : δ ≤ 2 * M) :
-    sqrt (d : ℝ) * ((δ : ℝ) + 1) ^ 2 + ((δ : ℝ) * 2 + (δ : ℝ)) ≤ 2 * ((2 * (d : ℝ) + 6) * ((M : ℝ) + 1) ^ 2)
++ cjg.sqrt_mul_sq_add_le_of_le (d M δ : ℕ) (hδ : δ ≤ 2M) :
+    sqrt (d : ℝ) * ((δ : ℝ) + 1)² + ((δ : ℝ) * 2 + (δ : ℝ)) ≤ 2 * ((2 * (d : ℝ) + 6) * ((M : ℝ) + 1)²)
   have hdn : d ≤ d * d := by nlinarith
-  have hdr : (d : ℝ) ≤ (d : ℝ) ^ 2
+  have hdr : (d : ℝ) ≤ (d : ℝ)²
     have c := cast_le.real d (d * d)
     rw [cast_mul.real] at c
     have c2 := c.mpr hdn
@@ -73,14 +73,14 @@ import cm.cm_standard_data_divisibility
   have δ0 := cast_nonneg.real δ
   have M0 := cast_nonneg.real M
   have hδr : (δ : ℝ) ≤ 2 * (M : ℝ)
-    have c := (cast_le.real δ (2 * M)).mpr hδ
+    have c := (cast_le.real δ (2M)).mpr hδ
     rw [cast_mul.real] at c
     norm_num at c
-  have p1 : 0 ≤ ((δ : ℝ) + 1) ^ 2 := by positivity
-  have k1 : sqrt (d : ℝ) * ((δ : ℝ) + 1) ^ 2 ≤ (d : ℝ) * ((δ : ℝ) + 1) ^ 2 := mul_le_mul_of_nonneg_right.real _ _ _ hs p1
-  have k2 : ((δ : ℝ) + 1) ^ 2 ≤ (2 * (M : ℝ) + 1) ^ 2 := by nlinarith
-  have k3 : (d : ℝ) * ((δ : ℝ) + 1) ^ 2 ≤ (d : ℝ) * (2 * (M : ℝ) + 1) ^ 2 := mul_le_mul_of_nonneg_left.real _ _ _ k2 d0
-  have k4 : (d : ℝ) * (2 * (M : ℝ) + 1) ^ 2 ≤ 4 * (d : ℝ) * ((M : ℝ) + 1) ^ 2 := by nlinarith
+  have p1 : 0 ≤ ((δ : ℝ) + 1)² := by positivity
+  have k1 : sqrt (d : ℝ) * ((δ : ℝ) + 1)² ≤ (d : ℝ) * ((δ : ℝ) + 1)² := mul_le_mul_of_nonneg_right.real _ _ _ hs p1
+  have k2 : ((δ : ℝ) + 1)² ≤ (2 * (M : ℝ) + 1)² := by nlinarith
+  have k3 : (d : ℝ) * ((δ : ℝ) + 1)² ≤ (d : ℝ) * (2 * (M : ℝ) + 1)² := mul_le_mul_of_nonneg_left.real _ _ _ k2 d0
+  have k4 : (d : ℝ) * (2 * (M : ℝ) + 1)² ≤ 4 * (d : ℝ) * ((M : ℝ) + 1)² := by nlinarith
   nlinarith
 
 -- ====================================================================================
@@ -159,17 +159,17 @@ import cm.cm_standard_data_divisibility
 -- Lean `Parameters.jetSizeBound s n n' B L w` on Hom(stdSpace n, stdSpace n') (m = card (n' × n) coordinates, φ(q₁)
 -- places), with Lean's `P.constantBound` as the parameter cb:  B exp(cb (q₁ m + 1)² + φ(q₁) m log(2 L + 2) + w).
 -> cjg.jet_size_bound (cb : ℝ) (N1 m : ℕ) (B : ℝ) (L : ℕ) (w : ℝ) : ℝ :=
-  B * exp (cb * ((N1 : ℝ) * (m : ℝ) + 1) ^ 2 + ((euler_totient N1 * m : ℕ) : ℝ) * log (2 * (L : ℝ) + 2) + w)
+  B * exp (cb * ((N1 : ℝ) * (m : ℝ) + 1)² + ((euler_totient N1 * m : ℕ) : ℝ) * log (2 * (L : ℝ) + 2) + w)
 
 -- Lean `Parameters.jetSizeBound_eq`.
 + cjg.jet_size_bound_eq (cb : ℝ) (N1 m : ℕ) (B : ℝ) (L : ℕ) (w : ℝ) :
-    cjg.jet_size_bound cb N1 m B L w = B * (exp (cb * ((N1 : ℝ) * (m : ℝ) + 1) ^ 2 + w) * (2 * (L : ℝ) + 2) ^ (euler_totient N1 * m))
+    cjg.jet_size_bound cb N1 m B L w = B * (exp (cb * ((N1 : ℝ) * (m : ℝ) + 1)² + w) * (2 * (L : ℝ) + 2) ^ (euler_totient N1 * m))
   have hL := cast_nonneg.real L
   have hp : 0 < 2 * (L : ℝ) + 2 := by linarith
   have e1 : exp (((euler_totient N1 * m : ℕ) : ℝ) * log (2 * (L : ℝ) + 2)) = (2 * (L : ℝ) + 2) ^ (euler_totient N1 * m)
     rw [exp_nat_mul, exp_log (2 * (L : ℝ) + 2) hp]
   unfold cjg.jet_size_bound
-  have e2 : cb * ((N1 : ℝ) * (m : ℝ) + 1) ^ 2 + ((euler_totient N1 * m : ℕ) : ℝ) * log (2 * (L : ℝ) + 2) + w = (cb * ((N1 : ℝ) * (m : ℝ) + 1) ^ 2 + w) + ((euler_totient N1 * m : ℕ) : ℝ) * log (2 * (L : ℝ) + 2) := by ring
+  have e2 : cb * ((N1 : ℝ) * (m : ℝ) + 1)² + ((euler_totient N1 * m : ℕ) : ℝ) * log (2 * (L : ℝ) + 2) + w = (cb * ((N1 : ℝ) * (m : ℝ) + 1)² + w) + ((euler_totient N1 * m : ℕ) : ℝ) * log (2 * (L : ℝ) + 2) := by ring
   rw [e2, exp_add, e1]
 
 -- Products of nonnegative numbers below exponentials.
@@ -214,7 +214,7 @@ import cm.cm_standard_data_divisibility
 -- Lean `sqrt_prod_pow_le_exp`: for ρ ≥ 0 with ∑_(τ < nP, i < n) ρ_(τ i) ≤ exp u (2 L + 2) R and L > 0,
 -- √(∏ ρ^l) ≤ exp((∑ (l / L + log l! + l u)) / 2 + L R).
 + cjg.sqrt_prod_pow_le_exp (nP n : ℕ) (ρ : ℕ → ℕ → ℝ) (hρ : ∀ τ < nP, ∀ i < n, 0 ≤ ρ τ i) (l : ℕ → ℕ → ℕ) (L u R : ℝ) (hL : 0 < L)
-    (h_sum : (∑ τ < nP, ∑ i < n, ρ τ i) ≤ exp u * (2 * L + 2) * R) :
+    (h_sum : (∑ τ < nP, ∑ i < n, ρ τ i) ≤ exp u * (2L + 2) * R) :
     sqrt (∏ τ < nP, ∏ i < n, ρ τ i ^ l τ i) ≤
       exp ((∑ τ < nP, ∑ i < n, ((l τ i : ℝ) / L + log ((fact (l τ i) : ℕ) : ℝ) + (l τ i : ℝ) * u)) / 2 + L * R)
   set v : ℝ := u + 1 / L with hv
@@ -255,25 +255,25 @@ import cm.cm_standard_data_divisibility
     rw [hv, exp_add]
     have k := exp_ge_one_add (1 / L)
     nlinarith
-  have k1 : exp u * (2 * L + 2) * R = exp u * (1 + 1 / L) * (2 * L * R) := by linear_combination (-(2 * exp u * R)) * hiL
-  have hLR : 0 ≤ 2 * L * R := by nlinarith
-  have k2 : exp u * (2 * L + 2) * R ≤ exp v * (2 * L * R)
+  have k1 : exp u * (2L + 2) * R = exp u * (1 + 1 / L) * (2L * R) := by linear_combination (-(2 * exp u * R)) * hiL
+  have hLR : 0 ≤ 2L * R := by nlinarith
+  have k2 : exp u * (2L + 2) * R ≤ exp v * (2L * R)
     rw [k1]
     exact mul_le_mul_of_nonneg_right.real _ _ _ hexpv hLR
   have hiv : 0 < 1 / exp v := one_div_pos.real (exp v) ev
   have hive : 1 / exp v * exp v = 1 := by field_simp
-  have k3 : 1 / exp v * S ≤ 2 * L * R
-    have k4 := mul_le_mul_of_nonneg_left.real S (exp v * (2 * L * R)) (1 / exp v) (by linarith) (by linarith)
-    have e : 1 / exp v * (exp v * (2 * L * R)) = 2 * L * R := by field_simp
+  have k3 : 1 / exp v * S ≤ 2L * R
+    have k4 := mul_le_mul_of_nonneg_left.real S (exp v * (2L * R)) (1 / exp v) (by linarith) (by linarith)
+    have e : 1 / exp v * (exp v * (2L * R)) = 2L * R := by field_simp
     linarith
-  have hP : (∏ τ < nP, ∏ i < n, ρ τ i ^ l τ i) ≤ exp (W + 2 * L * R)
+  have hP : (∏ τ < nP, ∏ i < n, ρ τ i ^ l τ i) ≤ exp (W + 2L * R)
     have k5 := houter.2
     rw [hsplit] at k5
-    have k6 : exp (W + 1 / exp v * S) ≤ exp (W + 2 * L * R) := (exp_le_exp _ _).mpr (by linarith)
+    have k6 : exp (W + 1 / exp v * S) ≤ exp (W + 2L * R) := (exp_le_exp _ _).mpr (by linarith)
     linarith
-  have hsq : exp (W + 2 * L * R) = exp (W / 2 + L * R) ^ 2
+  have hsq : exp (W + 2L * R) = exp (W / 2 + L * R) ^ 2
     rw [← exp_nat_mul]
-    have e : W + 2 * L * R = ((2 : ℕ) : ℝ) * (W / 2 + L * R) := by norm_num
+    have e : W + 2L * R = ((2 : ℕ) : ℝ) * (W / 2 + L * R) := by norm_num
     rw [e]
   have hfin := sqrt_le_sqrt _ _ houter.1 hP
   rw [hsq, sqrt_sq (exp (W / 2 + L * R)) (by linarith [exp_pos (W / 2 + L * R)])] at hfin
@@ -530,7 +530,7 @@ import cm.cm_standard_data_divisibility
   ∀ (Q : (ℕ → ℕ) → ℂ) (D L : ℕ) (w A T : ℝ), 0 ≤ A → complex.norm_sq (σ c) / Om ≤ T →
     cjg.has_conjugate_growth (euler_totient (cm_N1 N0 s) * n) D σ Q T L w A → ∀ x : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) n x →
       complex.abs (σ (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul c (ctf.jet_scale N0 d s u)) (csd.gen d (cm_N1 N0 s) n fs kp x)))) ≤
-        exp (cb * (((cm_N1 N0 s) : ℝ) * (n : ℝ) + 1) ^ 2 + w) * (2 * (L : ℝ) + 2) ^ (euler_totient (cm_N1 N0 s) * n) * A
+        exp (cb * (((cm_N1 N0 s) : ℝ) * (n : ℝ) + 1)² + w) * (2 * (L : ℝ) + 2) ^ (euler_totient (cm_N1 N0 s) * n) * A
 
 -- The jet series of a vacuum combination is the combination of the jet series of its generators.
 + cjg.jet_comb (N0 d s n : ℕ) (hP : cm_params N0 d) (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hcc : cti.common_charts d (cm_N1 N0 s) n fs) (kp : ℂ)
@@ -564,7 +564,7 @@ import cm.cm_standard_data_divisibility
   unfold cjg.is_vacuum_combination at hf
   obtain ⟨K, r, x, hx, hr, hfe⟩ := hf
   rw [hfe, cjg.jet_comb N0 d s n hP fs hcc kp K r x hx (complex.mul c (ctf.jet_scale N0 d s u)) D Q, cfield_aut.csum σ hσ]
-  set C : ℝ := exp (cb * (((cm_N1 N0 s) : ℝ) * (n : ℝ) + 1) ^ 2 + w) * (2 * (L : ℝ) + 2) ^ (euler_totient (cm_N1 N0 s) * n) with hC
+  set C : ℝ := exp (cb * (((cm_N1 N0 s) : ℝ) * (n : ℝ) + 1)² + w) * (2 * (L : ℝ) + 2) ^ (euler_totient (cm_N1 N0 s) * n) with hC
   have t1 := cti.abs_csum_le K (fun k => σ (complex.mul (r k) (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul c (ctf.jet_scale N0 d s u)) (csd.gen d (cm_N1 N0 s) n fs kp (x k))))))
   have t2 : (∑ k < K, complex.abs (σ (complex.mul (r k) (mv_jet (euler_totient (cm_N1 N0 s) * n) D Q (csd.jet_series d (cm_N1 N0 s) n (complex.mul c (ctf.jet_scale N0 d s u)) (csd.gen d (cm_N1 N0 s) n fs kp (x k))))))) ≤ ∑ k < K, (C * A) * complex.abs (σ (r k))
     apply sum_le.real
@@ -579,7 +579,7 @@ import cm.cm_standard_data_divisibility
   have hL := cast_nonneg.real L
   have hC0 : 0 ≤ C
     rw [hC]
-    have e0 := exp_pos (cb * (((cm_N1 N0 s) : ℝ) * (n : ℝ) + 1) ^ 2 + w)
+    have e0 := exp_pos (cb * (((cm_N1 N0 s) : ℝ) * (n : ℝ) + 1)² + w)
     have p0 := pow_nonneg.real (2 * (L : ℝ) + 2) (euler_totient (cm_N1 N0 s) * n) (by linarith)
     exact mul_nonneg.real _ _ (by linarith) p0
   have hCA : 0 ≤ C * A := mul_nonneg.real _ _ hC0 hA
@@ -751,7 +751,7 @@ import cm.cm_standard_data_divisibility
     linarith
   have hJ0 : 0 ≤ cjg.jet_size_bound cb (cm_N1 N0 s) (N * n) B L (cjg.schur_growth_exponent (euler_totient (cm_N1 N0 s)) n N κ L (log (complex.norm_sq (σ c) / Om)))
     unfold cjg.jet_size_bound
-    exact mul_nonneg.real _ _ hB0 (by have e := exp_pos (cb * (((cm_N1 N0 s) : ℝ) * ((N * n : ℕ) : ℝ) + 1) ^ 2 + ((euler_totient (cm_N1 N0 s) * (N * n) : ℕ) : ℝ) * log (2 * (L : ℝ) + 2) + cjg.schur_growth_exponent (euler_totient (cm_N1 N0 s)) n N κ L (log (complex.norm_sq (σ c) / Om))); linarith)
+    exact mul_nonneg.real _ _ hB0 (by have e := exp_pos (cb * (((cm_N1 N0 s) : ℝ) * ((N * n : ℕ) : ℝ) + 1)² + ((euler_totient (cm_N1 N0 s) * (N * n) : ℕ) : ℝ) * log (2 * (L : ℝ) + 2) + cjg.schur_growth_exponent (euler_totient (cm_N1 N0 s)) n N κ L (log (complex.norm_sq (σ c) / Om))); linarith)
   have hA0 := sqrt_nonneg (schur.weyl_norm_sq (euler_totient (cm_N1 N0 s)) (fun _ => n) κ (fun J => σ (ξ J)))
   apply cjg.sqrt_weyl_norm_sq_le_of_dual (euler_totient (cm_N1 N0 s)) (fun _ => N) κ σ hσ _ _ (mul_nonneg.real _ _ hJ0 hA0)
   intro y hy
@@ -972,7 +972,7 @@ import cm.cm_standard_data_divisibility
 + cjg.exists_aut_jet_series_zero_le (N0 d : ℕ) (hP : cm_params N0 d) :
     ∃ C : ℕ, ∀ s : ℕ, ∃ (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (kp : ℂ), csd.int_datum N0 d s 1 fs kp ∧
       ∀ σ : ℂ → ℂ, cfield_aut σ → σ (quad_c0 d) = quad_c0 d → ∀ (a : ℂ) (x : ℕ → ℂ), cthj.rat_vec d (cm_N1 N0 s) 1 x →
-        complex.abs (σ (csd.jet_series d (cm_N1 N0 s) 1 a (csd.gen d (cm_N1 N0 s) 1 fs kp x) sernau.midx_zero)) ≤ exp ((C : ℝ) * (cm_N1 N0 s : ℝ) ^ 2)
+        complex.abs (σ (csd.jet_series d (cm_N1 N0 s) 1 a (csd.gen d (cm_N1 N0 s) 1 fs kp x) sernau.midx_zero)) ≤ exp ((C : ℝ) * (cm_N1 N0 s : ℝ)²)
   obtain ⟨C, hC⟩ := civ.exists_mul_vac_integral_bounded N0 d hP
   refine ⟨C, ?_⟩
   intro s

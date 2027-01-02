@@ -28,6 +28,6 @@ import rh.section_flag_lifts
   have t : cz.profile S C r c (V w)=(fun i => S.rank (A i))
     funext i;exact v (A i) (a.1 i) _ _ (l.2.2 i)
   rw [t,←cz.diagonal S h A a,←m] at k
-  have o : (P.B.len w)^2≤(P.U.len (V w))^2
+  have o : (P.B.len w)²≤(P.U.len (V w))²
     apply cz.cancel _ _ _ p;linarith
   nlinarith [z.2.1 (V w)]

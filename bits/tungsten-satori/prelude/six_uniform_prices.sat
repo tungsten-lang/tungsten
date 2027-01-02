@@ -7,11 +7,11 @@ import six_ternary_transfer
 -> sdp.uniform (x y z L : ℝ) : Prop := ∀ q, 0 < q → sdp.dual q x y z L
 
 -> sdp.certificate (H U V R : ℕ) (t : sdp.Tail) (A B : ℕ → sdp.Row) : Prop :=
-  sdp.sufficient H U V R t ∧ ∀ q < H, 0 < q → sdp.test q U U V (2*R) (A q) (B q) (B q)
+  sdp.sufficient H U V R t ∧ ∀ q < H, 0 < q → sdp.test q U U V (2R) (A q) (B q) (B q)
 
 + sdp.all (H U V R : ℕ) (t : sdp.Tail) (A B : ℕ → sdp.Row)
     (u : sdp.certificate H U V R t A B) :
-    sdp.uniform (U:ℝ) (U:ℝ) (V:ℝ) ((2*R:ℕ):ℝ)
+    sdp.uniform (U:ℝ) (U:ℝ) (V:ℝ) ((2R:ℕ):ℝ)
   intro q h; by_cases w : q < H
   · exact sdp.checked _ _ _ _ _ _ _ _ h (u.2 q w h)
   · exact sdp.tail H U V R t u.1 q h (by omega)

@@ -2,19 +2,19 @@
 -- distinct Walsh indices on both sides of the clean square.
 import simple.walsh_distinct
 
-+ spn.walsh (k r n m d : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
++ spn.walsh (k r n m d : ℕ) (l : 3 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
-    (e : sel.count r (sws.bad k A B) = n) (u : 2*k+13 < r)
+    (e : sel.count r (sws.bad k A B) = n) (u : 2k+13 < r)
     (a : m+n+2 = r) (b : k ≤ n+1+d) : sws.minor_fit k m d
   have t : n+2 ≤ k := by rw [←e]; exact spn.parity k r l y A B h
   have g : n+5 < k
     by_contra bad
     by_cases w : k ≤ n+4
     · have c := spn.capacity k r n 3 l y A B h e (by omega)
-      have z : (2:ℕ)^3 = 8 := by decide
+      have z : (2:ℕ)³ = 8 := by decide
       rw [z] at c; omega
     · have c := spn.capacity k r n 4 l y A B h e (by omega)
-      have z : (2:ℕ)^4 = 16 := by decide
+      have z : (2:ℕ)⁴ = 16 := by decide
       rw [z] at c; omega
   exact sws.fit k r m d (n+2) l y A B h (by omega) (by omega) (sws.minor k r n m d l y A B h e (by omega) b)
 

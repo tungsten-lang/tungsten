@@ -31,19 +31,19 @@ import cubic_decision
 -> cub.t : list (list ℝ) := [[-18],[0,21],[0,0,-8],[0,0,0,1]]
 
 + cub.identity (x u v : ℝ) :
-    hc.at cub.s x u v = (x^2-2)^2*(u-v)^2*(u+v)
+    hc.at cub.s x u v = (x^2-2)²*(u-v)²*(u+v)
   change hc.form (ic.eval x cub.r) (ic.eval x (ic.scale (-1) cub.r)) (ic.eval x (ic.scale (-1) cub.r)) (ic.eval x cub.r) u v =
-    (x^2-2)^2*(u-v)^2*(u+v)
+    (x^2-2)^2*(u-v)²*(u+v)
   simp only [ic.eval_scale,cub.r,ic.eval,hc.form]; ring
 
 + cub.common : hc.valid cub.s 1 2
   exact hc.sound cub.s 1 2 (by decide) 0 (by decide)
 
-+ cub.vanish (x : ℝ) (r : x^2 = 2) (u v : ℝ) : hc.at cub.s x u v = 0
++ cub.vanish (x : ℝ) (r : x² = 2) (u v : ℝ) : hc.at cub.s x u v = 0
   rw [cub.identity,r]; ring
 
 -- On [2/x,2] the gap (xy-2)(xy-3)² vanishes along one boundary.
-+ cub.curve (x y : ℝ) : br.value x y cub.t = (x*y-2)*(x*y-3)^2
++ cub.curve (x y : ℝ) : br.value x y cub.t = (x*y-2)*(x*y-3)²
   simp only [cub.t,br.value,ic.eval]; ring
 
 + cub.boundary : ic.zeros (bc.change cub.t [0,2] [2] [0,1]).d

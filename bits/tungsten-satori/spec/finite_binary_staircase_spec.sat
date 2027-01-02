@@ -9,5 +9,5 @@ import finite.binary_staircase
 + rqt.words : ∃ T P, range_embedding 3 4 T ∧ fbr.triangle 2 2 (fun i => rqt.bits (T i)) P
   exact fbr.choose 2 2 4 (by decide) rqt.bits (by decide)
 
-+ rqt.depth : 2^9 < 2*320 ∧ 2*320 ≤ 2^10
++ rqt.depth : 2⁹ < 2*320 ∧ 2*320 ≤ 2¹⁰
   decide

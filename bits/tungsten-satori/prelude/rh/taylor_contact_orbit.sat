@@ -4,7 +4,7 @@ import rh.taylor_contact_prepare
 + ad.construct (D : ρ → FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (A : TaylorStage α β γ δ ε)
     (p u j q : ℕ) (a : ℝ) (x : ℕ → α) (hp : 0<p) (pa : 0<a)
     (h : ad.frames D Y A.P (ad.stage D Y A p) p u j q a x)
-    (mass : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j) :
+    (mass : (A.P.U.len A.v)²=wx.mass p u a (j+1)+wx.mass p u a j) :
     wx.orbit (ad.stage D Y A p) p u j q a x
   obtain ⟨init,b,v,k,d,f⟩ := h
   have out : ac.frames D (ad.stage D Y A p) p u j q a x

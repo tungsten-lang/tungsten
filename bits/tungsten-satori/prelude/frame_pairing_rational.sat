@@ -4,19 +4,19 @@ import frame_pairing_square
 import finite.sign_count
 import symmetric_frame_obstruction
 
-+ fsg.large (k n : ℕ) (l : 1 < k) (y : 2*n = k*(k+1)) : 1 < n
++ fsg.large (k n : ℕ) (l : 1 < k) (y : 2n = k*(k+1)) : 1 < n
   have u := mul_le_mul_left.nat k 3 (k+1) (by omega); linarith
 
-+ fsg.ratio (k a b : ℕ) (R e w : ℝ) (p : 3 < k) (g : 0 < e) (q : w^2 = e)
++ fsg.ratio (k a b : ℕ) (R e w : ℝ) (p : 3 < k) (g : 0 < e) (q : w² = e)
     (s : ((k:ℝ)-3)*R*w = 2*((a:ℝ)-(b:ℝ))*e) : sqf.rational R e
   obtain ⟨m,_,h⟩ := fsg.magnitude a b
   refine ⟨2*m,k-3,by omega,?_⟩
   have v : ((3:ℕ):ℝ) = 3 := by decide
   have u : ((2:ℕ):ℝ) = 2 := by decide
   rw [cast_mul.real,cast_sub.real k 3 (by omega),v,u]
-  have z := congrArg (fun t => t^2) s
+  have z := congrArg (fun t => t²) s
   rw [mul_pow.real,mul_pow.real _ e,q,mul_pow.real 2,h] at z
-  have t : (((k:ℝ)-3)^2*R^2-(2*(m:ℝ))^2*e)*e = 0 := by linarith
+  have t : (((k:ℝ)-3)²R^2-(2*(m:ℝ))²e)*e = 0 := by linarith
   obtain f | f := (mul_eq_zero.real _ _).mp t <;> linarith
 
 + sqf.rational_pairing (k n : ℕ) (l : 3 < k) (A B : ℕ → ℕ → ℝ)
@@ -24,16 +24,16 @@ import symmetric_frame_obstruction
   have a := fsg.large k n (by omega) h.1
   have w := sqf.pairing_square k n (by omega) A B d e R h 0 1 a
   obtain ⟨y,p,g,t,s,r⟩ := h
-  have q : (mxf.S k A B 0 1)^2 = e
+  have q : (mxf.S k A B 0 1)² = e
     unfold mxf.S; rw [t 0 (by omega) 1 a]; unfold fp.unit; ring
-  have b : ∀ i < n, 2 ≤ i → (mxf.S k A B 0 i)^2 = e ∧ (mxf.S k A B 1 i)^2 = e
+  have b : ∀ i < n, 2 ≤ i → (mxf.S k A B 0 i)² = e ∧ (mxf.S k A B 1 i)² = e
     intro i hi u
     unfold mxf.S; rw [t 0 (by omega) i hi,t 1 a i hi]; unfold fp.unit
     rw [if_neg (by omega),if_neg (by omega)]; constructor <;> ring
   obtain ⟨j,m,_,z⟩ := fsg.off n (mxf.S k A B) R e a (r 0 (by omega)) (r 1 a) (s 1 a 0 (by omega)) b
   exact fsg.ratio k j m R e _ l g q (by linarith)
 
-+ sqf.regularize (k n : ℕ) (a : 3 < k) (y : 2*n = k*(k+1))
++ sqf.regularize (k n : ℕ) (a : 3 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (d e : ℝ) (l : 0 < d) (g : 0 < e)
     (p : sqf.frame k n A B d e) :
     sqf.regular k n (mxf.correct k A B) B ((d+e)*d) ((d+e)*e) (d+e)

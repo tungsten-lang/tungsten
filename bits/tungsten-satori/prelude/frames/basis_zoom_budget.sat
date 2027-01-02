@@ -4,20 +4,20 @@ import cm.relative_matrix_packing
 import frames.controlled_basis_choice
 
 + fcoord.zoom.scale (a N r H T B : ℝ)
-    (an : 0≤a) (ac : a≤4*H^2) (nn : 0≤N) (nt : N≤T) (rn : 0≤r) (rb : r≤B)
+    (an : 0≤a) (ac : a≤4H²) (nn : 0≤N) (nt : N≤T) (rn : 0≤r) (rb : r≤B)
     (lo : 1≤H) (tl : 1≤T) (big : 16≤B) :
-    fcoord.zoom a (1/(1+N*r*r))≤H^2*T*B^2*B^2
-  have x : ∀ t : ℝ, 4*a/(1/t)=4*a*t
-    intro t; have eq := mul_div_assoc.real (4*a) 1 (1/t)
+    fcoord.zoom a (1/(1+N*r*r))≤H²*T*B²*B²
+  have x : ∀ t : ℝ, 4a/(1/t)=4a*t
+    intro t; have eq := mul_div_assoc.real (4a) 1 (1/t)
     rw [mul_one.real,one_div_one_div.real] at eq; exact eq
-  have q : r*r≤B^2 := by nlinarith
-  have p : N*r*r≤T*B^2 := by rw [mul_assoc.real]; exact mul_le_mul.real N T _ _ nt q (by nlinarith) (by linarith)
-  have l : 1≤T*B^2 := by nlinarith [one_le_pow.real B 2 (by linarith)]
-  have u : 1+N*r*r≤2*(T*B^2) := by linarith
-  have y := mul_le_mul.real (4*a) (16*H^2) (1+N*r*r) (2*(T*B^2)) (by linarith) u (by nlinarith [mul_nonneg.real N (r*r) nn (by nlinarith)]) (by nlinarith)
-  have z : 1≤H^2*T*B^2 := by nlinarith [one_le_pow.real H 2 lo]
+  have q : r*r≤B² := by nlinarith
+  have p : N*r*r≤T*B² := by rw [mul_assoc.real]; exact mul_le_mul.real N T _ _ nt q (by nlinarith) (by linarith)
+  have l : 1≤T*B² := by nlinarith [one_le_pow.real B 2 (by linarith)]
+  have u : 1+N*r*r≤2*(T*B²) := by linarith
+  have y := mul_le_mul.real (4a) (16H²) (1+N*r*r) (2*(T*B²)) (by linarith) u (by nlinarith [mul_nonneg.real N (r*r) nn (by nlinarith)]) (by nlinarith)
+  have z : 1≤H²*T*B² := by nlinarith [one_le_pow.real H 2 lo]
   unfold fcoord.zoom; rw [x]
-  nlinarith [mul_le_mul_of_nonneg_left.real 33 (B^2) (H^2*T*B^2) (by nlinarith) (by linarith)]
+  nlinarith [mul_le_mul_of_nonneg_left.real 33 (B²) (H²*T*B²) (by nlinarith) (by linarith)]
 
 + bframe.select.zoom (n d : ℕ) (C : (ℕ → ℕ → ℂ) → Prop) (V : ℕ → ℕ → ℂ) (mem : C V)
     (B N : ℝ) (h t : ℕ) (big : 16≤B) (r : (n : ℝ)≤B) (nn : 0≤N) (nt : N≤B^t)

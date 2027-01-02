@@ -1,16 +1,16 @@
 import pythagorean
 
-+ problem.fourth (x y z : ℕ) (h : x^4+y^4=z^4) : x=0 ∨ y=0
++ problem.fourth (x y z : ℕ) (h : x⁴+y⁴=z⁴) : x=0 ∨ y=0
 
-+ problem.fourth_square (x y z : ℕ) (h : x^4+y^4=z^2) : y=0 ∨ x=0
++ problem.fourth_square (x y z : ℕ) (h : x⁴+y⁴=z²) : y=0 ∨ x=0
 
-+ problem.fourth_positive (x y z : ℕ) (hx : x≠0) (hy : y≠0) : x^4+y^4≠z^4
++ problem.fourth_positive (x y z : ℕ) (hx : x≠0) (hy : y≠0) : x⁴+y⁴≠z⁴
 
 + problem.multiple_four (n x y z : ℕ) (h : 4 ∣ n) (hx : 0<x) (hy : 0<y) : x^n+y^n≠z^n
 
-+ problem.triangle (a b c k : ℕ) (ha : 0<a) (hb : 0<b) (h : a^2+b^2=c^2) : a*b≠2*k^2
++ problem.triangle (a b c k : ℕ) (ha : 0<a) (hb : 0<b) (h : a²+b²=c²) : a*b≠2k²
 
-+ problem.area_fraction (a b c r s : ℕ) (ha : 0<a) (hb : 0<b) (h : a^2+b^2=c^2) (hs : 0<s) :
-    a*b*s^2≠2*r^2
++ problem.area_fraction (a b c r s : ℕ) (ha : 0<a) (hb : 0<b) (h : a²+b²=c²) (hs : 0<s) :
+    a*b*s²≠2r²
 
-+ problem.fourth_gap (p q r : ℕ) (h : p^4+q^2=r^4) : p=0 ∨ q=0
++ problem.fourth_gap (p q r : ℕ) (h : p⁴+q²=r⁴) : p=0 ∨ q=0

@@ -5,7 +5,7 @@ import rh.gaussian_period_monotonicity
 
 -> ms.pythagoras (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α) : Prop :=
   ∀ V r, gi.uniform V (p^(r+r)) g → ∀ a b, pw.ok r a → pw.ok r b →
-    (bp.len D (P.point V a b))^2=(bp.len D (P.point V a pw.blank))^2+(bp.len D (P.point V pw.blank b))^2
+    (bp.len D (P.point V a b))^2=(bp.len D (P.point V a pw.blank))²+(bp.len D (P.point V pw.blank b))²
 
 + ms.pythagoras.flip (D : GaussianDigits α) (p g : ℕ) (P : PeriodPair α)
     (h : ms.pythagoras D p g P) : ms.pythagoras D p g (ms.flip P)

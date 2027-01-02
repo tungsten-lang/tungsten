@@ -16,7 +16,7 @@ import sum_support
   refine ⟨i,hi,r,?_⟩; intro j hj d; by_contra bad
   have c : w j < 0 := by have z := e j hj; linarith
   have y := dlb.distance n q w X h p m j i hj hi d (e j hj) (e i hi)
-  have z : 0 ≤ (∑ k < q, (X (k+1) j - X (k+1) i)^2)
+  have z : 0 ≤ (∑ k < q, (X (k+1) j - X (k+1) i)²)
     apply sum_nonneg.real; intro k hk; nlinarith
   linarith [one_div_neg.real _ c,one_div_neg.real _ r]
 

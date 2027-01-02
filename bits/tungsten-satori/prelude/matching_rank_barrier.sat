@@ -45,7 +45,7 @@ import matching_cost_floor
   linarith [sfm.barrier k a T (by linarith)]
 
 + sfm.power (k r : ℕ) (a : 1 < k) (h : k*(k+1) ≤ 2*(r+1)) :
-    (k:ℝ)^46 < (2*(k:ℝ)+(r:ℝ))^25
+    (k:ℝ)^46 < (2*(k:ℝ)+(r:ℝ))²⁵
   have e := sfm.compare k r h
   have t : 1 < (k:ℝ) := by rw [←cast_one.real,cast_lt.real]; exact a
   have s : 0 < 2*(k:ℝ)+(r:ℝ) := by linarith [sfm.positive k a]
@@ -58,7 +58,7 @@ import matching_cost_floor
 + sfm.forced (x y : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 1 < k)
     (U V : ℕ → ℕ → ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
     (t : sfm.factor x y k r U V X Y)
-    (h : (2*(k:ℝ)+(r:ℝ))^25 ≤ (k:ℝ)^46) : y = -x
+    (h : (2*(k:ℝ)+(r:ℝ))²⁵ ≤ (k:ℝ)⁴⁶) : y = -x
   by_contra e
   have u := sfm.overhead x y p (by linarith) k r U V X Y t
   linarith [sfm.power k r a u]
@@ -67,7 +67,7 @@ import matching_cost_floor
     (U V : ℕ → ℕ → ℝ) (A B C D : ℕ → ℕ → ℝ)
     (t : ∀ i < k, ∀ j < k, ∀ l < k, ∀ m < k,
       sfm.kernel 1 1 i j l m = U i j*V l m+(∑ u < r, A i u*B j u*C l u*D m u)) :
-    (k:ℝ)^46 < (2*(k:ℝ)+(r:ℝ))^25
+    (k:ℝ)^46 < (2*(k:ℝ)+(r:ℝ))²⁵
   apply sfm.power k r a
   apply sfm.overhead 1 1 (by decide) (by decide) k r U V (fun i j u => A i u*B j u) (fun l m u => C l u*D m u)
   intro i hi j hj l hl m hm

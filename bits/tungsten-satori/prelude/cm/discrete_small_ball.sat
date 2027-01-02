@@ -2,29 +2,29 @@
 import cm.discrete_weight_bounds
 import cm.discrete_gaussian_average
 
-+ dsnear.small.scale (β T r : ℝ) (big : (10 : ℝ)^12≤β) (time : 1≤T) (up : T≤β^3)
-    (nn : 0≤r) (tiny : r≤1/(200*β^5)) :
-    r≤10*((1/(10 : ℝ)^13)/T) ∧ r≤1/2 ∧ r*β^5≤1/200
++ dsnear.small.scale (β T r : ℝ) (big : (10 : ℝ)¹²≤β) (time : 1≤T) (up : T≤β³)
+    (nn : 0≤r) (tiny : r≤1/(200β⁵)) :
+    r≤10*((1/(10 : ℝ)¹³)/T) ∧ r≤1/2 ∧ r*β⁵≤1/200
   have hp : 1≤β := by linarith
   have large := one_le_pow.real β 5 hp
-  have small := (le_div_iff.real r 1 (200*β^5) (by linarith)).mp tiny
+  have small := (le_div_iff.real r 1 (200β⁵) (by linarith)).mp tiny
   have a := mul_le_mul_of_nonneg_left.real _ _ r large nn
   have b := mul_le_mul_of_nonneg_left.real _ _ T big (by linarith)
   have c := mul_le_mul_of_nonneg_left.real _ _ β up (by linarith)
   have d := pow_le_pow_right.real β 4 5 hp (by omega)
-  have w : (10 : ℝ)^12*T≤β^5 := by linarith
+  have w : (10 : ℝ)¹²T≤β⁵ := by linarith
   have e := mul_le_mul_of_nonneg_left.real _ _ r w nn
   refine ⟨?_,?_,?_⟩
   · rw [←mul_div_assoc.real]
     apply (le_div_iff.real _ _ T (by linarith)).mpr
     rw [←mul_div_assoc.real]
-    apply (le_div_iff.real _ _ ((10 : ℝ)^13) (by linarith)).mpr
+    apply (le_div_iff.real _ _ ((10 : ℝ)¹³) (by linarith)).mpr
     linarith
   · linarith
   linarith
 
-+ dsnear.small.weight (n L : ℕ) (β : ℝ) (dim : n≤L) (bound : (L : ℝ)≤β) (big : (10 : ℝ)^12≤β) :
-    (L : ℝ)≤β^5 ∧ (n : ℝ)*(L : ℝ)≤β^5
++ dsnear.small.weight (n L : ℕ) (β : ℝ) (dim : n≤L) (bound : (L : ℝ)≤β) (big : (10 : ℝ)¹²≤β) :
+    (L : ℝ)≤β⁵ ∧ (n : ℝ)*(L : ℝ)≤β⁵
   have up := (cast_le.real n L).mpr dim
   have a := mul_le_mul_of_nonneg_right.real _ _ (L : ℝ) up (by positivity)
   have b := pow_le_pow_left.real (L : ℝ) β 2 (by positivity) bound
@@ -53,8 +53,8 @@ import cm.discrete_gaussian_average
   linarith
 
 + dsnear.small.ball (n L : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (lab : dsnear.labels n L l)
-    (β T : ℝ) (big : (10 : ℝ)^12≤β) (bound : (L : ℝ)≤β) (time : 1≤T) (up : T≤β^3)
-    (g : ℕ → ℕ → ℂ) (tiny : cmat.radius n (dsnear.mat_sub g cmat.id)≤1/(200*β^5)) :
+    (β T : ℝ) (big : (10 : ℝ)¹²≤β) (bound : (L : ℝ)≤β) (time : 1≤T) (up : T≤β³)
+    (g : ℕ → ℕ → ℂ) (tiny : cmat.radius n (dsnear.mat_sub g cmat.id)≤1/(200β⁵)) :
     dsnear.small n s l T g
   have nn := cmat.radius.nn n (dsnear.mat_sub g cmat.id)
   obtain ⟨near,half,small⟩ := dsnear.small.scale β T _ big time up nn tiny

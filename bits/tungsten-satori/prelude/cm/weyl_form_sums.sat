@@ -18,5 +18,5 @@ import cm.cm_stabilizer_period
   have h := (galg.packet.indices _ _ r hr).1
   unfold wgc.form_vec; rw [if_pos hr,if_pos hr]
   set J := schur.fam_dim F n κ with hJ
-  have t := cfam_sum.matrix_apply P J (wgc.weyl_R F n κ) (fun x => f x (r/(16*J))) (v (r/(16*J))) (total _ h) (r%(16*J)%(4*J))
-  exact cfam_sum.const_mul P _ _ (wgc.aut_inv_sq4 (aut (r/(16*J))) (r%(16*J)/(4*J))) t
+  have t := cfam_sum.matrix_apply P J (wgc.weyl_R F n κ) (fun x => f x (r/(16J))) (v (r/(16J))) (total _ h) (r%(16J)%(4J))
+  exact cfam_sum.const_mul P _ _ (wgc.aut_inv_sq4 (aut (r/(16J))) (r%(16J)/(4J))) t

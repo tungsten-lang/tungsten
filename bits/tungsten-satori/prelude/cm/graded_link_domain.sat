@@ -3,7 +3,7 @@
 import cm.graded_link_domain_rows
 import cm.graded_link_definite
 
-+ cuwa.dual.head_zero (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
++ cuwa.dual.head_zero (n b k : ℕ) (len : n=b+(2k+1)) (H : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (v : ℕ → ℂ) (i : ℕ) (hi : i<b)
     (zero : cuwa.dual n H v i=complex.zero) : v i=complex.zero
   have head : ∀ j<n, H i j=complex.mul complex.one (cmat.id i j)
@@ -12,7 +12,7 @@ import cm.graded_link_definite
   rw [cuwa.row_apply n H i i (by omega) _ head v,complex.one_mul] at zero
   rw [←complex.conj_conj (v i),zero]; ring
 
-+ cuwa.dual.center_zero (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
++ cuwa.dual.center_zero (n b k : ℕ) (len : n=b+(2k+1)) (H : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (v : ℕ → ℂ)
     (zero : cuwa.dual n H v (b+k)=complex.zero) : v (b+k)=complex.zero
   have ix : 2*(b+k)-(b+k)=b+k := by omega
@@ -34,7 +34,7 @@ import cm.graded_link_definite
   · intro x y a d; trivial
   intro x a d; trivial
 
-+ cuwa.fill_rows.complete (n b k t s : ℕ) (len : n=b+(2*k+1))
++ cuwa.fill_rows.complete (n b k t s : ℕ) (len : n=b+(2k+1))
     (low : b+k≤t) (high : t≤n) (start : b+k≤s)
     (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (u : cmat.is_unitary n H A)
     (hg : cmat.det n H≠complex.zero) (ag : cmat.det n A≠complex.zero)

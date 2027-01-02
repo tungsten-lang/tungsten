@@ -4,18 +4,18 @@ import finite.reflection_budget
 
 -> fjp.ready (d : ℕ) (r a h : ℝ) : Prop :=
   ∃ c j : ℕ, ∃ B L l s u : ℝ, c ≤ j+j+1 ∧ 2*(c+(2+(j+1)))+2 < d ∧
-    (d:ℝ)-h ≤ (c:ℝ)+2 ∧ 0 < (c:ℝ) ∧ 0 < B ∧ 0 ≤ L ∧ B+(c:ℝ) = L^2 ∧
+    (d:ℝ)-h ≤ (c:ℝ)+2 ∧ 0 < (c:ℝ) ∧ 0 < B ∧ 0 ≤ L ∧ B+(c:ℝ) = L² ∧
     L+2*((c+(0+j):ℕ):ℝ)+2 ≤ (d:ℝ) ∧
     a*a*h+h*(h-1) ≤ a*a*(B*(3-l)) ∧
-    s*s*(d:ℝ)*((d:ℝ)-1) < r*(2*s*u*((d:ℝ)-h)+u*u*(l-((d:ℝ)-h)))
+    s*s*(d:ℝ)*((d:ℝ)-1) < r*(2s*u*((d:ℝ)-h)+u*u*(l-((d:ℝ)-h)))
 
-+ fjp.scale (a h b : ℝ) (p : 49 ≤ a*a) (q : 1 ≤ h) (t : 49*h+h*(h-1) ≤ 49*b) :
++ fjp.scale (a h b : ℝ) (p : 49 ≤ a*a) (q : 1 ≤ h) (t : 49h+h*(h-1) ≤ 49b) :
     a*a*h+h*(h-1) ≤ a*a*b
   have y : h ≤ b := by nlinarith
   linarith [mul_nonneg.real (a*a-49) (b-h) (by linarith) (by linarith)]
 
 + fjp.five (d : ℕ) (r a h : ℝ) (g : 22 ≤ d) (p : 49 ≤ a*a)
-    (q : h ≤ (d:ℝ)) (c : (d:ℝ)-h ≤ 5) (b : (d:ℝ)*((d:ℝ)-1) < 11*r) :
+    (q : h ≤ (d:ℝ)) (c : (d:ℝ)-h ≤ 5) (b : (d:ℝ)*((d:ℝ)-1) < 11r) :
     fjp.ready d r a h
   have y : 22 ≤ (d:ℝ)
     have z : ((22:ℕ):ℝ) = 22 := by decide

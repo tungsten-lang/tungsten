@@ -3,16 +3,16 @@ import frames.open_cell_nominal_weight
 import cm.residue_row_count
 
 -> cuwa.nominal_mass (b k : ℕ) (g N : ℝ) (d : ℕ → ℕ) (F q : ℕ → ℝ) (i : ℕ) : ℝ :=
-  (d i:ℝ)^2*q i*g^b*N^b*((F i)^2)^(b+1)/(g^(k*b))^2
+  (d i:ℝ)^2*q i*g^b*N^b*((F i)²)^(b+1)/(g^(k*b))²
 
 + cuwa.nominal_mass.product (b k f : ℕ) (g N : ℝ) (d : ℕ → ℕ) (F q : ℕ → ℝ)
     (gp : 0<g) :
-    real_prod f (cuwa.nominal_mass b k g N d F q)*(g^(k*b*f))^2=
-    (fg.pi_card d f:ℝ)^2*real_prod f q*g^(b*f)*(N^f)^b*((real_prod f F)^2)^(b+1)
+    real_prod f (cuwa.nominal_mass b k g N d F q)*(g^(k*b*f))²=
+    (fg.pi_card d f:ℝ)^2*real_prod f q*g^(b*f)*(N^f)^b*((real_prod f F)²)^(b+1)
   have pos := pow_pos.real _ 2 (pow_pos.real g (k*b) gp)
-  have eq : (g^(k*b*f))^2=real_prod f (fun i => (g^(k*b))^2)
+  have eq : (g^(k*b*f))²=real_prod f (fun i => (g^(k*b))²)
     rw [real_prod.const_eq_pow,pow_mul.real g (k*b) f,←pow_mul.real (g^(k*b)) f 2,←pow_mul.real (g^(k*b)) 2 f,mul_comm.nat f 2]
-  have e : ∀ i<f, cuwa.nominal_mass b k g N d F q i*(g^(k*b))^2=(d i:ℝ)^2*q i*g^b*N^b*((F i)^2)^(b+1)
+  have e : ∀ i<f, cuwa.nominal_mass b k g N d F q i*(g^(k*b))²=(d i:ℝ)²*q i*g^b*N^b*((F i)²)^(b+1)
     intro i hi;unfold cuwa.nominal_mass;rw [mul_div_cancel.real _ _ (by linarith)]
   rw [eq,←real_prod.mul,real_prod.congr _ _ _ e]
   rw [real_prod.mul,real_prod.mul,real_prod.mul,real_prod.mul,real_prod.powers,real_prod.powers,real_prod.powers,←real_prod.cast_nat_prod f d,fg.pi_card.nat_prod]
@@ -26,12 +26,12 @@ import cm.residue_row_count
 
 + cuwa.nominal_mass.cost (b k f : ℕ) (g N T : ℝ) (d : ℕ → ℕ) (F q : ℕ → ℝ)
     (gp : 0<g) (np : 0<N) (tp : 0<T) (p : ∀ i<f, 0≤q i)
-    (dim : (fg.pi_card d f:ℝ)≤T^5) (fee : real_prod f q*T^28≤1) :
+    (dim : (fg.pi_card d f:ℝ)≤T⁵) (fee : real_prod f q*T²⁸≤1) :
     0≤real_prod f (cuwa.nominal_mass b k g N d F q) ∧
-    real_prod f (cuwa.nominal_mass b k g N d F q)*(g^(k*b*f))^2*T^23≤
-    g^(b*f)*(fg.pi_card d f:ℝ)*(N^f)^b*((real_prod f F)^2)^(b+1)
+    real_prod f (cuwa.nominal_mass b k g N d F q)*(g^(k*b*f))²T²³≤
+    g^(b*f)*(fg.pi_card d f:ℝ)*(N^f)^b*((real_prod f F)²)^(b+1)
   have n := pow_nonneg.real _ b (le_of_lt.real _ _ (pow_pos.real N f np))
-  have r := pow_nonneg.real ((real_prod f F)^2) (b+1) (by nlinarith)
+  have r := pow_nonneg.real ((real_prod f F)²) (b+1) (by nlinarith)
   have v := real_prod.nonneg f q p
   have s := mul_nonneg.real _ _ (le_of_lt.real _ _ (pow_pos.real g (b*f) gp)) (cast_nonneg.real (fg.pi_card d f))
   have c := mul_nonneg.real _ _ (mul_nonneg.real _ _ s n) r
@@ -39,10 +39,10 @@ import cm.residue_row_count
   · apply real_prod.nonneg
     intro i hi
     unfold cuwa.nominal_mass
-    have t := mul_nonneg.real _ _ (mul_nonneg.real _ _ (mul_nonneg.real ((d i:ℝ)^2) _ (by nlinarith) (p i hi)) (le_of_lt.real _ _ (pow_pos.real g b gp))) (le_of_lt.real _ _ (pow_pos.real N b np))
-    exact div_nonneg.real _ _ (mul_nonneg.real _ _ t (pow_nonneg.real ((F i)^2) (b+1) (by nlinarith))) (by nlinarith)
+    have t := mul_nonneg.real _ _ (mul_nonneg.real _ _ (mul_nonneg.real ((d i:ℝ)²) _ (by nlinarith) (p i hi)) (le_of_lt.real _ _ (pow_pos.real g b gp))) (le_of_lt.real _ _ (pow_pos.real N b np))
+    exact div_nonneg.real _ _ (mul_nonneg.real _ _ t (pow_nonneg.real ((F i)²) (b+1) (by nlinarith))) (by nlinarith)
   rw [cuwa.nominal_mass.product b k f g N d F q gp]
   have h := mul_le_mul_of_nonneg_right.real _ _ _ dim (mul_nonneg.real _ _ v (le_of_lt.real _ _ (pow_pos.real T 23 tp)))
-  have a : (fg.pi_card d f:ℝ)*(real_prod f q*T^23)≤1 := by linarith
+  have a : (fg.pi_card d f:ℝ)*(real_prod f q*T²³)≤1 := by linarith
   have z := mul_le_mul_of_nonneg_right.real _ _ _ a c
   linarith

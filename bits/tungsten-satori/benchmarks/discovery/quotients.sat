@@ -28,11 +28,11 @@
 
 + problem.thick_root :
     ∃ p : ℚ → ℚ, ∃ a : ℚ → ℚ,
-      (∀ x : ℚ, p (x+1) = a x * (x^14)) ∧ p 0 ≠ 0
+      (∀ x : ℚ, p (x+1) = a x * (x¹⁴)) ∧ p 0 ≠ 0
 
 + problem.reverse_nineteen :
     ∃ p : ℚ → ℚ, ∃ a : ℚ → ℚ,
-      ∀ x : ℚ, p (x^2) - x = a x * (x^19-3)
+      ∀ x : ℚ, p (x²) - x = a x * (x^19-3)
 
 + problem.grid_nine :
     ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ a b : ℚ → ℚ → ℚ,

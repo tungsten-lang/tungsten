@@ -3,33 +3,33 @@ import cm.graded_string_product
 import frames.matrix_column_powers
 import frames.graded_box_overlap
 
--> cuwa.cap_radius (B : ℝ) (m : ℕ) : ℝ := B^(m^2+70*m)
+-> cuwa.cap_radius (B : ℝ) (m : ℕ) : ℝ := B^(m²+70m)
 
 + cuwa.boxed_columns.product (n b k m : ℕ) (A W X Y : Mat n n) (B : ℝ)
     (room : b+k<n) (big : (n : ℝ)≤B) (base : 1≤B) (large : 2≤m)
     (a : cuwa.string_block n b k A) (cap : cuwa.string_cap n b k A (cuwa.cap_radius B m))
-    (w : ∀ j<k+1, ∀ r<n, complex.abs (W r (b+j))≤B^(m^2+27*m))
-    (x : cmat.entry_bound n n X (B^2)) (eq : cmat.eq_on n Y (cmat.mul n X (cmat.mul n W A))) :
+    (w : ∀ j<k+1, ∀ r<n, complex.abs (W r (b+j))≤B^(m²+27m))
+    (x : cmat.entry_bound n n X (B²)) (eq : cmat.eq_on n Y (cmat.mul n X (cmat.mul n W A))) :
     cuwa.boxed_columns n b (k+1) (cuwa.column_radius B m) Y
   intro j hj
-  have t : ∀ r<n, complex.abs (cmat.mul n W A r (b+j))≤B^(m^2+27*m+(m^2+70*m)+1)
+  have t : ∀ r<n, complex.abs (cmat.mul n W A r (b+j))≤B^(m²+27m+(m²+70m)+1)
     intro r hr;unfold cuwa.cap_radius at cap
-    have e := cuwa.string_block.product n b k room A a (B^(m^2+70*m)) (one_le_pow.real B _ base) cap W (B^(m^2+27*m)) (pow_nonneg.real B _ (by linarith)) w j hj r hr
-    exact le_trans.real _ _ _ e (cmat.product_power n B (m^2+27*m) (m^2+70*m) big)
+    have e := cuwa.string_block.product n b k room A a (B^(m²+70m)) (one_le_pow.real B _ base) cap W (B^(m²+27m)) (pow_nonneg.real B _ (by linarith)) w j hj r hr
+    exact le_trans.real _ _ _ e (cmat.product_power n B (m²+27m) (m²+70m) big)
   unfold cuwa.column_radius
-  apply cmat.column_ball.power n Y (b+j) B (2+(m^2+27*m+(m^2+70*m)+1)+1) (2*m^2+100*m) base big (by omega)
+  apply cmat.column_ball.power n Y (b+j) B (2+(m²+27m+(m²+70m)+1)+1) (2m²+100m) base big (by omega)
   intro i hi; rw [eq i hi (b+j) (by omega)]
   have u := cmat.entry_bound.row n X (cmat.mul n W A) i (b+j) _ _ (x i hi) t
-  exact le_trans.real _ _ _ u (cmat.product_power n B 2 (m^2+27*m+(m^2+70*m)+1) big)
+  exact le_trans.real _ _ _ u (cmat.product_power n B 2 (m²+27m+(m²+70m)+1) big)
 
 + cuwa.boxed_columns.rows (n b k m : ℕ) (T X Y : Mat n n) (B : ℝ)
     (room : b+k<n) (big : (n : ℝ)≤B) (base : 1≤B) (large : 2≤m)
-    (t : cmat.entry_bound n n T (B^(m^2+54*m))) (x : cmat.entry_bound n n X (B^2))
+    (t : cmat.entry_bound n n T (B^(m²+54m))) (x : cmat.entry_bound n n X (B²))
     (eq : cmat.eq_on n Y (cmat.mul n T X)) :
     cuwa.boxed_columns n b (k+1) (cuwa.column_radius B m) (cmat.adj Y)
-  have d := cmat.entry_bound.power_mul n n n T X B (m^2+54*m) 2 big t x
+  have d := cmat.entry_bound.power_mul n n n T X B (m²+54m) 2 big t x
   intro j hj; unfold cuwa.column_radius
-  apply cmat.column_ball.power n (cmat.adj Y) (b+j) B (1+(m^2+54*m+2)) (2*m^2+100*m) base big (by omega)
+  apply cmat.column_ball.power n (cmat.adj Y) (b+j) B (1+(m²+54m+2)) (2m²+100m) base big (by omega)
   intro i hi;unfold cmat.adj
   rw [complex.abs_conj,eq (b+j) (by omega) i hi]
   exact d (b+j) (by omega) i hi

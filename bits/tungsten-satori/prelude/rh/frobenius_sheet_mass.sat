@@ -34,7 +34,7 @@ import von_mangoldt
 + pcount.error.total (q : ℝ) (Q d : ℕ) (label : ℕ → ℕ → ℕ)
     (hit : ∀ m, pcount.rough Q m → ∀ t<d, label m t<d) (u : ℝ) :
     (∑ σ<d, pcount.error q Q (pcount.sheet d label σ) u)=(d:ℝ)*pcount.error q Q von_mangoldt u
-  have e : ∀ f : ℕ → ℝ, pcount.error q Q f u=(pcount.smooth q Q f (exp u)-darboux.integral 0 (2*q) (mellin.bump q)*(exp u+1))*(1/exp (u/2))
+  have e : ∀ f : ℕ → ℝ, pcount.error q Q f u=(pcount.smooth q Q f (exp u)-darboux.integral 0 (2q) (mellin.bump q)*(exp u+1))*(1/exp (u/2))
     intro f;unfold pcount.error;rw [div_def.real]
   simp only [e]
   rw [sum_mul_const.real,sum_sub.real,pcount.smooth.total q Q d label hit,sum_const.real];ring

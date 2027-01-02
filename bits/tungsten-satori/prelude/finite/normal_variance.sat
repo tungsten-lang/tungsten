@@ -21,7 +21,7 @@ import finite.normal_dimension
 + fov.variance (d : ℕ) (W P : ℕ → ℕ → ℝ) (c : ℝ)
     (p : fp.proj d P) (q : smq.inner d P W = 0) :
     smq.inner d (fov.shift c W P) (fov.shift c W P) =
-      smq.inner d W W-18*smq.tr d W+81*(d:ℝ)+(c*c-18*c)*smq.tr d P
+      smq.inner d W W-18*smq.tr d W+81*(d:ℝ)+(c*c-18c)*smq.tr d P
   rw [fov.shift,stq.bilinear,stq.bilinear,stq.identity,stq.identity,stq.trace,
     fov.id,fov.tr d P p,smq.swap d W P,q]; ring
 

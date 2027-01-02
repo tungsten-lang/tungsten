@@ -4,7 +4,7 @@
 import rh.scalar_high_digits
 
 -> wx.test_box (B : ScalarStage α β γ δ ε) (j : ℕ) (A : DigitProbe α β γ) : Prop :=
-  vx.regular A ∧ A.V=B.V ∧ (A.U.len A.v)^2=B.mass j ∧
+  vx.regular A ∧ A.V=B.V ∧ (A.U.len A.v)²=B.mass j ∧
   ∀ y, B.accept j (vx.box (B.base^j)) y ↔ tx.along A.S A.v y
 
 + wx.isometry (B : ScalarStage α β γ δ ε) (j : ℕ) (A : DigitProbe α β γ)

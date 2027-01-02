@@ -26,7 +26,7 @@ import rh.mellin_linear_term
       complex.sub (complex.add (complex.mul (complex.inv t) m) R) (complex.mul (complex.mul (complex.inv t) t) T) := by ring
   rw [←v,r,complex.inv_mul_cancel _ nt,complex.one_mul]
 
-+ pcount.real_germ (q : ℝ) (Q : ℕ) (K : ℝ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (k : 0≤K) :
++ pcount.real_germ (q : ℝ) (Q : ℕ) (K : ℝ) (p : 2≤q) (cut : (2q)²≤(Q:ℝ)) (k : 0≤K) :
     ∃ F : ℂ → ℂ, (∀ t : ℝ, 1/2<t → is_canalytic_at F (complex.of_real t)) ∧
       ∀ s, 1<complex.re s → complex.sub
         (complex.add (complex.mul (complex.inv (complex.sub s complex.one)) (complex.of_real (mellin.main_mass q))) (landau.mellin (pcount.remainder q K) s))

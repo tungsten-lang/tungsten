@@ -5,8 +5,8 @@ import finite.plane_completion
 + fcm.restore (k n d m : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (a c : ℝ)
     (h : smq.data k (n+d) T (a^2-1) c) (t : ∀ i < n+d, smq.tr k (T i) = a)
     (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i))
-    (r : flr.detect k n A) (o : 0 < n) (u : (m+m)+(m+m) < d) (q : fcm.pins k n A) (p : 0 < a) (y : a^2-1 ≠ 0) (l : ((d:ℝ)-(m:ℝ)-1)*((d:ℝ)-1) < ((m:ℝ)+1)*a^2) :
-    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+    (r : flr.detect k n A) (o : 0 < n) (u : (m+m)+(m+m) < d) (q : fcm.pins k n A) (p : 0 < a) (y : a^2-1 ≠ 0) (l : ((d:ℝ)-(m:ℝ)-1)*((d:ℝ)-1) < ((m:ℝ)+1)*a²) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)² = 1
   have g := h.2.2.2.2.2
   let M := fbt.tail n T
   have v : ∀ i < d, smq.sym (M i)
@@ -33,9 +33,9 @@ import finite.plane_completion
   exact ⟨by omega,by intro i hi; exact b.2 i (by omega)⟩
 
 + fcm.insert (k n l : ℕ) (u : 9 ≤ k) (y : 2*(n+(l+1)) = k*(k+1)) (b : fcm.room k (l+1))
-    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2)
     (h : sqf.frame k n A A ((k:ℝ)+1) 1) (q : fcm.pins k n A) :
-    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)² = 1
   obtain r | j := b.2 (l+1) (by omega)
   · exact fpl.insert k n l u y r a A p z h
   obtain ⟨c,t0,j0⟩ := j

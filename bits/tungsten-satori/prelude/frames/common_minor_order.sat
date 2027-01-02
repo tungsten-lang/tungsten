@@ -21,7 +21,7 @@ import cm.compact_matching_from_gap
   have b := ktype.count.le n (fun j => s i=s j ∧ l i<l j)
   unfold dsnear.two_rho;constructor <;> omega
 
-+ ktype.refines.gap (n : ℕ) (ε l : ℕ → ℤ) (h : ℕ) (gap : orb.has_gap n ε l h) (big : 2*n≤h) :
++ ktype.refines.gap (n : ℕ) (ε l : ℕ → ℤ) (h : ℕ) (gap : orb.has_gap n ε l h) (big : 2n≤h) :
     ktype.refines n (dsnear.lowest_k_type n (fun i => (ε i:ℝ)) l) (dsnear.param_add_rho n l)
   intro i hi j hj lt
   by_cases eq : (ε i:ℝ)=(ε j:ℝ)

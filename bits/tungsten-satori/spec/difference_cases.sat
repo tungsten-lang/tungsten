@@ -30,8 +30,8 @@
     3 ≤ d := by omega
 
 + crowded (a b c d e : ℤ)
-    (cap : -1 ≤ a ∧ 2*a ≤ 5 ∧ -1 ≤ b ∧ b < 3 ∧ -1 ≤ c ∧ c ≤ 2 ∧
+    (cap : -1 ≤ a ∧ 2a ≤ 5 ∧ -1 ≤ b ∧ b < 3 ∧ -1 ≤ c ∧ c ≤ 2 ∧
            -1 ≤ d ∧ d ≤ 2 ∧ -1 ≤ e ∧ e ≤ 2)
-    (pairs : a ≠ b ∧ 2*c ≠ 2*a ∧ a ≠ d ∧ e ≠ a ∧ b ≠ c ∧ b ≠ d ∧ b ≠ e ∧
+    (pairs : a ≠ b ∧ 2c ≠ 2a ∧ a ≠ d ∧ e ≠ a ∧ b ≠ c ∧ b ≠ d ∧ b ≠ e ∧
              d ≠ c ∧ c + 3 ≠ e + 3 ∧ d ≠ e) :
     False := by omega

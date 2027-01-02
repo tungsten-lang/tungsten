@@ -9,8 +9,8 @@ import algebra.rh_schur_1
 -> mvpoly.mat_vec (k : ℕ) (Y : ℕ → ℕ → ℂ) (idx : ℕ) : ℂ := Y (idx / k) (idx % k)
 
 + rh_schur.sw_div_mod_mul_add (a j k : ℕ) (hj : j < k) :
-    (a * k + j) / k = a ∧ (a * k + j) % k = j
-  have hmod : (a * k + j) % k = j := by
+    (ak + j) / k = a ∧ (ak + j) % k = j
+  have hmod : (ak + j) % k = j := by
     have hre : a * k + j = j + k * a := by ring
     rw [hre, add_mul_mod.nat, (div_mod_of_lt.nat j k hj).2]
   have hdiv : (a * k + j) / k = a := by
@@ -22,7 +22,7 @@ import algebra.rh_schur_1
   exact ⟨hdiv, hmod⟩
 
 private + sw_mat_vec_at (k a j : ℕ) (Y : ℕ → ℕ → ℂ) (hj : j < k) :
-    mvpoly.mat_vec k Y (a * k + j) = Y a j
+    mvpoly.mat_vec k Y (ak + j) = Y a j
   unfold mvpoly.mat_vec
   have h := rh_schur.sw_div_mod_mul_add a j k hj
   rw [h.1, h.2]
@@ -647,7 +647,7 @@ private + sw_csum_split_mul_r (n k : ℕ) (f : ℕ → ℂ) :
     rw [hzs.2 (m + 1) m _ (by omega) hz]
     have hsign : csign (m + m) = complex.one := by
       apply csign.even
-      have h2m : m + m = 0 + 2 * m := by ring
+      have h2m : m + m = 0 + 2m := by ring
       rw [h2m, add_mul_mod.nat]; rfl
     have hmin_ut : cmat.is_upper_tri m (minor_mat B m m) := by
       intro r hr c hc hcr; unfold minor_mat
@@ -1651,7 +1651,7 @@ private + sw_col_lex_rank_lt_pow (m B : ℕ) (g : ℕ → ℕ) (hle : ∀ c < m,
       unfold mvpoly.row_slice at h0; rw [h0, complex.mul_zero]
     rw [hzs.2 (h + 1) h _ (by omega) hz]
     have hsign : csign (h + h) = complex.one := by
-      apply csign.even; have h2 : h + h = 0 + 2 * h := by ring; rw [h2, add_mul_mod.nat]; rfl
+      apply csign.even; have h2 : h + h = 0 + 2h := by ring; rw [h2, add_mul_mod.nat]; rfl
     have hlead_h := (hterm_lead h (by omega)).2.2.1 a ha
     unfold mvpoly.row_slice at hlead_h
     rw [hsign, complex.one_mul, hlead_h]

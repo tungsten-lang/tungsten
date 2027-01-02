@@ -3,35 +3,35 @@
 import order
 
 + stable.polarize (s t : ℝ) :
-    (s+t)^2-4*s*t = (s-t)^2
+    (s+t)^2-4s*t = (s-t)²
   ring
 
 + stable.balance (s t u : ℝ) (pos : 0 ≤ s+t) (cap : s+t ≤ 1)
-    (mass : 1-u^2 ≤ 4*s*t) : (s-t)^2 ≤ u^2
+    (mass : 1-u² ≤ 4s*t) : (s-t)² ≤ u²
   have bound := mul_nonneg.real (1-s-t) (1+s+t) (by linarith) (by linarith)
   linarith [stable.polarize s t]
 
 + stable.coordinate (a b c d deficit u : ℝ)
     (mass : a+b+c+d = 1-deficit)
     (one : a+b-c-d ≤ u) (two : a+c-b-d ≤ u)
-    (three : a+d-b-c ≤ u) : 4*a-1 ≤ 3*u-deficit
+    (three : a+d-b-c ≤ u) : 4a-1 ≤ 3u-deficit
   linarith
 
 + stable.cubes (s t : ℝ) :
-    4*(s^3+t^3) = (s+t)^3+3*(s+t)*(s-t)^2
+    4*(s³+t³) = (s+t)³+3*(s+t)*(s-t)²
   ring
 
 + stable.energy (s t err E F v : ℝ)
-    (a : 12*E ≤ s^3) (b : 12*F ≤ t^3) (loss : 1-err = 96*v)
-    (cube : (s+t)^3 ≤ 1) (cap : s+t ≤ 1)
-    (balance : (s-t)^2 ≤ err) : 48*(E+F-2*v) ≤ 4*err
-  have p := mul_nonneg.real (1-s-t) ((s-t)^2) (by linarith) (sq_nonneg.real (s-t))
-  have eq : 4*s^3+4*t^3 = (s+t)^3+3*(s-t)^2-3*((1-s-t)*(s-t)^2) := by ring
+    (a : 12E ≤ s³) (b : 12F ≤ t³) (loss : 1-err = 96v)
+    (cube : (s+t)³ ≤ 1) (cap : s+t ≤ 1)
+    (balance : (s-t)² ≤ err) : 48*(E+F-2v) ≤ 4*err
+  have p := mul_nonneg.real (1-s-t) ((s-t)²) (by linarith) (sq_nonneg.real (s-t))
+  have eq : 4s³+4t³ = (s+t)³+3*(s-t)^2-3*((1-s-t)*(s-t)²) := by ring
   linarith
 
 + stable.holes (H deficit p q : ℝ)
     (near : H-deficit ≤ p+q)
-    (lower : 2*p+2*q ≤ H) : H ≤ 2*deficit
+    (lower : 2p+2q ≤ H) : H ≤ 2*deficit
   linarith
 
 + stable.pair (H deficit p q x y : ℝ)
@@ -39,10 +39,10 @@ import order
     H-x-y ≤ deficit
   linarith
 
-+ stable.phase (H deficit d : ℝ) (edge : 2*d ≤ H) :
++ stable.phase (H deficit d : ℝ) (edge : 2d ≤ H) :
     d-(H-deficit)/2 ≤ deficit/2
   linarith
 
-+ stable.joint (v w e f t : ℝ) (inside : v*w ≤ t+e+f) :
++ stable.joint (v w e f t : ℝ) (inside : vw ≤ t+e+f) :
     v*w-e-f ≤ t
   linarith

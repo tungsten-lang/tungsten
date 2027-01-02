@@ -7,7 +7,7 @@ import finite.inverse_estimate
 + fsv.bessel (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (g : fsv.simplex k d M)
     (Y : ℕ → ℕ → ℝ) (z : ℕ → ℝ) (a b c : ℝ) (h : (∑ i < d, z i) = 0)
     (u : ∀ i < d, b*smq.inner k Y (M i) = a*z i+c) :
-    a^2*finite_l2.dot d z z ≤ 48*b^2*smq.inner k Y Y
+    a^2*finite_l2.dot d z z ≤ 48b²*smq.inner k Y Y
   have e : finite_l2.dot d z fov.one = 0
     unfold finite_l2.dot; unfold fov.one; simp only [mul_one.real]; exact h
   let Z := fov.combo d M z
@@ -18,7 +18,7 @@ import finite.inverse_estimate
     rw [Z_def,fov.combine,finite_l2.dot,←sum_const_mul.real,←sum_const_mul.real,←sum_const_mul.real,←sum_add.real]
     apply sum_below.congr; intro i hi; linear_combination (z i)*(u i hi)
   rw [h] at t
-  have w := fov.positive k (stq.mix (48*b) (-a) Y Z)
+  have w := fov.positive k (stq.mix (48b) (-a) Y Z)
   rw [stq.bilinear,l] at w
   have m : a*(b*smq.inner k Y Z) = a*(a*finite_l2.dot d z z+c*0)
     rw [t]
@@ -38,7 +38,7 @@ import finite.inverse_estimate
     (t : ∀ i < d, smq.tr k (M i) = 7)
     (H P X : ℕ → ℕ → ℝ) (v : H = fbt.total d M) (h : fsv.inv k H P X)
     (r : smq.tr k P = 13) (s : ∀ i < d, ∀ j < k, fov.fix k P (M i j)) :
-    240*(∑ i < d, (smq.inner k X (M i))^2) ≤ 2394
+    240*(∑ i < d, (smq.inner k X (M i))²) ≤ 2394
   obtain ⟨a,b⟩ := fbt.moments k d M 7 48 t g H (by rw [v]; intro i hi j hj; rfl)
   have w := fsv.spread k H P X h (by linarith) (by rw [l] at b; linarith) r
   have f := fsv.residual k H P X h (by linarith)
@@ -53,7 +53,7 @@ import finite.inverse_estimate
       intro i hi; rw [z_def,fsv.res,smq.swap,stq.linear,stq.linear,smq.swap k _ P,fxt.inclusion k P (M i) (s i hi),t i hi,
         smq.swap k _ X,smq.swap k _ H,v,fsv.tail_sum k d M g i hi,l]; ring)
   have x : finite_l2.dot d z z =
-      289*(∑ i < d, (smq.inner k X (M i))^2)-442*(∑ i < d, smq.inner k X (M i))+(d:ℝ)*169
+      289*(∑ i < d, (smq.inner k X (M i))²)-442*(∑ i < d, smq.inner k X (M i))+(d:ℝ)*169
     rw [z_def,finite_l2.dot,←sum_const_mul.real,←sum_const_mul.real,←sum_sub.real,←sum_const.real,←sum_add.real]
     apply sum_below.congr; intro i hi; ring
   rw [x,m,l] at y; linarith

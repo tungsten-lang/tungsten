@@ -57,7 +57,7 @@ structure CoordinateField :=
   CoordinateField.mk (n*r) (fun v => (if v%r<a then p else q)*r+v%r)
     (fun v => if v%r<a then (if v/r=q then complex.one else complex.zero) else (if v/r=p then complex.neg complex.one else complex.zero))
 
-private + field_slot_lt (n r i b : ℕ) (ii : i<n) (bb : b<r) : i*r+b<n*r
+private + field_slot_lt (n r i b : ℕ) (ii : i<n) (bb : b<r) : ir+b<n*r
   have h := mul_le_mul_right.nat r (i+1) n (by omega); nlinarith
 
 private + field_index (n r v : ℕ) (vv : v<n*r) : 0<r ∧ v/r<n ∧ v%r<r
@@ -67,8 +67,8 @@ private + field_index (n r v : ℕ) (vv : v<n*r) : 0<r ∧ v/r<n ∧ v%r<r
   exact ⟨rp,bound,mod⟩
 
 + schur.target_root_move (n r a p q : ℕ) (x : ℕ → ℂ) (z : ℂ) (i b : ℕ) (bb : b<r) :
-    (schur.target_root_field n r a p q).move x z (i*r+b)=
-      complex.add (x (i*r+b)) (complex.mul z (if b<a then (if i=q then x (p*r+b) else complex.zero)
+    (schur.target_root_field n r a p q).move x z (ir+b)=
+      complex.add (x (ir+b)) (complex.mul z (if b<a then (if i=q then x (p*r+b) else complex.zero)
         else (if i=p then complex.neg (x (q*r+b)) else complex.zero)))
   have part := div_mod_unique.nat (i*r+b) r i b (by ring) bb
   set F := schur.target_root_field n r a p q with hF
@@ -151,9 +151,9 @@ private + field_reverse_eq (n i p : ℕ) (ii : i<n) (pp : p<n) : n-1-i=p ↔ i=n
     (fun v => if v%r<a then (if v%r=q then complex.neg complex.one else complex.zero) else (if v%r=p then complex.one else complex.zero))
 
 + schur.source_root_move (n r a p q : ℕ) (x : ℕ → ℂ) (z : ℂ) (i b : ℕ) (bb : b<r) :
-    (schur.source_root_field n r a p q).move x z (i*r+b)=
-      complex.add (x (i*r+b)) (complex.mul z (if b<a then (if b=q then complex.neg (x (i*r+p)) else complex.zero)
-        else (if b=p then x (i*r+q) else complex.zero)))
+    (schur.source_root_field n r a p q).move x z (ir+b)=
+      complex.add (x (ir+b)) (complex.mul z (if b<a then (if b=q then complex.neg (x (ir+p)) else complex.zero)
+        else (if b=p then x (ir+q) else complex.zero)))
   have part := div_mod_unique.nat (i*r+b) r i b (by ring) bb
   set F := schur.source_root_field n r a p q with hF
   have f : F.factor (i*r+b)=(if b<a then (if b=q then complex.neg complex.one else complex.zero) else (if b=p then complex.one else complex.zero)) := by

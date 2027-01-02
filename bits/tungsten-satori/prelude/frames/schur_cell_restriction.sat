@@ -24,7 +24,7 @@ import frames.directed_row_period
     (sub : ∀ y, Y y≠0 → Z y≠0) (n : ℕ) (p : ℕ → α) (u : β) (K : α → β → ℝ)
     (bound : ∀ t<n, X u≠0 → Z (pull (p t) u)≠0 → V u/V (pull (p t) u)≤K (p t) u) :
     0≤amp.directed_row pull (amp.schur_weight X Y V) n p u ∧
-    amp.directed_row pull (amp.schur_weight X Y V) n p u≤(X u)^2*amp.masked_row pull Z K n p u
+    amp.directed_row pull (amp.schur_weight X Y V) n p u≤(X u)²*amp.masked_row pull Z K n p u
   constructor
   · exact amp.directed_row.nonneg pull X Y V l (by intro y h; exact r y (sub y h)) n p u
   exact le_trans.real _ _ _ (amp.directed_row.enlarge pull X Y Z V l r sub n p u) (amp.directed_row.schur_upper pull X Z V K n p u bound)

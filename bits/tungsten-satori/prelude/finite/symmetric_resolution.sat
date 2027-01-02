@@ -3,7 +3,7 @@
 import finite.symmetric_pairing
 
 -> smq.data (k n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (r c : ℝ) : Prop :=
-  2*n = k*(k+1) ∧ 0 < r ∧ 2*c^2 = (r+(n:ℝ))*r ∧
+  2n = k*(k+1) ∧ 0 < r ∧ 2c² = (r+(n:ℝ))*r ∧
   (∀ t < n, smq.sym (M t)) ∧
   (∀ i < k, ∀ j < k, (∑ t < n, M t i j) = c*fp.unit i j) ∧
   ∀ i < n, ∀ j < n, smq.inner k (M i) (M j) = r*fp.unit i j+1
@@ -11,7 +11,7 @@ import finite.symmetric_pairing
 + smq.column (k n : ℕ) (a b : ℕ → ℕ) (z : symc.basis k n a b)
     (M : ℕ → ℕ → ℕ → ℝ) (r c : ℝ) (h : smq.data k n M r c) (s t : ℕ) (u : s < n) (v : t < n) :
     symc.mult (a s) (b s)*(2*smq.product n M (a s) (b s) (a t) (b t)-
-      r*fp.unit (a s) (b s)*fp.unit (a t) (b t)) = 2*r*(if s = t then 1 else 0)
+      r*fp.unit (a s) (b s)*fp.unit (a t) (b t)) = 2r*(if s = t then 1 else 0)
   obtain ⟨_,p,w,f,x,y⟩ := h
   have g : fbi.gram n (smq.P a b M) (smq.Q a b M) r 1
     intro i hi j hj; rw [smq.flatten k n a b z M f i j hi hj,y i hi j hj]
@@ -27,7 +27,7 @@ import finite.symmetric_pairing
     unfold smq.product; rw [←sum_const_mul.real]; apply sum_below.congr; intro m hm; rw [smq.P,smq.Q]; ring
   rw [e,o,b1] at l
   have q : (r+(n:ℝ))*(symc.mult (a s) (b s)*(2*smq.product n M (a s) (b s) (a t) (b t)-
-      r*fp.unit (a s) (b s)*fp.unit (a t) (b t))-2*r*(if s = t then 1 else 0)) = 0
+      r*fp.unit (a s) (b s)*fp.unit (a t) (b t))-2r*(if s = t then 1 else 0)) = 0
     linear_combination 2*l+symc.mult (a s) (b s)*fp.unit (a s) (b s)*fp.unit (a t) (b t)*w
   obtain bad | ok := (mul_eq_zero.real _ _).mp q
   · exfalso; exact d bad

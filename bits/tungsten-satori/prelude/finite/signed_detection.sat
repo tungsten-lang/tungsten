@@ -22,7 +22,7 @@ import finite.signed_constraints
   exact (fvc.inside k d (fbt.B k M u) (fbt.B k M v) (fbt.rows k M u) (fbt.rows k M v) (by rw [fbt.B]) (by rw [fbt.B]) a (fbt.B k M z x)
     (fva.image k d (fbt.rows k M u) (fbt.rows k M v) w s pair f l h b a _ n eq e))
 
-+ fvc.residual (k n d c t m : ℕ) (size : 2*(t+m)+c+m < 2*d)
++ fvc.residual (k n d c t m : ℕ) (size : 2*(t+m)+c+m < 2d)
     (A : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ) (p : ∀ i < d, smq.sym (M i))
     (g : fbt.cross k d M) (u v w : ℕ → ℝ)
     (f : fpl.normal d (fbt.B k M u) w) (l : fpl.normal d (fbt.B k M v) w)

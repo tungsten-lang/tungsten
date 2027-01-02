@@ -25,7 +25,7 @@ import realx
 + pow_step_down (x : ℝ) (n : ℕ) (h0 : 0 ≤ x) (h1 : x ≤ 1) : x ^ (n + 1) ≤ x ^ n :=
   pow_le_pow_of_le_one.real x n (n + 1) h0 h1 (by linarith)
 
-+ cube_strict_mono (a b : ℝ) (h0 : 0 ≤ a) (h : a < b) : a ^ 3 < b ^ 3 := pow_lt_pow_left.real a b 3 h0 h (by decide)
++ cube_strict_mono (a b : ℝ) (h0 : 0 ≤ a) (h : a < b) : a³ < b³ := pow_lt_pow_left.real a b 3 h0 h (by decide)
 
 + two_pow_big (n : ℕ) (h : 10 ≤ n) : 1000 < 2 ^ n
   linarith [pow_le_pow_right.nat 2 10 n (by decide) h]
@@ -33,7 +33,7 @@ import realx
 -- division and remainder
 + shift_mod (n : ℕ) : (n + 3 * 7) % 3 = n % 3 := add_mul_mod.nat n 7 3
 
-+ sq_mod_two (n : ℕ) : n ^ 2 % 2 = n % 2
++ sq_mod_two (n : ℕ) : n² % 2 = n % 2
   rw [pow_mod.nat]
   obtain e | e := mod_two_cases.nat n <;> rw [e] <;> decide
 
@@ -42,7 +42,7 @@ import realx
   obtain e | e := mod_two_cases.int n <;> rw [e] <;> decide
 
 -- field division
-+ ratio_le_two (a b : ℝ) (hb : 0 < b) (h : a ≤ 2 * b) : a / b ≤ 2 := (div_le_iff.real a 2 b hb).mpr (by linarith)
++ ratio_le_two (a b : ℝ) (hb : 0 < b) (h : a ≤ 2b) : a / b ≤ 2 := (div_le_iff.real a 2 b hb).mpr (by linarith)
 
 + harmonic_step (n : ℕ) : 1 / ((n : ℝ) + 2) < 1 / ((n : ℝ) + 1)
   exact one_div_lt_one_div_of_lt.real ((n : ℝ) + 1) ((n : ℝ) + 2) (by linarith [cast_nonneg.real n]) (by linarith)
@@ -53,12 +53,12 @@ import realx
   rw [cast_succ.real] at k
   exact k
 
-+ cast_square (n : ℕ) : ((n ^ 2 : ℕ) : ℝ) = (n : ℝ) ^ 2 := cast_pow.real n 2
++ cast_square (n : ℕ) : ((n² : ℕ) : ℝ) = (n : ℝ)² := cast_pow.real n 2
 
 + bernoulli_half (n : ℕ) : 1 + (n : ℝ) / 2 ≤ (3 / 2) ^ n
   linarith [one_add_mul_le_pow.real (1 / 2) n (by linarith)]
 
-+ monic_discriminant (b c : ℝ) (h : ∀ x : ℝ, 0 ≤ x * x + b * x + c) : b * b ≤ 4 * c
++ monic_discriminant (b c : ℝ) (h : ∀ x : ℝ, 0 ≤ x * x + b * x + c) : b * b ≤ 4c
   linarith [discrim_le_zero.real 1 b c (by intro x; linarith [h x])]
 
 -- binomial coefficients
@@ -85,7 +85,7 @@ import realx
   have l := one_div_le_one_div_of_le.real (1 / 2) (1 - x) (by linarith) (by linarith)
   linarith
 
-+ log_square (x : ℝ) (hx : 0 < x) : log (x ^ 2) = 2 * log x
++ log_square (x : ℝ) (hx : 0 < x) : log (x²) = 2 * log x
   have e : ((2 : ℕ) : ℝ) = 2 := by decide
   rw [log_pow x 2 hx, e]
 

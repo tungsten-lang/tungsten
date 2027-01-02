@@ -4,12 +4,12 @@
 import rh.digit_strip_mass
 
 + stair.weight.energy (c : ℝ) (K : ℕ) (w : ℕ → ℝ → ℝ) (pc : 0<c) (h : stair.allowed K w) :
-    darboux.integral c (10*c) (fun x => stair.squares K (stair.weight c w) x/x)=stair.energy K w
+    darboux.integral c (10c) (fun x => stair.squares K (stair.weight c w) x/x)=stair.energy K w
   have ok := steps.finite.linear _ (stair.squares.finite K w h.1)
   have a := darboux.integral_agrees;unfold darboux.agrees at a
   unfold stair.energy
   apply a
-  apply stair.resize c c (10*c) (stair.squares K (stair.weight c w)) _ pc (by linarith) (by linarith)
+  apply stair.resize c c (10c) (stair.squares K (stair.weight c w)) _ pc (by linarith) (by linarith)
   · intro x off;unfold stair.squares
     apply sum_below.eq_zero.real;intro j hj;rw [stair.weight.off _ _ _ _ off];ring
   · intro x lo hi;unfold stair.squares
@@ -21,7 +21,7 @@ import rh.digit_strip_mass
     (j : ℕ) (x : ℝ) (px : 0<x) :
     stair.weight c w j x≤stair.weight c w (j+1) x+x
   unfold stair.weight
-  by_cases e : c<x ∧ x≤10*c
+  by_cases e : c<x ∧ x≤10c
   · rw [if_pos e,if_pos e]
     have v : x/c≤x := by apply (div_le_iff.real _ _ _ (by linarith)).mpr;nlinarith
     have l := div_pos.real x c px (by linarith)
@@ -32,7 +32,7 @@ import rh.digit_strip_mass
     (j : ℕ) (x : ℝ) (px : 0<x) :
     c*stair.weight c w j x≤stair.row K j*x
   unfold stair.weight
-  by_cases e : c<x ∧ x≤10*c
+  by_cases e : c<x ∧ x≤10c
   · rw [if_pos e,←mul_assoc.real]
     have v : c*(x/c)=x := by field_simp <;> nlinarith
     rw [v];nlinarith [(h.2 j (x/c)).2.1]

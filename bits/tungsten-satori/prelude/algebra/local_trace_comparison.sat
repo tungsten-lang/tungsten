@@ -2411,7 +2411,7 @@ def ltrc.selberg_H (n i : ℕ) (k y : ℕ → ℕ → ℂ) : ℝ :=
 
 -- Even-number-of-places sign product equals `1` (`TraceComparison.lean:219`):
 + ltrc.prod_sign_even_places (m n : ℕ) (s : ℕ → ℝ) (hs : ∀ i < n, s i = 1 ∨ s i = -1) :
-    (∏ _ < 2 * m, ∏ i < n, s i) = 1
+    (∏ _ < 2m, ∏ i < n, s i) = 1
   have h1 : (∏ i < n, s i) = 1 ∨ (∏ i < n, s i) = -1
     induction n with hs k ihk hs
     · rw [prod_below_zero]; left; rfl
@@ -2432,7 +2432,7 @@ def ltrc.selberg_H (n i : ℕ) (k y : ℕ → ℕ → ℂ) : ℝ :=
   induction m with r ihr
   · have h0 : 2 * 0 = 0 := by omega
     rw [h0, prod_below_zero]
-  · have h2 : 2 * (r + 1) = (2 * r + 1) + 1 := by omega
+  · have h2 : 2 * (r + 1) = (2r + 1) + 1 := by omega
     rw [succ_eq_add_one.nat, h2, prod_below_succ, prod_below_succ, ihr]
     nlinarith
 

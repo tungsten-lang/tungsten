@@ -5,12 +5,12 @@ import rh.gaussian_sheet_marginal
 import rh.gaussian_local_norm
 import rh.gaussian_fresh_residues
 
-+ gi.sheet.depth (k n t M : ℕ) (wide : 5≤t) (kn : k≤n) (room : t^(8*n)≤M) :
++ gi.sheet.depth (k n t M : ℕ) (wide : 5≤t) (kn : k≤n) (room : t^(8n)≤M) :
     5^k≤gi.root M
   apply (gi.root.iff _ _).mpr
   rw [←pow_add.nat]
   have a := pow_le_pow_left.nat 5 t (k+k) (by omega) wide
-  have b := pow_le_pow_right.nat t (k+k) (8*n) (by omega) (by omega)
+  have b := pow_le_pow_right.nat t (k+k) (8n) (by omega) (by omega)
   exact le_trans.nat _ _ _ a (le_trans.nat _ _ _ b room)
 
 + gi.ladder.sheets (Q r n m σ g t : ℕ) (q : 5≤Q) (qt : Q≤t) (room : t^(8*(n+m))≤Q^r) :

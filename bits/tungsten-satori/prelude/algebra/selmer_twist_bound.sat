@@ -634,16 +634,16 @@ private + stw_exists_not_bad :
 -- OR `ell ≤ h2 ^ 2` and `v(G_ord) ≤ v(q^a - 1)` for all `0 < a < t`!
 + stw.exists_cyc_pow_sub_one_dvd (ell : ℕ) (hell : is_prime_nat ell)
     (v : ℂ → ℝ) (hv : cpadic_place ell v)
-    (t h2 q G_ord : ℕ) (ht_le : t ≤ h2 ^ 2) (hG_pos : 1 ≤ G_ord)
+    (t h2 q G_ord : ℕ) (ht_le : t ≤ h2²) (hG_pos : 1 ≤ G_ord)
     (hq_dvd : ∀ a, 0 < a → a < t → (q ^ a - 1) ∣ G_ord)
     (hq_gt : ∀ a, 0 < a → a < t → 1 < q ^ a) :
-    (h2 ^ 2 < ell ∧ ∃ u : ℕ, 1 ≤ u ∧ u < ell ∧
+    (h2² < ell ∧ ∃ u : ℕ, 1 ≤ u ∧ u < ell ∧
       ∀ a, 0 < a → a < t → v (complex.sub (cpow_nat (complex.of_real (u : ℝ)) a) complex.one) = 1) ∨
-    (ell ≤ h2 ^ 2 ∧ ∀ a, 0 < a → a < t →
+    (ell ≤ h2² ∧ ∀ a, 0 < a → a < t →
       v (complex.of_real (G_ord : ℝ)) ≤ v (complex.sub (cpow_nat (complex.of_real (q : ℝ)) a) complex.one))
   have hvu := cpadic_place.ultrametric ell v hv
   have hp2 : 2 ≤ ell := hell.1
-  by_cases hlt : h2 ^ 2 < ell
+  by_cases hlt : h2² < ell
   · left
     obtain ⟨u, hu1, hult, hu_ord⟩ := fp.exists_primitive_root ell hell
     refine ⟨hlt, u, hu1, hult, ?_⟩
@@ -909,7 +909,7 @@ private + stw_nsum_bij :
     (hZp_rank : dO * rk_O_Zf = dO * rk_O_L + neg_cnt)
     (hneg_le : neg_cnt ≤ idx * (dO * rk_O_L))
     (hrel_le : rel_len ≤ rk_O_Zf * (k * e_O))
-    (hy : ((rk_O_L * (2 * k) : ℕ) : ℝ) ≤ y) :
+    (hy : ((rk_O_L * (2k) : ℕ) : ℝ) ≤ y) :
     (rel_len : ℝ) / (e_O : ℝ) ≤ (idx : ℝ) * y
   have hrk_le : rk_O_Zf ≤ 2 * idx * rk_O_L := by
     have hmul_le : dO * rk_O_Zf ≤ dO * (2 * idx * rk_O_L) := by
@@ -923,17 +923,17 @@ private + stw_nsum_bij :
     have hm := mul_le_mul_left.nat dO (2 * idx * rk_O_L + 1) rk_O_Zf h1
     have hd : dO * (2 * idx * rk_O_L + 1) = dO * (2 * idx * rk_O_L) + dO := by ring
     omega
-  have hrel_le2 : rel_len ≤ idx * (rk_O_L * (2 * k)) * e_O := by
+  have hrel_le2 : rel_len ≤ idx * (rk_O_L * (2k)) * e_O := by
     have hm1 := mul_le_mul_right.nat (k * e_O) rk_O_Zf (2 * idx * rk_O_L) hrk_le
-    have hrearr : 2 * idx * rk_O_L * (k * e_O) = idx * (rk_O_L * (2 * k)) * e_O := by ring
+    have hrearr : 2 * idx * rk_O_L * (k * e_O) = idx * (rk_O_L * (2k)) * e_O := by ring
     omega
   have heO_pos : (0 : ℝ) < (e_O : ℝ) := (cast_pos.real e_O).mpr (by omega)
   rw [rouv.div_le_iff (rel_len : ℝ) ((idx : ℝ) * y) (e_O : ℝ) heO_pos]
-  have hcast : (rel_len : ℝ) ≤ (idx : ℝ) * ((rk_O_L * (2 * k) : ℕ) : ℝ) * (e_O : ℝ) := by
-    have h1 := (cast_le.real rel_len (idx * (rk_O_L * (2 * k)) * e_O)).mpr hrel_le2
+  have hcast : (rel_len : ℝ) ≤ (idx : ℝ) * ((rk_O_L * (2k) : ℕ) : ℝ) * (e_O : ℝ) := by
+    have h1 := (cast_le.real rel_len (idx * (rk_O_L * (2k)) * e_O)).mpr hrel_le2
     rw [cast_mul.real, cast_mul.real] at h1; exact h1
   have hidx_nn : (0 : ℝ) ≤ (idx : ℝ) := (cast_nonneg.real idx)
-  have hstep1 := mul_le_mul_of_nonneg_left.real ((rk_O_L * (2 * k) : ℕ) : ℝ) y (idx : ℝ) hy hidx_nn
+  have hstep1 := mul_le_mul_of_nonneg_left.real ((rk_O_L * (2k) : ℕ) : ℝ) y (idx : ℝ) hy hidx_nn
   have hstep2 := mul_le_mul_of_nonneg_right.real _ _ (e_O : ℝ) hstep1 (by linarith)
   linarith
 
@@ -998,8 +998,8 @@ private + stw_gcd_bezout (a b : ℕ) :
 -- If `ell ≥ 2`, `1 ≤ i`, and `q ∣ (ell ^ (2 * i) - 1)` with `ell ^ (2 * i) ≤ q`, contradiction!
 + stw.not_thick_of_short_arc_odd (ell i q : ℕ)
     (hell : 2 ≤ ell) (hi : 1 ≤ i) (hq_pos : 1 ≤ q)
-    (hdvd : q ∣ (ell ^ (2 * i) - 1)) (hbound : ell ^ (2 * i) ≤ q) : False
-  have hpow_gt1 : 1 < ell ^ (2 * i) := by
+    (hdvd : q ∣ (ell ^ (2i) - 1)) (hbound : ell ^ (2i) ≤ q) : False
+  have hpow_gt1 : 1 < ell ^ (2i) := by
     have hrec : ∀ k : ℕ, 1 ≤ k → 2 ≤ ell ^ k := by
       apply stw_nat_ind
       · intro h0; omega
@@ -1011,9 +1011,9 @@ private + stw_gcd_bezout (a b : ℕ) :
           have hm := mul_le_mul_right.nat ell 2 (ell ^ k) h1
           have hm2 := mul_le_mul_left.nat 2 2 ell hell
           omega
-    have h2 := hrec (2 * i) (by omega)
+    have h2 := hrec (2i) (by omega)
     omega
-  obtain ⟨k, hk⟩ := (dvd.iff_exists q (ell ^ (2 * i) - 1) (by omega)).mp hdvd
+  obtain ⟨k, hk⟩ := (dvd.iff_exists q (ell ^ (2i) - 1) (by omega)).mp hdvd
   by_cases hk0 : k = 0
   · rw [hk0, mul_zero.nat] at hk; omega
   · have hk1 : 1 ≤ k := by omega
@@ -1172,11 +1172,11 @@ private + stw_gcd_bezout (a b : ℕ) :
 -- 2.6: Legendre lower bound on `padic_val` of `(2 * b)!` and `crystalline_defect_le` 3-case dispatch
 -- (`CrystallineBound.lean:37, 17-74`):
 -- First, `2 * b < ell * (v + 1)` whenever `ell ^ (2 * b / ell) ∣ (2 * b)!` (or whenever `2 * b / ell ≤ v`):
-+ stw.legendre_two_b_lt (ell b v : ℕ) (hell : 2 ≤ ell) (hdiv_le : (2 * b) / ell ≤ v) :
-    2 * b < ell * (v + 1)
-  have hdm := div_add_mod.nat (2 * b) ell
-  have hltm := mod_lt.nat (2 * b) ell (by omega)
-  have hm := mul_le_mul_left.nat ell ((2 * b) / ell) v hdiv_le
++ stw.legendre_two_b_lt (ell b v : ℕ) (hell : 2 ≤ ell) (hdiv_le : (2b) / ell ≤ v) :
+    2b < ell * (v + 1)
+  have hdm := div_add_mod.nat (2b) ell
+  have hltm := mod_lt.nat (2b) ell (by omega)
+  have hm := mul_le_mul_left.nat ell ((2b) / ell) v hdiv_le
   have hd : ell * (v + 1) = ell * v + ell := by ring
   omega
 
@@ -1294,22 +1294,22 @@ def stw.nat_fact : ℕ → ℕ
 + stw.crystalline_defect_le
     (ell Q m h G b v rk_O_L μ dO idx e_O rel_len : ℕ) (y : ℝ)
     (hell : 2 ≤ ell) (hQ : 1 ≤ Q) (hdO : 1 ≤ dO) (hidx : 1 ≤ idx) (heO : 1 ≤ e_O)
-    (hG : 99 * h ^ 3 ≤ G) (hb : 99 * (G * h ^ 3 + G) ≤ b)
-    (hLambda : 2 * b < ell * (v + 1))
-    (hy_budget : ((10 ^ 5 * (rk_O_L * ((2 * v) / Q * m) + μ * v) : ℕ) : ℝ) ≤ y)
+    (hG : 99h³ ≤ G) (hb : 99 * (G * h³ + G) ≤ b)
+    (hLambda : 2b < ell * (v + 1))
+    (hy_budget : ((10⁵ * (rk_O_L * ((2v) / Q * m) + μ * v) : ℕ) : ℝ) ≤ y)
     -- Case 1 (`ell ≤ Q`): sparse-thick exponent `10^4 * ((2*v/Q) * m)`:
-    (hcase1 : ell ≤ Q → (rel_len : ℝ) / (e_O : ℝ) ≤ (idx : ℝ) * ((rk_O_L * (2 * (10 ^ 4 * ((2 * v) / Q * m))) : ℕ) : ℝ))
+    (hcase1 : ell ≤ Q → (rel_len : ℝ) / (e_O : ℝ) ≤ (idx : ℝ) * ((rk_O_L * (2 * (10⁴ * ((2v) / Q * m))) : ℕ) : ℝ))
     -- Case 2 (`Q < ell ∧ h^3 ≤ v`): two-sizes exponent `10^4 * ((2*v/Q) * m)`:
-    (hcase2 : Q < ell → h ^ 3 ≤ v → (rel_len : ℝ) / (e_O : ℝ) ≤ (idx : ℝ) * ((rk_O_L * (2 * (10 ^ 4 * ((2 * v) / Q * m))) : ℕ) : ℝ))
+    (hcase2 : Q < ell → h³ ≤ v → (rel_len : ℝ) / (e_O : ℝ) ≤ (idx : ℝ) * ((rk_O_L * (2 * (10⁴ * ((2v) / Q * m))) : ℕ) : ℝ))
     -- Case 3 (`Q < ell ∧ v < h^3` ⇒ `9 * G ≤ ell`): few-low-jumps gives either `rel_len = 0` or `rel_len / e_O ≤ idx * (10^5 * μ * v)`:
-    (hcase3 : Q < ell → v < h ^ 3 → 9 * G ≤ ell →
-      rel_len = 0 ∨ (rel_len : ℝ) / (e_O : ℝ) ≤ (idx : ℝ) * ((10 ^ 5 * (μ * v) : ℕ) : ℝ)) :
+    (hcase3 : Q < ell → v < h³ → 9G ≤ ell →
+      rel_len = 0 ∨ (rel_len : ℝ) / (e_O : ℝ) ≤ (idx : ℝ) * ((10⁵ * (μ * v) : ℕ) : ℝ)) :
     (rel_len : ℝ) / (e_O : ℝ) ≤ (idx : ℝ) * y
   have hidx_nn : (0 : ℝ) ≤ (idx : ℝ) := cast_nonneg.real idx
-  have hsmall1 : ((rk_O_L * (2 * (10 ^ 4 * ((2 * v) / Q * m))) : ℕ) : ℝ) ≤ y := by
-    have hnat : rk_O_L * (2 * (10 ^ 4 * ((2 * v) / Q * m))) ≤ 10 ^ 5 * (rk_O_L * ((2 * v) / Q * m) + μ * v) := by
-      have h1 : rk_O_L * (2 * (10 ^ 4 * ((2 * v) / Q * m))) = 20000 * (rk_O_L * ((2 * v) / Q * m)) := by ring
-      have h2 : 10 ^ 5 * (rk_O_L * ((2 * v) / Q * m) + μ * v) = 100000 * (rk_O_L * ((2 * v) / Q * m)) + 100000 * (μ * v) := by ring
+  have hsmall1 : ((rk_O_L * (2 * (10⁴ * ((2v) / Q * m))) : ℕ) : ℝ) ≤ y := by
+    have hnat : rk_O_L * (2 * (10⁴ * ((2v) / Q * m))) ≤ 10⁵ * (rk_O_L * ((2v) / Q * m) + μ * v) := by
+      have h1 : rk_O_L * (2 * (10⁴ * ((2v) / Q * m))) = 20000 * (rk_O_L * ((2v) / Q * m)) := by ring
+      have h2 : 10⁵ * (rk_O_L * ((2v) / Q * m) + μ * v) = 100000 * (rk_O_L * ((2v) / Q * m)) + 100000 * (μ * v) := by ring
       omega
     have hc := (cast_le.real _ _).mpr hnat
     linarith
@@ -1318,31 +1318,31 @@ def stw.nat_fact : ℕ → ℕ
     have h2 := mul_le_mul_of_nonneg_left.real _ y (idx : ℝ) hsmall1 hidx_nn
     linarith
   · have hQ_lt : Q < ell := by omega
-    by_cases hhv : h ^ 3 ≤ v
+    by_cases hhv : h³ ≤ v
     · have h1 := hcase2 hQ_lt hhv
       have h2 := mul_le_mul_of_nonneg_left.real _ y (idx : ℝ) hsmall1 hidx_nn
       linarith
-    · have hv_lt : v < h ^ 3 := by omega
+    · have hv_lt : v < h³ := by omega
       -- Deduce `9 * G ≤ ell` from `2 * b < ell * (v + 1)`, `v + 1 ≤ h^3`, and `99 * (G * h^3 + G) ≤ b`:
-      have h9G : 9 * G ≤ ell := by
+      have h9G : 9G ≤ ell := by
         by_contra hlt_ell
-        have h1 : ell ≤ 9 * G := by omega
-        have h2 : v + 1 ≤ h ^ 3 := by omega
-        have hm1 := mul_le_mul_right.nat (v + 1) ell (9 * G) h1
-        have hm2 := mul_le_mul_left.nat (9 * G) (v + 1) (h ^ 3) h2
-        have hprod : ell * (v + 1) ≤ 9 * (G * h ^ 3) := by
-          have hr : 9 * G * h ^ 3 = 9 * (G * h ^ 3) := by ring
+        have h1 : ell ≤ 9G := by omega
+        have h2 : v + 1 ≤ h³ := by omega
+        have hm1 := mul_le_mul_right.nat (v + 1) ell (9G) h1
+        have hm2 := mul_le_mul_left.nat (9G) (v + 1) (h³) h2
+        have hprod : ell * (v + 1) ≤ 9 * (G * h³) := by
+          have hr : 9G * h³ = 9 * (G * h³) := by ring
           omega
         omega
       obtain hzero | hbound := hcase3 hQ_lt hv_lt h9G
       · rw [hzero, cast_zero.real, div_def.real, zero_mul.real]
         have hy_nn : (0 : ℝ) ≤ y := by
-          have hnn := cast_nonneg.real (10 ^ 5 * (rk_O_L * ((2 * v) / Q * m) + μ * v))
+          have hnn := cast_nonneg.real (10⁵ * (rk_O_L * ((2v) / Q * m) + μ * v))
           linarith
         exact mul_nonneg.real _ _ hidx_nn hy_nn
-      · have hsmall3 : ((10 ^ 5 * (μ * v) : ℕ) : ℝ) ≤ y := by
-          have hnat : 10 ^ 5 * (μ * v) ≤ 10 ^ 5 * (rk_O_L * ((2 * v) / Q * m) + μ * v) := by
-            have hr : 10 ^ 5 * (rk_O_L * ((2 * v) / Q * m) + μ * v) = 10 ^ 5 * (rk_O_L * ((2 * v) / Q * m)) + 10 ^ 5 * (μ * v) := by ring
+      · have hsmall3 : ((10⁵ * (μ * v) : ℕ) : ℝ) ≤ y := by
+          have hnat : 10⁵ * (μ * v) ≤ 10⁵ * (rk_O_L * ((2v) / Q * m) + μ * v) := by
+            have hr : 10⁵ * (rk_O_L * ((2v) / Q * m) + μ * v) = 10⁵ * (rk_O_L * ((2v) / Q * m)) + 10⁵ * (μ * v) := by ring
             omega
           have hc := (cast_le.real _ _).mpr hnat
           linarith
@@ -2330,8 +2330,8 @@ def stw.nat_fact : ℕ → ℕ
     (B : β → Prop) (b0 : β) (badd : β → β → β) (bneg : β → β) (bsmul : α → β → β)
     (hB : SubOMod O r0 r1 radd rneg rmul B b0 badd bneg bsmul)
     (m : ℕ) (a : α) (ha : O a) (ha0 : a ≠ r0)
-    (res : ℕ → α) (hres_mem : ∀ i < 2 * m + 2, O (res i))
-    (hres_diff : ∀ i < 2 * m + 2, ∀ j < 2 * m + 2, i ≠ j → ¬ scr.dvd O rmul pi (scr.sub radd rneg (res i) (res j)))
+    (res : ℕ → α) (hres_mem : ∀ i < 2m + 2, O (res i))
+    (hres_diff : ∀ i < 2m + 2, ∀ j < 2m + 2, i ≠ j → ¬ scr.dvd O rmul pi (scr.sub radd rneg (res i) (res j)))
     (Φ0 Φ1 : β → ℕ → α)
     (hΦ0 : fitd.is_olin O B badd bsmul (fitd.vec_mem O r0 m) (fitd.vec_add radd) (fitd.vec_smul rmul) Φ0)
     (hΦ1 : fitd.is_olin O B badd bsmul (fitd.vec_mem O r0 m) (fitd.vec_add radd) (fitd.vec_smul rmul) Φ1)
@@ -2368,7 +2368,7 @@ def stw.nat_fact : ℕ → ℕ
   -- Combine `0`, `bad1 0..k1-1`, and `bad2 0..k2-1` into at most `2 * m + 1` forbidden residues:
   set forb : ℕ → α := fun u =>
     if u = 0 then r0 else if u - 1 < k1 then bad1 (u - 1) else if u - 1 - k1 < k2 then bad2 (u - 1 - k1) else r0 with hforb_def
-  have hforb_mem : ∀ u < 2 * m + 1, O (forb u) := by
+  have hforb_mem : ∀ u < 2m + 1, O (forb u) := by
     intro u _; rw [hforb_def]
     by_cases h0 : u = 0
     · rw [if_pos h0]; exact hO.zero_mem
@@ -2380,8 +2380,8 @@ def stw.nat_fact : ℕ → ℕ
         · rw [if_pos h2]; exact hbad2_mem (u - 1 - k1) h2
         · rw [if_neg h2]; exact hO.zero_mem
   set Bad : ℕ → ℕ → Prop := fun u i =>
-    i < 2 * m + 2 ∧ scr.dvd O rmul pi (scr.sub radd rneg (res i) (forb u)) with hBad_def
-  have huniq : ∀ u < 2 * m + 1, ∀ i j, Bad u i → Bad u j → i = j := by
+    i < 2m + 2 ∧ scr.dvd O rmul pi (scr.sub radd rneg (res i) (forb u)) with hBad_def
+  have huniq : ∀ u < 2m + 1, ∀ i j, Bad u i → Bad u j → i = j := by
     intro u hu i j hbi hbj
     rw [hBad_def] at hbi hbj
     by_contra hne
@@ -2406,7 +2406,7 @@ def stw.nat_fact : ℕ → ℕ
     unfold scr.sub
     rw [hO.left_distrib pi w1 (rneg w2) hpiO hw1O (hO.neg_mem _ hw2O),
         SubCommRing.mul_neg O r0 r1 radd rneg rmul hO pi w2 hpiO hw2O]
-  obtain ⟨i0, hi0, hi0_ok⟩ := stw_exists_not_bad (2 * m + 1) (2 * m + 2) Bad (by omega) huniq
+  obtain ⟨i0, hi0, hi0_ok⟩ := stw_exists_not_bad (2m + 1) (2m + 2) Bad (by omega) huniq
   refine ⟨res i0, hres_mem i0 hi0, ?_, ?_, ?_⟩
   · intro hpi_dvd
     apply hi0_ok 0 (by omega)
@@ -2702,7 +2702,7 @@ def stw.nat_fact : ℕ → ℕ
     have h1 := hζ_eval s hs d hd1 hdm
     have hB_le : δ + B1 s = B0 s + η := by
       rw [hB1_def]
-      have hcalc : δ + (δ + B0 s + (J0 : ℝ) * 8 * δ) = B0 s + denom * δ := by rw [hdenom_def]; ring
+      have hcalc : δ + (δ + B0 s + (J0 : ℝ) * 8δ) = B0 s + denom * δ := by rw [hdenom_def]; ring
       rw [hcalc, hδ_mul]
     rw [hB_le] at h1; exact h1
   · -- Product bound `∏_{j < q} v(ζ_j ^ d - 1) ≥ exp(-q * δ * log ell) ≥ exp(-η * log ell)`:
@@ -2744,40 +2744,40 @@ def stw.nat_fact : ℕ → ℕ
     (hcr : 0 ≤ cr) (hsha : 0 ≤ sha_odd) (hbl : 0 ≤ block_loss)
     (hG : G_val ≤ cr) (hh_le : h ≤ cr)
     (hribet : c_val ≤ b0 + (sum_b + t * (w_loss + 2 * s_cnt * (h2 * h)) + (J + 1) * (h2 * h)))
-    (hb0 : b0 ≤ (10 * f * r + 1) * cr)
+    (hb0 : b0 ≤ (10f * r + 1) * cr)
     (hsum_b : sum_b ≤ block_loss + t * sha_odd)
     (hw_loss : w_loss ≤ 2 * cr)
-    (htri : (J + s_cnt) * (h2 * h) ≤ h2 ^ 22 * h)
+    (htri : (J + s_cnt) * (h2 * h) ≤ h2²² * h)
     (hJ_nn : 0 ≤ J) (hs_nn : 0 ≤ s_cnt) :
     3 * G_val + c_val ≤
-      r * ((4 + t * (2 + 2 * h2 ^ 22) + h2 ^ 22 + h2 + 10 * f) * cr + t * sha_odd) + block_loss
-  have hh2_pow : 0 ≤ h2 ^ 22 := by
+      r * ((4 + t * (2 + 2h2²²) + h2²² + h2 + 10f) * cr + t * sha_odd) + block_loss
+  have hh2_pow : 0 ≤ h2²² := by
     have hrec : ∀ k : ℕ, 0 ≤ h2 ^ k := by
       apply stw_nat_ind
       · rw [pow_zero.real]; linarith
       · intro k ihk; rw [pow_succ.real]; exact mul_nonneg.real _ _ ihk (by linarith)
     exact hrec 22
-  have hJ_bd : J * (h2 * h) ≤ h2 ^ 22 * h := by
+  have hJ_bd : J * (h2 * h) ≤ h2²² * h := by
     have hnn : 0 ≤ s_cnt * (h2 * h) := mul_nonneg.real s_cnt (h2 * h) hs_nn (mul_nonneg.real h2 h (by linarith) hh)
     linarith
-  have hs_bd : s_cnt * (h2 * h) ≤ h2 ^ 22 * h := by
+  have hs_bd : s_cnt * (h2 * h) ≤ h2²² * h := by
     have hnn : 0 ≤ J * (h2 * h) := mul_nonneg.real J (h2 * h) hJ_nn (mul_nonneg.real h2 h (by linarith) hh)
     linarith
   have h3 : h2 * h ≤ h2 * cr := mul_le_mul_of_nonneg_left.real h cr h2 hh_le (by linarith)
-  have h4 : h2 ^ 22 * h ≤ h2 ^ 22 * cr := mul_le_mul_of_nonneg_left.real h cr (h2 ^ 22) hh_le hh2_pow
-  have h5 : t * (w_loss + 2 * s_cnt * (h2 * h)) ≤ t * (2 * cr + 2 * h2 ^ 22 * cr) := by
-    have hin : w_loss + 2 * s_cnt * (h2 * h) ≤ 2 * cr + 2 * h2 ^ 22 * cr := by linarith
+  have h4 : h2²² * h ≤ h2²² * cr := mul_le_mul_of_nonneg_left.real h cr (h2²²) hh_le hh2_pow
+  have h5 : t * (w_loss + 2 * s_cnt * (h2 * h)) ≤ t * (2 * cr + 2h2²² * cr) := by
+    have hin : w_loss + 2 * s_cnt * (h2 * h) ≤ 2 * cr + 2h2²² * cr := by linarith
     exact mul_le_mul_of_nonneg_left.real _ _ t hin ht
-  have h6 : (J + 1) * (h2 * h) ≤ h2 ^ 22 * cr + h2 * cr := by linarith
+  have h6 : (J + 1) * (h2 * h) ≤ h2²² * cr + h2 * cr := by linarith
   have hsum_step : 3 * G_val + c_val ≤
-      (4 + t * (2 + 2 * h2 ^ 22) + h2 ^ 22 + h2) * cr + 10 * f * r * cr + t * sha_odd + block_loss := by
+      (4 + t * (2 + 2h2²²) + h2²² + h2) * cr + 10f * r * cr + t * sha_odd + block_loss := by
     linarith
-  have hnonneg_base : 0 ≤ (4 + t * (2 + 2 * h2 ^ 22) + h2 ^ 22 + h2) * cr + t * sha_odd := by
-    have ha : 0 ≤ 4 + t * (2 + 2 * h2 ^ 22) + h2 ^ 22 + h2 := by
-      have ht_term : 0 ≤ t * (2 + 2 * h2 ^ 22) := mul_nonneg.real t (2 + 2 * h2 ^ 22) ht (by linarith)
+  have hnonneg_base : 0 ≤ (4 + t * (2 + 2h2²²) + h2²² + h2) * cr + t * sha_odd := by
+    have ha : 0 ≤ 4 + t * (2 + 2h2²²) + h2²² + h2 := by
+      have ht_term : 0 ≤ t * (2 + 2h2²²) := mul_nonneg.real t (2 + 2h2²²) ht (by linarith)
       linarith
-    have hb : 0 ≤ (4 + t * (2 + 2 * h2 ^ 22) + h2 ^ 22 + h2) * cr := mul_nonneg.real _ cr ha hcr
+    have hb : 0 ≤ (4 + t * (2 + 2h2²²) + h2²² + h2) * cr := mul_nonneg.real _ cr ha hcr
     have hc : 0 ≤ t * sha_odd := mul_nonneg.real t sha_odd ht hsha
     linarith
-  have hr_mul := mul_le_mul_of_nonneg_right.real 1 r ((4 + t * (2 + 2 * h2 ^ 22) + h2 ^ 22 + h2) * cr + t * sha_odd) hr hnonneg_base
+  have hr_mul := mul_le_mul_of_nonneg_right.real 1 r ((4 + t * (2 + 2h2²²) + h2²² + h2) * cr + t * sha_odd) hr hnonneg_base
   linarith

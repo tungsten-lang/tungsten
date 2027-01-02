@@ -9,12 +9,12 @@ structure LiftPencil α :=
   (term : ℕ → α → ℝ)
   (degree : ℝ)
 
--> pl.listed (p q j : ℕ) : Prop := j=0 ∨ ∃ s, j=s+1 ∧ (s≤p ∨ s=q^3)
+-> pl.listed (p q j : ℕ) : Prop := j=0 ∨ ∃ s, j=s+1 ∧ (s≤p ∨ s=q³)
 -> pl.light (D : GaussianDigits α) (P : LiftPencil α) (p q : ℕ) (δ R : ℝ) (j : ℕ) (y : α) (b : ℝ) : Prop :=
   pl.listed p q j ∧ bp.len D y≤R ∧ b+P.cost y≤P.score j y+δ
 
 -> pl.budget (p q : ℕ) (a η M δ R : ℝ) : Prop :=
-  0≤η ∧ 0≤M ∧ ∃ d B : ℝ, 0≤d ∧ 0≤B ∧ 3≤d^2*(q:ℝ) ∧ 7*log (q:ℝ)≤B^2 ∧
+  0≤η ∧ 0≤M ∧ ∃ d B : ℝ, 0≤d ∧ 0≤B ∧ 3≤d²*(q:ℝ) ∧ 7*log (q:ℝ)≤B² ∧
     (p:ℝ)*a*(η+M*d)≤δ ∧ (p:ℝ)*a*B≤R
 
 -> pl.regular (D : GaussianDigits α) (Z : IntegerDigits α) (P : LiftPencil α) (M : ℝ) : Prop :=
@@ -22,11 +22,11 @@ structure LiftPencil α :=
   ∀ V m, 0<m → rd.uniform V m → ∀ u : ℝ, 0≤u → P.cost (D.scale u (rd.info Z V m))=0
 
 + pl.error (p q : ℕ) (a η M δ R x y u : ℝ) (hq : 0<q)
-    (law : pl.budget p q a η M δ R) (hx : x^2*(q:ℝ)≤3) (hy : y^2≤7*log (q:ℝ))
+    (law : pl.budget p q a η M δ R) (hx : x²*(q:ℝ)≤3) (hy : y²≤7*log (q:ℝ))
     (l : 0≤u) (r : u≤(p:ℝ)*a) : u*η+M*(u*x)≤δ ∧ u*y≤R
   obtain ⟨n,m,d,B,pd,pb,t,k,z,w⟩ := law
   have h : x≤d
-    have g : x^2≤d^2 := by nlinarith [(cast_pos.real _).mpr hq]
+    have g : x²≤d² := by nlinarith [(cast_pos.real _).mpr hq]
     nlinarith
   have v : y≤B := by nlinarith
   have f : η+M*x≤η+M*d := by nlinarith
@@ -38,7 +38,7 @@ structure LiftPencil α :=
     (p q : ℕ) (a η M δ R : ℝ) (reg : pl.regular D Z P M) (metric : bp.radial D) (info : gi.information D)
     (hq : 0<q) (price : pl.budget p q a η M δ R) (j : ℕ) (list : pl.listed p q j)
     (V : FiniteDraw ℤ) (m : ℕ) (u b : ℝ) (l : 0≤u) (r : u≤(p:ℝ)*a) (flat : rd.tight V q m)
-    (small : (D.space.dist (rd.raw Z V) (rd.info Z V m))^2*(q:ℝ)≤3 ∧ (bp.len D (rd.info Z V m))^2≤7*log (q:ℝ))
+    (small : (D.space.dist (rd.raw Z V) (rd.info Z V m))²*(q:ℝ)≤3 ∧ (bp.len D (rd.info Z V m))²≤7*log (q:ℝ))
     (raw : b≤P.score j (D.scale u (rd.raw Z V))+u*η) :
     pl.light D P p q δ R j (D.scale u (rd.info Z V m)) b
   have h := reg.1 j (D.scale u (rd.raw Z V)) (D.scale u (rd.info Z V m))

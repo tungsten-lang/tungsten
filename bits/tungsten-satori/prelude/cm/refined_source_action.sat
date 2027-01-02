@@ -30,7 +30,7 @@ import cm.inclusion_residue_column
 + SplitPrincipalPlaces.refined_translate_spec (V : SplitPrincipalPlaces) (B : DividedBlock) (y b : ℕ) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) :
     let n := B.large+B.small in let r := B.columns in let m := n*r in let R := nfmk.square_radix (V.frequency_radix m) in let b' := V.refined_translate B y b in
     b'<prod_below (V.count*m) R ∧ ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (V.refined_matrix B b' k i j)
-      (cmat.mul r (V.refined_matrix B b k) (cmat.digit_matrix (V.prime k) r (V.label r y k)) i j))≤(1/(V.prime k : ℝ))^2
+      (cmat.mul r (V.refined_matrix B b k) (cmat.digit_matrix (V.prime k) r (V.label r y k)) i j))≤(1/(V.prime k : ℝ))²
   set r := B.columns with hr; set n := B.large+B.small with hn; set m := n*r with hm
   set A := fun k l j => frect.principal_entry (V.prime k) r (V.label r y k) l j with hA
   have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have p := (valid k kk).1.1; omega
@@ -51,7 +51,7 @@ import cm.inclusion_residue_column
 + SplitPrincipalPlaces.representatives_congr (V : SplitPrincipalPlaces) (n r u v : ℕ) (X Y : ℕ → Mat n r)
     (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (uu : u<V.matrix_count n r) (vv : v<V.matrix_count n r)
     (one : V.represents n r X u) (two : V.represents n r Y v)
-    (near : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (X k i j) (Y k i j))≤(1/(V.prime k : ℝ))^2) : u=v
+    (near : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (X k i j) (Y k i j))≤(1/(V.prime k : ℝ))²) : u=v
   apply SplitPrincipalPlaces.matrix_labels_separate V n r u v valid uu vv
   intro k kk i ii j jj
   set a := V.matrix_lift n r u k i j with ha; set b := V.matrix_lift n r v k i j with hb; set q := (1/(V.prime k : ℝ))^2 with hq
@@ -71,12 +71,12 @@ import cm.inclusion_residue_column
   set n := B.large+B.small with hn; set r := B.columns with hr; set b' := V.refined_translate B y b with hb
   set A := V.refined_image B e piG s b with hA; set A' := V.refined_image B e piG s b' with hA'
   set R := fun k => cmat.digit_matrix (V.prime k) r (V.label r y k) with hR
-  have near : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (A' k i j) (cmat.mul r (A k) (R k) i j))≤(1/(V.prime k : ℝ))^2
+  have near : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (A' k i j) (cmat.mul r (A k) (R k) i j))≤(1/(V.prime k : ℝ))²
     intro k kk i ii j jj; set G := (B.lattice e piG s).gamma (V.place k) with hG
     have gm := DividedBlock.gamma_integral B e piG s (V.place k) (split.chosen k kk) (integer k kk); rw [←hn,←hG] at gm
     have move := (SplitPrincipalPlaces.refined_translate_spec V B y b split.valid).2 k kk; rw [←hb,←hn,←hr] at move
     rw [hA',hA]; unfold SplitPrincipalPlaces.refined_image; rw [←hn,←hG,cmat.mul_rect_assoc]
-    exact cmat.integral_mul_congruent n G (V.refined_matrix B b' k) (cmat.mul r (V.refined_matrix B b k) (R k)) (V.place k) (cpadic_place.ultrametric _ _ (split.valid k kk)) ((1/(V.prime k : ℝ))^2) (by nlinarith) gm j (by intro l ll; rw [hR]; exact move l ll j jj) i ii
+    exact cmat.integral_mul_congruent n G (V.refined_matrix B b' k) (cmat.mul r (V.refined_matrix B b k) (R k)) (V.place k) (cpadic_place.ultrametric _ _ (split.valid k kk)) ((1/(V.prime k : ℝ))²) (by nlinarith) gm j (by intro l ll; rw [hR]; exact move l ll j jj) i ii
   have codes := SplitPrincipalPlaces.refined_image_codes V B d N e piG s dp d4 np nd split ep entries integer b
   have fresh := SplitPrincipalPlaces.refined_image_codes V B d N e piG s dp d4 np nd split ep entries integer b'
   rw [←hA,←hr] at codes; rw [←hA',←hr] at fresh
@@ -103,7 +103,7 @@ import cm.inclusion_residue_column
   unfold SplitPrincipalPlaces.refined_shift; rw [←hr,←hn,←hm,←hK,←hR]; apply ResidueShift.permutes_of_injective
   · intro y yy b bb; rw [hK,hR,hm,hn,hr]; exact (SplitPrincipalPlaces.refined_translate_spec V B y b valid).1
   · intro y yy a aa b bb same
-    have close : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (V.refined_matrix B a k i j) (V.refined_matrix B b k i j))≤(1/(V.prime k : ℝ))^2
+    have close : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (V.refined_matrix B a k i j) (V.refined_matrix B b k i j))≤(1/(V.prime k : ℝ))²
       intro k kk i ii j jj; set p := V.prime k with hp; set w := V.place k with hw; set q := 1/(p : ℝ) with hq
       set U := V.refined_matrix B a k with hU; set W := V.refined_matrix B b k with hW
       set D := cmat.digit_matrix p r (V.label r y k) with hD
@@ -112,13 +112,13 @@ import cm.inclusion_residue_column
       have low : q<1 := by rw [←val]; exact nfres.val_l_lt_one p w ok
       have nn : 0≤q := by rw [←val]; exact cpadic_place.nonneg p w ok _
       have unit : cmat.principal r w q D := by rw [hD,hq]; exact cmat.digit_matrix_principal p r (V.label r y k) w ok
-      have bounds : ∀ l<r, w (complex.sub (cmat.mul r U D i l) (cmat.mul r W D i l))≤q^2
+      have bounds : ∀ l<r, w (complex.sub (cmat.mul r U D i l) (cmat.mul r W D i l))≤q²
         intro l ll; have u := (SplitPrincipalPlaces.refined_translate_spec V B y a valid).2 k kk i (by rw [←hn]; exact ii) l (by rw [←hr]; exact ll); have v := (SplitPrincipalPlaces.refined_translate_spec V B y b valid).2 k kk i (by rw [←hn]; exact ii) l (by rw [←hr]; exact ll)
         rw [same,←hr,←hU,←hp,←hw,←hq,←hD] at u; rw [←hr,←hW,←hp,←hw,←hq,←hD] at v
         set z := V.refined_matrix B (V.refined_translate B y b) k i l with hz
         have eq : complex.sub (complex.sub z (cmat.mul r W D i l)) (complex.sub z (cmat.mul r U D i l))=complex.sub (cmat.mul r U D i l) (cmat.mul r W D i l) := by ring
-        rw [←eq]; exact nfres.sub_le p w ok _ _ (q^2) v u
-      exact cmat.principal_row_bound r w q (q^2) D (fun l t => complex.sub (U l t) (W l t)) i (cpadic_place.ultrametric p w ok) nn low (by nlinarith) unit (fun t tt => by rw [cmat.mul_row_difference]; exact bounds t tt) j jj
+        rw [←eq]; exact nfres.sub_le p w ok _ _ (q²) v u
+      exact cmat.principal_row_bound r w q (q²) D (fun l t => complex.sub (U l t) (W l t)) i (cpadic_place.ultrametric p w ok) nn low (by nlinarith) unit (fun t tt => by rw [cmat.mul_row_difference]; exact bounds t tt) j jj
     have eqs : ∀ t<K, nfmk.digit R K a t=nfmk.digit R K b t
       intro t tt; have mp : 0<m := by by_contra no; have zero : m=0 := by omega; rw [hK,zero,mul_zero.nat] at tt; omega
       have rp : 0<r := by by_contra no; have zero : r=0 := by omega; rw [hm,zero,mul_zero.nat] at mp; omega

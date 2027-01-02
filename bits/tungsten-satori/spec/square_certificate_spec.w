@@ -14,7 +14,7 @@ proof_source_blocks(root + ".sat").each -> (block)
   if th == nil || !th.hyps.empty?() || th.tags != ["oracle:arith"]
     raise "unexpected square certificate dependencies for " + block[0]
 
-s.run_source("axiom shift (u v : ℚ) : u < v\n+ marked (a b c d u v : ℚ) : u+(a*c+b*d)^2 < v+(a^2+b^2)*(c^2+d^2) := by nlinarith \[shift u v]\n")
+s.run_source("axiom shift (u v : ℚ) : u < v\n+ marked (a b c d u v : ℚ) : u+(a*c+b*d)² < v+(a²+b²)*(c²+d²) := by nlinarith \[shift u v]\n")
 th = s.theorems["marked"]
 if th == nil || !th.hyps.empty?() || th.tags != ["axiom:shift", "oracle:arith"]
   raise "lost the premise that supplies a strict margin"

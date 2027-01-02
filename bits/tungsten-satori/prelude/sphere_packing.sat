@@ -86,34 +86,34 @@ import limit_order
 
 -- The discrete second difference after the contour translations.
 + packing.second_difference (z a b c : ℝ) :
-    (a*(z+1)^2+b*(z+1)+c) - 2*(a*z^2+b*z+c) + (a*(z-1)^2+b*(z-1)+c) = 2*a := by ring
+    (a*(z+1)²+b*(z+1)+c) - 2*(a*z²+b*z+c) + (a*(z-1)²+b*(z-1)+c) = 2a := by ring
 
 -- Viazovska (23)-(29), after clearing Delta.
-+ packing.eight_phi (e f g : ℝ) : f^2*e^2 - 2*f*g*e + g^2 = (f*e-g)^2 := by ring
++ packing.eight_phi (e f g : ℝ) : f²*e² - 2f*g*e + g² = (f*e-g)² := by ring
 + packing.eight_inversion (u f g : ℝ) :
-    (u * g - 6 * f)^2 = u^2*g^2 - 12*u*f*g + 36*f^2 := by ring
+    (ug - 6f)^2 = u²*g² - 12u*f*g + 36f² := by ring
 
 -- Cohn et al. (2.2) and (3.1)-(3.2). Substitute c = a+b in
 -- the theta numerators using the Jacobi identity.
 + packing.leech_inversion (u e k l m : ℝ) :
-    0 - (u^2*k + u*(u*e-6)*l + (u*e-6)^2*m)
-      = 0 - u^2*(k+l*e+m*e^2) + 6*u*(l+2*m*e) - 36*m := by ring
+    0 - (u²*k + u*(u*e-6)*l + (u*e-6)²m)
+      = 0 - u²*(k+l*e+me²) + 6u*(l+2m*e) - 36m := by ring
 + packing.leech_theta (a b : ℝ) :
-    (7*(a+b)^5*b^2 - 7*(a+b)^6*b + 2*(a+b)^7) - (7*b^5*a^2 + 7*b^6*a + 2*b^7)
-      = 7*a^5*b^2 + 7*a^6*b + 2*a^7 := by ring
+    (7*(a+b)⁵b² - 7*(a+b)⁶b + 2*(a+b)⁷) - (7b⁵*a² + 7b⁶*a + 2b⁷)
+      = 7a⁵*b² + 7a⁶*b + 2a⁷ := by ring
 
 -- Analytically continued correction for squared radii s below 2 (§4).
-+ packing.leech_correction (p s w : ℝ) (bound : 3*p ≤ 10) (inside : s < 2) (pos : 0 ≤ w) :
-    0 ≤ ((10-3*p)*(2-s)+3) * w
++ packing.leech_correction (p s w : ℝ) (bound : 3p ≤ 10) (inside : s < 2) (pos : 0 ≤ w) :
+    0 ≤ ((10-3p)*(2-s)+3) * w
   apply mul_nonneg.real
-  · linarith [mul_nonneg.real (10-3*p) (2-s) (by linarith) (by linarith)]
+  · linarith [mul_nonneg.real (10-3p) (2-s) (by linarith) (by linarith)]
   · exact pos
 
 -- The Cohn-Elkies ball volumes, with squared cutoffs 2 and 4.
 + packing.eight_volume (p : ℝ) :
-    p^4 * (2/4)^4 / 24 = p^4 / 384 := by field_simp
+    p^4 * (2/4)⁴ / 24 = p⁴ / 384 := by field_simp
 + packing.leech_volume (p : ℝ) :
-    p^12 * (4/4)^12 / (1*2*3*4*5*6*7*8*9*10*11*12) = p^12 / 479001600 := by field_simp
+    p^12 * (4/4)¹² / (1*2*3*4*5*6*7*8*9*10*11*12) = p¹² / 479001600 := by field_simp
 
 -- Exact rational replay of a whole interval. Coefficients start at
 -- the constant term and already include the common positive scale.

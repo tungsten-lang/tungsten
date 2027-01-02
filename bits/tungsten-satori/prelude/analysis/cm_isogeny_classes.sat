@@ -54,7 +54,7 @@ import analysis.modular_reduction
     · exfalso; exact hu U1 U2 (by omega) (by omega)
     · have e : s1 = 2 * (s2 * U1 - s1 * U2) + (k + k)
         rw [← hk, a1, a2]; ring
-      have hXe : ∃ X : ℤ, s1 = 2 * X + (k + k) := ⟨s2 * U1 - s1 * U2, e⟩
+      have hXe : ∃ X : ℤ, s1 = 2X + (k + k) := ⟨s2 * U1 - s1 * U2, e⟩
       obtain ⟨X, hX⟩ := hXe
       obtain b2 | b2 := hS2
       · left; exact ⟨X + k, S2, by omega, by omega⟩
@@ -62,14 +62,14 @@ import analysis.modular_reduction
   · obtain a2 | a2 := hU2
     · have e : s2 = 2 * (s1 * U2 - s2 * U1) - (k + k)
         rw [← hk, a1, a2]; ring
-      have hXe : ∃ X : ℤ, s2 = 2 * X - (k + k) := ⟨s1 * U2 - s2 * U1, e⟩
+      have hXe : ∃ X : ℤ, s2 = 2X - (k + k) := ⟨s1 * U2 - s2 * U1, e⟩
       obtain ⟨X, hX⟩ := hXe
       obtain b1 | b1 := hS1
       · left; exact ⟨S1, X - k, by omega, by omega⟩
       · right; exact ⟨S1 - U1, X - k - U2, by omega, by omega⟩
     · have e : s1 = s2 + (k + k) - 2 * (s1 * U2 - s2 * U1)
         rw [← hk, a1, a2]; ring
-      have hXe : ∃ X : ℤ, s1 = s2 + (k + k) - 2 * X := ⟨s1 * U2 - s2 * U1, e⟩
+      have hXe : ∃ X : ℤ, s1 = s2 + (k + k) - 2X := ⟨s1 * U2 - s2 * U1, e⟩
       obtain ⟨X, hX⟩ := hXe
       obtain b2 | b2 := hS2
       · left; exact ⟨S2 + k - X, S2, by omega, by omega⟩
@@ -614,22 +614,22 @@ import analysis.modular_reduction
 
 -- The finite list of candidates τ = (ω − a)/b, indexed by i = b (2d + 1) + (a + d).
 -> cic.T (d : ℕ) (i : ℕ) : ℂ :=
-  complex.mul (complex.sub (quad_c0 d) (c_of_int (((i % (2 * d + 1) : ℕ) : ℤ) - (d : ℤ))))
-    (complex.inv (c_of_int ((i / (2 * d + 1) : ℕ) : ℤ)))
+  complex.mul (complex.sub (quad_c0 d) (c_of_int (((i % (2d + 1) : ℕ) : ℤ) - (d : ℤ))))
+    (complex.inv (c_of_int ((i / (2d + 1) : ℕ) : ℤ)))
 
 + cic.T_eq (d : ℕ) (a b : ℤ) (hb1 : 1 ≤ b) (hbd : b ≤ (d : ℤ)) (had1 : 0 - (d : ℤ) ≤ a) (had2 : a ≤ (d : ℤ))
     (tau : ℂ) (heq : quad_c0 d = complex.add (c_of_int a) (complex.mul (c_of_int b) tau)) :
-    ∃ i : ℕ, i < (2 * d + 1) * (2 * d + 1) ∧ cic.T d i = tau
+    ∃ i : ℕ, i < (2d + 1) * (2d + 1) ∧ cic.T d i = tau
   obtain ⟨A, hA⟩ := lsum.int_to_nat (a + (d : ℤ)) (by omega)
   obtain ⟨B, hB⟩ := lsum.int_to_nat b (by omega)
-  have hA2 : A < 2 * d + 1 := by omega
-  have hB2 : B ≤ 2 * d := by omega
-  have hdm := div_mod_unique.nat (B * (2 * d + 1) + A) (2 * d + 1) B A (by ring) hA2
+  have hA2 : A < 2d + 1 := by omega
+  have hB2 : B ≤ 2d := by omega
+  have hdm := div_mod_unique.nat (B * (2d + 1) + A) (2d + 1) B A (by ring) hA2
   obtain ⟨hq, hr⟩ := hdm
-  refine ⟨B * (2 * d + 1) + A, by nlinarith, ?_⟩
-  have eT : cic.T d (B * (2 * d + 1) + A)
-      = complex.mul (complex.sub (quad_c0 d) (c_of_int ((((B * (2 * d + 1) + A) % (2 * d + 1) : ℕ) : ℤ) - (d : ℤ))))
-        (complex.inv (c_of_int (((B * (2 * d + 1) + A) / (2 * d + 1) : ℕ) : ℤ))) := by rfl
+  refine ⟨B * (2d + 1) + A, by nlinarith, ?_⟩
+  have eT : cic.T d (B * (2d + 1) + A)
+      = complex.mul (complex.sub (quad_c0 d) (c_of_int ((((B * (2d + 1) + A) % (2d + 1) : ℕ) : ℤ) - (d : ℤ))))
+        (complex.inv (c_of_int (((B * (2d + 1) + A) / (2d + 1) : ℕ) : ℤ))) := by rfl
   rw [eT, ← hq, ← hr, hA, hB]
   have e1 : a + (d : ℤ) - (d : ℤ) = a := by ring
   rw [e1, heq]
@@ -648,7 +648,7 @@ import analysis.modular_reduction
       (∀ x : ℂ, clattice w1 w2 x → clattice w1 w2 (complex.mul (quad_c0 d) x)) →
       ∃ i : ℕ, i < n ∧ ∃ u : ℂ, u ≠ complex.zero ∧
         ∀ z, clattice w1 w2 (complex.mul u z) ↔ clattice complex.one (T i) z
-  refine ⟨(2 * d + 1) * (2 * d + 1), cic.T d, ?_⟩
+  refine ⟨(2d + 1) * (2d + 1), cic.T d, ?_⟩
   intro w1 w2 hpos hst
   obtain ⟨tau, U, hU, hp, hre, habs, hiff⟩ := cic.reduce_lat w1 w2 hpos
   have hst1 : ∀ x : ℂ, clattice complex.one tau x → clattice complex.one tau (complex.mul (quad_c0 d) x)

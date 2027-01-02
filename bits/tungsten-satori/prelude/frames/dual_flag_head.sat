@@ -14,7 +14,7 @@ import frames.leading_string_block
   refine ⟨?_,unitary.mul_mem n H U V u.2.1 v.2.1,cuwa.fixes_frame.mul n b k room U V u.2.2 v.2.2⟩
   rw [cmat.det_mul];exact complex.mul_ne_zero _ _ u.1 v.1
 
-+ cuwa.eichler.real_fix (n b k : ℕ) (len : n=b+(2*k+1)) (g : ℂ) (real : complex.conj g=g)
++ cuwa.eichler.real_fix (n b k : ℕ) (len : n=b+(2k+1)) (g : ℂ) (real : complex.conj g=g)
     (H G S : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (sig : cuwa.flag_signature n b k H)
     (skew : ∀ i<k, ∀ j<k, cmat.adj S i j=complex.neg (S i j)) :
     cuwa.real_frame_fix n b k H (cuwa.eichler n b k g (complex.of_real (1/2)) H G S)
@@ -24,7 +24,7 @@ import frames.leading_string_block
   apply cuwa.unipotent.det n (fun i => 2*cuwa.string_grade b k i)
   exact cuwa.eichler.support n b k len _ _ _ _ _ sig _ (by intro i hi;rfl)
 
-+ cuwa.eichler.clear_head (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
++ cuwa.eichler.clear_head (n b k : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ)
     (herm : cmat.is_hermitian n H) (sig : cuwa.flag_signature n b k H)
     (dual : cmat.eq_on (k+1) (cuwa.frame_product n b H A) cmat.id) :
     ∃ U, cuwa.real_frame_fix n b k H U ∧

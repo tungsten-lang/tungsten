@@ -45,8 +45,8 @@ import finite.pair_residual
 + stq.split (k : ℕ) (P Q : ℕ → ℕ → ℝ) (h : stq.cross k P Q)
     (s : smq.sym P) (t : smq.sym Q) (x : ℕ → ℝ)
     (e : smq.inner k P (smq.dyad x) = 1) (f : smq.inner k Q (smq.dyad x) = 1)
-    (a : ℝ) (p : 1 < a^2) (b : smq.tr k P = a) (d : smq.tr k Q = a)
-    (i : smq.inner k P P = a^2) (j : smq.inner k Q Q = a^2) (l : smq.inner k P Q = 1) :
+    (a : ℝ) (p : 1 < a²) (b : smq.tr k P = a) (d : smq.tr k Q = a)
+    (i : smq.inner k P P = a²) (j : smq.inner k Q Q = a²) (l : smq.inner k P Q = 1) :
     ∃ u v, (∀ i < k, ∀ j < k, P i j = u i*u j) ∧ ∀ i < k, ∀ j < k, Q i j = v i*v j
   refine ⟨fp.apply k P x,fp.apply k Q x,?_⟩
   apply stq.factor k P Q h s t x e f

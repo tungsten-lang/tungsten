@@ -3,18 +3,18 @@
 import cm.cm_norm_enumeration
 
 + ccm_norm.center_factor (N x y : ℝ) (f : ℕ) (p : 0<N) (h : 0<x) (full : Prop)
-    (eq : N^(2*f)*x=if full then y else N^(2*f)*y) :
+    (eq : N^(2f)*x=if full then y else N^(2f)*y) :
     sqrt y=(if full then N^f else 1)*sqrt x
   by_cases top : full
   · rw [if_pos top] at eq ⊢
     apply sqrt_eq_of_mul_self
     · exact mul_nonneg.real _ _ (by linarith [pow_pos.real N f p]) (by linarith [sqrt_pos x h])
-    have a : N^(2*f)=(N^f)^2 := by rw [mul_comm.nat,pow_mul.real]
+    have a : N^(2f)=(N^f)² := by rw [mul_comm.nat,pow_mul.real]
     rw [a] at eq
-    have b : N^f*sqrt x*(N^f*sqrt x)=(N^f)^2*(sqrt x)^2 := by ring
+    have b : N^f*sqrt x*(N^f*sqrt x)=(N^f)²*(sqrt x)² := by ring
     rw [b,sq_sqrt x (by linarith),eq]
   rw [if_neg top] at eq ⊢
-  have u : N^(2*f)≠0 := by linarith [pow_pos.real N (2*f) p]
+  have u : N^(2f)≠0 := by linarith [pow_pos.real N (2f) p]
   have e : x=y
-    rw [←mul_div_cancel_left.real (N^(2*f)) x u,eq,mul_div_cancel_left.real _ _ u]
+    rw [←mul_div_cancel_left.real (N^(2f)) x u,eq,mul_div_cancel_left.real _ _ u]
   rw [e,one_mul.real]

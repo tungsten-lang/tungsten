@@ -1091,31 +1091,31 @@ theorem fcdb.cm_lat_mat_det_ne_zero (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (h
     complex.re (cmat.det (2 * (euler_totient N1 * n)) (mg.of_real_mat (fcdb.cm_lat_mat d N1 n D))) ≠ 0 := by
   let X := euler_totient N1 * n
   let L := fcdb.cm_lat_mat d N1 n D
-  have hdim : 2 * X = n * (2 * euler_totient N1) := by rw [X_def]; ring
-  have hdet_ne : cmat.det (2 * X) (mg.of_real_mat L) ≠ complex.zero := by
+  have hdim : 2X = n * (2 * euler_totient N1) := by rw [X_def]; ring
+  have hdet_ne : cmat.det (2X) (mg.of_real_mat L) ≠ complex.zero := by
     intro hdet0
-    obtain ⟨v, ⟨j0, hj0, hvj0⟩, hker⟩ := cmat.exists_nonzero_ker_of_det_zero (2 * X) (mg.of_real_mat L) hdet0
-    have hre_row : ∀ p < X, csum (2 * X) (fun j => complex.mul (complex.of_real (complex.re (ccl.col d N1 n D p j))) (v j)) = complex.zero := by
+    obtain ⟨v, ⟨j0, hj0, hvj0⟩, hker⟩ := cmat.exists_nonzero_ker_of_det_zero (2X) (mg.of_real_mat L) hdet0
+    have hre_row : ∀ p < X, csum (2X) (fun j => complex.mul (complex.of_real (complex.re (ccl.col d N1 n D p j))) (v j)) = complex.zero := by
       intro p hp
       have hr := hker p (by omega)
-      have hcon : ∀ j < 2 * X, complex.mul (mg.of_real_mat L p j) (v j)
+      have hcon : ∀ j < 2X, complex.mul (mg.of_real_mat L p j) (v j)
           = complex.mul (complex.of_real (complex.re (ccl.col d N1 n D p j))) (v j) := by
         intro j _; rw [L_def]; unfold mg.of_real_mat fcdb.cm_lat_mat fpt.unpack_c
         rw [← X_def, if_pos hp]
       unfold cmat.apply at hr
-      rw [← csum.congr (2 * X) _ _ hcon]; exact hr
-    have him_row : ∀ p < X, csum (2 * X) (fun j => complex.mul (complex.of_real (complex.im (ccl.col d N1 n D p j))) (v j)) = complex.zero := by
+      rw [← csum.congr (2X) _ _ hcon]; exact hr
+    have him_row : ∀ p < X, csum (2X) (fun j => complex.mul (complex.of_real (complex.im (ccl.col d N1 n D p j))) (v j)) = complex.zero := by
       intro p hp
       have hr := hker (X + p) (by omega)
-      have hcon : ∀ j < 2 * X, complex.mul (mg.of_real_mat L (X + p) j) (v j)
+      have hcon : ∀ j < 2X, complex.mul (mg.of_real_mat L (X + p) j) (v j)
           = complex.mul (complex.of_real (complex.im (ccl.col d N1 n D p j))) (v j) := by
         intro j _; rw [L_def]; unfold mg.of_real_mat fcdb.cm_lat_mat fpt.unpack_c
         have hnlt : ¬ (X + p < X) := by omega
-        have hlt2 : X + p < 2 * X := by omega
+        have hlt2 : X + p < 2X := by omega
         have hsub : X + p - X = p := by omega
         rw [← X_def, if_neg hnlt, if_pos hlt2, hsub]
       unfold cmat.apply at hr
-      rw [← csum.congr (2 * X) _ _ hcon]; exact hr
+      rw [← csum.congr (2X) _ _ hcon]; exact hr
     have hcol_split : ∀ z : ℂ, z = complex.add (complex.of_real (complex.re z)) (complex.mul complex.I (complex.of_real (complex.im z))) := by
       intro z; apply complex.ext <;> simp
     have hconj_split : ∀ z : ℂ, complex.conj z = complex.sub (complex.of_real (complex.re z)) (complex.mul complex.I (complex.of_real (complex.im z))) := by
@@ -1123,7 +1123,7 @@ theorem fcdb.cm_lat_mat_det_ne_zero (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (h
     have h1 : ∀ p < euler_totient N1 * n, csum (n * (2 * euler_totient N1)) (fun j => complex.mul (ccl.col d N1 n D p j) (v j)) = complex.zero := by
       intro p hp
       rw [← hdim]
-      have hcon : ∀ j < 2 * X, complex.mul (ccl.col d N1 n D p j) (v j)
+      have hcon : ∀ j < 2X, complex.mul (ccl.col d N1 n D p j) (v j)
           = complex.add
               (complex.mul (complex.of_real (complex.re (ccl.col d N1 n D p j))) (v j))
               (complex.mul complex.I (complex.mul (complex.of_real (complex.im (ccl.col d N1 n D p j))) (v j))) := by
@@ -1131,11 +1131,11 @@ theorem fcdb.cm_lat_mat_det_ne_zero (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (h
         calc complex.mul (ccl.col d N1 n D p j) (v j)
             = complex.mul (complex.add (complex.of_real (complex.re (ccl.col d N1 n D p j))) (complex.mul complex.I (complex.of_real (complex.im (ccl.col d N1 n D p j))))) (v j) := by rw [← hcol_split]
           _ = complex.add (complex.mul (complex.of_real (complex.re (ccl.col d N1 n D p j))) (v j)) (complex.mul complex.I (complex.mul (complex.of_real (complex.im (ccl.col d N1 n D p j))) (v j))) := by ring
-      rw [csum.congr (2 * X) _ _ hcon, csum.add, csum.scale_left, hre_row p (by rw [X_def]; exact hp), him_row p (by rw [X_def]; exact hp)]; ring
+      rw [csum.congr (2X) _ _ hcon, csum.add, csum.scale_left, hre_row p (by rw [X_def]; exact hp), him_row p (by rw [X_def]; exact hp)]; ring
     have h2 : ∀ p < euler_totient N1 * n, csum (n * (2 * euler_totient N1)) (fun j => complex.mul (complex.conj (ccl.col d N1 n D p j)) (v j)) = complex.zero := by
       intro p hp
       rw [← hdim]
-      have hcon : ∀ j < 2 * X, complex.mul (complex.conj (ccl.col d N1 n D p j)) (v j)
+      have hcon : ∀ j < 2X, complex.mul (complex.conj (ccl.col d N1 n D p j)) (v j)
           = complex.sub
               (complex.mul (complex.of_real (complex.re (ccl.col d N1 n D p j))) (v j))
               (complex.mul complex.I (complex.mul (complex.of_real (complex.im (ccl.col d N1 n D p j))) (v j))) := by
@@ -1143,7 +1143,7 @@ theorem fcdb.cm_lat_mat_det_ne_zero (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (h
         calc complex.mul (complex.conj (ccl.col d N1 n D p j)) (v j)
             = complex.mul (complex.sub (complex.of_real (complex.re (ccl.col d N1 n D p j))) (complex.mul complex.I (complex.of_real (complex.im (ccl.col d N1 n D p j))))) (v j) := by rw [← hconj_split]
           _ = complex.sub (complex.mul (complex.of_real (complex.re (ccl.col d N1 n D p j))) (v j)) (complex.mul complex.I (complex.mul (complex.of_real (complex.im (ccl.col d N1 n D p j))) (v j))) := by ring
-      rw [csum.congr (2 * X) _ _ hcon, csum.sub, csum.scale_left, hre_row p (by rw [X_def]; exact hp), him_row p (by rw [X_def]; exact hp)]; ring
+      rw [csum.congr (2X) _ _ hcon, csum.sub, csum.scale_left, hre_row p (by rw [X_def]; exact hp), him_row p (by rw [X_def]; exact hp)]; ring
     have hzero := ccl.col_inj d N1 n D hF hn hD v h1 h2 j0 (by rw [← hdim]; exact hj0)
     exact hvj0 hzero
   rw [← X_def, ← L_def]
@@ -1152,7 +1152,7 @@ theorem fcdb.cm_lat_mat_det_ne_zero (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (h
   apply hdet_ne
   apply complex.ext
   · rw [hre0]; unfold complex.zero; simp
-  · rw [fcdb_det_of_real_im (2 * X) L]; unfold complex.zero; simp
+  · rw [fcdb_det_of_real_im (2X) L]; unfold complex.zero; simp
 
 theorem fcdb.cm_lat_mat_mul_inv (d N1 n D : ℕ) (hF : ctp.field_ok d N1) (hn : 1 ≤ n) (hD : 1 ≤ D) :
     ∀ i < 2 * (euler_totient N1 * n), ∀ j < 2 * (euler_totient N1 * n),
@@ -1206,7 +1206,7 @@ theorem fcdb.cm_lat_vec_eq_real_image (d N1 n D : ℕ) (hF : ctp.field_ok d N1) 
       (fpt.slice_lat_vec X (fcdb.cm_lat_mat d N1 n D) (fpt.unpack_c X (ctd.real_image d N1 n x0)) k) p
     = ctd.real_image d N1 n (fun i => complex.add (fcdb.cm_lat_pt d N1 n D k i) (x0 i)) p := by
   let X := euler_totient N1 * n
-  have hdim : 2 * X = n * (2 * euler_totient N1) := by rw [X_def]; ring
+  have hdim : 2X = n * (2 * euler_totient N1) := by rw [X_def]; ring
   have hpack_lat : fszt.pack_c X
       (fpt.slice_lat_vec X (fcdb.cm_lat_mat d N1 n D) (fpt.unpack_c X (ctd.real_image d N1 n x0)) k) p
       = complex.add
@@ -1220,16 +1220,16 @@ theorem fcdb.cm_lat_vec_eq_real_image (d N1 n D : ℕ) (hF : ctp.field_ok d N1) 
       · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, csum.succ, ← ihr]
         unfold mpoi.zvec_to_r c_of_int complex.of_real
         apply complex.ext <;> simp <;> ring
-    have hre_sum : (∑ j < 2 * X, fcdb.cm_lat_mat d N1 n D p j * mpoi.zvec_to_r k j)
-        = ∑ j < 2 * X, complex.re (ccl.col d N1 n D p j) * mpoi.zvec_to_r k j := by
+    have hre_sum : (∑ j < 2X, fcdb.cm_lat_mat d N1 n D p j * mpoi.zvec_to_r k j)
+        = ∑ j < 2X, complex.re (ccl.col d N1 n D p j) * mpoi.zvec_to_r k j := by
       apply sum_below.congr; intro j _
       unfold fcdb.cm_lat_mat fpt.unpack_c; rw [if_pos hp]
-    have him_sum : (∑ j < 2 * X, fcdb.cm_lat_mat d N1 n D (X + p) j * mpoi.zvec_to_r k j)
-        = ∑ j < 2 * X, complex.im (ccl.col d N1 n D p j) * mpoi.zvec_to_r k j := by
+    have him_sum : (∑ j < 2X, fcdb.cm_lat_mat d N1 n D (X + p) j * mpoi.zvec_to_r k j)
+        = ∑ j < 2X, complex.im (ccl.col d N1 n D p j) * mpoi.zvec_to_r k j := by
       apply sum_below.congr; intro j _
       unfold fcdb.cm_lat_mat fpt.unpack_c
       have hnlt : ¬ (X + p < X) := by omega
-      have hlt2 : X + p < 2 * X := by omega
+      have hlt2 : X + p < 2X := by omega
       have hsub : X + p - X = p := by omega
       rw [← X_def, if_neg hnlt, if_pos hlt2, hsub]
     unfold fszt.pack_c fpt.slice_lat_vec
@@ -1239,10 +1239,10 @@ theorem fcdb.cm_lat_vec_eq_real_image (d N1 n D : ℕ) (hF : ctp.field_ok d N1) 
     have hx_im : fpt.unpack_c X (ctd.real_image d N1 n x0) (X + p) = complex.im (ctd.real_image d N1 n x0 p) := by
       unfold fpt.unpack_c
       have hnlt : ¬ (X + p < X) := by omega
-      have hlt2 : X + p < 2 * X := by rw [X_def]; omega
+      have hlt2 : X + p < 2X := by rw [X_def]; omega
       have hsub : X + p - X = p := by omega
       rw [if_neg hnlt, if_pos hlt2, hsub]
-    rw [hx_re, hx_im, ← hdim, ← hsum_c (2 * X) (fun j => ccl.col d N1 n D p j)]
+    rw [hx_re, hx_im, ← hdim, ← hsum_c (2X) (fun j => ccl.col d N1 n D p j)]
     apply complex.ext <;> simp
   have hcol_pt : csum (n * (2 * euler_totient N1)) (fun j => complex.mul (ccl.col d N1 n D p j) (c_of_int (k j)))
       = ctd.real_image d N1 n (fcdb.cm_lat_pt d N1 n D k) p := by
@@ -1284,13 +1284,13 @@ theorem fcdb.cm_slice_poisson_fock_levi (d N1 n D : ℕ) (hF : ctp.field_ok d N1
     let L := fcdb.cm_lat_mat d N1 n D in
     let Linv := fcdb.cm_lat_mat_inv d N1 n D in
     ∃ V : ℂ,
-      (∃ B1 : ℝ, cfam_abs (mpoi.is_zvec (2 * X))
+      (∃ B1 : ℝ, cfam_abs (mpoi.is_zvec (2X))
         (fun k => fyi.intertwine_integrand X (fpw.fock_levi_val n S A y y') b (fpt.slice_lat_vec X L x0 k)) B1) ∧
-      (∃ B2 : ℝ, cfam_abs (mpoi.is_zvec (2 * X))
+      (∃ B2 : ℝ, cfam_abs (mpoi.is_zvec (2X))
         (fpt.slice_lat_dual X L Linv (fpt.levi_y_Q n S A) (fpt.levi_y_beta n S A y y') (fpt.levi_y_C n S A y y') b x0) B2) ∧
-      cfam_sum (mpoi.is_zvec (2 * X))
+      cfam_sum (mpoi.is_zvec (2X))
         (fun k => fyi.intertwine_integrand X (fpw.fock_levi_val n S A y y') b (fpt.slice_lat_vec X L x0 k)) V ∧
-      cfam_sum (mpoi.is_zvec (2 * X))
+      cfam_sum (mpoi.is_zvec (2X))
         (fpt.slice_lat_dual X L Linv (fpt.levi_y_Q n S A) (fpt.levi_y_beta n S A y y') (fpt.levi_y_C n S A y y') b x0) V :=
   fpt.slice_poisson_fock_levi n (euler_totient N1) A y y' b
     (fcdb.cm_lat_mat d N1 n D) (fcdb.cm_lat_mat_inv d N1 n D) x0
@@ -1305,7 +1305,7 @@ theorem fcdb.cm_slice_poisson_fock_levi_zero_term (d N1 n D : ℕ)
     let Linv := fcdb.cm_lat_mat_inv d N1 n D in
     fpt.slice_lat_dual X L Linv (fpt.levi_y_Q n S A) (fpt.levi_y_beta n S A y y') (fpt.levi_y_C n S A y y') b x0 (fun _ => (0 : ℤ))
       = complex.mul
-          (complex.inv (complex.of_real |complex.re (cmat.det (2 * X) (mg.of_real_mat L))|))
+          (complex.inv (complex.of_real |complex.re (cmat.det (2X) (mg.of_real_mat L))|))
           (cawp.levi_op n S A (fyi.y_kernel X y y') b) :=
   fpt.slice_poisson_fock_levi_zero_term n (euler_totient N1) A y y' b
     (fcdb.cm_lat_mat d N1 n D) (fcdb.cm_lat_mat_inv d N1 n D) x0
@@ -1317,13 +1317,13 @@ theorem fcdb.cm_slice_poisson_fock_unip (d N1 n D : ℕ) (hF : ctp.field_ok d N1
     let L := fcdb.cm_lat_mat d N1 n D in
     let Linv := fcdb.cm_lat_mat_inv d N1 n D in
     ∃ V : ℂ,
-      (∃ B1 : ℝ, cfam_abs (mpoi.is_zvec (2 * X))
+      (∃ B1 : ℝ, cfam_abs (mpoi.is_zvec (2X))
         (fun k => fyi.intertwine_integrand X (fpw.fock_unip_val n S B y y') b (fpt.slice_lat_vec X L x0 k)) B1) ∧
-      (∃ B2 : ℝ, cfam_abs (mpoi.is_zvec (2 * X))
+      (∃ B2 : ℝ, cfam_abs (mpoi.is_zvec (2X))
         (fpt.slice_lat_dual X L Linv (fpt.unip_y_Q n S B) (fpt.unip_y_beta n S y y') (fpt.unip_y_C n S y y') b x0) B2) ∧
-      cfam_sum (mpoi.is_zvec (2 * X))
+      cfam_sum (mpoi.is_zvec (2X))
         (fun k => fyi.intertwine_integrand X (fpw.fock_unip_val n S B y y') b (fpt.slice_lat_vec X L x0 k)) V ∧
-      cfam_sum (mpoi.is_zvec (2 * X))
+      cfam_sum (mpoi.is_zvec (2X))
         (fpt.slice_lat_dual X L Linv (fpt.unip_y_Q n S B) (fpt.unip_y_beta n S y y') (fpt.unip_y_C n S y y') b x0) V :=
   fpt.slice_poisson_fock_unip n (euler_totient N1) B y y' b
     (fcdb.cm_lat_mat d N1 n D) (fcdb.cm_lat_mat_inv d N1 n D) x0
@@ -1338,7 +1338,7 @@ theorem fcdb.cm_slice_poisson_fock_unip_zero_term (d N1 n D : ℕ)
     let Linv := fcdb.cm_lat_mat_inv d N1 n D in
     fpt.slice_lat_dual X L Linv (fpt.unip_y_Q n S B) (fpt.unip_y_beta n S y y') (fpt.unip_y_C n S y y') b x0 (fun _ => (0 : ℤ))
       = complex.mul
-          (complex.inv (complex.of_real |complex.re (cmat.det (2 * X) (mg.of_real_mat L))|))
+          (complex.inv (complex.of_real |complex.re (cmat.det (2X) (mg.of_real_mat L))|))
           (cawp.unip_op n S B (fyi.y_kernel X y y') b) :=
   fpt.slice_poisson_fock_unip_zero_term n (euler_totient N1) B y y' b
     (fcdb.cm_lat_mat d N1 n D) (fcdb.cm_lat_mat_inv d N1 n D) x0

@@ -21,7 +21,7 @@ import frames.finite_approximation_fibres
   have nn : 0≤x
     have t := bd 0 _ (cfam_list.empty Q (fun _ => ε (fun a : β => True)))
     rw [sum_below_zero] at t; exact t
-  have sq : l2.energy (m*m) (l2.block m i j A)≤x^2
+  have sq : l2.energy (m*m) (l2.block m i j A)≤x²
     apply l2.energy.of_finite Q (fun a => l2.block m i j (X a)) _ _ sum
     intro r u h
     have e := l2.block.pairs m i j r (fun a => X (u a))

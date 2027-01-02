@@ -4,7 +4,7 @@ import frames.weighted_difference_estimates
 
 + BesselGraphSum.field.variation (G : BesselGraphSum) (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (size : n=d+(2*k+2))
+    (size : n=d+(2k+2))
     (rank : G.n=n) (val : G.kernel=K) (sample : G.sample=bframe.samples n d k N Q)
     (L : (ℕ → ℂ) → ℂ) (ok : ltest.controlled L) (i : ℕ) (M : ℝ) (nn : 0≤M)
     (resp : ∀ S, bframe.member d k N S → complex.abs (cmat.apply G.m (G.response S) G.v i)≤M)
@@ -26,7 +26,7 @@ import frames.weighted_difference_estimates
 
 + BesselGraphSum.field.pair_loss (G : BesselGraphSum) (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (size : n=d+(2*k+2))
+    (size : n=d+(2k+2))
     (rank : G.n=n) (val : G.kernel=K) (sample : G.sample=bframe.samples n d k N Q)
     (L : (ℕ → ℂ) → ℂ) (ok : ltest.controlled L)
     (resp : ∀ i<G.m, ∀ S, bframe.member d k N S → complex.abs (cmat.apply G.m (G.response S) G.v i)≤∑ j<G.m, complex.abs (G.v j))

@@ -4,12 +4,12 @@ import frames.isotropic_correction_bound
 
 + cuwa.transverse_frame.size (n b h : ℕ) (room : b+h≤n)
     (H A U : ℕ → ℕ → ℂ) (M : ℝ) (big : 2≤M) (dim : (h:ℝ)≤M)
-    (inv : cmat.entry_bound h h (cmat.inv h (cuwa.frame_product n b H A)) (M^2))
-    (one : cmat.entry_bound n h (cuwa.flag_cols b U) (M^43))
-    (two : cmat.entry_bound n h (cuwa.flag_cols b (cmat.mul n U A)) (M^43)) :
-    cmat.entry_bound n h (cmat.mul n U (cuwa.transverse_frame n b h H A)) (M^47)
+    (inv : cmat.entry_bound h h (cmat.inv h (cuwa.frame_product n b H A)) (M²))
+    (one : cmat.entry_bound n h (cuwa.flag_cols b U) (M⁴³))
+    (two : cmat.entry_bound n h (cuwa.flag_cols b (cmat.mul n U A)) (M⁴³)) :
+    cmat.entry_bound n h (cmat.mul n U (cuwa.transverse_frame n b h H A)) (M⁴⁷)
   have z := cmat.entry_bound.power_mul n h h (cuwa.flag_cols b (cmat.mul n U A)) (cmat.inv h (cuwa.frame_product n b H A)) M 43 2 dim two inv
-  have dual : cmat.entry_bound n h (cmat.mul n U (cuwa.dual_frame n b h H A)) (M^46)
+  have dual : cmat.entry_bound n h (cmat.mul n U (cuwa.dual_frame n b h H A)) (M⁴⁶)
     intro i hi j hj;unfold cuwa.dual_frame;rw [←cmat.mul_rect_assoc]
     exact z i hi j hj
   have diff := cmat.entry_bound.diff n h (cuwa.flag_cols b U) (cmat.mul n U (cuwa.dual_frame n b h H A)) M 43 46 big (by omega) one dual

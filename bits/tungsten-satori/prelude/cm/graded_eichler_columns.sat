@@ -19,7 +19,7 @@ import cm.graded_block_order
   rw [cmat.mul_congr_left n _ (fun _ => cmat.id (b+t)) H t j e]
   exact cmat.mul_id_left n H (b+t) j inside
 
-+ cuwa.eichler.dual.zero (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
++ cuwa.eichler.dual.zero (n b k : ℕ) (len : n=b+(2k+1)) (H : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (t j : ℕ) (ht : t<k) (hj : j≤b+k) :
     cuwa.eichler.dual n b H t j=complex.zero
   obtain ⟨z,nz,row⟩ := sig.paired (b+t) (by omega) (by omega)
@@ -34,7 +34,7 @@ import cm.graded_block_order
   · rw [sig.head l lt j hj]; unfold cmat.id; rw [if_neg (by omega),complex.mul_zero]
   unfold cmat.adj cuwa.eichler.head; rw [if_neg lt]; ring
 
-+ cuwa.eichler.orthogonal (n b k : ℕ) (len : n=b+(2*k+1)) (H G : ℕ → ℕ → ℂ)
++ cuwa.eichler.orthogonal (n b k : ℕ) (len : n=b+(2k+1)) (H G : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) :
     (∀ i<k, ∀ j<k, cmat.cross_gram n H (cuwa.flag_cols b cmat.id) (cuwa.flag_cols b cmat.id) i j=complex.zero) ∧
     (∀ i<k, ∀ j<k, cmat.cross_gram n H (cuwa.flag_cols b cmat.id) (cuwa.eichler.head b G) i j=complex.zero)

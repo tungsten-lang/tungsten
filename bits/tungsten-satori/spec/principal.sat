@@ -1,7 +1,7 @@
 import principal
 
 + mixed_polynomial (m a b x y s t : ℤ) (h : principal.congruent m x y) (j : principal.congruent m s t) :
-    principal.congruent m (-(a + s * (b*x + 1) + a*x^3)) (-(a + t * (b*y + 1) + a*y^3)) := by auto
+    principal.congruent m (-(a + s * (b*x + 1) + a*x³)) (-(a + t * (b*y + 1) + ay³)) := by auto
 
 + symbolic_power (m a b c d : ℤ) (n : ℕ) (h : principal.congruent m a b) (j : principal.congruent m c d) :
     principal.congruent m ((a-c)^n) ((b-d)^n) := by auto

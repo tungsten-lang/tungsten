@@ -1,5 +1,5 @@
-+ left_order : list.foldl (fun (x s : ℕ) => 10 * s + x) [1, 2, 3] 0 = 123 := by decide
-+ right_order : list.foldr (fun (x s : ℕ) => 10 * s + x) [1, 2, 3] 0 = 321 := by decide
++ left_order : list.foldl (fun (x s : ℕ) => 10s + x) [1, 2, 3] 0 = 123 := by decide
++ right_order : list.foldr (fun (x s : ℕ) => 10s + x) [1, 2, 3] 0 = 321 := by decide
 + left_empty (step : α → β → β) (s : β) : list.foldl step [] s = s := by simp
 + right_empty (step : α → β → β) (s : β) : list.foldr step [] s = s := by simp
 + left_segments (step : α → β → β) (xs ys : list α) (s : β) : list.foldl step (xs ++ ys) s = list.foldl step ys (list.foldl step xs s) := list.foldl_append step xs ys s

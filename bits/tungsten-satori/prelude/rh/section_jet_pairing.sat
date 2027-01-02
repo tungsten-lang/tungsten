@@ -4,7 +4,7 @@
 -- cutoff for the two sums, including their zero tails.
 import rh.section_jet_gains
 
--> dz.height (R k : ℕ) : ℕ := 2*R+k
+-> dz.height (R k : ℕ) : ℕ := 2R+k
 
 -> dz.weight (R : ℕ) (F O : ℕ → ℕ → ℝ) (k : ℕ) : ℝ :=
   (∑ j<dz.height R k, (F (j+1) k-O (j+1) k))-(R:ℝ)*F 0 k
@@ -12,15 +12,15 @@ import rh.section_jet_gains
 -> dz.divide (R : ℕ) (F O : ℕ → ℕ → ℝ) : Prop :=
   (∀ j, F j 0=0) ∧ (∀ j, O j 0=0) ∧ (∀ k, F 0 k=O 0 k) ∧
   (∀ j k, O (j+1) (k+1)=O j k) ∧
-  ∀ j k, 2*R≤j → F (j+1) (k+1)=F j k
+  ∀ j k, 2R≤j → F (j+1) (k+1)=F j k
 
 + dz.tail (R : ℕ) (F O : ℕ → ℕ → ℝ) (h : dz.divide R F O) (k : ℕ) :
-    (∑ j<dz.height R k+1, cz.value F j k)=(∑ j<2*R, cz.value F j k)
-  have a : ∀ i<k+1, cz.value F (2*R+i) k=0
+    (∑ j<dz.height R k+1, cz.value F j k)=(∑ j<2R, cz.value F j k)
+  have a : ∀ i<k+1, cz.value F (2R+i) k=0
     intro i l;unfold cz.value
     rw [h.2.2.2.2 _ _ (by omega)];ring
-  have b : dz.height R k+1=2*R+(k+1) := by unfold dz.height;omega
-  rw [b,sum_below.split.real _ (2*R) (k+1),sum_below.eq_zero.real _ (k+1) a];ring
+  have b : dz.height R k+1=2R+(k+1) := by unfold dz.height;omega
+  rw [b,sum_below.split.real _ (2R) (k+1),sum_below.eq_zero.real _ (k+1) a];ring
 
 + dz.gain (R : ℕ) (F O : ℕ → ℕ → ℝ) (h : dz.divide R F O) (k : ℕ) :
     dz.weight R F O (k+1)-dz.weight R F O k=cz.gain R F k

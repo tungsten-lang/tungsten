@@ -65,7 +65,7 @@ import modular.ok_roots_conv
         have hp2 : 2 ≤ p := hp_pr.1
         have hpm : p ∣ m := by rw [hp_def]; exact (min_fac.spec m hm2).2.2.1
         set e := vp p m with he_def
-        have he1 : 1 ≤ e := by rw [he_def]; exact (vp.le_iff_pow_dvd p m 1 hp2 (by omega)).mpr (by have hp1 : p ^ 1 = p := (by have e1 : (1 : ℕ) = 0 + 1 := (by rfl); rw [e1, pow_succ.nat, pow_zero.nat]; ring); rw [hp1]; exact hpm)
+        have he1 : 1 ≤ e := by rw [he_def]; exact (vp.le_iff_pow_dvd p m 1 hp2 (by omega)).mpr (by have hp1 : p¹ = p := (by have e1 : (1 : ℕ) = 0 + 1 := (by rfl); rw [e1, pow_succ.nat, pow_zero.nat]; ring); rw [hp1]; exact hpm)
         have hsp := vp.spec p m hp2 (by omega); rw [← he_def] at hsp
         have hpe_pos : 0 < p ^ e := pow_pos.nat p e (by omega)
         obtain ⟨R, hR_eq⟩ := (dvd.iff_exists (p ^ e) m hpe_pos).mp hsp.1
@@ -123,22 +123,22 @@ import modular.ok_roots_conv
     unfold complex.norm_sq sernau.tau_of_qf; simp [(hc_int_re m).1, (hc_int_re m).2, (hc_int_re n).1, (hc_int_re n).2]
     rw [hev_r, div_def.real (((Q.B : ℤ) : ℝ)) (2 * ((Q.A : ℤ) : ℝ)), div_def.real (sqrt (d : ℝ)) (2 * ((Q.A : ℤ) : ℝ)), div_def.real _ ((Q.A : ℤ) : ℝ)]
     set X := 1 / (2 * ((Q.A : ℤ) : ℝ)); set Y := 1 / ((Q.A : ℤ) : ℝ)
-    linear_combination (n : ℝ) * (n : ℝ) * X * X * hsd_sq + (n : ℝ) * (n : ℝ) * X * X * hdisc_r + (- (m : ℝ) * (m : ℝ) - 2 * ((Q.B : ℤ) : ℝ) * (m : ℝ) * (n : ℝ) * X - 2 * ((Q.C : ℤ) : ℝ) * (n : ℝ) * (n : ℝ) * X) * hiA + (((Q.B : ℤ) : ℝ) * (m : ℝ) * (n : ℝ) * Y + ((Q.C : ℤ) : ℝ) * (n : ℝ) * (n : ℝ) * (2 * X + Y)) * hi2A
+    linear_combination (n : ℝ) * (n : ℝ) * X * X * hsd_sq + (n : ℝ) * (n : ℝ) * X * X * hdisc_r + (- (m : ℝ) * (m : ℝ) - 2 * ((Q.B : ℤ) : ℝ) * (m : ℝ) * (n : ℝ) * X - 2 * ((Q.C : ℤ) : ℝ) * (n : ℝ) * (n : ℝ) * X) * hiA + (((Q.B : ℤ) : ℝ) * (m : ℝ) * (n : ℝ) * Y + ((Q.C : ℤ) : ℝ) * (n : ℝ) * (n : ℝ) * (2X + Y)) * hi2A
   constructor; exact him_pos
   constructor; exact hns
   rw [hns, him_eq]
   have hden_eq : (2 / sqrt (d : ℝ)) * (sqrt (d : ℝ) / (2 * ((Q.A : ℤ) : ℝ))) = 1 / ((Q.A : ℤ) : ℝ)
     rw [div_def.real 2 (sqrt (d : ℝ)), div_def.real (sqrt (d : ℝ)) (2 * ((Q.A : ℤ) : ℝ))]
     set X := 1 / (2 * ((Q.A : ℤ) : ℝ)); set Y := 1 / ((Q.A : ℤ) : ℝ)
-    linear_combination 2 * X * hisd + Y * hi2A - 2 * X * hiA
+    linear_combination 2 * X * hisd + Y * hi2A - 2X * hiA
   have hY_ne : 1 / ((Q.A : ℤ) : ℝ) ≠ 0 := by intro hz; rw [hz] at hiA; linarith
   have hiY := mul_inv_cancel.real (1 / ((Q.A : ℤ) : ℝ)) hY_ne
   rw [hden_eq, div_def.real ((sernau.qf_eval Q m n : ℤ) : ℝ) ((Q.A : ℤ) : ℝ), div_def.real _ (1 / ((Q.A : ℤ) : ℝ))]
   linear_combination ((sernau.qf_eval Q m n : ℤ) : ℝ) * hiY
 
 -> sernau.epstein_qf_box (Q : QuadForm) (s : ℂ) (R : ℕ) : ℂ :=
-  csum (2 * R + 1) (fun ix =>
-    csum (2 * R + 1) (fun iy =>
+  csum (2R + 1) (fun ix =>
+    csum (2R + 1) (fun iy =>
       if ix = R ∧ iy = R then complex.zero
       else cpow_real ((sernau.qf_eval Q ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) : ℤ) : ℝ) (complex.neg s)))
 
@@ -151,7 +151,7 @@ import modular.ok_roots_conv
 -> sernau.epstein_box_cnt (d R k : ℕ) : ℕ :=
   ∑ idx < sernau.qf_grid_len d,
     if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then
-      ∑ ix < 2 * R + 1, ∑ iy < 2 * R + 1,
+      ∑ ix < 2R + 1, ∑ iy < 2R + 1,
         if ¬ (ix = R ∧ iy = R) ∧ sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = (k : ℤ) then 1 else 0
     else 0
 
@@ -314,21 +314,21 @@ import modular.ok_roots_conv
 + sernau.epstein_class_box_decomp (d : ℕ) (s : ℂ) (R : ℕ)
     (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (hR1 : 1 ≤ R) :
     sernau.epstein_class_box d s R =
-      csum (3 * d * R * R) (fun m => complex.mul (complex.of_real (sernau.epstein_box_cnt d R (m + 1) : ℝ)) (cpow_real ((m + 1 : ℕ) : ℝ) (complex.neg s))) ∧
+      csum (3d * R * R) (fun m => complex.mul (complex.of_real (sernau.epstein_box_cnt d R (m + 1) : ℝ)) (cpow_real ((m + 1 : ℕ) : ℝ) (complex.neg s))) ∧
     ∀ m : ℕ, (m < R → sernau.epstein_box_cnt d R (m + 1) = sernau.qf_rep_count d (m + 1)) ∧
              sernau.epstein_box_cnt d R (m + 1) ≤ sernau.qf_rep_count d (m + 1)
   have hd2 : 2 ≤ d := hd_pr.1
   constructor
-  · set U := 3 * d * R * R with hU_def
-    have hev_range : ∀ Q : QuadForm, sernau.qf_is_reduced d Q → ∀ ix < 2 * R + 1, ∀ iy < 2 * R + 1, ¬ (ix = R ∧ iy = R) →
+  · set U := 3d * R * R with hU_def
+    have hev_range : ∀ Q : QuadForm, sernau.qf_is_reduced d Q → ∀ ix < 2R + 1, ∀ iy < 2R + 1, ¬ (ix = R ∧ iy = R) →
         1 ≤ sernau.qf_eval Q ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) ∧
         sernau.qf_eval Q ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) ≤ (U : ℤ)
       intro Q hred ix hix iy hiy hnot_c
       set x := (ix : ℤ) - (R : ℤ) with hx_def; set y := (iy : ℤ) - (R : ℤ) with hy_def
       have hx_lo : -(R : ℤ) ≤ x := by have h := cast_nonneg.int ix; omega
-      have hx_hi : x ≤ (R : ℤ) := by have h : (ix : ℤ) < ((2 * R + 1 : ℕ) : ℤ) := (cast_lt.int ix (2 * R + 1)).mpr hix; rw [cast_add.int, cast_mul.int, cast_one.int] at h; simp at h; omega
+      have hx_hi : x ≤ (R : ℤ) := by have h : (ix : ℤ) < ((2R + 1 : ℕ) : ℤ) := (cast_lt.int ix (2R + 1)).mpr hix; rw [cast_add.int, cast_mul.int, cast_one.int] at h; simp at h; omega
       have hy_lo : -(R : ℤ) ≤ y := by have h := cast_nonneg.int iy; omega
-      have hy_hi : y ≤ (R : ℤ) := by have h : (iy : ℤ) < ((2 * R + 1 : ℕ) : ℤ) := (cast_lt.int iy (2 * R + 1)).mpr hiy; rw [cast_add.int, cast_mul.int, cast_one.int] at h; simp at h; omega
+      have hy_hi : y ≤ (R : ℤ) := by have h : (iy : ℤ) < ((2R + 1 : ℕ) : ℤ) := (cast_lt.int iy (2R + 1)).mpr hiy; rw [cast_add.int, cast_mul.int, cast_one.int] at h; simp at h; omega
       obtain ⟨hdisc, hA1, hBlo, hBhi, _, _⟩ := hred; unfold sernau.qf_disc at hdisc
       have h4id : 4 * Q.A * sernau.qf_eval Q x y = (2 * Q.A * x + Q.B * y) * (2 * Q.A * x + Q.B * y) + (d : ℤ) * (y * y) := by unfold sernau.qf_eval; linear_combination -(y * y) * hdisc
       have hsq_nn : ∀ z : ℤ, 0 ≤ z * z := by intro z; by_cases hz : 0 ≤ z; exact mul_nonneg.int z z hz hz; (have h1 := mul_nonneg.int (-z) (-z) (by omega) (by omega); have he : (-z) * (-z) = z * z := by ring; rw [he] at h1; exact h1)
@@ -370,7 +370,7 @@ import modular.ok_roots_conv
         have hr : Q.C * y * y = Q.C * (y * y) := (by ring); rw [hr]; omega
       have hUz : (U : ℤ) = 3 * (d : ℤ) * ((R : ℤ) * (R : ℤ)) := by rw [hU_def, cast_mul.int, cast_mul.int, cast_mul.int]; simp; ring
       unfold sernau.qf_eval; exact ⟨hev_ge1, by rw [hUz]; omega⟩
-    have hpt_cell : ∀ Q : QuadForm, sernau.qf_is_reduced d Q → ∀ ix < 2 * R + 1, ∀ iy < 2 * R + 1,
+    have hpt_cell : ∀ Q : QuadForm, sernau.qf_is_reduced d Q → ∀ ix < 2R + 1, ∀ iy < 2R + 1,
         (if ix = R ∧ iy = R then complex.zero else cpow_real ((sernau.qf_eval Q ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) : ℤ) : ℝ) (complex.neg s)) =
         csum U (fun m => if ¬ (ix = R ∧ iy = R) ∧ sernau.qf_eval Q ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = ((m + 1 : ℕ) : ℤ) then cpow_real ((m + 1 : ℕ) : ℝ) (complex.neg s) else complex.zero)
       intro Q hred ix hix iy hiy
@@ -412,23 +412,23 @@ import modular.ok_roots_conv
       · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, cast_add.real, ihu]; unfold complex.of_real; apply complex.ext <;> simp <;> ring
     have hqf_box_eq : ∀ idx < sernau.qf_grid_len d,
         (if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then sernau.epstein_qf_box (sernau.qf_of_idx d idx) s R else complex.zero) =
-        csum U (fun m => complex.mul (complex.of_real (((if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then ∑ ix < 2 * R + 1, ∑ iy < 2 * R + 1, if ¬ (ix = R ∧ iy = R) ∧ sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = ((m + 1 : ℕ) : ℤ) then (1 : ℕ) else 0 else 0) : ℕ) : ℝ)) (cpow_real ((m + 1 : ℕ) : ℝ) (complex.neg s)))
+        csum U (fun m => complex.mul (complex.of_real (((if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then ∑ ix < 2R + 1, ∑ iy < 2R + 1, if ¬ (ix = R ∧ iy = R) ∧ sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = ((m + 1 : ℕ) : ℤ) then (1 : ℕ) else 0 else 0) : ℕ) : ℝ)) (cpow_real ((m + 1 : ℕ) : ℝ) (complex.neg s)))
       intro idx _
       by_cases hred : sernau.qf_is_reduced d (sernau.qf_of_idx d idx)
       · rw [if_pos hred]; unfold sernau.epstein_qf_box
-        have hc1 : csum (2 * R + 1) (fun ix => csum (2 * R + 1) (fun iy => if ix = R ∧ iy = R then complex.zero else cpow_real ((sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) : ℤ) : ℝ) (complex.neg s))) =
-            csum (2 * R + 1) (fun ix => csum U (fun m => csum (2 * R + 1) (fun iy => if ¬ (ix = R ∧ iy = R) ∧ sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = ((m + 1 : ℕ) : ℤ) then cpow_real ((m + 1 : ℕ) : ℝ) (complex.neg s) else complex.zero)))
+        have hc1 : csum (2R + 1) (fun ix => csum (2R + 1) (fun iy => if ix = R ∧ iy = R then complex.zero else cpow_real ((sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) : ℤ) : ℝ) (complex.neg s))) =
+            csum (2R + 1) (fun ix => csum U (fun m => csum (2R + 1) (fun iy => if ¬ (ix = R ∧ iy = R) ∧ sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = ((m + 1 : ℕ) : ℤ) then cpow_real ((m + 1 : ℕ) : ℝ) (complex.neg s) else complex.zero)))
           apply csum.congr; intro ix hix
-          symm; rw [csum.swap U (2 * R + 1)]; symm
+          symm; rw [csum.swap U (2R + 1)]; symm
           apply csum.congr; intro iy hiy; exact hpt_cell (sernau.qf_of_idx d idx) hred ix hix iy hiy
-        rw [hc1, csum.swap (2 * R + 1) U]
+        rw [hc1, csum.swap (2R + 1) U]
         apply csum.congr; intro m _; rw [if_pos hred]
-        have hc2 : csum (2 * R + 1) (fun ix => csum (2 * R + 1) (fun iy => if ¬ (ix = R ∧ iy = R) ∧ sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = ((m + 1 : ℕ) : ℤ) then cpow_real ((m + 1 : ℕ) : ℝ) (complex.neg s) else complex.zero)) =
-            csum (2 * R + 1) (fun ix => complex.mul (complex.of_real (((∑ iy < 2 * R + 1, if ¬ (ix = R ∧ iy = R) ∧ sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = ((m + 1 : ℕ) : ℤ) then (1 : ℕ) else 0) : ℕ) : ℝ)) (cpow_real ((m + 1 : ℕ) : ℝ) (complex.neg s)))
-          apply csum.congr; intro ix _; exact hc_nat_mul (2 * R + 1) _ _
-        rw [hc2, hc_nat_sum (2 * R + 1)]
+        have hc2 : csum (2R + 1) (fun ix => csum (2R + 1) (fun iy => if ¬ (ix = R ∧ iy = R) ∧ sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = ((m + 1 : ℕ) : ℤ) then cpow_real ((m + 1 : ℕ) : ℝ) (complex.neg s) else complex.zero)) =
+            csum (2R + 1) (fun ix => complex.mul (complex.of_real (((∑ iy < 2R + 1, if ¬ (ix = R ∧ iy = R) ∧ sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = ((m + 1 : ℕ) : ℤ) then (1 : ℕ) else 0) : ℕ) : ℝ)) (cpow_real ((m + 1 : ℕ) : ℝ) (complex.neg s)))
+          apply csum.congr; intro ix _; exact hc_nat_mul (2R + 1) _ _
+        rw [hc2, hc_nat_sum (2R + 1)]
       · rw [if_neg hred]; symm
-        have hz_all : ∀ K : ℕ, csum K (fun m => complex.mul (complex.of_real (((if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then ∑ ix < 2 * R + 1, ∑ iy < 2 * R + 1, if ¬ (ix = R ∧ iy = R) ∧ sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = ((m + 1 : ℕ) : ℤ) then (1 : ℕ) else 0 else 0) : ℕ) : ℝ)) (cpow_real ((m + 1 : ℕ) : ℝ) (complex.neg s))) = complex.zero
+        have hz_all : ∀ K : ℕ, csum K (fun m => complex.mul (complex.of_real (((if sernau.qf_is_reduced d (sernau.qf_of_idx d idx) then ∑ ix < 2R + 1, ∑ iy < 2R + 1, if ¬ (ix = R ∧ iy = R) ∧ sernau.qf_eval (sernau.qf_of_idx d idx) ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = ((m + 1 : ℕ) : ℤ) then (1 : ℕ) else 0 else 0) : ℕ) : ℝ)) (cpow_real ((m + 1 : ℕ) : ℝ) (complex.neg s))) = complex.zero
           intro K; induction K with u ihu; rw [csum.zero]; (rw [succ_eq_add_one.nat, csum.succ, ihu, if_neg hred]; simp [complex.of_real_zero, complex.zero_mul, complex.add_zero])
         exact hz_all U
     unfold sernau.epstein_class_box sernau.epstein_box_cnt
@@ -438,18 +438,18 @@ import modular.ok_roots_conv
     set k := m + 1 with hk_def
     have hzero_fn : ∀ (M : ℕ) (f : ℕ → ℕ), (∀ u < M, f u = 0) → (∑ u < M, f u) = 0 := by intro M f; induction M with _ u ihu hall; rw [sum_below_zero]; (rw [succ_eq_add_one.nat, sum_below_succ, ihu (by intro v hv; exact hall v (by omega)), hall u (by omega)]; omega)
     have hshift_box : ∀ (Q : QuadForm) (A B : ℕ), sernau.qf_is_reduced d Q → A ≤ B →
-        (∑ ix < 2 * A + 1, ∑ iy < 2 * A + 1, if ¬ (ix = A ∧ iy = A) ∧ sernau.qf_eval Q ((ix : ℤ) - (A : ℤ)) ((iy : ℤ) - (A : ℤ)) = (k : ℤ) then 1 else 0) ≤
-        (∑ jx < 2 * B + 1, ∑ jy < 2 * B + 1, if sernau.qf_eval Q ((jx : ℤ) - (B : ℤ)) ((jy : ℤ) - (B : ℤ)) = (k : ℤ) then 1 else 0)
+        (∑ ix < 2A + 1, ∑ iy < 2A + 1, if ¬ (ix = A ∧ iy = A) ∧ sernau.qf_eval Q ((ix : ℤ) - (A : ℤ)) ((iy : ℤ) - (A : ℤ)) = (k : ℤ) then 1 else 0) ≤
+        (∑ jx < 2B + 1, ∑ jy < 2B + 1, if sernau.qf_eval Q ((jx : ℤ) - (B : ℤ)) ((jy : ℤ) - (B : ℤ)) = (k : ℤ) then 1 else 0)
       intro Q A B _ hAB
       set sh := B - A with hsh_def
       have hB_eq : B = A + sh := by omega
       have hmono : ∀ M1 M2 : ℕ, M1 ≤ M2 → ∀ g : ℕ → ℕ, (∑ j < M1, g j) ≤ ∑ j < M2, g j
         intro M1 M2 hle g; induction M2 with _ w ihw hle; (have hm0 : M1 = 0 := (by omega); rw [hm0]; omega); (rw [succ_eq_add_one.nat] at hle ⊢; by_cases hlt : M1 ≤ w; (rw [sum_below_succ]; have ih := ihw hlt; omega); (have he : M1 = w + 1 := (by omega); rw [he]; omega))
-      have hrow_le : ∀ ix < 2 * A + 1,
-          (∑ iy < 2 * A + 1, if ¬ (ix = A ∧ iy = A) ∧ sernau.qf_eval Q ((ix : ℤ) - (A : ℤ)) ((iy : ℤ) - (A : ℤ)) = (k : ℤ) then 1 else 0) ≤
-          (∑ jy < 2 * B + 1, if sernau.qf_eval Q (((ix + sh : ℕ) : ℤ) - (B : ℤ)) ((jy : ℤ) - (B : ℤ)) = (k : ℤ) then 1 else 0)
+      have hrow_le : ∀ ix < 2A + 1,
+          (∑ iy < 2A + 1, if ¬ (ix = A ∧ iy = A) ∧ sernau.qf_eval Q ((ix : ℤ) - (A : ℤ)) ((iy : ℤ) - (A : ℤ)) = (k : ℤ) then 1 else 0) ≤
+          (∑ jy < 2B + 1, if sernau.qf_eval Q (((ix + sh : ℕ) : ℤ) - (B : ℤ)) ((jy : ℤ) - (B : ℤ)) = (k : ℤ) then 1 else 0)
         intro ix _
-        have h1 : ∀ u ≤ 2 * A + 1,
+        have h1 : ∀ u ≤ 2A + 1,
             (∑ iy < u, if ¬ (ix = A ∧ iy = A) ∧ sernau.qf_eval Q ((ix : ℤ) - (A : ℤ)) ((iy : ℤ) - (A : ℤ)) = (k : ℤ) then 1 else 0) ≤
             (∑ jy < u + sh, if sernau.qf_eval Q (((ix + sh : ℕ) : ℤ) - (B : ℤ)) ((jy : ℤ) - (B : ℤ)) = (k : ℤ) then 1 else 0)
           intro u; induction u with _ v ihv hle
@@ -464,19 +464,19 @@ import modular.ok_roots_conv
             by_cases hc : ¬ (ix = A ∧ v = A) ∧ sernau.qf_eval Q ((ix : ℤ) - (A : ℤ)) ((v : ℤ) - (A : ℤ)) = (k : ℤ)
             · rw [if_pos hc, if_pos hc.2]; omega
             · rw [if_neg hc]; omega
-        have h2 := h1 (2 * A + 1) (by omega)
-        have h3 := hmono ((2 * A + 1) + sh) (2 * B + 1) (by omega) (fun jy => if sernau.qf_eval Q (((ix + sh : ℕ) : ℤ) - (B : ℤ)) ((jy : ℤ) - (B : ℤ)) = (k : ℤ) then 1 else 0)
+        have h2 := h1 (2A + 1) (by omega)
+        have h3 := hmono ((2A + 1) + sh) (2B + 1) (by omega) (fun jy => if sernau.qf_eval Q (((ix + sh : ℕ) : ℤ) - (B : ℤ)) ((jy : ℤ) - (B : ℤ)) = (k : ℤ) then 1 else 0)
         omega
-      have hcol_le : ∀ u ≤ 2 * A + 1,
-          (∑ ix < u, ∑ iy < 2 * A + 1, if ¬ (ix = A ∧ iy = A) ∧ sernau.qf_eval Q ((ix : ℤ) - (A : ℤ)) ((iy : ℤ) - (A : ℤ)) = (k : ℤ) then 1 else 0) ≤
-          (∑ jx < u + sh, ∑ jy < 2 * B + 1, if sernau.qf_eval Q ((jx : ℤ) - (B : ℤ)) ((jy : ℤ) - (B : ℤ)) = (k : ℤ) then 1 else 0)
+      have hcol_le : ∀ u ≤ 2A + 1,
+          (∑ ix < u, ∑ iy < 2A + 1, if ¬ (ix = A ∧ iy = A) ∧ sernau.qf_eval Q ((ix : ℤ) - (A : ℤ)) ((iy : ℤ) - (A : ℤ)) = (k : ℤ) then 1 else 0) ≤
+          (∑ jx < u + sh, ∑ jy < 2B + 1, if sernau.qf_eval Q ((jx : ℤ) - (B : ℤ)) ((jy : ℤ) - (B : ℤ)) = (k : ℤ) then 1 else 0)
         intro u; induction u with _ v ihv hle
         · rw [sum_below_zero]; omega
         · rw [succ_eq_add_one.nat] at hle ⊢; have hs_v : (v + 1) + sh = (v + sh) + 1 := (by omega)
           rw [sum_below_succ v, hs_v, sum_below_succ (v + sh)]
           have hih := ihv (by omega); have hr := hrow_le v (by omega); omega
-      have h2 := hcol_le (2 * A + 1) (by omega)
-      have h3 := hmono ((2 * A + 1) + sh) (2 * B + 1) (by omega) (fun jx => ∑ jy < 2 * B + 1, if sernau.qf_eval Q ((jx : ℤ) - (B : ℤ)) ((jy : ℤ) - (B : ℤ)) = (k : ℤ) then 1 else 0)
+      have h2 := hcol_le (2A + 1) (by omega)
+      have h3 := hmono ((2A + 1) + sh) (2B + 1) (by omega) (fun jx => ∑ jy < 2B + 1, if sernau.qf_eval Q ((jx : ℤ) - (B : ℤ)) ((jy : ℤ) - (B : ℤ)) = (k : ℤ) then 1 else 0)
       omega
     have hfull_eq : m < R → sernau.epstein_box_cnt d R k = sernau.qf_rep_count d k
       intro hmR
@@ -487,14 +487,14 @@ import modular.ok_roots_conv
         set Q := sernau.qf_of_idx d idx; set sh := R - k; have hR_eq : R = k + sh := by omega
         have h00_ne : sernau.qf_eval Q 0 0 ≠ (k : ℤ) := by unfold sernau.qf_eval; simp; have hk1 : (1 : ℤ) ≤ (k : ℤ) := (cast_le.int 1 k).mpr (by omega); omega
         have htrim_1d : ∀ (g : ℤ → ℕ), (∀ z : ℤ, z < -(k : ℤ) ∨ (k : ℤ) < z → g z = 0) →
-            (∑ u < 2 * R + 1, g ((u : ℤ) - (R : ℤ))) = ∑ v < 2 * k + 1, g ((v : ℤ) - (k : ℤ))
+            (∑ u < 2R + 1, g ((u : ℤ) - (R : ℤ))) = ∑ v < 2k + 1, g ((v : ℤ) - (k : ℤ))
           intro g hout
-          have hsplit_hi : ∀ M : ℕ, (2 * k + 1) + sh ≤ M → (∑ u < M, g ((u : ℤ) - (R : ℤ))) = ∑ u < (2 * k + 1) + sh, g ((u : ℤ) - (R : ℤ))
+          have hsplit_hi : ∀ M : ℕ, (2k + 1) + sh ≤ M → (∑ u < M, g ((u : ℤ) - (R : ℤ))) = ∑ u < (2k + 1) + sh, g ((u : ℤ) - (R : ℤ))
             intro M; induction M with _ w ihw hle; omega; rw [succ_eq_add_one.nat] at hle ⊢
-            by_cases he : (2 * k + 1) + sh = w + 1; rw [he]
-            have hw_out : g ((w : ℤ) - (R : ℤ)) = 0 := hout ((w : ℤ) - (R : ℤ)) (by right; have hw : (((2 * k + 1) + sh : ℕ) : ℤ) ≤ (w : ℤ) := (cast_le.int _ w).mpr (by omega); rw [cast_add.int, cast_add.int, cast_mul.int, cast_one.int] at hw; simp at hw; rw [hR_eq, cast_add.int]; omega)
+            by_cases he : (2k + 1) + sh = w + 1; rw [he]
+            have hw_out : g ((w : ℤ) - (R : ℤ)) = 0 := hout ((w : ℤ) - (R : ℤ)) (by right; have hw : (((2k + 1) + sh : ℕ) : ℤ) ≤ (w : ℤ) := (cast_le.int _ w).mpr (by omega); rw [cast_add.int, cast_add.int, cast_mul.int, cast_one.int] at hw; simp at hw; rw [hR_eq, cast_add.int]; omega)
             rw [sum_below_succ, ihw (by omega), hw_out]; omega
-          rw [hsplit_hi (2 * R + 1) (by omega)]
+          rw [hsplit_hi (2R + 1) (by omega)]
           have hshift_lo : ∀ N : ℕ, (∑ u < N + sh, g ((u : ℤ) - (R : ℤ))) = ∑ v < N, g ((v : ℤ) - (k : ℤ))
             intro N; induction N with w ihw
             · have h0s : 0 + sh = sh := (by omega); rw [h0s, sum_below_zero]; apply hzero_fn sh; intro u hu; exact hout ((u : ℤ) - (R : ℤ)) (by left; have hu_lt : (u : ℤ) < (sh : ℤ) := (cast_lt.int u sh).mpr hu; rw [hR_eq, cast_add.int]; omega)
@@ -502,9 +502,9 @@ import modular.ok_roots_conv
               rw [hs0, sum_below_succ, sum_below_succ, ihw]
               have hz_eq : ((w + sh : ℕ) : ℤ) - (R : ℤ) = (w : ℤ) - (k : ℤ) := by rw [hR_eq, cast_add.int, cast_add.int]; omega
               rw [hz_eq]
-          exact hshift_lo (2 * k + 1)
-        have hdrop_c : (∑ ix < 2 * R + 1, ∑ iy < 2 * R + 1, if ¬ (ix = R ∧ iy = R) ∧ sernau.qf_eval Q ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = (k : ℤ) then 1 else 0) =
-            ∑ ix < 2 * R + 1, ∑ iy < 2 * R + 1, if sernau.qf_eval Q ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = (k : ℤ) then 1 else 0
+          exact hshift_lo (2k + 1)
+        have hdrop_c : (∑ ix < 2R + 1, ∑ iy < 2R + 1, if ¬ (ix = R ∧ iy = R) ∧ sernau.qf_eval Q ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = (k : ℤ) then 1 else 0) =
+            ∑ ix < 2R + 1, ∑ iy < 2R + 1, if sernau.qf_eval Q ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = (k : ℤ) then 1 else 0
           apply sum_congr.nat; intro ix _; apply sum_congr.nat; intro iy _
           by_cases hev : sernau.qf_eval Q ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = (k : ℤ)
           · have hnc : ¬ (ix = R ∧ iy = R) := by intro ⟨ex, ey⟩; have hRR0 : (R : ℤ) - (R : ℤ) = 0 := (by ring); rw [ex, ey, hRR0] at hev; exact h00_ne hev
@@ -512,7 +512,7 @@ import modular.ok_roots_conv
             rw [if_pos hp_ev, if_pos hev]
           · have hn_ev : ¬ (¬ (ix = R ∧ iy = R) ∧ sernau.qf_eval Q ((ix : ℤ) - (R : ℤ)) ((iy : ℤ) - (R : ℤ)) = (k : ℤ)) := by intro h; exact hev h.2
             rw [if_neg hn_ev, if_neg hev]
-        rw [hdrop_c, htrim_1d (fun x => ∑ iy < 2 * R + 1, if sernau.qf_eval Q x ((iy : ℤ) - (R : ℤ)) = (k : ℤ) then 1 else 0) (by intro x hx; apply hzero_fn; intro iy _; exact if_neg (by intro hev; have hb := sernau.qf_eval_box_bound d k Q x ((iy : ℤ) - (R : ℤ)) hd_pr hd8 hred hev; obtain h1 | h2 := hx; omega; omega))]
+        rw [hdrop_c, htrim_1d (fun x => ∑ iy < 2R + 1, if sernau.qf_eval Q x ((iy : ℤ) - (R : ℤ)) = (k : ℤ) then 1 else 0) (by intro x hx; apply hzero_fn; intro iy _; exact if_neg (by intro hev; have hb := sernau.qf_eval_box_bound d k Q x ((iy : ℤ) - (R : ℤ)) hd_pr hd8 hred hev; obtain h1 | h2 := hx; omega; omega))]
         apply sum_congr.nat; intro jx _
         exact htrim_1d (fun y => if sernau.qf_eval Q ((jx : ℤ) - (k : ℤ)) y = (k : ℤ) then 1 else 0) (by intro y hy; exact if_neg (by intro hev; have hb := sernau.qf_eval_box_bound d k Q ((jx : ℤ) - (k : ℤ)) y hd_pr hd8 hred hev; obtain h1 | h2 := hy; omega; omega))
       · rw [if_neg hred, if_neg hred]
@@ -645,7 +645,7 @@ import modular.ok_roots_conv
     use N0 + 1; intro R hR
     have hR1 : 1 ≤ R := by omega
     have hdec := sernau.epstein_class_box_decomp d s R hd_pr hd8 hR1
-    set U := 3 * d * R * R with hU_def
+    set U := 3d * R * R with hU_def
     have hR_le_U : R ≤ U := by rw [hU_def]; have m1 := mul_le_mul_of_nonneg_left.nat 1 R R hR1 (by omega); have m2 := mul_le_mul_of_nonneg_left.nat 2 d (R * R) hd2 (by omega); have hr : d * (R * R) = d * R * R := (by ring); omega
     rw [hdec.1]
     have htail_eq : ∀ K : ℕ, complex.sub (csum (R + K) (fun m => complex.mul (complex.of_real (sernau.epstein_box_cnt d R (m + 1) : ℝ)) (cpow_real ((m + 1 : ℕ) : ℝ) (complex.neg s)))) (csum R C_tm) = csum K (fun j => complex.mul (complex.of_real (sernau.epstein_box_cnt d R (R + j + 1) : ℝ)) (cpow_real ((R + j + 1 : ℕ) : ℝ) (complex.neg s)))

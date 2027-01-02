@@ -5,7 +5,7 @@ import rh.digit_stair_energy
 import rh.gaussian_local_norm
 
 + stair.energy.radius (p t K g : ℕ) (hp : 100≤p) (pt : p≤t) :
-    (g:ℝ)*(90*(K:ℝ)^3)≤(gi.local_norm p K t g)^2
+    (g:ℝ)*(90*(K:ℝ)³)≤(gi.local_norm p K t g)²
   have e : ((100:ℕ):ℝ)=100 := by norm_num
   have u := (cast_le.real 100 p).mpr hp
   have q := (cast_le.real p t).mpr pt
@@ -14,7 +14,7 @@ import rh.gaussian_local_norm
   have b := (log_le_log (2*2) (p:ℝ) (by linarith) (by linarith)).mpr (by linarith)
   rw [log_mul 2 2 (by linarith) (by linarith)] at b
   have l : 1≤log (p:ℝ) := by linarith
-  have s : 90≤2*(t:ℝ)^2*log (p:ℝ) := by nlinarith [sq_nonneg.real (t:ℝ)]
+  have s : 90≤2*(t:ℝ)²*log (p:ℝ) := by nlinarith [sq_nonneg.real (t:ℝ)]
   have k := cast_nonneg.real K
   have h := cast_nonneg.real g
   have nn : 0≤2*(g:ℝ)*((K:ℝ)*log (p:ℝ)) := mul_nonneg.real _ _ (by linarith) (by nlinarith)
@@ -22,12 +22,12 @@ import rh.gaussian_local_norm
   have m := mul_nonneg.real _ _ h (mul_nonneg.real _ _ k (sq_nonneg.real (K:ℝ)))
   have d := mul_le_mul_of_nonneg_left.real _ _ _ s m
   set z := 2*(g:ℝ)*((K:ℝ)*log (p:ℝ)) with ez
-  have r : (gi.local_norm p K t g)^2=((K:ℝ)*(t:ℝ))^2*(sqrt z*sqrt z)
+  have r : (gi.local_norm p K t g)²=((K:ℝ)*(t:ℝ))²*(sqrt z*sqrt z)
     unfold gi.local_norm;rw [ez];ring
   rw [r,v,ez];linarith
 
 + stair.energy.fits (p t K g : ℕ) (hp : 100≤p) (pt : p≤t)
-    (w : ℕ → ℝ → ℝ) (h : stair.allowed K w) (r : ℝ) (b : r^2≤(g:ℝ)*stair.energy K w) :
+    (w : ℕ → ℝ → ℝ) (h : stair.allowed K w) (r : ℝ) (b : r²≤(g:ℝ)*stair.energy K w) :
     r≤gi.local_norm p K t g
   have e := mul_le_mul_of_nonneg_left.real _ _ _ (stair.energy.le K w h) (cast_nonneg.real g)
   have d := stair.energy.radius p t K g hp pt

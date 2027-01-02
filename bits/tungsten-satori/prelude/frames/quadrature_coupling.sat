@@ -57,7 +57,7 @@ import number_theory.polya_vinogradov
     (row : ∀ i<n, (∑ j<m, H i j)≤2*a i)
     (near : ∀ i<n, ∀ j<m, H i j≠0 → complex.abs (complex.sub (f (X i)) (g (Y j)))≤δ) :
     complex.abs (complex.sub (amp.quad n X (fun i => ∑ j<m, H i j) f) (amp.quad m Y (fun j => ∑ i<n, H i j) g))≤
-      2*δ*(∑ i<n, a i)
+      2δ*(∑ i<n, a i)
   apply le_trans.real _ _ _ (amp.quad.move n m X Y H f g nn)
   rw [←sum_const_mul.real];apply sum_le.real;intro i hi
   have step : (∑ j<m, H i j*complex.abs (complex.sub (f (X i)) (g (Y j))))≤∑ j<m, H i j*δ

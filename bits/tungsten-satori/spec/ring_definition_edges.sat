@@ -1,7 +1,7 @@
 -> square_box (x y : ℚ) : ℚ := (x+y)*(x+y)
-+ numeric_entry (x y : ℚ) : square_box x y = x*x+2*x*y+y*y
++ numeric_entry (x y : ℚ) : square_box x y = x*x+2x*y+y*y
   norm_num
-+ combination_entry (x y : ℚ) : square_box x y = x*x+2*x*y+y*y
++ combination_entry (x y : ℚ) : square_box x y = x*x+2x*y+y*y
   linear_combination
 opaque hidden : ℚ → ℚ
 axiom hidden_value : ∀ x, hidden x = x

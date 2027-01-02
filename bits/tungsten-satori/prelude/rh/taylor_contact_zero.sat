@@ -124,13 +124,13 @@ import rh.taylor_contact_rate
   rw [if_neg a,if_pos (by linarith)];ring
 
 + ad.young (a r x y : ℝ) :
-    a*(r*(ad.pos (x-y)+ad.pos (y-x)))≤a^2*r^2+(x-y)^2
+    a*(r*(ad.pos (x-y)+ad.pos (y-x)))≤a²*r²+(x-y)²
   unfold ad.pos
   by_cases p : x-y≤0
   · rw [if_pos p]
     by_cases q : y-x≤0
-    · rw [if_pos q];nlinarith [sq_nonneg.real (a*r),sq_nonneg.real (x-y)]
-    rw [if_neg q];nlinarith [sq_nonneg.real (a*r+x-y),sq_nonneg.real (a*r),sq_nonneg.real (x-y)]
+    · rw [if_pos q];nlinarith [sq_nonneg.real (ar),sq_nonneg.real (x-y)]
+    rw [if_neg q];nlinarith [sq_nonneg.real (ar+x-y),sq_nonneg.real (ar),sq_nonneg.real (x-y)]
   rw [if_neg p,if_pos (by linarith)]
   nlinarith [sq_nonneg.real (a*r-x+y),sq_nonneg.real (a*r),sq_nonneg.real (x-y)]
 
@@ -174,7 +174,7 @@ import rh.taylor_contact_rate
     (inc : ∀ i j, ad.delta (F i) j≤r*ad.delta (X i) j)
     (dec : ∀ j i, -(r*ad.delta (ad.flip X j) i)≤ad.delta (ad.flip F j) i) :
     e*ad.total F n m (fun i j => a i-b j)≤
-      e^2*r^2*X n m+ad.total X n m (fun i j => (a i-b j)^2)
+      e^2*r²*X n m+ad.total X n m (fun i j => (a i-b j)²)
   set h := (fun i j => ad.pos (a i-b j)) with eh
   set l := (fun i j => ad.pos (b j-a i)) with el
   have upper : ad.total F n m h≤r*ad.total X n m h
@@ -191,11 +191,11 @@ import rh.taylor_contact_rate
   have w : ad.total F n m (fun i j => a i-b j)=ad.total F n m h-ad.total F n m l
     rw [←ad.minus];apply ad.identity;intro i j;rw [eh,el];exact ad.parts _ _
   have t := ad.le X n m (fun i j => e*(r*(h i j+l i j)))
-    (fun i j => e^2*r^2*1+(a i-b j)^2) p (by intro i j;rw [eh,el,mul_one.real];exact ad.young e r _ _)
+    (fun i j => e²*r²*1+(a i-b j)²) p (by intro i j;rw [eh,el,mul_one.real];exact ad.young e r _ _)
   rw [ad.multiply X n m (fun i j => r*(h i j+l i j)) e,
     ad.multiply X n m (fun i j => h i j+l i j) r,ad.plus X n m h l,
-    ad.plus X n m (fun i j => e^2*r^2*1) (fun i j => (a i-b j)^2),
-    ad.multiply X n m (fun i j => 1) (e^2*r^2),ad.mass] at t
+    ad.plus X n m (fun i j => e²*r²*1) (fun i j => (a i-b j)²),
+    ad.multiply X n m (fun i j => 1) (e²*r²),ad.mass] at t
   rw [w];nlinarith [mul_nonneg.real e (r*(ad.total X n m h+ad.total X n m l)-(ad.total F n m h-ad.total F n m l)) (by linarith) (by linarith)]
 
 -> ad.level (W : WeightedSteps τ) (i : ℕ) : ℝ :=

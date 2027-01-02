@@ -31,7 +31,7 @@ if restored.auto_default_index != nil
   raise "cached theorem binding retained a stale default index"
 # Opposite bounds on y alone let antisymmetry supply y = 0 without
 # arithmetic. The scaled upper bound exercises the arithmetic guard.
-restored.run_source("+ after_load (x y : ℝ) (hl : 0 ≤ y) (hu : 2*y ≤ 0) : x/y = 0 := by auto\n")
+restored.run_source("+ after_load (x y : ℝ) (hl : 0 ≤ y) (hu : 2y ≤ 0) : x/y = 0 := by auto\n")
 if restored.failures != 0 || restored.theorems["after_load"].tags != ["oracle:arith"]
   raise "replayed default was unavailable to auto"
 rule = restored.auto_rules["cached_identity"]

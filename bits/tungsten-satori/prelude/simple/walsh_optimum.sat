@@ -9,21 +9,21 @@ import simple.pairing_small
   rw [cast_pow.real,u]; exact wbr.bound k m d h c hc
 
 -> wbr.possible (k r d : ℕ) : Prop :=
-  6 < k ∧ r+1+d ≤ 2*k+2^d ∧ r+d-k ≤ 2^d ∧ forr.test k (r+d-k) (2^d)
+  6 < k ∧ r+1+d ≤ 2k+2^d ∧ r+d-k ≤ 2^d ∧ forr.test k (r+d-k) (2^d)
 
 -> wbr.gate (k r D : ℕ) : Prop := ∀ d < D, 0 < d → ¬wbr.possible k r d
 
-+ wbr.room (k r n : ℕ) (a : 6 < k) (y : 2*r = k*(k+1))
++ wbr.room (k r n : ℕ) (a : 6 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
     (e : sel.count r (sws.bad k A B) = n) : n+4 < k
   by_contra t
   have b := spn.capacity k r n 3 (by omega) y A B h e (by omega)
   have g : n+2 ≤ k := by rw [←e]; exact spn.parity k r (by omega) y A B h
   have u := mul_le_mul_left.nat k 8 (k+1) (by omega)
-  have f : (2:ℕ)^3 = 8 := by decide
+  have f : (2:ℕ)³ = 8 := by decide
   rw [f] at b; linarith
 
-+ spn.optimal (k r D : ℕ) (p : 3 < k) (y : 2*r = k*(k+1))
++ spn.optimal (k r D : ℕ) (p : 3 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B) (g : wbr.gate k r D) :
     sel.count r (sws.bad k A B)+1+D ≤ k
   let n := sel.count r (sws.bad k A B)

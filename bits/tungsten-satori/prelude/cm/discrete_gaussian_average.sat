@@ -45,25 +45,25 @@ prop_structure dsnear.average (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (T :
   sign : cmat.is_sign_vec n s
   regular : ∀ i<n, ∀ j<n, l i=l j → i=j
   scale : (n : ℝ)*(n : ℝ)≤T
-  lower : exp (-(5000*T))≤H
+  lower : exp (-(5000T))≤H
   positive : ∀ t, (R t).positive (cmat.in_max_compact n s)
   unit : ∀ t, (R t).mean (fun _ => 1)=1
   norm : tends_to (fun t => (R t).mean (dsnear.mass n s l)) H
-  formula : ∀ g, cmat.is_indef_unitary n s g → sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))≤10*((1/(10 : ℝ)^13)/T) → ctends_to (fun t => (R t).sum (dsnear.quotient n s l g)) (complex.mul (complex.of_real H) (ψ g))
+  formula : ∀ g, cmat.is_indef_unitary n s g → sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))≤10*((1/(10 : ℝ)¹³)/T) → ctends_to (fun t => (R t).sum (dsnear.quotient n s l g)) (complex.mul (complex.of_real H) (ψ g))
 
 + dsnear.average.gaussian (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (T : ℝ) (ψ : (ℕ → ℕ → ℂ) → ℂ)
     (R : ℕ → AmpRule (ℕ → ℕ → ℂ)) (H : ℝ) (avg : dsnear.average n s l T ψ R H) (time : 1≤T)
     (g : ℕ → ℕ → ℂ) (unit : cmat.is_indef_unitary n s g)
-    (near : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))≤10*((1/(10 : ℝ)^13)/T)) :
-    complex.abs (complex.sub (complex.mul (ψ g) (complex.exp (complex.neg (dsnear.linear n (dsnear.lowest_k_type n s l) g)))) (complex.of_real (dsnear.kappa n l g)))≤dsnear.kappa n l g/10+exp (-(100*T))
-  have size : 10*((1/(10 : ℝ)^13)/T)*T≤1/1000000000000
-    have cancel := mul_div_cancel.real (1/(10 : ℝ)^13) T (by linarith)
+    (near : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))≤10*((1/(10 : ℝ)¹³)/T)) :
+    complex.abs (complex.sub (complex.mul (ψ g) (complex.exp (complex.neg (dsnear.linear n (dsnear.lowest_k_type n s l) g)))) (complex.of_real (dsnear.kappa n l g)))≤dsnear.kappa n l g/10+exp (-(100T))
+  have size : 10*((1/(10 : ℝ)¹³)/T)*T≤1/1000000000000
+    have cancel := mul_div_cancel.real (1/(10 : ℝ)¹³) T (by linarith)
     linarith
-  have hp : 0<H := by linarith [exp_pos (-(5000*T)),avg.lower]
+  have hp : 0<H := by linarith [exp_pos (-(5000T)),avg.lower]
   rw [complex.mul_comm (ψ g)]
-  apply AmpRule.affine.limit R (cmat.in_max_compact n s) avg.positive avg.unit (dsnear.quotient n s l g) (dsnear.mass n s l) H (ψ g) (complex.exp (complex.neg (dsnear.linear n (dsnear.lowest_k_type n s l) g))) (dsnear.kappa n l g) (dsnear.kappa n l g/10) (exp (-(100*T))) hp avg.norm (avg.formula g unit near)
+  apply AmpRule.affine.limit R (cmat.in_max_compact n s) avg.positive avg.unit (dsnear.quotient n s l g) (dsnear.mass n s l) H (ψ g) (complex.exp (complex.neg (dsnear.linear n (dsnear.lowest_k_type n s l) g))) (dsnear.kappa n l g) (dsnear.kappa n l g/10) (exp (-(100T))) hp avg.norm (avg.formula g unit near)
   intro x hx; unfold dsnear.quotient; rw [dsnear.divide_exp]
-  exact dsnear.gaussian_shape_pointwise_bound n avg.dim s l g (10*((1/(10 : ℝ)^13)/T)) T H avg.sign avg.regular unit near time avg.scale size avg.lower x hx
+  exact dsnear.gaussian_shape_pointwise_bound n avg.dim s l g (10*((1/(10 : ℝ)¹³)/T)) T H avg.sign avg.regular unit near time avg.scale size avg.lower x hx
 
 + dsnear.linear.eq (n : ℕ) (w v : ℕ → ℤ) (eq : ∀ i<n, w i=v i) (g : ℕ → ℕ → ℂ) :
     dsnear.linear n w g=dsnear.linear n v g
@@ -86,16 +86,16 @@ prop_structure dsnear.average (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (T :
 
 -- A small region described by the logarithm and the gap quadratic form.
 -> dsnear.small (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (T : ℝ) (g : ℕ → ℕ → ℂ) : Prop :=
-  sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))≤10*((1/(10 : ℝ)^13)/T) ∧
+  sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))≤10*((1/(10 : ℝ)¹³)/T) ∧
   dsnear.gap_weighted_norm_sq n (fun i => -(dsnear.param_add_rho n l i)) (dsnear.mat_sub g cmat.id)≤1/2 ∧
   -(1/4)≤complex.re (dsnear.linear n (dsnear.lowest_k_type n s l) g)
 
 + dsnear.half (T k : ℝ) (time : 1≤T) (big : 7/8≤k) (z e : ℂ) (low : -(1/4)≤complex.re e)
-    (approx : complex.abs (complex.sub (complex.mul z (complex.exp (complex.neg e))) (complex.of_real k))≤k/10+exp (-(100*T))) :
+    (approx : complex.abs (complex.sub (complex.mul z (complex.exp (complex.neg e))) (complex.of_real k))≤k/10+exp (-(100T))) :
     1/2≤complex.abs z
-  have small : exp (-(100*T))≤1/100
-    rw [exp_neg']; apply (div_le_iff.real _ _ _ (exp_pos (100*T))).mpr
-    linarith [exp_ge_one_add (100*T)]
+  have small : exp (-(100T))≤1/100
+    rw [exp_neg']; apply (div_le_iff.real _ _ _ (exp_pos (100T))).mpr
+    linarith [exp_ge_one_add (100T)]
   have norm : complex.abs (complex.exp (complex.neg e))≤4/3
     rw [complex.abs_exp]; simp
     rw [exp_neg]; apply (div_le_iff.real _ _ _ (exp_pos (complex.re e))).mpr

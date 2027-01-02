@@ -7,7 +7,7 @@ import simple.weighted_exchange
     (g : fwg.data k n A B z l c) (b : l ≠ 0) (i : ℕ) (a : i < n) : z i ≠ 0
   intro y; have f := g.2.1 i a; rw [y] at f; exact b (by linarith)
 
-+ fwg.strict (k n : ℕ) (p : 1 < k) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ fwg.strict (k n : ℕ) (p : 1 < k) (y : 2n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (z : ℕ → ℝ) (l c : ℝ) (g : fwg.data k n A B z l c) (b : l ≠ 0)
     (w : ℕ → ℝ) (i : ℕ) (hi : i < k) (v : w i ≠ 0) :
     fop.form k n (fwg.rows B z) w w ≠ 0
@@ -22,7 +22,7 @@ import simple.weighted_exchange
   unfold fbi.map at t; rw [fwg.rows,fdj.left] at t
   exact mul_ne_zero.real _ _ (fwg.nz k n A B z l c g b j (by omega)) q t
 
-+ fwg.lift (k n : ℕ) (p : 1 < k) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ fwg.lift (k n : ℕ) (p : 1 < k) (y : 2n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (z : ℕ → ℝ) (l c : ℝ) (g : fwg.data k n A B z l c) (b : l ≠ 0) (x : ℕ → ℝ) :
     ∃ u, mxf.pre k n (fwg.rows B z) x u
   let Q := fwg.rows B z

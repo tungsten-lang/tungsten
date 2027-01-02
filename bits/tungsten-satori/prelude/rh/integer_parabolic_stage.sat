@@ -11,7 +11,7 @@ import rh.parabolic_fibre_mean
     (V : FiniteDraw ℤ) (W : FiniteDraw GaussInt) (p q n : ℕ) (a e : ℝ) (c b : ℕ → ℝ → ℝ) : Prop :=
   bx.fresh D Z K A O H J V W q (p*n) n (bx.f Z W q) (rd.info Z (bx.bottom W) n)
     (bx.extra Z W q n) (Z.point V b) (bx.both Z A W (p*n) n 0) (L.value V b) ∧
-  ∃ P G η M d, 0≤η ∧ 0≤M ∧ d≤bx.fee (p:ℝ) a+a*e^2 ∧
+  ∃ P G η M d, 0≤η ∧ 0≤M ∧ d≤bx.fee (p:ℝ) a+a*e² ∧
   pl.regular D Z P M ∧ pl.absorbs D Z P W p q n a η ∧
   pl.meets D P p q (pl.allowance p q a η M) (pl.radius p q a) d ∧
   pl.reduction P G A p ∧ pl.fibres G K ∧

@@ -35,7 +35,7 @@ import dyadic.fiber_relabel
 
 + dj.coeff (d : ℕ) (P : ℕ → Prop) (x : ℕ → ℕ) :
     dm.entry d (dj.array d P) x = db.bit (dj.at d P 0 x) + db.bit (dj.at d P 1 x)
-  change (dsym.raw d (dj.array d P) x : ℝ)/2^0 = db.bit (dj.at d P 0 x) + db.bit (dj.at d P 1 x)
+  change (dsym.raw d (dj.array d P) x : ℝ)/2⁰ = db.bit (dj.at d P 0 x) + db.bit (dj.at d P 1 x)
   rw [dj.address]; unfold dj.weight; rw [int_cast_add.real]
   by_cases a : dj.at d P 0 x <;> by_cases b : dj.at d P 1 x <;> simp [db.bit,a,b]
 

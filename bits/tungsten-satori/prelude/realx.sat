@@ -83,11 +83,11 @@ import exp_order
   have p := sqrt_nonneg x
   nlinarith
 
-+ sqrt_sq (x : ℝ) (h : 0 ≤ x) : sqrt (x ^ 2) = x
-  exact sqrt_eq_of_mul_self (x ^ 2) x h (by ring)
++ sqrt_sq (x : ℝ) (h : 0 ≤ x) : sqrt (x²) = x
+  exact sqrt_eq_of_mul_self (x²) x h (by ring)
 
-+ sqrt_sq_eq_abs (x : ℝ) : sqrt (x ^ 2) = |x|
-  exact sqrt_eq_of_mul_self (x ^ 2) (|x|) (abs_nonneg.real x) (by rw [abs_sq.real]; ring)
++ sqrt_sq_eq_abs (x : ℝ) : sqrt (x²) = |x|
+  exact sqrt_eq_of_mul_self (x²) (|x|) (abs_nonneg.real x) (by rw [abs_sq.real]; ring)
 
 + sqrt_zero : sqrt 0 = 0
   exact sqrt_eq_of_mul_self 0 0 (by linarith) (by ring)
@@ -125,30 +125,30 @@ import exp_order
   rw [s, t] at e
   exact sqrt_eq_of_mul_self (a * b) (sqrt a * sqrt b) p e
 
-+ sqrt_le_iff (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) : sqrt x ≤ y ↔ x ≤ y ^ 2
++ sqrt_le_iff (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) : sqrt x ≤ y ↔ x ≤ y²
   have k := (sqrt_spec x hx).2
   have p := sqrt_nonneg x
   constructor <;> intro h <;> nlinarith
 
-+ le_sqrt_iff (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) : y ≤ sqrt x ↔ y ^ 2 ≤ x
++ le_sqrt_iff (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) : y ≤ sqrt x ↔ y² ≤ x
   have k := (sqrt_spec x hx).2
   have p := sqrt_nonneg x
   constructor <;> intro h <;> nlinarith
 
 -- Strict comparisons retain the signs needed to square both sides.
-+ sqrt_lt_iff (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) : sqrt x < y ↔ x < y ^ 2
++ sqrt_lt_iff (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) : sqrt x < y ↔ x < y²
   have k := (sqrt_spec x hx).2
   have p := sqrt_nonneg x
   constructor <;> intro h <;> nlinarith
 
-+ lt_sqrt_iff (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) : y < sqrt x ↔ y ^ 2 < x
++ lt_sqrt_iff (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) : y < sqrt x ↔ y² < x
   have k := (sqrt_spec x hx).2
   have p := sqrt_nonneg x
   constructor <;> intro h <;> nlinarith
 
 -- Convert a squared inner-product bound to the corresponding norm bound.
-+ abs_le_sqrt_mul (x a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (h : x^2 ≤ a*b) : |x| ≤ sqrt a * sqrt b
-  have bound := sqrt_le_sqrt (x^2) (a*b) (by nlinarith) h
++ abs_le_sqrt_mul (x a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (h : x² ≤ a*b) : |x| ≤ sqrt a * sqrt b
+  have bound := sqrt_le_sqrt (x²) (a*b) (by nlinarith) h
   rw [sqrt_sq_eq_abs, sqrt_mul a b ha hb] at bound
   exact bound
 
@@ -242,8 +242,8 @@ import exp_order
 
 -- Mathlib: Real.quadratic_le_exp_of_nonneg
 -- (exp x = exp(x/n)ⁿ ≥ (1 + x/n)ⁿ ≥ 1 + x + (1 − 1/n) x²/2 for every n, then the Archimedean property)
-+ quadratic_le_exp_of_nonneg (x : ℝ) (hx : 0 ≤ x) : 1 + x + x ^ 2 / 2 ≤ exp x
-  have bin : ∀ a : ℝ, 0 ≤ a → ∀ n : ℕ, 2 + 2 * (n : ℝ) * a + (n : ℝ) * ((n : ℝ) - 1) * a ^ 2 ≤ 2 * (1 + a) ^ n
++ quadratic_le_exp_of_nonneg (x : ℝ) (hx : 0 ≤ x) : 1 + x + x² / 2 ≤ exp x
+  have bin : ∀ a : ℝ, 0 ≤ a → ∀ n : ℕ, 2 + 2 * (n : ℝ) * a + (n : ℝ) * ((n : ℝ) - 1) * a² ≤ 2 * (1 + a) ^ n
     intro a ha n
     induction n with n ih
     · rw [cast_zero.real, pow_zero.real]
@@ -256,11 +256,11 @@ import exp_order
         · have o := (cast_le.real 1 n).mpr (by omega)
           rw [cast_one.real] at o
           nlinarith
-      nlinarith [mul_nonneg.real ((n : ℝ) * ((n : ℝ) - 1)) (a ^ 3) nn (pow_nonneg.real a 3 ha), mul_nonneg.real (2 * (1 + a) ^ n - (2 + 2 * (n : ℝ) * a + (n : ℝ) * ((n : ℝ) - 1) * a ^ 2)) a (by linarith) ha]
+      nlinarith [mul_nonneg.real ((n : ℝ) * ((n : ℝ) - 1)) (a³) nn (pow_nonneg.real a 3 ha), mul_nonneg.real (2 * (1 + a) ^ n - (2 + 2 * (n : ℝ) * a + (n : ℝ) * ((n : ℝ) - 1) * a²)) a (by linarith) ha]
   by_contra c
-  have dpos : 0 < 1 + x + x ^ 2 / 2 - exp x := by linarith
-  obtain ⟨n, hn⟩ := exists_nat_gt.real (x ^ 2 / (2 * (1 + x + x ^ 2 / 2 - exp x)))
-  have k := (div_lt_iff.real (x ^ 2) (n : ℝ) (2 * (1 + x + x ^ 2 / 2 - exp x)) (by linarith)).mp hn
+  have dpos : 0 < 1 + x + x² / 2 - exp x := by linarith
+  obtain ⟨n, hn⟩ := exists_nat_gt.real (x² / (2 * (1 + x + x² / 2 - exp x)))
+  have k := (div_lt_iff.real (x²) (n : ℝ) (2 * (1 + x + x² / 2 - exp x)) (by linarith)).mp hn
   have npos : 0 < (n : ℝ) := by nlinarith [sq_nonneg.real x]
   have na : (n : ℝ) * (x / (n : ℝ)) = x
     rw [mul_comm.real]
@@ -271,38 +271,38 @@ import exp_order
   have b := bin (x / (n : ℝ)) an n
   have p := pow_le_pow_left.real (1 + x / (n : ℝ)) (exp (x / (n : ℝ))) n (by linarith) (exp_ge_one_add (x / (n : ℝ)))
   rw [← e] at p
-  have q1 : ((n : ℝ) * (x / (n : ℝ))) ^ 2 = x ^ 2 := by rw [na]
+  have q1 : ((n : ℝ) * (x / (n : ℝ)))² = x² := by rw [na]
   have q2 : (n : ℝ) * (x / (n : ℝ)) * (x / (n : ℝ)) = x * (x / (n : ℝ)) := by rw [na]
-  have key : 2 * (1 + x + x ^ 2 / 2 - exp x) ≤ x * (x / (n : ℝ)) := by linarith
-  have m := mul_le_mul_of_nonneg_left.real (2 * (1 + x + x ^ 2 / 2 - exp x)) (x * (x / (n : ℝ))) (n : ℝ) key (by linarith)
+  have key : 2 * (1 + x + x² / 2 - exp x) ≤ x * (x / (n : ℝ)) := by linarith
+  have m := mul_le_mul_of_nonneg_left.real (2 * (1 + x + x² / 2 - exp x)) (x * (x / (n : ℝ))) (n : ℝ) key (by linarith)
   have q3 : x * ((n : ℝ) * (x / (n : ℝ))) = x * x := by rw [na]
   linarith
 
 -- Mathlib: Real.abs_exp_sub_one_sub_id_le
 -- (x ≤ 0: exp x ≤ 1/(1 − x); 0 < x ≤ 1: exp(−x) = exp(−x/6)⁶ ≥ (1 − x/6)⁶ and a Bernstein certificate for
 -- (1 + x + x²)(1 − x/6)⁶ ≥ 1 on [0, 1])
-+ abs_exp_sub_one_sub_id_le (x : ℝ) (hx : |x| ≤ 1) : |exp x - 1 - x| ≤ x ^ 2
++ abs_exp_sub_one_sub_id_le (x : ℝ) (hx : |x| ≤ 1) : |exp x - 1 - x| ≤ x²
   obtain ⟨hl, hu⟩ := (abs_le.real x 1).mp hx
-  have up : exp x ≤ 1 + x + x ^ 2
+  have up : exp x ≤ 1 + x + x²
     by_cases hneg : x ≤ 0
-    · have k := (div_le_iff.real 1 (1 + x + x ^ 2) (1 - x) (by linarith)).mpr (by linarith [mul_nonneg.real (x ^ 2) (0 - x) (sq_nonneg.real x) (by linarith)])
+    · have k := (div_le_iff.real 1 (1 + x + x²) (1 - x) (by linarith)).mpr (by linarith [mul_nonneg.real (x²) (0 - x) (sq_nonneg.real x) (by linarith)])
       linarith [exp_le_inv_one_sub x (by linarith)]
     · have e := exp_nat_mul (0 - x / 6) 6
       have c : ((6 : ℕ) : ℝ) * (0 - x / 6) = 0 - x := by norm_num
       rw [c] at e
       have p := pow_le_pow_left.real (1 - x / 6) (exp (0 - x / 6)) 6 (by linarith) (by linarith [exp_ge_one_add (0 - x / 6)])
-      have m := mul_le_mul_of_nonneg_left.real ((1 - x / 6) ^ 6) (exp (0 - x)) (exp x) (by linarith) (exp_nonneg x)
-      have cert : 1 ≤ (1 + x + x ^ 2) * (1 - x / 6) ^ 6
+      have m := mul_le_mul_of_nonneg_left.real ((1 - x / 6)⁶) (exp (0 - x)) (exp x) (by linarith) (exp_nonneg x)
+      have cert : 1 ≤ (1 + x + x²) * (1 - x / 6)⁶
         have x0 : 0 ≤ x := by linarith
         have a8 := pow_nonneg.real x 8 x0
-        have k0 := mul_nonneg.real (x ^ 2) ((1 - x) ^ 6) (pow_nonneg.real x 2 x0) (pow_nonneg.real (1 - x) 6 (by linarith))
-        have k1 := mul_nonneg.real (x ^ 3) ((1 - x) ^ 5) (pow_nonneg.real x 3 x0) (pow_nonneg.real (1 - x) 5 (by linarith))
-        have k2 := mul_nonneg.real (x ^ 4) ((1 - x) ^ 4) (pow_nonneg.real x 4 x0) (pow_nonneg.real (1 - x) 4 (by linarith))
-        have k3 := mul_nonneg.real (x ^ 5) ((1 - x) ^ 3) (pow_nonneg.real x 5 x0) (pow_nonneg.real (1 - x) 3 (by linarith))
-        have k4 := mul_nonneg.real (x ^ 6) ((1 - x) ^ 2) (pow_nonneg.real x 6 x0) (pow_nonneg.real (1 - x) 2 (by linarith))
-        linarith [mul_nonneg.real (x ^ 7) (1 - x) (pow_nonneg.real x 7 x0) (by linarith)]
+        have k0 := mul_nonneg.real (x²) ((1 - x)⁶) (pow_nonneg.real x 2 x0) (pow_nonneg.real (1 - x) 6 (by linarith))
+        have k1 := mul_nonneg.real (x³) ((1 - x)⁵) (pow_nonneg.real x 3 x0) (pow_nonneg.real (1 - x) 5 (by linarith))
+        have k2 := mul_nonneg.real (x⁴) ((1 - x)⁴) (pow_nonneg.real x 4 x0) (pow_nonneg.real (1 - x) 4 (by linarith))
+        have k3 := mul_nonneg.real (x⁵) ((1 - x)³) (pow_nonneg.real x 5 x0) (pow_nonneg.real (1 - x) 3 (by linarith))
+        have k4 := mul_nonneg.real (x⁶) ((1 - x)²) (pow_nonneg.real x 6 x0) (pow_nonneg.real (1 - x) 2 (by linarith))
+        linarith [mul_nonneg.real (x⁷) (1 - x) (pow_nonneg.real x 7 x0) (by linarith)]
       by_contra d
-      have q := mul_lt_mul_of_pos_right.real (1 + x + x ^ 2) (exp x) ((1 - x / 6) ^ 6) (by linarith) (pow_pos.real (1 - x / 6) 6 (by linarith))
+      have q := mul_lt_mul_of_pos_right.real (1 + x + x²) (exp x) ((1 - x / 6)⁶) (by linarith) (pow_pos.real (1 - x / 6) 6 (by linarith))
       linarith [exp_neg_mul x]
   apply abs_le_of.real
   · linarith [exp_ge_one_add x, sq_nonneg.real x]

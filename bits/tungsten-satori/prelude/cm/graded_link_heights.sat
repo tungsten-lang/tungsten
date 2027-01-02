@@ -12,7 +12,7 @@ import cm.graded_link_gap
 
 -> clmn.height_bound (E : ℂ → Prop) (g k f : ℕ) (M : ℕ) (W : ℕ → ℂ → ℝ) (x y : ℕ → ℂ)
     (a b : ℝ) : Prop :=
-  let q := ((g:ℝ)^k)^(2*f) in let u := clmn.volume E M W x in let v := clmn.volume E M W y in
+  let q := ((g:ℝ)^k)^(2f) in let u := clmn.volume E M W x in let v := clmn.volume E M W y in
   q*q≤(u*u*a)*(v*v*b)
 
 + clmn.factor_bound.height (N0 d s : ℕ) (z : ℂ) (g k : ℕ) (M : ℕ) (W : ℕ → ℂ → ℝ) (x y : ℕ → ℂ)
@@ -24,18 +24,18 @@ import cm.graded_link_gap
   exact clmn.square_bound _ _ _ _ a b nn h bd
 
 -> cuwa.arch_weight (b k f N : ℕ) (s : ℕ → ℕ) : ℝ :=
-  ((2:ℝ)^k)^(2*f)*(cuwa.coordinate_weight b k s N:ℝ)^(2*f)
+  ((2:ℝ)^k)^(2f)*(cuwa.coordinate_weight b k s N:ℝ)^(2f)
 
 + cuwa.arch_weight.bound (b k f N : ℕ) (s : ℕ → ℕ) (pos : 1≤N) :
-    0≤cuwa.arch_weight b k f N s ∧ cuwa.arch_weight b k f N s≤((2:ℝ)^k*(N:ℝ))^(2*f)
+    0≤cuwa.arch_weight b k f N s ∧ cuwa.arch_weight b k f N s≤((2:ℝ)^k*(N:ℝ))^(2f)
   have nn := cast_nonneg.real (cuwa.coordinate_weight b k s N)
-  have p := pow_nonneg.real _ (2*f) (pow_nonneg.real 2 k (by linarith))
+  have p := pow_nonneg.real _ (2f) (pow_nonneg.real 2 k (by linarith))
   unfold cuwa.arch_weight; rw [mul_pow.real]
-  exact ⟨mul_nonneg.real _ _ p (pow_nonneg.real _ (2*f) nn),mul_le_mul_of_nonneg_left.real _ _ _ (pow_le_pow_left.real _ _ (2*f) nn (cuwa.coordinate_weight.le b k s N pos)) p⟩
+  exact ⟨mul_nonneg.real _ _ p (pow_nonneg.real _ (2f) nn),mul_le_mul_of_nonneg_left.real _ _ _ (pow_le_pow_left.real _ _ (2f) nn (cuwa.coordinate_weight.le b k s N pos)) p⟩
 
 + clmn.height_bound.le (E : ℂ → Prop) (g k f : ℕ) (M : ℕ) (W : ℕ → ℂ → ℝ) (x y : ℕ → ℂ)
     (a b c : ℝ) (h : clmn.height_bound E g k f M W x y a b) (ha : 0≤a ∧ a≤c) (hb : 0≤b ∧ b≤c) :
-    ((g:ℝ)^k)^(2*f)≤(clmn.volume E M W x*clmn.volume E M W y)*c
+    ((g:ℝ)^k)^(2f)≤(clmn.volume E M W x*clmn.volume E M W y)*c
   have pos : 0≤c := by linarith [ha.1,ha.2]
   have u := clmn.volume.pos E M W x
   have v := clmn.volume.pos E M W y

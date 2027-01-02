@@ -6,7 +6,7 @@ import cm.graded_link_minor
     (f : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ f basis)
     (d : ℂ) (nz : d≠complex.zero) (m g : ℕ) (hm : 1≤m) (z : ℂ) (integer : cnf_int E z)
     (eq : complex.mul (complex.of_real (m:ℝ)) d=complex.mul (complex.of_real (g:ℝ)) z) :
-    (g:ℝ)^(2*f)≤(m:ℝ)^(2*f)*ccm_norm r J φ d
+    (g:ℝ)^(2f)≤(m:ℝ)^(2f)*ccm_norm r J φ d
   have mp := (cast_pos.real m).mpr (by omega)
   have nonzero : complex.of_real (m:ℝ)≠complex.zero
     intro e
@@ -17,22 +17,22 @@ import cm.graded_link_minor
   have lower := ccm_norm.ge_one E r J φ f basis lat z integer good
   have a : ccm_norm r J φ (complex.mul (complex.of_real (m:ℝ)) d)=ccm_norm r J φ (complex.mul (complex.of_real (g:ℝ)) z) := by rw [eq]
   simp only [ccm_norm.mul E r J φ f basis lat,ccm_norm.nat_cast E r J φ f basis lat] at a
-  rw [a]; linarith [mul_le_mul_of_nonneg_left.real _ _ _ lower (pow_nonneg.real (g:ℝ) (2*f) (cast_nonneg.real g))]
+  rw [a]; linarith [mul_le_mul_of_nonneg_left.real _ _ _ lower (pow_nonneg.real (g:ℝ) (2f) (cast_nonneg.real g))]
 
 + ccm_norm.divisor_square (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (φ : ℕ → ℂ → ℂ)
     (f : ℕ) (basis : ℕ → ℂ) (lat : ccm_lattice E r J φ f basis)
     (d : ℂ) (nz : d≠complex.zero) (m g : ℕ) (hm : 1≤m) (z : ℂ) (integer : cnf_int E z)
     (eq : complex.mul (complex.of_real (m:ℝ)) d=complex.mul (complex.of_real (g:ℝ)) z)
     (a b : ℝ) (pa : 0≤a) (pb : 0≤b)
-    (bound : ccm_norm r J φ d*ccm_norm r J φ d≤a^(2*f)*b^(2*f)) :
+    (bound : ccm_norm r J φ d*ccm_norm r J φ d≤a^(2f)*b^(2f)) :
     (g:ℝ)*(g:ℝ)≤((m:ℝ)*a)*((m:ℝ)*b)
   obtain ⟨j,hj,hit,id⟩ := lat.id_mem
   have pos : 1≤f := by rw [lat.count]; exact nflc.count_pos r J j hj hit
   have p := cast_nonneg.real m
-  apply pow_le_pow_cancel.real _ _ (2*f) (by omega) (mul_nonneg.real _ _ (mul_nonneg.real _ _ p pa) (mul_nonneg.real _ _ p pb))
+  apply pow_le_pow_cancel.real _ _ (2f) (by omega) (mul_nonneg.real _ _ (mul_nonneg.real _ _ p pa) (mul_nonneg.real _ _ p pb))
   have e := ccm_norm.divisor E r J φ f basis lat d nz m g hm z integer eq
-  have sq := mul_self_le_mul_self.real _ _ (pow_nonneg.real (g:ℝ) (2*f) (cast_nonneg.real g)) e
-  have mp := pow_nonneg.real (m:ℝ) (2*f) p
+  have sq := mul_self_le_mul_self.real _ _ (pow_nonneg.real (g:ℝ) (2f) (cast_nonneg.real g)) e
+  have mp := pow_nonneg.real (m:ℝ) (2f) p
   have h := mul_le_mul_of_nonneg_left.real _ _ _ bound (mul_nonneg.real _ _ mp mp)
   simp only [mul_pow.real]
   linarith [sq,h]

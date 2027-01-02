@@ -1,64 +1,64 @@
 + problem.plane_coordinate (a b c d x y : ℝ) (det : a*d-b*c ≠ 0)
-    (l : a*x+b*y=0) (m : c*x+d*y=0) : x=0
+    (l : a*x+b*y=0) (m : c*x+dy=0) : x=0
 
 + problem.plane_injective (a b c d x y u v : ℚ) (det : a*d ≠ b*c)
-    (l : a*x+b*y=a*u+b*v) (m : c*x+d*y=c*u+d*v) : y=v
+    (l : a*x+b*y=au+b*v) (m : c*x+dy=c*u+d*v) : y=v
 
 + problem.trace_free (a b c d u v w : ℚ) (det : u*w-v*v ≠ 0)
-    (l : u*a+v*c=0) (m : u*b+v*d+v*a+w*c=0) (r : v*b+w*d=0) : a+d=0
+    (l : ua+v*c=0) (m : u*b+v*d+v*a+w*c=0) (r : v*b+wd=0) : a+d=0
 
 + problem.two_weights (a b c x y : ℝ) (n : a+b ≠ 0) (m : a ≠ c)
     (h : a*a*x+a*b*x-c*a*x-b*c*x=(a+b)*(a-c)*y) : x=y
 
 + problem.repeated_weight (a b x y : ℚ) (nz : a ≠ b)
-    (h : (a-b)^2*y=a*a*x-2*a*b*x+b*b*x) : y=x
+    (h : (a-b)²y=a*a*x-2a*b*x+b*b*x) : y=x
 
 + problem.weight_collision (a b x y u v : ℝ) (gap : a ≠ b)
-    (s : x+y=u+v) (m : a*x+b*y=a*u+b*v) : x=u
+    (s : x+y=u+v) (m : a*x+b*y=au+b*v) : x=u
 
 + problem.dual_pair (a b c d f g p q : ℚ) (nz : a*d-b*c ≠ 0)
-    (l : a*f+c*g=a*p+c*q) (r : b*f+d*g=b*p+d*q) : f=p
+    (l : af+c*g=a*p+c*q) (r : b*f+d*g=b*p+d*q) : f=p
 
 + problem.nilpotent_form (a b c u v w : ℚ) (nz : a+b ≠ 0)
-    (h : a*u+b*u=0) (k : a*v+b*v=c*u) : v=0
+    (h : au+bu=0) (k : av+b*v=c*u) : v=0
 
 + problem.three_axes (a b c d e f g h i x y z : ℚ)
     (det : a*(e*i-f*h) - b*(d*i-f*g) + c*(d*h-e*g) ≠ 0)
-    (r : a*x+b*y+c*z=0) (s : d*x+e*y+f*z=0) (t : g*x+h*y+i*z=0) : y=0
+    (r : a*x+b*y+c*z=0) (s : d*x+ey+f*z=0) (t : g*x+h*y+iz=0) : y=0
 
 + problem.three_duals (a b c d e f g h i x y z p q r : ℝ)
-    (det : a*e*i+b*f*g+c*d*h ≠ c*e*g+b*d*i+a*f*h)
-    (u : a*x+b*y+c*z=a*p+b*q+c*r) (v : d*x+e*y+f*z=d*p+e*q+f*r)
-    (w : g*x+h*y+i*z=g*p+h*q+i*r) : z=r
+    (det : ae*i+b*f*g+c*d*h ≠ c*e*g+b*d*i+af*h)
+    (u : a*x+b*y+c*z=a*p+b*q+c*r) (v : d*x+ey+f*z=d*p+e*q+f*r)
+    (w : g*x+h*y+iz=g*p+h*q+ir) : z=r
 
 + problem.four_axes (a b c d e f g h i j k l m n p q x y z w : ℚ)
     (det : (a*f-b*e)*(k*q-l*p) - (a*g-c*e)*(j*q-l*n) + (a*h-d*e)*(j*p-k*n)
          + (b*g-c*f)*(i*q-l*m) - (b*h-d*f)*(i*p-k*m) + (c*h-d*g)*(i*n-j*m) ≠ 0)
-    (r1 : a*x+b*y+c*z+d*w=0) (r2 : e*x+f*y+g*z+h*w=0)
-    (r3 : i*x+j*y+k*z+l*w=0) (r4 : m*x+n*y+p*z+q*w=0) : x=0
+    (r1 : a*x+b*y+c*z+dw=0) (r2 : e*x+f*y+gz+h*w=0)
+    (r3 : i*x+jy+k*z+l*w=0) (r4 : m*x+n*y+p*z+q*w=0) : x=0
 
 + problem.four_duals (a b c d e f g h i j k l m n p q x y z w u v s t : ℝ)
     (det : (a*f-b*e)*(k*q-l*p) - (a*g-c*e)*(j*q-l*n) + (a*h-d*e)*(j*p-k*n)
          + (b*g-c*f)*(i*q-l*m) - (b*h-d*f)*(i*p-k*m) + (c*h-d*g)*(i*n-j*m) ≠ 0)
-    (r1 : a*x+b*y+c*z+d*w=a*u+b*v+c*s+d*t)
-    (r2 : e*x+f*y+g*z+h*w=e*u+f*v+g*s+h*t)
-    (r3 : i*x+j*y+k*z+l*w=i*u+j*v+k*s+l*t)
+    (r1 : a*x+b*y+c*z+dw=au+b*v+c*s+d*t)
+    (r2 : e*x+f*y+gz+h*w=e*u+f*v+g*s+h*t)
+    (r3 : i*x+jy+k*z+l*w=iu+jv+k*s+l*t)
     (r4 : m*x+n*y+p*z+q*w=m*u+n*v+p*s+q*t) : z=s
 
 + problem.three_masses (a b c x y z u v w : ℚ) (ab : b ≠ a) (ac : a ≠ c)
-    (mass : x+y+z=u+v+w) (first : a*x+b*y+c*z=a*u+b*v+c*w)
+    (mass : x+y+z=u+v+w) (first : a*x+b*y+c*z=au+b*v+c*w)
     (second : a*a*x+b*b*y+c*c*z=a*a*u+b*b*v+c*c*w) : x=u
 
 + problem.four_masses (a b c d x y z t u v w s : ℝ) (bc : b ≠ c) (ab : a ≠ b) (bd : b ≠ d)
-    (second : a^2*x+b^2*y+c^2*z+d^2*t=a^2*u+b^2*v+c^2*w+d^2*s)
+    (second : a²*x+b²*y+c²*z+d²*t=a²*u+b²*v+c²*w+d²*s)
     (mass : x+y+z+t=u+v+w+s)
-    (third : a^3*x+b^3*y+c^3*z+d^3*t=a^3*u+b^3*v+c^3*w+d^3*s)
-    (first : a*x+b*y+c*z+d*t=a*u+b*v+c*w+d*s) : y=v
+    (third : a³*x+b³*y+c³*z+d³*t=a³*u+b³*v+c³*w+d³*s)
+    (first : a*x+b*y+c*z+d*t=au+b*v+c*w+ds) : y=v
 
 + problem.five_masses (a b c d e x y z t r u v w s j : ℚ)
     (ce : c ≠ e) (ca : c ≠ a) (dc : d ≠ c) (cb : c ≠ b)
-    (first : a*x+b*y+c*z+d*t+e*r=a*u+b*v+c*w+d*s+e*j)
-    (second : a^2*x+b^2*y+c^2*z+d^2*t+e^2*r=a^2*u+b^2*v+c^2*w+d^2*s+e^2*j)
-    (third : a^3*x+b^3*y+c^3*z+d^3*t+e^3*r=a^3*u+b^3*v+c^3*w+d^3*s+e^3*j)
-    (fourth : a^4*x+b^4*y+c^4*z+d^4*t+e^4*r=a^4*u+b^4*v+c^4*w+d^4*s+e^4*j)
+    (first : a*x+b*y+c*z+d*t+er=au+b*v+c*w+ds+e*j)
+    (second : a²*x+b²*y+c²*z+d²*t+e²*r=a²*u+b²*v+c²*w+d²*s+e²*j)
+    (third : a³*x+b³*y+c³*z+d³*t+e³*r=a³*u+b³*v+c³*w+d³*s+e³*j)
+    (fourth : a⁴*x+b⁴*y+c⁴*z+d⁴*t+e⁴*r=a⁴*u+b⁴*v+c⁴*w+d⁴*s+e⁴*j)
     (mass : x+y+z+t+r=u+v+w+s+j) : z=w

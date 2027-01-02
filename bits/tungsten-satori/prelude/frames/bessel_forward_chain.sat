@@ -18,7 +18,7 @@ import algebra.vandermonde_siegel
 
 + bframe.basis.forward (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
     (h : bframe.basis k w a N p U) (nz : p≠complex.zero)
-    (r : ℕ) (hr : r<2*k+2) (j s : ℕ) :
+    (r : ℕ) (hr : r<2k+2) (j s : ℕ) :
     j+s<k+1 → complex.mul (cpow_nat (bframe.ratio (w r) a p) s) (U r (j+1))=U r (j+1+s)
   induction s with hs s ih hs
   · rw [cpow_nat.zero_eq,complex.one_mul];trivial

@@ -7,7 +7,7 @@ import finite.seventeen_rank
     (t : ∀ i < n+d, smq.tr k (T i) = 7)
     (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i))
     (r : flr.detect k n A) (o : 0 < n) :
-    ∃ v, finite_l2.dot k v v = 7 ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+    ∃ v, finite_l2.dot k v v = 7 ∧ ∀ i < n, (finite_l2.dot k (A i) v)² = 1
   have g := h.2.2.2.2.2
   let M := fbt.tail n T
   have v : ∀ i < d, smq.sym (M i)

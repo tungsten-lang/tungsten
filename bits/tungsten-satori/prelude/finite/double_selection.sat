@@ -5,7 +5,7 @@ import finite.balanced_width
 import finite.balanced_pair
 
 + fjn.select (k n d j0 m : ℕ) (nz : 0 < k) (pos : 0 < n) (size : j0 ≤ m+m+1)
-    (room : 3*(j0+j0+(m+1)) < 2*d) (extra : 2*(j0+j0+(m+1)+2)+j0+2 < 2*d)
+    (room : 3*(j0+j0+(m+1)) < 2d) (extra : 2*(j0+j0+(m+1)+2)+j0+2 < 2d)
     (A : ℕ → ℕ → ℝ) (r : flr.detect k n A) (M : ℕ → ℕ → ℕ → ℝ)
     (p : ∀ i < d, smq.sym (M i)) (g : fbt.cross k d M)
     (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (e : L = fun i => fbt.B k M (A i))

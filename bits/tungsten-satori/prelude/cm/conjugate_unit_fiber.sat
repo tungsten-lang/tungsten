@@ -5,14 +5,14 @@ import cm.compact_matrix_approximation
 
 + cm_split.conjugate_coordinate_near (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (u a b : ℂ)
     (unit : w u=1) (near : cm_conj_place w (complex.sub a b)≤1) :
-    let q := p*p in w (complex.sub (cm_split.conjugate_coordinate u q a) (cm_split.conjugate_coordinate u q b))≤(1/(p : ℝ))^2
+    let q := p*p in w (complex.sub (cm_split.conjugate_coordinate u q a) (cm_split.conjugate_coordinate u q b))≤(1/(p : ℝ))²
   set q := p*p with hq; set r := 1/(p : ℝ) with hr; set delta := complex.sub a b with hd
   have close : w (complex.conj delta)≤1 := by unfold cm_conj_place at near; exact near
   have val := cm_prime_ideal.val_p_eq p w pw; rw [←hr] at val
-  have mass : w (cmat.nat_entry q)=r^2 := by rw [hq]; unfold cmat.nat_entry; rw [cast_mul.real,complex.of_real_mul,cpadic_place.mul p w pw,val]; ring
+  have mass : w (cmat.nat_entry q)=r² := by rw [hq]; unfold cmat.nat_entry; rw [cast_mul.real,complex.of_real_mul,cpadic_place.mul p w pw,val]; ring
   have eq : complex.sub (cm_split.conjugate_coordinate u q a) (cm_split.conjugate_coordinate u q b)=complex.neg (complex.mul u (complex.mul (cmat.nat_entry q) (complex.conj delta))) := by rw [hd,complex.conj_sub]; unfold cm_split.conjugate_coordinate; ring
   rw [eq,cpadic_place.neg p w pw,cpadic_place.mul p w pw,unit,one_mul.real,cpadic_place.mul p w pw,mass]; have nn := cpadic_place.nonneg p w pw (cmat.nat_entry q); rw [mass] at nn
-  have le := mul_le_mul_of_nonneg_left.real _ _ (r^2) close nn; rw [mul_one.real] at le; exact le
+  have le := mul_le_mul_of_nonneg_left.real _ _ (r²) close nn; rw [mul_one.real] at le; exact le
 
 + cpadic_place.same_residue_ball (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (a b c : ℂ) (radius : ℝ) (near : w (complex.sub a b)≤radius) :
     w (complex.sub a c)≤radius ↔ w (complex.sub b c)≤radius
@@ -25,7 +25,7 @@ import cm.compact_matrix_approximation
     rw [eq] at d; exact d
 
 + SplitPrincipalPlaces.square_point_ball (V : SplitPrincipalPlaces) (n r : ℕ) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k))
-    (X Y : ℕ → Mat n r) (near : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (X k i j) (Y k i j))≤(1/(V.prime k : ℝ))^2) :
+    (X Y : ℕ → Mat n r) (near : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (X k i j) (Y k i j))≤(1/(V.prime k : ℝ))²) :
     V.square_point n r X=V.square_point n r Y
   have code : V.matrix_code n r X=V.matrix_code n r Y
     unfold SplitPrincipalPlaces.matrix_code; congr 1; funext t; constructor
@@ -49,13 +49,13 @@ import cm.compact_matrix_approximation
   intro split near
   set N := cm_N1 N0 t with hN; set n := B.large+B.small with hn; set r := B.columns with hr
   set A := V.conjugate_matrix d N X with hA; set C := V.conjugate_matrix d N Y with hC
-  have close : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (A k i j) (C k i j))≤(1/(V.prime k : ℝ))^2
+  have close : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (A k i j) (C k i j))≤(1/(V.prime k : ℝ))²
     intro k kk i ii j jj; have unit := cm_split.weil_scale_unit N0 d t (V.prime k) (V.place k) par (split.valid k kk); rw [←hN] at unit
     have xy := near k kk i ii j jj
     rw [hA,hC]; unfold SplitPrincipalPlaces.conjugate_matrix; apply cm_split.conjugate_coordinate_near _ _ (split.valid k kk) _ _ _ (unit (split.split k kk)) xy
   have same : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (A k i j)≤1 ↔ V.place k (C k i j)≤1
     intro k kk i ii j jj; have pw := split.valid k kk; have wp := cm_prime_ideal.val_p_eq (V.prime k) (V.place k) pw
-    have sq : (1/(V.prime k : ℝ))^2≤1 := by have bd := cpadic_place.nat_le_one (V.prime k) (V.place k) pw (V.prime k); rw [wp] at bd; have nn := cpadic_place.nonneg (V.prime k) (V.place k) pw (cmat.nat_entry (V.prime k)); change 0≤V.place k (complex.of_real (V.prime k : ℝ)) at nn; rw [wp] at nn; nlinarith
+    have sq : (1/(V.prime k : ℝ))²≤1 := by have bd := cpadic_place.nat_le_one (V.prime k) (V.place k) pw (V.prime k); rw [wp] at bd; have nn := cpadic_place.nonneg (V.prime k) (V.place k) pw (cmat.nat_entry (V.prime k)); change 0≤V.place k (complex.of_real (V.prime k : ℝ)) at nn; rw [wp] at nn; nlinarith
     apply cpadic_place.integral_ball_iff _ _ pw; exact le_trans.real _ _ _ (close k kk i ii j jj) sq
   have both : V.conjugate_integral B d N X ↔ V.conjugate_integral B d N Y
     unfold SplitPrincipalPlaces.conjugate_integral; simp only [←hn,←hr,←hA,←hC]; constructor

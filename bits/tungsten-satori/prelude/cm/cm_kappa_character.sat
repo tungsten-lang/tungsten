@@ -47,7 +47,7 @@ import cm.cm_weil_block_packets
 -> ckch.y1 (n r : ℕ) (y : ℕ → ℂ) (p : ℕ) : ℂ := y (ckch.p1 n r p)
 -> ckch.y2 (n r : ℕ) (y : ℕ → ℂ) (p : ℕ) : ℂ := y (ckch.p2 n r p)
 
-+ ckch.p1_block (n r t i : ℕ) (hi : i < n) : ckch.p1 n r (t * n + i) = t * (n + r) + i
++ ckch.p1_block (n r t i : ℕ) (hi : i < n) : ckch.p1 n r (tn + i) = t * (n + r) + i
   have u := div_mod_unique.nat (t * n + i) n t i (by ring) hi
   unfold ckch.p1
   rw [← u.1, ← u.2]

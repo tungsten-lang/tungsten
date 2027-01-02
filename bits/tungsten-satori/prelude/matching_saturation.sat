@@ -21,7 +21,7 @@ import symmetric_simple_columns
   · rw [l]; ring
 
 + sfm.diagonal (k r : ℕ) (x : ℝ) (p : x ≠ 0) (A B C D : ℕ → ℕ → ℝ)
-    (h : ∀ t < r, ∀ u < r, finite_l2.dot k (C u) (A t)*finite_l2.dot k (D u) (B t) = (2*x)*fp.unit t u)
+    (h : ∀ t < r, ∀ u < r, finite_l2.dot k (C u) (A t)*finite_l2.dot k (D u) (B t) = (2x)*fp.unit t u)
     (t : ℕ) (a : t < r) :
     finite_l2.dot k (C t) (A t) ≠ 0 ∧ finite_l2.dot k (D t) (B t) ≠ 0
   have e := h t a t a
@@ -30,7 +30,7 @@ import symmetric_simple_columns
 
 + sfm.off (k r : ℕ) (x : ℝ) (p : x ≠ 0) (A B C D : ℕ → ℕ → ℝ)
     (l : ∀ t < r, sfm.twin k (A t) (B t)) (v : ∀ u < r, sfm.twin k (C u) (D u))
-    (h : ∀ t < r, ∀ u < r, finite_l2.dot k (C u) (A t)*finite_l2.dot k (D u) (B t) = (2*x)*fp.unit t u)
+    (h : ∀ t < r, ∀ u < r, finite_l2.dot k (C u) (A t)*finite_l2.dot k (D u) (B t) = (2x)*fp.unit t u)
     (t u : ℕ) (a : t < r) (b : u < r) (q : t ≠ u) : finite_l2.dot k (C u) (A t) = 0
   have e := h t a u b
   unfold fp.unit at e; rw [if_neg (by omega),mul_zero.real] at e
@@ -48,7 +48,7 @@ import symmetric_simple_columns
     (g : alt.split k r X A B) (e : alt.split k r Y C D) : r ≤ k
   have l := sfm.twins k r x p X Y h b A B g
   have v := sfm.twins k r x p Y X (sfm.transpose _ _ _ _ _ _ h) b C D e
-  have t : ∀ i < r, ∀ j < r, finite_l2.dot k (C j) (A i)*finite_l2.dot k (D j) (B i) = (2*x)*fp.unit i j
+  have t : ∀ i < r, ∀ j < r, finite_l2.dot k (C j) (A i)*finite_l2.dot k (D j) (B i) = (2x)*fp.unit i j
     intro i hi j hj; exact sfm.biorthogonal k r x p X Y h b A B C D g e i j hi hj
   apply rank.bound.real k r (fun i u => (1/finite_l2.dot k (C i) (A i))*A i u) C
   intro i hi j hj

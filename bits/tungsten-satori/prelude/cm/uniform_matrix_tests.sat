@@ -22,21 +22,21 @@ import cm.laplace_translation_invariance
     have p : 0<complex.abs (complex.sub (u x) (u y)) := by linarith [complex.abs_nonneg (complex.sub (u x) (u y))]
     obtain ⟨s,hs⟩ := a (1+(P.both j).size x) (complex.abs (complex.sub (u x) (u y))/2) (by linarith) (by linarith)
     have big := (LaplacePair.extent.bounds P b s).1
-    have z : P.patch j (200*(P.extent s)^5) (move x y)
+    have z : P.patch j (200*(P.extent s)⁵) (move x y)
       apply LaplacePair.geometry.translate P l l2 C j move h g (P.extent s) (by linarith) x y cx cy
       rw [LaplacePair.both.same P j x y eq]; linarith
     linarith [hs s (by omega) x y cx cy (by linarith) z]
   have e := (complex.abs_eq_zero _).mp zero
   have z : ∀ r s, complex.add (complex.sub r s) s=r := by intro r s; ring
   rw [←z (u x) (u y),e]; ring
-+ bframe.move.forward (n d k : ℕ) (N : ℝ) (size : n=d+(2*k+2)) (A S : ℕ → ℕ → ℂ)
++ bframe.move.forward (n d k : ℕ) (N : ℝ) (size : n=d+(2k+2)) (A S : ℕ → ℕ → ℂ)
     (a : bframe.member d k N A) :
     chsp.trunc n (cmat.mul n S A)=chsp.trunc n (bframe.move n (cmat.inv n A) S)
   unfold bframe.move; rw [size]
   apply chsp.trunc.ext
-  exact cmat.mul_eq_on _ _ _ _ _ (cmat.eq_on_refl (d+(2*k+2)) S) (cmat.inv_inv_eq _ A a.regular)
+  exact cmat.mul_eq_on _ _ _ _ _ (cmat.eq_on_refl (d+(2k+2)) S) (cmat.inv_inv_eq _ A a.regular)
 
-+ bframe.move.backward (n d k : ℕ) (N : ℝ) (size : n=d+(2*k+2)) (A S : ℕ → ℕ → ℂ)
++ bframe.move.backward (n d k : ℕ) (N : ℝ) (size : n=d+(2k+2)) (A S : ℕ → ℕ → ℂ)
     (a : bframe.member d k N A) :
     chsp.trunc n S=chsp.trunc n (cmat.mul n (bframe.move n A S) A)
   unfold bframe.move; rw [size,←chsp.trunc.product,chsp.trunc.cancel _ A S a.regular]

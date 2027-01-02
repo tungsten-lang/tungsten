@@ -156,7 +156,7 @@ import matrix
 + csign.sq_eq_one (k : ℕ) : complex.mul (csign k) (csign k) = complex.one
   rw [csign.mul]
   have h2k : (k + k) % 2 = 0
-    have h1 : k + k = 0 + 2 * k := by ring
+    have h1 : k + k = 0 + 2k := by ring
     rw [h1, add_mul_mod.nat]; exact (div_mod_of_lt.nat 0 2 (by decide)).2
   exact csign.even (k + k) h2k
 
@@ -281,10 +281,10 @@ import matrix
   rw [hF_rhs, ← csum.skip_index (m + 1) j hj F]
   apply csum.congr; intro k hk; rw [hF_def]
   have hm_lt : m < m + 1 := by omega
-  have h2m : ∀ r s : ℕ, csign (s + 2 * r) = csign s
+  have h2m : ∀ r s : ℕ, csign (s + 2r) = csign s
     intro r s; induction r with t iht
     · have h0 : s + 2 * 0 = s := by ring; rw [h0]
-    · rw [succ_eq_add_one.nat]; have hstep : s + 2 * (t + 1) = (s + 2 * t) + 2 := by ring; rw [hstep, csign.add_two, iht]
+    · rw [succ_eq_add_one.nat]; have hstep : s + 2 * (t + 1) = (s + 2t) + 2 := by ring; rw [hstep, csign.add_two, iht]
   have halg : ∀ (s1 s2 a b d : ℂ), complex.mul s1 (complex.mul a (complex.mul s2 (complex.mul b d))) = complex.mul (complex.mul s1 s2) (complex.mul (complex.mul a b) d)
     intro s1 s2 a b d; apply complex.ext <;> simp <;> ring
   by_cases hkj : k < j
@@ -295,7 +295,7 @@ import matrix
       apply cmat.det_congr; intro i hi c hc
       have h1 := minor_minor_eq_minor2 A m j k (by omega) i hi c hc; rw [if_pos hkj] at h1; exact h1
     have hsign_eq : complex.mul (csign (m + 1 + j)) (csign (m + k)) = complex.neg (csign (j + k))
-      rw [csign.mul]; have hsum : (m + 1 + j) + (m + k) = (j + k + 1) + 2 * m := by ring
+      rw [csign.mul]; have hsum : (m + 1 + j) + (m + k) = (j + k + 1) + 2m := by ring
       rw [hsum, h2m m (j + k + 1), csign.succ]
     rw [hA_ent, hmin_eq, halg, hsign_eq]
   · have hjk1 : j < k + 1 := by omega
@@ -307,7 +307,7 @@ import matrix
       have hnk1j : ¬ (k + 1 < j) := by omega; have hsub : (k + 1) - 1 = k := by omega
       rw [if_neg hnk1j, hsub] at h1; exact h1
     have hsign_eq : complex.mul (csign (m + 1 + j)) (csign (m + k)) = csign (j + (k + 1))
-      rw [csign.mul]; have hsum : (m + 1 + j) + (m + k) = (j + (k + 1)) + 2 * m := by ring
+      rw [csign.mul]; have hsum : (m + 1 + j) + (m + k) = (j + (k + 1)) + 2m := by ring
       rw [hsum, h2m m (j + (k + 1))]
     rw [hA_ent, hmin_eq, halg, hsign_eq]
 
@@ -433,7 +433,7 @@ import matrix
       rw [if_pos hi, if_neg hnj, ← hn1]; exact hcol i (by omega)
     rw [hmin0, complex.mul_zero_r, complex.mul_zero_r]
   have h2n : (n + n) % 2 = 0
-    have h1 : n + n = 0 + 2 * n := by ring
+    have h1 : n + n = 0 + 2n := by ring
     rw [h1, add_mul_mod.nat]; exact (div_mod_of_lt.nat 0 2 (by decide)).2
   have hmin_tl : cmat.det n (minor_mat M n n) = cmat.det n M
     apply cmat.det_congr; intro i hi j hj; unfold minor_mat; rw [if_pos hi, if_pos hj]
@@ -881,7 +881,7 @@ shape cmat.entry_conj (A : Mat m n) : Mat m n
               · have he2 : i + 1 = k := by omega; rw [if_pos he, if_pos he2]
               · have he2 : i + 1 ≠ k := by omega; rw [if_neg he, if_neg he2]
     have hsign_eq : csign (m - j) = csign (m + j)
-      have hmod : (m + j) % 2 = (m - j) % 2 := by have heq : m + j = (m - j) + 2 * j := by omega; rw [heq, add_mul_mod.nat]
+      have hmod : (m + j) % 2 = (m - j) % 2 := by have heq : m + j = (m - j) + 2j := by omega; rw [heq, add_mul_mod.nat]
       unfold csign; rw [hmod]
     have hjm : j + (m - j) = m := by omega
     have hbase := hP_step (m - j) (by omega); rw [hjm] at hbase

@@ -2,22 +2,22 @@
 
 + problem.ordered (x y a b : ℚ) (h : x<y) (e : x*a+y*b=x*b+y*a) : a=b
 
-+ problem.bounded (n k a b : ℕ) (ha : (n-k)*a=k*b) (hk : k<n) : k*(a+b)=n*a
++ problem.bounded (n k a b : ℕ) (ha : (n-k)*a=k*b) (hk : k<n) : k*(a+b)=na
 
 + problem.pascal_step (n k a b : ℕ) (ha : (n+1-k)*a=k*b) (hk : k≤n+1) : k*(a+b)=(n+1)*a
 
-+ problem.intersecting_chords (a b c d h k r : ℝ) (p : (a-h)^2+k^2=r^2) (q : (b+h)^2+k^2=r^2) (s : (c-k)^2+h^2=r^2) (t : (d+k)^2+h^2=r^2) (u : 0<a+b) (v : 0<c+d) : a*b=c*d
++ problem.intersecting_chords (a b c d h k r : ℝ) (p : (a-h)²+k²=r²) (q : (b+h)²+k²=r²) (s : (c-k)²+h²=r²) (t : (d+k)²+h²=r²) (u : 0<a+b) (v : 0<c+d) : a*b=c*d
 
-+ problem.jensen (x y t : ℝ) (lo : 0≤t) (hi : t≤1) : (t*x+(1-t)*y)^2 ≤ t*x^2+(1-t)*y^2
++ problem.jensen (x y t : ℝ) (lo : 0≤t) (hi : t≤1) : (t*x+(1-t)*y)² ≤ t*x²+(1-t)*y²
 
-+ problem.discr (a b c x : ℝ) (h : b^2 < 4*a*c) : a*x^2+b*x+c ≠ 0
++ problem.discr (a b c x : ℝ) (h : b² < 4a*c) : a*x²+b*x+c ≠ 0
 
-+ problem.double (a b c x : ℚ) (h : b^2 < a*c) : 0 ≠ c+2*b*x+a*x^2
++ problem.double (a b c x : ℚ) (h : b² < a*c) : 0 ≠ c+2b*x+a*x²
 
-+ problem.mix (x y a b : ℚ) (ha : 0<a) (hb : 0≤b) : 2*a*b*x*y ≤ a*b*x^2+a*b*y^2
++ problem.mix (x y a b : ℚ) (ha : 0<a) (hb : 0≤b) : 2a*b*x*y ≤ a*b*x²+a*b*y²
 
-+ problem.triple (a b c d x y : ℤ) (ha : a<b) (hb : b≤c) (hc : c<d) : 0 ≤ (b-a)*(c-b)*(d-c)*((x-y)^2+3)
++ problem.triple (a b c d x y : ℤ) (ha : a<b) (hb : b≤c) (hc : c<d) : 0 ≤ (b-a)*(c-b)*(d-c)*((x-y)²+3)
 
-+ problem.margin (t x : ℝ) (lo : 0<t) (hi : t<1) : 0 < (t-t^2)*(x^2-4*x+5)
++ problem.margin (t x : ℝ) (lo : 0<t) (hi : t<1) : 0 < (t-t²)*(x^2-4x+5)
 
-+ problem.even (x y t : ℝ) (lo : 0≤t) (hi : t≤1) : (t*x^2+(1-t)*y^2)^2 ≤ t*x^4+(1-t)*y^4
++ problem.even (x y t : ℝ) (lo : 0≤t) (hi : t≤1) : (t*x²+(1-t)*y²)² ≤ t*x⁴+(1-t)*y⁴

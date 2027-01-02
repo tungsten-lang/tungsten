@@ -512,7 +512,7 @@ import power
   · have hf : (fun (t : ℝ) => t ^ (0 + 1)) = (fun t => t)
       funext t; rw [pow_succ.real, pow_zero.real]; ring
     rw [hf]
-    have hv : (((0 + 1 : ℕ) : ℝ) * x ^ 0) = 1 := by simp
+    have hv : (((0 + 1 : ℕ) : ℝ) * x⁰) = 1 := by simp
     rw [hv]
     exact has_deriv_within.id S x
   · rw [succ_eq_add_one.nat]
@@ -532,7 +532,7 @@ import power
 + exp_taylor.zero_arg (K : ℕ) : exp_taylor (K + 1) 0 = 1
   unfold exp_taylor
   rw [sum_range_succ'.real (fun k => (0 : ℝ) ^ k / ((fact k : ℕ) : ℝ)) K]
-  have h0 : (0 : ℝ) ^ 0 / ((fact 0 : ℕ) : ℝ) = 1
+  have h0 : (0 : ℝ)⁰ / ((fact 0 : ℕ) : ℝ) = 1
     rw [pow_zero.real, fact_zero]; simp
   have htail : (∑ k < K, (0 : ℝ) ^ (k + 1) / ((fact (k + 1) : ℕ) : ℝ)) = 0
     have hcon : (∑ k < K, (0 : ℝ) ^ (k + 1) / ((fact (k + 1) : ℕ) : ℝ)) = ∑ k < K, (0 : ℝ)
@@ -574,7 +574,7 @@ import power
   have hsplit : exp_taylor (K + 1) = (fun t => 1 + ∑ k < K, t ^ (k + 1) / ((fact (k + 1) : ℕ) : ℝ))
     funext t; unfold exp_taylor
     rw [sum_range_succ'.real (fun k => t ^ k / ((fact k : ℕ) : ℝ)) K]
-    have h0 : t ^ 0 / ((fact 0 : ℕ) : ℝ) = 1
+    have h0 : t⁰ / ((fact 0 : ℕ) : ℝ) = 1
       rw [pow_zero.real, fact_zero]; simp
     rw [h0]
     ring
@@ -630,15 +630,15 @@ import power
     simp; linarith
 
 -- Universal factorial-beats-exponential bound: R^K / K! <= exp(2R) / (K + 1)!
-+ pow_div_fact_le_exp_div (K : ℕ) (R : ℝ) (hR : 0 ≤ R) : R ^ K / ((fact K : ℕ) : ℝ) ≤ exp (2 * R) / ((K + 1 : ℕ) : ℝ)
-  have hterm : (2 * R) ^ K / ((fact K : ℕ) : ℝ) ≤ exp (2 * R)
-    have hle := exp_taylor.le_exp (K + 1) (2 * R) (by linarith)
++ pow_div_fact_le_exp_div (K : ℕ) (R : ℝ) (hR : 0 ≤ R) : R ^ K / ((fact K : ℕ) : ℝ) ≤ exp (2R) / ((K + 1 : ℕ) : ℝ)
+  have hterm : (2R) ^ K / ((fact K : ℕ) : ℝ) ≤ exp (2R)
+    have hle := exp_taylor.le_exp (K + 1) (2R) (by linarith)
     unfold exp_taylor at hle
     rw [sum_below_succ] at hle
-    have hnn := exp_taylor.nonneg K (2 * R) (by linarith)
+    have hnn := exp_taylor.nonneg K (2R) (by linarith)
     unfold exp_taylor at hnn
     linarith
-  have hmul_pow : (2 * R) ^ K = (2 : ℝ) ^ K * R ^ K := mul_pow.real 2 R K
+  have hmul_pow : (2R) ^ K = (2 : ℝ) ^ K * R ^ K := mul_pow.real 2 R K
   rw [hmul_pow] at hterm
   have h2k_pos : (0 : ℝ) < (2 : ℝ) ^ K
     have hk1 : (0 : ℝ) < ((K + 1 : ℕ) : ℝ) := by rw [cast_add.real]; simp; linarith [cast_nonneg.real K]
@@ -650,18 +650,18 @@ import power
   rw [hsplit] at hterm
   have hrk_nn : 0 ≤ R ^ K / ((fact K : ℕ) : ℝ) := div_nonneg.real (R ^ K) ((fact K : ℕ) : ℝ) (pow_nonneg.real R hR K) (by linarith)
   have hmono := mul_le_mul_of_nonneg_right.real ((K + 1 : ℕ) : ℝ) ((2 : ℝ) ^ K) (R ^ K / ((fact K : ℕ) : ℝ)) (two_pow_ge_succ K) hrk_nn
-  exact (le_div_iff.real (R ^ K / ((fact K : ℕ) : ℝ)) (exp (2 * R)) ((K + 1 : ℕ) : ℝ) hk1_pos).mpr (by linarith)
+  exact (le_div_iff.real (R ^ K / ((fact K : ℕ) : ℝ)) (exp (2R)) ((K + 1 : ℕ) : ℝ) hk1_pos).mpr (by linarith)
 
 + pow_div_fact_small (R eps : ℝ) (hR : 0 ≤ R) (heps : 0 < eps) : ∃ K : ℕ, R ^ K / ((fact K : ℕ) : ℝ) < eps
-  obtain ⟨K, hK⟩ := exists_nat_gt.real (exp (2 * R) / eps)
+  obtain ⟨K, hK⟩ := exists_nat_gt.real (exp (2R) / eps)
   use K
   have hb := pow_div_fact_le_exp_div K R hR
   have hk1_pos : (0 : ℝ) < ((K + 1 : ℕ) : ℝ) := by rw [cast_add.real]; simp; linarith [cast_nonneg.real K]
-  have hlt1 : exp (2 * R) / eps < ((K + 1 : ℕ) : ℝ)
+  have hlt1 : exp (2R) / eps < ((K + 1 : ℕ) : ℝ)
     rw [cast_add.real]; simp; linarith
-  have hlt2 : exp (2 * R) < eps * ((K + 1 : ℕ) : ℝ)
-    have h := (div_lt_iff.real (exp (2 * R)) ((K + 1 : ℕ) : ℝ) eps heps).mp hlt1
+  have hlt2 : exp (2R) < eps * ((K + 1 : ℕ) : ℝ)
+    have h := (div_lt_iff.real (exp (2R)) ((K + 1 : ℕ) : ℝ) eps heps).mp hlt1
     linarith
-  have hlt3 : exp (2 * R) / ((K + 1 : ℕ) : ℝ) < eps
-    exact (div_lt_iff.real (exp (2 * R)) eps ((K + 1 : ℕ) : ℝ) hk1_pos).mpr hlt2
+  have hlt3 : exp (2R) / ((K + 1 : ℕ) : ℝ) < eps
+    exact (div_lt_iff.real (exp (2R)) eps ((K + 1 : ℕ) : ℝ) hk1_pos).mpr hlt2
   linarith

@@ -5,8 +5,8 @@ import finite.projected_welch
 + tjq.proj : fp.proj 3 tjq.drop ∧ fp.loss 3 tjq.drop = 2
   decide
 
-+ tjq.tight : ((2:ℝ)*1)^2 = ftd.square 3 2 fp.unit*fp.loss 3 tjq.drop
++ tjq.tight : ((2:ℝ)*1)² = ftd.square 3 2 fp.unit*fp.loss 3 tjq.drop
   decide
 
-+ tjq.empty : ((0:ℝ)*7)^2 ≤ ftd.square 3 0 fp.unit*fp.loss 3 fp.unit
++ tjq.empty : ((0:ℝ)*7)² ≤ ftd.square 3 0 fp.unit*fp.loss 3 fp.unit
   exact fqh.welch 3 0 fp.unit fp.unit 7 (fp.id 3) (by intro i hi; omega) (by intro i hi; omega)

@@ -38,7 +38,7 @@ import cm.divided_weil_intertwining
     let vac := fun W => cm_adelic.vacuum d N m (cm_adelic.flatten r W) in let v := L.finite_weil V B d N beta vac in let site := L.lattice_site E r X in
     V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
     (∀ k<V.count, ∀ i<e, ∀ j<B.large, E (s (V.place k) i j)) → (∀ w, cm_split.divided_support piG w → V.supported d N w) → (∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ j<B.large, w (s w i j)≤1) →
-    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) → ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)^2 →
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) → ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)² →
     (∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w i)) →
     (∀ W, site W → v X=complex.mul (complex.inv (complex.conj beta)) (complex.mul (cm_adelic.translated_vacuum_kernel d N n r X W) (vac (L.inverse_action W)))) ∧
     complex.abs (v X)=(if ∃ W, site W then 1/complex.abs beta else 0)

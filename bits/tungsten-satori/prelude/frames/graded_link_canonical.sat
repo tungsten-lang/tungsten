@@ -9,10 +9,10 @@ import frames.graded_link_section_level
     (∀ j<b+1, cuwa.lift_column n b k A U j (fun i => S i j)) ∧
     ∀ r J φ g basis, ccm_lattice E r J φ g basis →
       ccm_norm r J φ (cuwa.section_det k l Z)=
-        if k<l then ccm_norm r J φ (cmat.det l Z) else (N:ℝ)^(2*g)*ccm_norm r J φ (cmat.det l Z)
+        if k<l then ccm_norm r J φ (cmat.det l Z) else (N:ℝ)^(2g)*ccm_norm r J φ (cmat.det l Z)
 
 + cuwa.link.canonical (E : ℂ → Prop) (f : csubfield E)
-    (n b k l N : ℕ) (len : n=b+(2*k+1)) (up : l≤k+1) (pos : 1≤N)
+    (n b k l N : ℕ) (len : n=b+(2k+1)) (up : l≤k+1) (pos : 1≤N)
     (H A U : ℕ → ℕ → ℂ) (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j))
     (pair : cuwa.paired_flag n b k H)
     (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real (N:ℝ))) (cmat.id (b+k) j))

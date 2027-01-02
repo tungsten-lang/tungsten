@@ -94,5 +94,5 @@ import dyadic.bridge_frontier
   decide
 
 + tbridge.family (n : ℕ) (p : 0 < n) :
-    db.book_refine 3 (3*n) 0 (5*n+1) (3*n) = dnet_unknown
+    db.book_refine 3 (3n) 0 (5n+1) (3n) = dnet_unknown
   rw [db.bridge_unknown]; exact ⟨by omega,by omega,by omega⟩

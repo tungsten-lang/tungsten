@@ -621,13 +621,13 @@ import cm.cm_small_reps
   exact choice.spec (fun m : ℕ → ℤ => x = cint_comb (2 * euler_totient N1) (cm_lattice_basis d N1) m) (L.basis_span x hx)
 
 -- Data: a 2n × n matrix of integers of E; its coordinates are flattened to t = (i n + j)·2φ(N1) + h.
--> cscb.dim (N1 n : ℕ) : ℕ := 2 * n * n * (2 * euler_totient N1)
+-> cscb.dim (N1 n : ℕ) : ℕ := 2n * n * (2 * euler_totient N1)
 
 -> cscb.vec (d N1 n : ℕ) (M : ℕ → ℕ → ℂ) (t : ℕ) : ℤ :=
   cscb.coef d N1 (M (t / (2 * euler_totient N1) / n) (t / (2 * euler_totient N1) % n)) (t % (2 * euler_totient N1))
 
 -> cscb.adm (d N1 n : ℕ) (R : ℝ) (M : ℕ → ℕ → ℂ) : Prop :=
-  ∀ i < 2 * n, ∀ j < n, cnf_int (cm_field d N1) (M i j) ∧ cscb.small d N1 R (M i j)
+  ∀ i < 2n, ∀ j < n, cnf_int (cm_field d N1) (M i j) ∧ cscb.small d N1 R (M i j)
 
 -> cscb.code_pred (d N1 n S : ℕ) (M : ℕ → ℕ → ℂ) (k : ℕ) : Prop :=
   k < gaussian.box_cut (cscb.dim N1 n) S ∧ ∀ t < cscb.dim N1 n, integer_box.point (cscb.dim N1 n) k t = cscb.vec d N1 n M t
@@ -635,7 +635,7 @@ import cm.cm_small_reps
 -> cscb.code (d N1 n S : ℕ) (M : ℕ → ℕ → ℂ) : ℕ := choice (cscb.code_pred d N1 n S M)
 
 + cscb.index_split (N1 n t : ℕ) (ht : t < cscb.dim N1 n) :
-    t / (2 * euler_totient N1) / n < 2 * n ∧ t / (2 * euler_totient N1) % n < n ∧ t % (2 * euler_totient N1) < 2 * euler_totient N1
+    t / (2 * euler_totient N1) / n < 2n ∧ t / (2 * euler_totient N1) % n < n ∧ t % (2 * euler_totient N1) < 2 * euler_totient N1
   unfold cscb.dim at ht
   have fpos : 0 < 2 * euler_totient N1
     by_contra no
@@ -647,8 +647,8 @@ import cm.cm_small_reps
     have z : n = 0 := by omega
     rw [z] at ht
     omega
-  have a := (div_lt_iff_lt_mul.nat t (2 * n * n) (2 * euler_totient N1) fpos).mpr ht
-  have b := (div_lt_iff_lt_mul.nat (t / (2 * euler_totient N1)) (2 * n) n npos).mpr a
+  have a := (div_lt_iff_lt_mul.nat t (2n * n) (2 * euler_totient N1) fpos).mpr ht
+  have b := (div_lt_iff_lt_mul.nat (t / (2 * euler_totient N1)) (2n) n npos).mpr a
   exact ⟨b, mod_lt.nat _ n npos, mod_lt.nat t _ fpos⟩
 
 + cscb.code_spec (d N1 n : ℕ) (F : ctp.field_ok d N1) (R : ℝ) (hR : 0 ≤ R) (M : ℕ → ℕ → ℂ) (adm : cscb.adm d N1 n R M) :
@@ -671,7 +671,7 @@ import cm.cm_small_reps
 
 + cscb.code_inj (d N1 n : ℕ) (F : ctp.field_ok d N1) (R : ℝ) (hR : 0 ≤ R) (M M' : ℕ → ℕ → ℂ) (adm : cscb.adm d N1 n R M)
     (adm' : cscb.adm d N1 n R M') (e : cscb.code d N1 n (cscb.S d N1 R) M = cscb.code d N1 n (cscb.S d N1 R) M') :
-    ∀ i < 2 * n, ∀ j < n, M i j = M' i j
+    ∀ i < 2n, ∀ j < n, M i j = M' i j
   have c1 := cscb.code_spec d N1 n F R hR M adm
   have c2 := cscb.code_spec d N1 n F R hR M' adm'
   rw [e] at c1
@@ -685,7 +685,7 @@ import cm.cm_small_reps
     have u2 := div_mod_unique.nat (i * n + j) n i j (by ring) hj
     have tlt : (i * n + j) * (2 * euler_totient N1) + h < cscb.dim N1 n
       unfold cscb.dim
-      have a : i * n + j + 1 ≤ 2 * n * n := by nlinarith
+      have a : i * n + j + 1 ≤ 2n * n := by nlinarith
       nlinarith
     have sv := same _ tlt
     unfold cscb.vec at sv
@@ -740,7 +740,7 @@ import cm.cm_small_reps
 + cscb.B_eq (d N1 n : ℕ) (c : ℝ) :
     cscb.B d N1 n c = (2 * cscb.S d N1 (cscb.R d N1 n c) + 1) ^ (4 * euler_totient N1 * n * n)
   unfold cscb.B gaussian.box_cut cscb.dim
-  have e : 2 * n * n * (2 * euler_totient N1) = 4 * euler_totient N1 * n * n := by ring
+  have e : 2n * n * (2 * euler_totient N1) = 4 * euler_totient N1 * n * n := by ring
   rw [e]
 
 + cscb.R_nonneg (d N1 n : ℕ) (F : ctp.field_ok d N1) (c : ℝ) : 0 ≤ cscb.R d N1 n c
@@ -808,7 +808,7 @@ import cm.cm_small_reps
     (go : cwct.ok d (cm_N1 N0 s) n g) (go' : cwct.ok d (cm_N1 N0 s) n g') (Y Yi X Y' Yi' X' : ℕ → ℕ → ℂ)
     (bo : cscb.basis_ok d (cm_N1 N0 s) n c g Y Yi) (ag : cscb.good d (cm_N1 N0 s) n Yi g X)
     (bo' : cscb.basis_ok d (cm_N1 N0 s) n c g' Y' Yi') (ag' : cscb.good d (cm_N1 N0 s) n Yi' g' X')
-    (e : ∀ i < 2 * n, ∀ j < n, cscb.data n (cscb.gram n Y) (cmat.mul n (cscb.gram n Y) X) i j = cscb.data n (cscb.gram n Y') (cmat.mul n (cscb.gram n Y') X') i j) :
+    (e : ∀ i < 2n, ∀ j < n, cscb.data n (cscb.gram n Y) (cmat.mul n (cscb.gram n Y) X) i j = cscb.data n (cscb.gram n Y') (cmat.mul n (cscb.gram n Y') X') i j) :
     csrp.same_class (cm_field d (cm_N1 N0 s)) n g g'
   have gr : cmat.eq_on n (cscb.gram n Y) (cscb.gram n Y')
     intro i hi j hj

@@ -31,7 +31,7 @@ import rh.integer_digit_limit
     (V : FiniteDraw ℤ) (W : FiniteDraw GaussInt) (q m n : ℕ) (f R : α) (z : β)
     (eq : W=bx.sample V q) (pm : 0<m) (pn : 0<n) (v : rd.uniform V m) (y : rd.uniform (bx.bottom W) n)
     (sp : bx.split D Z K A V W q m n f (rd.info Z (bx.bottom W) n) R z) :
-    (bp.len D f)^2=rd.mass n+(K.len (A R))^2 ∧ (K.len z)^2=rd.mass m+rd.mass n
+    (bp.len D f)^2=rd.mass n+(K.len (A R))² ∧ (K.len z)²=rd.mass m+rd.mass n
   have a := rd.length D Z p K A H J L fr V m pm v
   have b := rd.length D Z p K A H J L fr (bx.bottom W) n pn y
   have r := bx.regrouped D Z K A V W q m n _ _ _ _ eq pn sp
@@ -40,8 +40,8 @@ import rh.integer_digit_limit
   have c := fm.2.2.1
   have d := red.2.2.1.1
   rw [d] at a b
-  have l : (bp.len D f)^2=rd.mass n+(K.len (A R))^2
+  have l : (bp.len D f)²=rd.mass n+(K.len (A R))²
     rw [join,(c (rd.info Z (bx.bottom W) n) R).2.2,d,off,b];ring
-  have e : (K.len (A (D.space.join (rd.info Z V m) f)))^2=(K.len (K.join z (A R)))^2 := by rw [r]
+  have e : (K.len (A (D.space.join (rd.info Z V m) f)))²=(K.len (K.join z (A R)))² := by rw [r]
   rw [d,(c (rd.info Z V m) f).2.2,k.2.1.2.1,zero,orth,a,l] at e
   exact ⟨l,by linarith⟩

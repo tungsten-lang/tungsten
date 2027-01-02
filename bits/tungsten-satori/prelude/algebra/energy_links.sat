@@ -60,14 +60,14 @@ import algebra.energy_layers
 -- The last level may retain a diagonal term. Earlier levels are
 -- charged solely to pair weights, with geometric decay.
 -> l2.levels (n d : ℕ) (K : ℕ → ℂ) (B C w : ℝ) : Prop :=
-  ∃ (M : ℕ → ℂ) (A : ℕ → ℕ → ℂ), l2.links n M w ((1/(B^30))*C) ∧
+  ∃ (M : ℕ → ℂ) (A : ℕ → ℕ → ℂ), l2.links n M w ((1/(B³⁰))*C) ∧
     (∀ i<n, A 0 i=complex.zero) ∧
-    (∀ j<d, l2.links n (l2.diff (A (j+1)) (A j)) 0 (((1/(B^30))*C)/(4^(d-j)))) ∧
-    l2.energy n (l2.diff (l2.diff K M) (A d))≤(1/(B^30))*C
+    (∀ j<d, l2.links n (l2.diff (A (j+1)) (A j)) 0 (((1/(B³⁰))*C)/(4^(d-j)))) ∧
+    l2.energy n (l2.diff (l2.diff K M) (A d))≤(1/(B³⁰))*C
 
 + l2.levels.energy (n d : ℕ) (K : ℕ → ℂ) (B C w : ℝ)
     (big : 2≤B) (nn : 0≤C) (levels : l2.levels n d K B C w) :
-    l2.energy n K≤(1+1/(B^4))*w+(1/(B^12))*C
+    l2.energy n K≤(1+1/(B⁴))*w+(1/(B¹²))*C
   obtain ⟨M,A,links,zero,steps,tail⟩ := levels
   refine l2.energy.crude n d K M A B C w big nn (l2.links.energy n M _ _ links) zero ?_ tail
   intro j hj
@@ -78,16 +78,16 @@ import algebra.energy_layers
   rw [mul_div_cancel.real _ _ (by linarith)] at b; linarith
 
 + l2.levels.fixing (n d : ℕ) (K : ℕ → ℂ) (B C : ℝ)
-    (big : 2≤B) (nn : 0≤C) (levels : l2.levels n d K B C ((1+1/(B^4))*C)) :
-    l2.energy n K≤(1-1/(B^4))*((1+9/(B^4))*C)
+    (big : 2≤B) (nn : 0≤C) (levels : l2.levels n d K B C ((1+1/(B⁴))*C)) :
+    l2.energy n K≤(1-1/(B⁴))*((1+9/(B⁴))*C)
   have h := l2.levels.energy n d K B C _ big nn levels
   have low := pow_le_pow_left.real 2 B 4 (by linarith) big
-  have p : 0<B^4 := by linarith
-  have e := mul_div_cancel.real 1 (B^4) (by linarith)
+  have p : 0<B⁴ := by linarith
+  have e := mul_div_cancel.real 1 (B⁴) (by linarith)
   have ep := one_div_pos.real _ p
-  have u : 16*(1/(B^4))≤1 := by nlinarith
+  have u : 16*(1/(B⁴))≤1 := by nlinarith
   have r := one_div_le_one_div_of_le.real _ _ p (pow_le_pow_right.real B 4 12 (by linarith) (by omega))
-  have frac : (1+1/(B^4))^2+1/(B^12)≤(1-1/(B^4))*(1+9/(B^4))
-    have eq : 9/(B^4)=9*(1/(B^4)) := by field_simp
+  have frac : (1+1/(B⁴))²+1/(B¹²)≤(1-1/(B⁴))*(1+9/(B⁴))
+    have eq : 9/(B⁴)=9*(1/(B⁴)) := by field_simp
     rw [eq]; nlinarith
   linarith [mul_le_mul_of_nonneg_right.real _ _ C frac nn]

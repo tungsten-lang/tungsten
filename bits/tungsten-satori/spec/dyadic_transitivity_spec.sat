@@ -14,7 +14,7 @@ import dyadic.transitivity
 -- Each first copy receives all of the second copies. Check both
 -- sides of a boundary with two copies of three blocks in each group.
 -> chain_test.layer (j : ℕ) : dt.Layer :=
-  dt.Layer.mk (fun _ _ z _ => ((10*j+z:ℕ):ℝ)) (fun _ _ _ _ => 0)
+  dt.Layer.mk (fun _ _ z _ => ((10j+z:ℕ):ℝ)) (fun _ _ _ _ => 0)
     (fun _ _ _ _ => 0) (fun _ _ _ _ _ _ _ _ => 0)
 
 + chain_test.copies :

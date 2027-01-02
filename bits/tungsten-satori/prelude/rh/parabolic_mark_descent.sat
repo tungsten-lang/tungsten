@@ -15,8 +15,8 @@ import rh.integer_taylor_marks
     (b c : ℕ → ℝ → ℝ) (p r n m : ℕ) (a M η : ℝ) (t w : θ) (Y : ℕ → θ) (l : ℕ → PencilMark θ)
     (h : tx.space H) (hp : 0<p) (pn : 0<n) (pa : 0<a) (nm : 0≤M) (ne : 0≤η)
     (fc : rd.period p r c) (fb : rd.period p (r+1) b)
-    (count : tx.integrals J p n a) (mass : M^2=rd.mass (p*n)+rd.mass n)
-    (full : M^2*(M^2-(H.len t)^2)≤η^2)
+    (count : tx.integrals J p n a) (mass : M²=rd.mass (p*n)+rd.mass n)
+    (full : M²*(M^2-(H.len t)²)≤η²)
     (sign : ∀ i<m, 0≤PencilMark.u (l i) ∧ 0≤PencilMark.v (l i) ∧ PencilMark.v (l i)≤PencilMark.u (l i))
     (stages : tx.stages A H J b c p n m a M t w Y l) :
     (∑ i<m, tx.value p n a (l i))-bx.fee (p:ℝ) a≤H.inner t w+

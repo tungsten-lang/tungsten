@@ -3,9 +3,9 @@ import cm.integer_box_frame
 import number_theory.nf_minkowski
 
 -> ccm_box.entry (g : ℕ) (basis : ℕ → ℂ) (m k q : ℕ) : ℂ :=
-  cint_comb (2*g) basis (fun h => integer_box.point (m*(2*g)) k (q*(2*g)+h))
+  cint_comb (2g) basis (fun h => integer_box.point (m*(2g)) k (q*(2g)+h))
 
-private + cb_flat (m d q h : ℕ) (qq : q<m) (hh : h<d) : q*d+h<m*d
+private + cb_flat (m d q h : ℕ) (qq : q<m) (hh : h<d) : q*d+h<md
   have le := mul_le_mul_right.nat d (q+1) m (by omega); nlinarith
 
 private + cb_bound (d : ℕ) (z : ℕ → ℤ) : ∃ s : ℕ, ∀ i<d, -(s : ℤ)≤z i ∧ z i≤(s : ℤ)
@@ -28,7 +28,7 @@ prop_structure ccm_box.enumerates (E : ℂ → Prop) (m d : ℕ) (A : ℕ → �
 
 + ccm_lattice.integer_rows (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (basis : ℕ → ℂ)
     (lat : ccm_lattice E r J phi g basis) (m : ℕ) :
-    ccm_box.enumerates E m (m*(2*g)) (ccm_box.entry g basis m)
+    ccm_box.enumerates E m (m*(2g)) (ccm_box.entry g basis m)
   set d := 2*g with hd
   refine ⟨?_,?_,?_⟩
   · intro k q; exact cint_comb.int E r J phi g basis lat _
@@ -50,7 +50,7 @@ prop_structure ccm_box.enumerates (E : ℂ → Prop) (m d : ℕ) (A : ℕ → �
   · intro row mem
     set z := fun q => choice (fun v => row q=cint_comb d basis v) with hz
     have z_ok : ∀ q<m, row q=cint_comb d basis (z q)
-      intro q qq; rw [hz,hd]; exact choice.spec (fun v => row q=cint_comb (2*g) basis v) (lat.basis_span (row q) (mem q qq))
+      intro q qq; rw [hz,hd]; exact choice.spec (fun v => row q=cint_comb (2g) basis v) (lat.basis_span (row q) (mem q qq))
     set w := fun p => z (p/d) (p%d) with hw
     obtain ⟨s,bound⟩ := cb_bound (m*d) w
     obtain ⟨k,kk,same⟩ := (integer_box.cube (m*d) s).2.2 w bound
@@ -62,13 +62,13 @@ prop_structure ccm_box.enumerates (E : ℂ → Prop) (m d : ℕ) (A : ℕ → �
 
 + ccm_lattice.integer_row_bound (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (basis : ℕ → ℂ)
     (lat : ccm_lattice E r J phi g basis) (m : ℕ) :
-    ∃ C : ℝ, 1≤C ∧ ∀ s : ℕ, ∀ k<gaussian.box_cut (m*(2*g)) s, ∀ q<m, ∀ j<r, J j →
+    ∃ C : ℝ, 1≤C ∧ ∀ s : ℕ, ∀ k<gaussian.box_cut (m*(2g)) s, ∀ q<m, ∀ j<r, J j →
       complex.abs (phi j (ccm_box.entry g basis m k q))≤C*(s : ℝ)
   obtain ⟨C,pos,bd⟩ := ccm_lattice.comb_bound E r J phi g basis lat
   use C; refine ⟨pos,?_⟩; intro s k kk q qq j jj inside
-  set z := fun h => integer_box.point (m*(2*g)) k (q*(2*g)+h) with hz
-  have b : ∀ h<2*g, -(s : ℤ)≤z h ∧ z h≤(s : ℤ)
-    intro h hh; rw [hz]; exact (integer_box.cube (m*(2*g)) s).1 k kk (q*(2*g)+h) (cb_flat m (2*g) q h qq hh)
+  set z := fun h => integer_box.point (m*(2g)) k (q*(2g)+h) with hz
+  have b : ∀ h<2g, -(s : ℤ)≤z h ∧ z h≤(s : ℤ)
+    intro h hh; rw [hz]; exact (integer_box.cube (m*(2g)) s).1 k kk (q*(2g)+h) (cb_flat m (2g) q h qq hh)
   have val := bd z s b j jj inside; rw [hz] at val; exact val
 
 -- A finite field-valued row admits one positive denominator for all entries.
@@ -115,7 +115,7 @@ prop_structure ccm_box.enumerates (E : ℂ → Prop) (m d : ℕ) (A : ℕ → �
 
 + ccm_lattice.covers_field_rows (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
     (lat : ccm_lattice E r J phi g b) (m : ℕ) (row : ℕ → ℂ) (mem : ∀ q<m, E (row q)) :
-    ∃ D : ℕ, 1≤D ∧ ∃ s : ℕ, ∃ k<gaussian.box_cut (m*(2*g)) s, ∀ q<m, complex.mul (ccm_box.fraction D) (ccm_box.entry g b m k q)=row q
-  obtain ⟨D,pos,bound⟩ := cnf.common_denominator E (2*g) lat.nf m row mem
+    ∃ D : ℕ, 1≤D ∧ ∃ s : ℕ, ∃ k<gaussian.box_cut (m*(2g)) s, ∀ q<m, complex.mul (ccm_box.fraction D) (ccm_box.entry g b m k q)=row q
+  obtain ⟨D,pos,bound⟩ := cnf.common_denominator E (2g) lat.nf m row mem
   have rows := ccm_lattice.integer_rows E r J phi g b lat m
-  exact ⟨D,pos,(ccm_box.enumerates.fractional E m (m*(2*g)) _ rows D pos).2.2 row bound⟩
+  exact ⟨D,pos,(ccm_box.enumerates.fractional E m (m*(2g)) _ rows D pos).2.2 row bound⟩

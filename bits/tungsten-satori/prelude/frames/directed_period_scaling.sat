@@ -18,7 +18,7 @@ import frames.directed_period_table
   apply cfam_sum.eq_total
   exact cfam_sum.const_mul P _ _ _ (cfam_abs.has_total P _ B b)
 
-+ amp.schur_weight.balance (A B C : ℝ) (a : 0<A) (c : 0<C) (budget : A*B≤C^2) :
++ amp.schur_weight.balance (A B C : ℝ) (a : 0<A) (c : 0<C) (budget : A*B≤C²) :
     ∃ r s : ℝ, 0<r ∧ 0<s ∧ r*s=1 ∧ r*A≤C ∧ s*B≤C
   have r := div_pos.real C A c a
   have s := div_pos.real A C a c

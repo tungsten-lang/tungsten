@@ -545,7 +545,7 @@ private + fh_int_cast_neg (z : ℤ) : ((-z : ℤ) : ℝ) = -((z : ℤ) : ℝ)
   orb.lowest_k_type R ε l r - fock_howe.vacuum_weight C σ ε' γ (ε r)
 
 -> fock_howe.centred_param (C : ℕ) (γ : ℤ) (l : ℕ → ℤ) (r : ℕ) : ℤ :=
-  l r - 2 * γ + (C : ℤ)
+  l r - 2γ + (C : ℤ)
 
 -- Row oscillator action `E_{ab}` on polynomials (`OscillatorDefs.lean:64`):
 -> fock_howe.osc_rows (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (γ : ℤ)

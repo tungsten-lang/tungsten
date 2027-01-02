@@ -49,7 +49,7 @@ import finite.slice_normal
 + dlb.distance (n q : ℕ) (w : ℕ → ℝ) (X : ℕ → ℕ → ℝ)
     (h : dlb.centered n q w X) (p : dlb.moments n q w X) (m : n ≤ q+2)
     (i j : ℕ) (hi : i < n) (hj : j < n) (d : i ≠ j) (a : w i ≠ 0) (b : w j ≠ 0) :
-    (∑ k < q, (X (k+1) i - X (k+1) j)^2) = 1/w i + 1/w j
+    (∑ k < q, (X (k+1) i - X (k+1) j)²) = 1/w i + 1/w j
   have g : finite_l2.dot n w dlb.ones = 0
     rw [←h.1]; unfold finite_l2.dot; apply sum_below.congr; intro t ht; rw [dlb.ones,mul_one.real]
   have u : finite_l2.dot n w (dlb.diff i j w) = 0

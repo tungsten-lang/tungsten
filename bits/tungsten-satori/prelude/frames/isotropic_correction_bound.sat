@@ -25,11 +25,11 @@ import analysis.power_series
 + cmat.entry_bound.correction (n m : ℕ) (H : Mat n n) (U V : Mat n m) (P : ℕ → Prop) (B : ℝ) (d : ℕ)
     (b : 2≤B) (big : (n : ℝ)≤B) (wide : (m : ℝ)≤B)
     (h : cmat.entry_bound n n H B) (x : cmat.entry_bound n m U B) (y : cmat.entry_bound n m V (B^d)) :
-    cmat.entry_bound n m (cuwa.msub V (cmat.mul m U (cmat.gram_half P (cmat.cross_gram n H V V)))) (B^(6+2*d))
+    cmat.entry_bound n m (cuwa.msub V (cmat.mul m U (cmat.gram_half P (cmat.cross_gram n H V V)))) (B^(6+2d))
   have g := cmat.entry_bound.cross n m H V V B d d big h y y
   have f := cmat.entry_bound.half m _ _ P g
-  have u : cmat.entry_bound n m U (B^1) := by rw [pow_one.real]; exact x
+  have u : cmat.entry_bound n m U (B¹) := by rw [pow_one.real]; exact x
   have c := cmat.entry_bound.power_mul n m m U _ B 1 _ wide u f
   have z := cmat.entry_bound.diff n m V _ B d (1+(1+(3+d+d))) b (by omega) y c
-  have eq : 1+(1+(3+d+d))+1=6+2*d := by ring
+  have eq : 1+(1+(3+d+d))+1=6+2d := by ring
   rw [eq] at z; exact z

@@ -16,7 +16,7 @@ import rh.parabolic_node_scales
   linarith [mul_le_mul_of_nonneg_left.real _ _ _ z pos]
 
 + hn.radius (p k : ℕ) (a : ℝ) (hp : 100≤p) :
-    (((p:ℝ)+3)*pl.radius p (p^k) a)^2=((p:ℝ)+3)^2*((p:ℝ)*a)^2*7*log (p:ℝ)*(k:ℝ)
+    (((p:ℝ)+3)*pl.radius p (p^k) a)^2=((p:ℝ)+3)²*((p:ℝ)*a)²*7*log (p:ℝ)*(k:ℝ)
   have v := pow_pos.nat p k (by omega)
   have n := log_nonneg ((p^k:ℕ):ℝ) ((cast_le.real 1 (p^k)).mpr (by omega))
   unfold pl.radius

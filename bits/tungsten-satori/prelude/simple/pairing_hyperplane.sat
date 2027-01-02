@@ -7,7 +7,7 @@ import simple.pairing_minor
 + spn.subrank (k r d m : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
     (S : ℕ → ℕ) (b : ∀ i < m, S i < r) (e : ∀ i < m, ∀ j < m, S i = S j → i = j)
     (z : m < r) (U V : ℕ → ℕ → ℝ)
-    (g : ∀ i < r, ∀ j < m, finite_l2.dot d (U i) (V j) = (finite_l2.dot k (A i) (B (S j)))^2) : m ≤ d
+    (g : ∀ i < r, ∀ j < m, finite_l2.dot d (U i) (V j) = (finite_l2.dot k (A i) (B (S j)))²) : m ≤ d
   obtain ⟨T,p,_⟩ := sel.outside r m 1 S (by omega)
   obtain ⟨t,a⟩ := p 0 (by decide)
   let c := fun i => (finite_l2.dot k (A (S i)) (B (S i)))^2-1
@@ -27,7 +27,7 @@ import simple.pairing_minor
 + spn.hyperplane (d r m : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame (d+1) r A B)
     (S : ℕ → ℕ) (b : ∀ i < m, S i < r) (e : ∀ i < m, ∀ j < m, S i = S j → i = j)
     (z : m < r) (w : ℕ → ℝ) (p : ℕ) (v : p < d+1) (a : w p ≠ 0)
-    (g : ∀ i < m, finite_l2.dot (d+1) (B (S i)) w = 0) : 2*m ≤ d*(d+1)
+    (g : ∀ i < m, finite_l2.dot (d+1) (B (S i)) w = 0) : 2m ≤ d*(d+1)
   obtain ⟨L,R,u⟩ := fqt.restrict d p v w a
   obtain ⟨X,Y,f⟩ := fqt.squares d
   have s : m ≤ fwt.width d 2

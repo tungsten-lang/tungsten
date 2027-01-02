@@ -152,14 +152,14 @@ private + vstick.B_vec_stable (n m k : ℕ) (hkm : k ≤ m) (hmn : m ≤ n) :
   have h11 : (1 : ℕ) - 1 = 0 := by omega
   rw [h10, h11, pow_zero.real, pow_one.real]; ring
 
-+ vstick.B_poly_two (x : ℝ) : vstick.B_poly 2 x = x ^ 2 - x + 1 / 6
++ vstick.B_poly_two (x : ℝ) : vstick.B_poly 2 x = x² - x + 1 / 6
   unfold vstick.B_poly; rw [vstick.sum_3, choose_zero_right, choose_one_right, choose_self, vstick.B_num_zero, vstick.B_num_one, vstick.B_num_two]
   have h21 : (2 : ℕ) - 1 = 1 := by omega
   have h22 : (2 : ℕ) - 2 = 0 := by omega
   have h20 : (2 : ℕ) - 0 = 2 := by omega
   rw [h20, h21, h22, pow_zero.real, pow_one.real]; simp; ring
 
-+ vstick.B_poly_three (x : ℝ) : vstick.B_poly 3 x = x ^ 3 - (3 / 2) * x ^ 2 + (1 / 2) * x
++ vstick.B_poly_three (x : ℝ) : vstick.B_poly 3 x = x³ - (3 / 2) * x² + (1 / 2) * x
   unfold vstick.B_poly; rw [vstick.sum_4, choose_zero_right, choose_one_right, choose_self,
       vstick.B_num_zero, vstick.B_num_one, vstick.B_num_two, vstick.B_num_three]
   have hc32 : choose 3 2 = 3 := by have h := choose_two 3; omega
@@ -212,8 +212,8 @@ private + vstick.real_add_pow (x y : ℝ) (n : ℕ) :
     rw [hpeel0 m (fun j => ((choose m j : ℕ) : ℝ) * x ^ j * y ^ (m + 1 - j)),
         hpeel0 (m + 1) (fun j => ((choose (m + 1) j : ℕ) : ℝ) * x ^ j * y ^ (m + 1 - j)),
         sum_below_succ]
-    have hbot : ((choose m 0 : ℕ) : ℝ) * x ^ 0 * y ^ (m + 1 - 0) =
-        ((choose (m + 1) 0 : ℕ) : ℝ) * x ^ 0 * y ^ (m + 1 - 0)
+    have hbot : ((choose m 0 : ℕ) : ℝ) * x⁰ * y ^ (m + 1 - 0) =
+        ((choose (m + 1) 0 : ℕ) : ℝ) * x⁰ * y ^ (m + 1 - 0)
       rw [choose_zero_right, choose_zero_right]
     have htop : ((choose m m : ℕ) : ℝ) * x ^ (m + 1) * y ^ (m - m) =
         ((choose (m + 1) (m + 1) : ℕ) : ℝ) * x ^ (m + 1) * y ^ (m + 1 - (m + 1))
@@ -510,7 +510,7 @@ private + vstick.choose_mul_choose (n k j : ℕ) (hkj : k + j ≤ n) :
       rw [hs]
       have hpow_c : ∀ d : ℕ, continuous_at (fun t : ℝ => t ^ d) x
         intro d; induction d with r ihr
-        · have h1 : (fun t : ℝ => t ^ 0) = fun _ => 1 := by funext t; rw [pow_zero.real]
+        · have h1 : (fun t : ℝ => t⁰) = fun _ => 1 := by funext t; rw [pow_zero.real]
           rw [h1]; exact continuous_at.const 1 x
         · rw [succ_eq_add_one.nat]
           have h1 : (fun t : ℝ => t ^ (r + 1)) = fun t => t ^ r * t := by funext t; rw [pow_succ.real]
@@ -1343,7 +1343,7 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
     linarith [abs_add_le (∑ i < k, f i) (f k)]
 
 + vstick.inv_sq_shift_sum_le (M n : ℕ) (hM : 1 ≤ M) :
-    (∑ k < n, 1 / (((M + k + 1 : ℕ) : ℝ) ^ 2)) ≤ 1 / (M : ℝ) - 1 / ((M + n : ℕ) : ℝ)
+    (∑ k < n, 1 / (((M + k + 1 : ℕ) : ℝ)²)) ≤ 1 / (M : ℝ) - 1 / ((M + n : ℕ) : ℝ)
   induction n with j ih
   · rw [sum_below_zero]
     have h0 : M + 0 = M := by omega
@@ -1352,31 +1352,31 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
     have hMj_pos : (0 : ℝ) < ((M + j : ℕ) : ℝ) := (cast_pos.real (M + j)).mpr (by omega)
     have hMj1_pos : (0 : ℝ) < ((M + j + 1 : ℕ) : ℝ) := (cast_pos.real (M + j + 1)).mpr (by omega)
     have hcast : ((M + j + 1 : ℕ) : ℝ) = ((M + j : ℕ) : ℝ) + 1 := by rw [cast_succ.real]
-    have hstep : 1 / (((M + j + 1 : ℕ) : ℝ) ^ 2) ≤ 1 / ((M + j : ℕ) : ℝ) - 1 / ((M + j + 1 : ℕ) : ℝ)
+    have hstep : 1 / (((M + j + 1 : ℕ) : ℝ)²) ≤ 1 / ((M + j : ℕ) : ℝ) - 1 / ((M + j + 1 : ℕ) : ℝ)
       have hdiff : 1 / ((M + j : ℕ) : ℝ) - 1 / ((M + j + 1 : ℕ) : ℝ) = 1 / (((M + j : ℕ) : ℝ) * ((M + j + 1 : ℕ) : ℝ))
         field_simp; linarith
       rw [hdiff]
-      have hden : ((M + j : ℕ) : ℝ) * ((M + j + 1 : ℕ) : ℝ) ≤ ((M + j + 1 : ℕ) : ℝ) ^ 2
-        have hp2 : ((M + j + 1 : ℕ) : ℝ) ^ 2 = ((M + j + 1 : ℕ) : ℝ) * ((M + j + 1 : ℕ) : ℝ) := by ring
+      have hden : ((M + j : ℕ) : ℝ) * ((M + j + 1 : ℕ) : ℝ) ≤ ((M + j + 1 : ℕ) : ℝ)²
+        have hp2 : ((M + j + 1 : ℕ) : ℝ)² = ((M + j + 1 : ℕ) : ℝ) * ((M + j + 1 : ℕ) : ℝ) := by ring
         rw [hp2]; nlinarith
-      have hmul : 1 * (((M + j : ℕ) : ℝ) * ((M + j + 1 : ℕ) : ℝ)) ≤ 1 * (((M + j + 1 : ℕ) : ℝ) ^ 2) := by linarith
+      have hmul : 1 * (((M + j : ℕ) : ℝ) * ((M + j + 1 : ℕ) : ℝ)) ≤ 1 * (((M + j + 1 : ℕ) : ℝ)²) := by linarith
       have hprod_pos : (0 : ℝ) < ((M + j : ℕ) : ℝ) * ((M + j + 1 : ℕ) : ℝ) := by nlinarith
-      have hsq_pos : (0 : ℝ) < ((M + j + 1 : ℕ) : ℝ) ^ 2 := by nlinarith
-      have h1 := (div_le_iff.real 1 (1 / (((M + j : ℕ) : ℝ) * ((M + j + 1 : ℕ) : ℝ))) (((M + j + 1 : ℕ) : ℝ) ^ 2) hsq_pos).mpr
+      have hsq_pos : (0 : ℝ) < ((M + j + 1 : ℕ) : ℝ)² := by nlinarith
+      have h1 := (div_le_iff.real 1 (1 / (((M + j : ℕ) : ℝ) * ((M + j + 1 : ℕ) : ℝ))) (((M + j + 1 : ℕ) : ℝ)²) hsq_pos).mpr
       apply h1
-      have h2 : (1 / (((M + j : ℕ) : ℝ) * ((M + j + 1 : ℕ) : ℝ))) * (((M + j + 1 : ℕ) : ℝ) ^ 2) =
-          (((M + j + 1 : ℕ) : ℝ) ^ 2) / (((M + j : ℕ) : ℝ) * ((M + j + 1 : ℕ) : ℝ))
+      have h2 : (1 / (((M + j : ℕ) : ℝ) * ((M + j + 1 : ℕ) : ℝ))) * (((M + j + 1 : ℕ) : ℝ)²) =
+          (((M + j + 1 : ℕ) : ℝ)²) / (((M + j : ℕ) : ℝ) * ((M + j + 1 : ℕ) : ℝ))
         have hp_ne : ((M + j : ℕ) : ℝ) * ((M + j + 1 : ℕ) : ℝ) ≠ 0 := by linarith
         field_simp
       rw [h2]
-      exact (le_div_iff.real 1 (((M + j + 1 : ℕ) : ℝ) ^ 2) (((M + j : ℕ) : ℝ) * ((M + j + 1 : ℕ) : ℝ)) hprod_pos).mpr (by linarith)
+      exact (le_div_iff.real 1 (((M + j + 1 : ℕ) : ℝ)²) (((M + j : ℕ) : ℝ) * ((M + j + 1 : ℕ) : ℝ)) hprod_pos).mpr (by linarith)
     have hMn : M + (j + 1) = M + j + 1 := by omega
     rw [hMn]; linarith
 
 + vstick.inv_sq_tail_le (M : ℕ) :
-    (∑ k < M, 1 / (((k + 2 : ℕ) : ℝ) ^ 2)) ≤ 3 / 4
-  have hsplit : ∀ r : ℕ, (∑ k < r + 1, 1 / (((k + 2 : ℕ) : ℝ) ^ 2)) =
-      1 / 4 + (∑ k < r, 1 / (((2 + k + 1 : ℕ) : ℝ) ^ 2))
+    (∑ k < M, 1 / (((k + 2 : ℕ) : ℝ)²)) ≤ 3 / 4
+  have hsplit : ∀ r : ℕ, (∑ k < r + 1, 1 / (((k + 2 : ℕ) : ℝ)²)) =
+      1 / 4 + (∑ k < r, 1 / (((2 + k + 1 : ℕ) : ℝ)²))
     intro r; induction r with j ih
     · rw [sum_below_zero, sum_below_succ, sum_below_zero]
       have h02 : 0 + 2 = 1 + 1 := by omega
@@ -1384,11 +1384,11 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
       rw [h2]; ring
     · rw [succ_eq_add_one.nat]
       have heq : j + 1 + 2 = 2 + j + 1 := by omega
-      calc (∑ k < (j + 1) + 1, 1 / (((k + 2 : ℕ) : ℝ) ^ 2))
-          = (∑ k < j + 1, 1 / (((k + 2 : ℕ) : ℝ) ^ 2)) + 1 / (((j + 1 + 2 : ℕ) : ℝ) ^ 2) := sum_below_succ _ _
-        _ = (1 / 4 + (∑ k < j, 1 / (((2 + k + 1 : ℕ) : ℝ) ^ 2))) + 1 / (((2 + j + 1 : ℕ) : ℝ) ^ 2) := by rw [ih, heq]
-        _ = 1 / 4 + ((∑ k < j, 1 / (((2 + k + 1 : ℕ) : ℝ) ^ 2)) + 1 / (((2 + j + 1 : ℕ) : ℝ) ^ 2)) := by ring
-        _ = 1 / 4 + (∑ k < j + 1, 1 / (((2 + k + 1 : ℕ) : ℝ) ^ 2)) := by rw [sum_below_succ]
+      calc (∑ k < (j + 1) + 1, 1 / (((k + 2 : ℕ) : ℝ)²))
+          = (∑ k < j + 1, 1 / (((k + 2 : ℕ) : ℝ)²)) + 1 / (((j + 1 + 2 : ℕ) : ℝ)²) := sum_below_succ _ _
+        _ = (1 / 4 + (∑ k < j, 1 / (((2 + k + 1 : ℕ) : ℝ)²))) + 1 / (((2 + j + 1 : ℕ) : ℝ)²) := by rw [ih, heq]
+        _ = 1 / 4 + ((∑ k < j, 1 / (((2 + k + 1 : ℕ) : ℝ)²)) + 1 / (((2 + j + 1 : ℕ) : ℝ)²)) := by ring
+        _ = 1 / 4 + (∑ k < j + 1, 1 / (((2 + k + 1 : ℕ) : ℝ)²)) := by rw [sum_below_succ]
   induction M with m _
   · rw [sum_below_zero]; linarith
   · rw [succ_eq_add_one.nat, hsplit m]
@@ -1401,35 +1401,35 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
     linarith
 
 + vstick.real_pow_ge_sq (k n : ℕ) (hk : 2 ≤ k) (hn : 1 ≤ n) :
-    ((n : ℝ) ^ 2) ≤ ((n : ℝ) ^ k)
+    ((n : ℝ)²) ≤ ((n : ℝ) ^ k)
   have hnge : (1 : ℝ) ≤ (n : ℝ)
     have h1 : ((1 : ℕ) : ℝ) = 1 := by simp [cast_one.real]
     rw [← h1]; exact (cast_le.real 1 n).mpr hn
-  have hgen : ∀ d : ℕ, ((n : ℝ) ^ 2) ≤ ((n : ℝ) ^ (2 + d))
+  have hgen : ∀ d : ℕ, ((n : ℝ)²) ≤ ((n : ℝ) ^ (2 + d))
     intro d; induction d with j ih
     · have h2 : 2 + 0 = 2 := by omega
       rw [h2]; linarith
     · have hj : 2 + (j + 1) = (2 + j) + 1 := by omega
       rw [succ_eq_add_one.nat, hj, pow_succ.real]
       have hnn : (0 : ℝ) ≤ (n : ℝ) ^ (2 + j)
-        have hsq_nn : (0 : ℝ) ≤ (n : ℝ) ^ 2 := by nlinarith
+        have hsq_nn : (0 : ℝ) ≤ (n : ℝ)² := by nlinarith
         linarith
       nlinarith
   have hk_eq : k = 2 + (k - 2) := by omega
   rw [hk_eq]; exact hgen (k - 2)
 
 + vstick.inv_pow_le_inv_sq (k n : ℕ) (hk : 2 ≤ k) (hn : 1 ≤ n) :
-    1 / ((n : ℝ) ^ k) ≤ 1 / ((n : ℝ) ^ 2)
+    1 / ((n : ℝ) ^ k) ≤ 1 / ((n : ℝ)²)
   have hn_pos : (0 : ℝ) < (n : ℝ) := (cast_pos.real n).mpr (by omega)
-  have hsq_pos : (0 : ℝ) < (n : ℝ) ^ 2 := by nlinarith
+  have hsq_pos : (0 : ℝ) < (n : ℝ)² := by nlinarith
   have hge := vstick.real_pow_ge_sq k n hk hn
   have hk_pos : (0 : ℝ) < (n : ℝ) ^ k := by linarith
-  apply (div_le_iff.real 1 (1 / ((n : ℝ) ^ 2)) ((n : ℝ) ^ k) hk_pos).mpr
-  have h1 : (1 / ((n : ℝ) ^ 2)) * ((n : ℝ) ^ k) = ((n : ℝ) ^ k) / ((n : ℝ) ^ 2)
-    have hsq_ne : (n : ℝ) ^ 2 ≠ 0 := by linarith
+  apply (div_le_iff.real 1 (1 / ((n : ℝ)²)) ((n : ℝ) ^ k) hk_pos).mpr
+  have h1 : (1 / ((n : ℝ)²)) * ((n : ℝ) ^ k) = ((n : ℝ) ^ k) / ((n : ℝ)²)
+    have hsq_ne : (n : ℝ)² ≠ 0 := by linarith
     field_simp
   rw [h1]
-  exact (le_div_iff.real 1 ((n : ℝ) ^ k) ((n : ℝ) ^ 2) hsq_pos).mpr (by linarith)
+  exact (le_div_iff.real 1 ((n : ℝ) ^ k) ((n : ℝ)²) hsq_pos).mpr (by linarith)
 
 + vstick.inv_pow_sum_le (k M : ℕ) (hk : 2 ≤ k) :
     (∑ n < M, 1 / (((n + 1 : ℕ) : ℝ) ^ k)) ≤ 7 / 4
@@ -1449,14 +1449,14 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
   induction M with m _
   · rw [sum_below_zero]; linarith
   · rw [succ_eq_add_one.nat, hsplit m]
-    have hle : (∑ n < m, 1 / (((n + 2 : ℕ) : ℝ) ^ k)) ≤ (∑ n < m, 1 / (((n + 2 : ℕ) : ℝ) ^ 2))
+    have hle : (∑ n < m, 1 / (((n + 2 : ℕ) : ℝ) ^ k)) ≤ (∑ n < m, 1 / (((n + 2 : ℕ) : ℝ)²))
       apply sum_le.real; intro n _
       exact vstick.inv_pow_le_inv_sq k (n + 2) hk (by omega)
     linarith [vstick.inv_sq_tail_le m]
 
 + vstick.inv_pow_tail_le (k M L : ℕ) (hk : 2 ≤ k) (hM : 1 ≤ M) :
     (∑ n < L, 1 / (((M + n + 1 : ℕ) : ℝ) ^ k)) ≤ 1 / (M : ℝ)
-  have hle : (∑ n < L, 1 / (((M + n + 1 : ℕ) : ℝ) ^ k)) ≤ (∑ n < L, 1 / (((M + n + 1 : ℕ) : ℝ) ^ 2))
+  have hle : (∑ n < L, 1 / (((M + n + 1 : ℕ) : ℝ) ^ k)) ≤ (∑ n < L, 1 / (((M + n + 1 : ℕ) : ℝ)²))
     apply sum_le.real; intro n _
     exact vstick.inv_pow_le_inv_sq k (M + n + 1) hk (by omega)
   have hsq := vstick.inv_sq_shift_sum_le M L hM
@@ -1666,7 +1666,7 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
 + vstick.P3p_lip_piece (u v : ℝ) (hu0 : 0 ≤ u) (hu1 : u ≤ 1) (hv0 : 0 ≤ v) (hv1 : v ≤ 1) :
     |3 * vstick.B_poly 2 u - 3 * vstick.B_poly 2 v| ≤ 3 * |u - v|
   rw [vstick.B_poly_two, vstick.B_poly_two]
-  have hfac : 3 * (u ^ 2 - u + 1 / 6) - 3 * (v ^ 2 - v + 1 / 6) = 3 * ((u + v - 1) * (u - v)) := by ring
+  have hfac : 3 * (u² - u + 1 / 6) - 3 * (v² - v + 1 / 6) = 3 * ((u + v - 1) * (u - v)) := by ring
   rw [hfac, abs_mul.real, abs_mul.real, abs_of_pos.real 3 (by linarith)]
   have hsum_bd : |u + v - 1| ≤ 1 := abs_le_of.real (u + v - 1) 1 (by linarith) (by linarith)
   have habs_nn : 0 ≤ |u - v| := abs_nonneg.real (u - v)
@@ -1766,10 +1766,10 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
   have hpiece : ∀ z : ℝ, 0 ≤ z → z ≤ 1 → |3 * vstick.B_poly 2 z| ≤ 1
     intro z hz0 hz1
     rw [vstick.B_poly_two]
-    have hq : 3 * (z ^ 2 - z + 1 / 6) = 3 * (z - 1 / 2) ^ 2 - 1 / 4 := by ring
+    have hq : 3 * (z² - z + 1 / 6) = 3 * (z - 1 / 2)² - 1 / 4 := by ring
     rw [hq]
-    have hsq_nn : 0 ≤ (z - 1 / 2) ^ 2 := by nlinarith
-    have hsq_le : (z - 1 / 2) ^ 2 ≤ 1 / 4 := by nlinarith
+    have hsq_nn : 0 ≤ (z - 1 / 2)² := by nlinarith
+    have hsq_le : (z - 1 / 2)² ≤ 1 / 4 := by nlinarith
     exact abs_le_of.real _ 1 (by linarith) (by linarith)
   by_cases h0 : u ≤ 0
   · rw [vstick.P3p_on_neg u h0]; exact hpiece (u + 1) (by linarith) (by linarith)
@@ -1784,10 +1784,10 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
       |vstick.B_poly 3 b - vstick.B_poly 3 a - 3 * vstick.B_poly 2 a * (b - a)| ≤ 8 * ((b - a) * (b - a))
     intro a b ha0 ha1 hb0 hb1
     rw [vstick.B_poly_three, vstick.B_poly_three, vstick.B_poly_two]
-    have hid : (b ^ 3 - (3 / 2) * b ^ 2 + (1 / 2) * b) - (a ^ 3 - (3 / 2) * a ^ 2 + (1 / 2) * a) -
-        3 * (a ^ 2 - a + 1 / 6) * (b - a) = ((b - a) * (b - a)) * ((b - a) + 3 * a - 3 / 2) := by ring
+    have hid : (b³ - (3 / 2) * b² + (1 / 2) * b) - (a³ - (3 / 2) * a² + (1 / 2) * a) -
+        3 * (a² - a + 1 / 6) * (b - a) = ((b - a) * (b - a)) * ((b - a) + 3a - 3 / 2) := by ring
     rw [hid, abs_mul.real, abs_of_nonneg.real ((b - a) * (b - a)) (by nlinarith)]
-    have hbd : |(b - a) + 3 * a - 3 / 2| ≤ 8 := abs_le_of.real _ 8 (by linarith) (by linarith)
+    have hbd : |(b - a) + 3a - 3 / 2| ≤ 8 := abs_le_of.real _ 8 (by linarith) (by linarith)
     nlinarith
   unfold has_deriv_within; intro e he
   by_cases ht_neg : t < 0
@@ -1962,7 +1962,7 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
 
 + vstick.B3_cos_integral (x : ℝ) (k : ℕ) (hk : 1 ≤ k) :
     darboux.has_integral (fun u => vstick.B_poly 3 u * cos (2 * pi * (k : ℝ) * (u - x))) 0 1
-      (3 * sin (2 * pi * (k : ℝ) * x) / (4 * pi ^ 3 * ((k : ℝ) ^ 3)))
+      (3 * sin (2 * pi * (k : ℝ) * x) / (4 * pi ^ 3 * ((k : ℝ)³)))
   have hpi_pos : 0 < pi := by linarith [pi_bounds.1]
   have hk_pos : (0 : ℝ) < (k : ℝ) := (cast_pos.real k).mpr (by omega)
   set w := 2 * pi * (k : ℝ) with hw
@@ -2057,7 +2057,7 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
       hleft hI2 hdB2 (by intro t _ _; rw [← hS01]; exact hd_c t)
     rw [vstick.B_poly_two, vstick.B_poly_two, hcos_per] at hbp
     have hneg : (-2 / w) * I1 = -((2 / w) * I1) := by field_simp
-    have hzero : ((1 : ℝ) ^ 2 - 1 + 1 / 6) * (-cos (w * (0 - x)) / w) - ((0 : ℝ) ^ 2 - 0 + 1 / 6) * (-cos (w * (0 - x)) / w) = 0 := by ring
+    have hzero : ((1 : ℝ)² - 1 + 1 / 6) * (-cos (w * (0 - x)) / w) - ((0 : ℝ)² - 0 + 1 / 6) * (-cos (w * (0 - x)) / w) = 0 := by ring
     linarith
   -- Step 4: I3 = -(3 / w) * I2 via by_parts on B_3(u) * (sin(w*(u-x))/w)
   have hI3_val : I3 = -(3 / w) * I2
@@ -2074,7 +2074,7 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
       hleft hI3 hdB3 (by intro t _ _; rw [← hS01]; exact hd_s t)
     rw [vstick.B_poly_three, vstick.B_poly_three] at hbp
     linarith
-  have hI3_final : I3 = 3 * sin (w * x) / (4 * pi ^ 3 * ((k : ℝ) ^ 3))
+  have hI3_final : I3 = 3 * sin (w * x) / (4 * pi ^ 3 * ((k : ℝ)³))
     rw [hI3_val, hI2_val, hI1_val, hw]
     have hpi_ne : pi ≠ 0 := by linarith
     have hk_ne : (k : ℝ) ≠ 0 := by linarith
@@ -2083,11 +2083,11 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
   exact hI3
 
 + vstick.B3_fourier (x : ℝ) (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
-    tends_to (fun M => ∑ m < M, (3 / (2 * pi ^ 3)) * sin (2 * pi * ((m + 1 : ℕ) : ℝ) * x) / (((m + 1 : ℕ) : ℝ) ^ 3))
+    tends_to (fun M => ∑ m < M, (3 / (2 * pi ^ 3)) * sin (2 * pi * ((m + 1 : ℕ) : ℝ) * x) / (((m + 1 : ℕ) : ℝ)³))
       (vstick.B_poly 3 x)
   set F := (fun t : ℝ => vstick.P3 (x + t) + vstick.P3 (x - t)) with hF
   set Fp := (fun t : ℝ => vstick.P3p (x + t) - vstick.P3p (x - t)) with hFp
-  set c := (fun k : ℕ => if k = 0 then (0 : ℝ) else 3 * sin (2 * pi * (k : ℝ) * x) / (4 * pi ^ 3 * ((k : ℝ) ^ 3))) with hc
+  set c := (fun k : ℕ => if k = 0 then (0 : ℝ) else 3 * sin (2 * pi * (k : ℝ) * x) / (4 * pi ^ 3 * ((k : ℝ)³))) with hc
   have hF0 : F 0 = 2 * vstick.B_poly 3 x
     rw [hF]
     have hx_a : x + 0 = x := by ring
@@ -2283,7 +2283,7 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
   rw [hF0] at hlim
   -- Simplify 2 * c 0 + 4 * sum_{m < M} c (m + 1) = 2 * sum_{m < M} ...
   have hseq : ∀ M : ℕ, (1 / 2) * (2 * c 0 + 4 * (∑ m < M, c (m + 1))) =
-      ∑ m < M, (3 / (2 * pi ^ 3)) * sin (2 * pi * ((m + 1 : ℕ) : ℝ) * x) / (((m + 1 : ℕ) : ℝ) ^ 3)
+      ∑ m < M, (3 / (2 * pi ^ 3)) * sin (2 * pi * ((m + 1 : ℕ) : ℝ) * x) / (((m + 1 : ℕ) : ℝ)³)
     intro M
     have hc0 : c 0 = 0 := by rw [hc, if_pos (by rfl)]
     rw [hc0]
@@ -2297,7 +2297,7 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
     field_simp; ring
   unfold tends_to at hlim ⊢
   intro e he
-  obtain ⟨N, hN⟩ := hlim (2 * e) (by linarith)
+  obtain ⟨N, hN⟩ := hlim (2e) (by linarith)
   use N; intro M hM
   have h1 := hN M hM
   rw [← hseq M]
@@ -2613,9 +2613,9 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
         rw [hf]
         have hterm : continuous_at (fun u => vstick.B_fourier_term 2 u j) t
           have hft : (fun u => vstick.B_fourier_term 2 u j) =
-              (fun u => (vstick.B_fourier_coeff 2 / (((j + 1 : ℕ) : ℝ) ^ 2)) * cos (2 * pi * ((j + 1 : ℕ) : ℝ) * u))
+              (fun u => (vstick.B_fourier_coeff 2 / (((j + 1 : ℕ) : ℝ)²)) * cos (2 * pi * ((j + 1 : ℕ) : ℝ) * u))
             funext u; unfold vstick.B_fourier_term vstick.fourier_trig
-            have hden_ne : ((j + 1 : ℕ) : ℝ) ^ 2 ≠ 0 := by have := pow_pos.real ((j + 1 : ℕ) : ℝ) 2 ((cast_pos.real (j + 1)).mpr (by omega)); linarith
+            have hden_ne : ((j + 1 : ℕ) : ℝ)² ≠ 0 := by have := pow_pos.real ((j + 1 : ℕ) : ℝ) 2 ((cast_pos.real (j + 1)).mpr (by omega)); linarith
             field_simp
           rw [hft]; continuity
         continuity [ih, hterm]
@@ -2636,7 +2636,7 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
       -- Identify each term with (1/3) * B3_fourier term!
       have hB3_lim := vstick.B3_fourier y hy0 hy1
       have hseq_eq : ∀ M : ℕ, (∑ m < M, (vstick.B_fourier_term 3 y m - vstick.B_fourier_term 3 0 m) / 3) =
-          (1 / 3) * (∑ m < M, (3 / (2 * pi ^ 3)) * sin (2 * pi * ((m + 1 : ℕ) : ℝ) * y) / (((m + 1 : ℕ) : ℝ) ^ 3))
+          (1 / 3) * (∑ m < M, (3 / (2 * pi ^ 3)) * sin (2 * pi * ((m + 1 : ℕ) : ℝ) * y) / (((m + 1 : ℕ) : ℝ)³))
         intro M; rw [← sum_const_mul.real]
         apply sum_congr.real; intro m _
         unfold vstick.B_fourier_term vstick.B_fourier_coeff vstick.fourier_trig
@@ -2658,11 +2658,11 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
       have hJ_lim2 : tends_to (fun M => ∑ m < M, (vstick.B_fourier_term 3 y m - vstick.B_fourier_term 3 0 m) / ((2 + 1 : ℕ) : ℝ))
           (vstick.B_poly 3 y / 3)
         unfold tends_to at hB3_lim ⊢; intro e he
-        obtain ⟨N, hN⟩ := hB3_lim (3 * e) (by linarith)
+        obtain ⟨N, hN⟩ := hB3_lim (3e) (by linarith)
         use N; intro M hM
         rw [hseq_eq M]
-        have hdiff : (1 / 3) * (∑ m < M, (3 / (2 * pi ^ 3)) * sin (2 * pi * ((m + 1 : ℕ) : ℝ) * y) / (((m + 1 : ℕ) : ℝ) ^ 3)) - vstick.B_poly 3 y / 3 =
-            (1 / 3) * ((∑ m < M, (3 / (2 * pi ^ 3)) * sin (2 * pi * ((m + 1 : ℕ) : ℝ) * y) / (((m + 1 : ℕ) : ℝ) ^ 3)) - vstick.B_poly 3 y) := by ring
+        have hdiff : (1 / 3) * (∑ m < M, (3 / (2 * pi ^ 3)) * sin (2 * pi * ((m + 1 : ℕ) : ℝ) * y) / (((m + 1 : ℕ) : ℝ)³)) - vstick.B_poly 3 y / 3 =
+            (1 / 3) * ((∑ m < M, (3 / (2 * pi ^ 3)) * sin (2 * pi * ((m + 1 : ℕ) : ℝ) * y) / (((m + 1 : ℕ) : ℝ)³)) - vstick.B_poly 3 y) := by ring
         rw [hdiff, abs_mul.real, abs_of_pos.real (1 / 3) (by linarith)]
         linarith [hN M hM]
       have hJ_val : J = vstick.B_poly 3 y / 3 := tends_to.unique _ J _ hJ_lim hJ_lim2
@@ -2863,7 +2863,7 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
   have hgen : ∀ d : ℕ, ∀ x : ℝ,
       (m : ℝ) ^ d * (∑ j < m, vstick.B_poly (d + 1) ((x + (j : ℝ)) / (m : ℝ))) = vstick.B_poly (d + 1) x
     intro d; induction d with x n ih x
-    · have h0 : (m : ℝ) ^ 0 = 1 := by rw [pow_zero.real]
+    · have h0 : (m : ℝ)⁰ = 1 := by rw [pow_zero.real]
       have h01 : 0 + 1 = 1 := by omega
       rw [h0, h01, vstick.B_poly_one]
       have hsum : (∑ j < m, vstick.B_poly 1 ((x + (j : ℝ)) / (m : ℝ))) = x - 1 / 2
@@ -3061,11 +3061,11 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
   have hmod_pow : ∀ r : ℕ, vstick.neg_I_pow r = vstick.neg_I_pow (r % 4)
     intro r
     have hdiv : r = 4 * (r / 4) + (r % 4) := (div_add_mod.nat r 4).symm
-    have hgen : ∀ q : ℕ, vstick.neg_I_pow (4 * q + r % 4) = vstick.neg_I_pow (r % 4)
+    have hgen : ∀ q : ℕ, vstick.neg_I_pow (4q + r % 4) = vstick.neg_I_pow (r % 4)
       intro q; induction q with s ihs
       · have h0 : 4 * 0 + r % 4 = r % 4 := by omega
         rw [h0]
-      · have hs : 4 * (s + 1) + r % 4 = (4 * s + r % 4) + 4 := by omega
+      · have hs : 4 * (s + 1) + r % 4 = (4s + r % 4) + 4 := by omega
         rw [succ_eq_add_one.nat, hs, hpow4, ihs]
     have h := hgen (r / 4); rw [← hdiv] at h; exact h
   rw [hmod_pow k]
@@ -3404,7 +3404,7 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
         rw [heq]; ring
     rw [hsplit (M - 1)]
     have htail_ge : -(3 / 4 : ℝ) ≤ ∑ j < M - 1, complex.re (complex.mul (complex.conj (chi.val (j + 2))) (complex.of_real (1 / (((j + 2 : ℕ) : ℝ) ^ k))))
-      have hterm_ge : ∀ j < M - 1, -(1 / (((j + 2 : ℕ) : ℝ) ^ 2)) ≤
+      have hterm_ge : ∀ j < M - 1, -(1 / (((j + 2 : ℕ) : ℝ)²)) ≤
           complex.re (complex.mul (complex.conj (chi.val (j + 2))) (complex.of_real (1 / (((j + 2 : ℕ) : ℝ) ^ k))))
         intro j _
         have hre_eq : complex.re (complex.mul (complex.conj (chi.val (j + 2))) (complex.of_real (1 / (((j + 2 : ℕ) : ℝ) ^ k)))) =
@@ -3419,11 +3419,11 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
         have hk_le := vstick.inv_pow_le_inv_sq k (j + 2) hk (by omega)
         have hinv_nn : 0 ≤ 1 / (((j + 2 : ℕ) : ℝ) ^ k) := div_nonneg.real 1 _ (by linarith) (by linarith [pow_pos.real ((j + 2 : ℕ) : ℝ) k ((cast_pos.real (j + 2)).mpr (by omega))])
         nlinarith
-      have hsum_le := sum_le.real (fun j => -(1 / (((j + 2 : ℕ) : ℝ) ^ 2)))
+      have hsum_le := sum_le.real (fun j => -(1 / (((j + 2 : ℕ) : ℝ)²)))
         (fun j => complex.re (complex.mul (complex.conj (chi.val (j + 2))) (complex.of_real (1 / (((j + 2 : ℕ) : ℝ) ^ k))))) (M - 1) hterm_ge
-      have hneg : (∑ j < M - 1, -(1 / (((j + 2 : ℕ) : ℝ) ^ 2))) = -(∑ j < M - 1, 1 / (((j + 2 : ℕ) : ℝ) ^ 2))
-        have h2 := sum_const_mul.real (-1) (fun j => 1 / (((j + 2 : ℕ) : ℝ) ^ 2)) (M - 1)
-        have h3 : (fun j => (-1 : ℝ) * (1 / (((j + 2 : ℕ) : ℝ) ^ 2))) = (fun j => -(1 / (((j + 2 : ℕ) : ℝ) ^ 2))) := by funext j; ring
+      have hneg : (∑ j < M - 1, -(1 / (((j + 2 : ℕ) : ℝ)²))) = -(∑ j < M - 1, 1 / (((j + 2 : ℕ) : ℝ)²))
+        have h2 := sum_const_mul.real (-1) (fun j => 1 / (((j + 2 : ℕ) : ℝ)²)) (M - 1)
+        have h3 : (fun j => (-1 : ℝ) * (1 / (((j + 2 : ℕ) : ℝ)²))) = (fun j => -(1 / (((j + 2 : ℕ) : ℝ)²))) := by funext j; ring
         rw [h3] at h2; linarith
       rw [hneg] at hsum_le
       linarith [vstick.inv_sq_tail_le (M - 1)]
@@ -4687,7 +4687,7 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
   vstick.g_int N e ((vstick.unit_enum N j * vstick.unit_inv N (vstick.unit_enum N i)) % N)
 
 -> vstick.K_factor (N e : ℕ) : ℕ :=
-  ((1 + N) ^ e - 1) * ((1 + N) ^ (e + 1) - 1) * ((1 + 2 * N) ^ e - 1) * ((1 + 2 * N) ^ (e + 1) - 1)
+  ((1 + N) ^ e - 1) * ((1 + N) ^ (e + 1) - 1) * ((1 + 2N) ^ e - 1) * ((1 + 2N) ^ (e + 1) - 1)
 
 -> vstick.stickelberger_int (N e : ℕ) : ℕ :=
   vstick.K_factor N e * nat_of_int (|rmat.det (0 : ℤ) 1 vstick.zadd (fun x => -x) vstick.zmul (euler_totient N) (vstick.T_mat N e)|)
@@ -4883,11 +4883,11 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
     have h10 : (1 : ℝ) - 0 = 1 := by ring
     rw [h10, vstick.B_poly_shift_zero (e + 1) (by omega)] at hsym
     have hneg1 : (-1 : ℝ) ^ (e + 1) = -1
-      have hgen : ∀ r : ℕ, (-1 : ℝ) ^ (2 * r) = 1
+      have hgen : ∀ r : ℕ, (-1 : ℝ) ^ (2r) = 1
         intro r; induction r with j ih
         · have h0 : 2 * 0 = 0 := by omega
           rw [h0, pow_zero.real]
-        · have h2 : 2 * (j + 1) = (2 * j + 1) + 1 := by omega
+        · have h2 : 2 * (j + 1) = (2j + 1) + 1 := by omega
           rw [succ_eq_add_one.nat, h2, pow_succ.real, pow_succ.real, ih]; ring
       have he2 : e = 2 * (e / 2) := by omega
       rw [pow_succ.real, he2, hgen (e / 2)]; ring
@@ -4969,11 +4969,11 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
         rw [hsub_r']; field_simp
       rw [harg, vstick.B_poly_symm (e + 1)]
       have hpow_sgn : (-1 : ℝ) ^ (e + 1) = if e % 2 = 0 then -1 else 1
-        have hgen : ∀ r : ℕ, (-1 : ℝ) ^ (2 * r) = 1
+        have hgen : ∀ r : ℕ, (-1 : ℝ) ^ (2r) = 1
           intro r; induction r with j ih
           · have h0 : 2 * 0 = 0 := by omega
             rw [h0, pow_zero.real]
-          · have h2 : 2 * (j + 1) = (2 * j + 1) + 1 := by omega
+          · have h2 : 2 * (j + 1) = (2j + 1) + 1 := by omega
             rw [succ_eq_add_one.nat, h2, pow_succ.real, pow_succ.real, ih]; ring
         by_cases hev : e % 2 = 0
         · rw [if_pos hev]
@@ -5334,8 +5334,8 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
     nlinarith
   have h1 : 1 ≤ (1 + N) ^ e - 1 := by have := hpow_ge2 (1 + N) e (by omega) he; omega
   have h2 : 1 ≤ (1 + N) ^ (e + 1) - 1 := by have := hpow_ge2 (1 + N) (e + 1) (by omega) (by omega); omega
-  have h3 : 1 ≤ (1 + 2 * N) ^ e - 1 := by have := hpow_ge2 (1 + 2 * N) e (by omega) he; omega
-  have h4 : 1 ≤ (1 + 2 * N) ^ (e + 1) - 1 := by have := hpow_ge2 (1 + 2 * N) (e + 1) (by omega) (by omega); omega
+  have h3 : 1 ≤ (1 + 2N) ^ e - 1 := by have := hpow_ge2 (1 + 2N) e (by omega) he; omega
+  have h4 : 1 ≤ (1 + 2N) ^ (e + 1) - 1 := by have := hpow_ge2 (1 + 2N) (e + 1) (by omega) (by omega); omega
   have hdet_ne := vstick.T_mat_det_ne_zero N e hN he
   have hdet_pos : 1 ≤ nat_of_int (|rmat.det (0 : ℤ) 1 vstick.zadd (fun x => -x) vstick.zmul (euler_totient N) (vstick.T_mat N e)|)
     set z := rmat.det (0 : ℤ) 1 vstick.zadd (fun x => -x) vstick.zmul (euler_totient N) (vstick.T_mat N e) with hz
@@ -5346,12 +5346,12 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
     have hcast : ((nat_of_int (|z|) : ℕ) : ℤ) = |z| := int_of_nat_of_int (|z|) (abs_nonneg.int z)
     omega
   have hK1 : 1 ≤ ((1 + N) ^ e - 1) * ((1 + N) ^ (e + 1) - 1) := by nlinarith
-  have hK2 : 1 ≤ ((1 + 2 * N) ^ e - 1) * ((1 + 2 * N) ^ (e + 1) - 1) := by nlinarith
-  have hK : 1 ≤ (((1 + N) ^ e - 1) * ((1 + N) ^ (e + 1) - 1)) * ((1 + 2 * N) ^ e - 1) * ((1 + 2 * N) ^ (e + 1) - 1) := by nlinarith
+  have hK2 : 1 ≤ ((1 + 2N) ^ e - 1) * ((1 + 2N) ^ (e + 1) - 1) := by nlinarith
+  have hK : 1 ≤ (((1 + N) ^ e - 1) * ((1 + N) ^ (e + 1) - 1)) * ((1 + 2N) ^ e - 1) * ((1 + 2N) ^ (e + 1) - 1) := by nlinarith
   nlinarith
 
 + vstick.stickelberger_int_le (N e : ℕ) (hN : 1 ≤ N) (he : 1 ≤ e) :
-    vstick.stickelberger_int N e ≤ 2 ^ ((N + e + 3) ^ 6)
+    vstick.stickelberger_int N e ≤ 2 ^ ((N + e + 3)⁶)
   have hmul_le : ∀ a b c d : ℕ, a ≤ b → c ≤ d → a * c ≤ b * d
     intro a b c d hab hcd
     have h1 : a * c + (b - a) * c = b * c
@@ -5414,7 +5414,7 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
       · rw [succ_eq_add_one.nat, fact_succ]; nlinarith
     have h1 := hf_pos (e + 3); have h2 := hf_pos (e + 1); have h3 := pow_pos.nat N e (by omega)
     nlinarith
-  have hT_bd : ∀ i < euler_totient N, ∀ j < euler_totient N, |vstick.T_mat N e i j| ≤ ((4 * M : ℕ) : ℤ)
+  have hT_bd : ∀ i < euler_totient N, ∀ j < euler_totient N, |vstick.T_mat N e i j| ≤ ((4M : ℕ) : ℤ)
     intro i _ j _
     unfold vstick.T_mat vstick.g_int
     set r := ((vstick.unit_enum N j * vstick.unit_inv N (vstick.unit_enum N i)) % N) % N with hr
@@ -5467,131 +5467,131 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
     have htr2 := hz_tri (2 * vstick.b_int N e (r : ℤ)) (if r = 1 % N then (if e % 2 = 0 then 1 else -1) else 0)
     have h2b : |2 * vstick.b_int N e (r : ℤ)| = 2 * |vstick.b_int N e (r : ℤ)|
       rw [abs_mul.int]; have : |(2 : ℤ)| = 2 := by omega; rw [this]
-    have h4M : ((4 * M : ℕ) : ℤ) = 4 * (M : ℤ) := by omega
+    have h4M : ((4M : ℕ) : ℤ) = 4 * (M : ℤ) := by omega
     linarith
-  have hdet_le_z := vstick.int_det_abs_le (euler_totient N) (vstick.T_mat N e) (4 * M) hT_bd
+  have hdet_le_z := vstick.int_det_abs_le (euler_totient N) (vstick.T_mat N e) (4M) hT_bd
   have hdet_le_nat : nat_of_int (|rmat.det (0 : ℤ) 1 vstick.zadd (fun x => -x) vstick.zmul (euler_totient N) (vstick.T_mat N e)|) ≤
-      fact (euler_totient N) * (4 * M) ^ (euler_totient N)
+      fact (euler_totient N) * (4M) ^ (euler_totient N)
     exact (nat_of_int_le _ _).mpr hdet_le_z
   -- Now bound K_factor * fact(phi) * (4*M)^phi <= 2^{S^6} where S = N + e + 3 >= 5!
   set S := N + e + 3 with hS
   have hS_ge5 : 5 ≤ S := by omega
   have hphi_le : euler_totient N ≤ N := (vstick.unit_enum_spec N hN).2.1
   -- 1. 4 * M <= 2^(5 * S^2)
-  have h4M_le : 4 * M ≤ 2 ^ (5 * S ^ 2)
+  have h4M_le : 4M ≤ 2 ^ (5S²)
     have h1 : 4 ≤ 2 ^ S
-      have h4eq : 4 = 2 ^ 2 := by rw [pow_two.nat]; omega
+      have h4eq : 4 = 2² := by rw [pow_two.nat]; omega
       rw [h4eq]; exact hpow_mono_exp 2 2 S (by omega) (by omega)
-    have h2 : fact (e + 3) ≤ 2 ^ (S ^ 2)
+    have h2 : fact (e + 3) ≤ 2 ^ (S²)
       have ha : fact (e + 3) ≤ (e + 3) ^ (e + 3) := hfact_le_pow (e + 3)
       have hb : (e + 3) ^ (e + 3) ≤ S ^ S :=
         le_trans.nat (hpow_mono_base (e + 3) S (e + 3) (by omega)) (hpow_mono_exp S (e + 3) S (by omega) (by omega))
       have hc : S ^ S ≤ (2 ^ S) ^ S := hpow_mono_base S (2 ^ S) S (hle_two_pow S)
       rw [hpow_mul, ← pow_two.nat] at hc; omega
     have h3 : e + 2 ≤ 2 ^ S := le_trans.nat (by omega) (hle_two_pow S)
-    have h4 : N ^ (e + 1) ≤ 2 ^ (S ^ 2)
+    have h4 : N ^ (e + 1) ≤ 2 ^ (S²)
       have ha : N ^ (e + 1) ≤ S ^ S :=
         le_trans.nat (hpow_mono_base N S (e + 1) (by omega)) (hpow_mono_exp S (e + 1) S (by omega) (by omega))
       have hb : S ^ S ≤ (2 ^ S) ^ S := hpow_mono_base S (2 ^ S) S (hle_two_pow S)
       rw [hpow_mul, ← pow_two.nat] at hb; omega
-    have h5 : fact (e + 1) ≤ 2 ^ (S ^ 2)
+    have h5 : fact (e + 1) ≤ 2 ^ (S²)
       have ha : fact (e + 1) ≤ (e + 1) ^ (e + 1) := hfact_le_pow (e + 1)
       have hb : (e + 1) ^ (e + 1) ≤ S ^ S :=
         le_trans.nat (hpow_mono_base (e + 1) S (e + 1) (by omega)) (hpow_mono_exp S (e + 1) S (by omega) (by omega))
       have hc : S ^ S ≤ (2 ^ S) ^ S := hpow_mono_base S (2 ^ S) S (hle_two_pow S)
       rw [hpow_mul, ← pow_two.nat] at hc; omega
-    have hM_eq : 4 * M = 4 * fact (e + 3) * (e + 2) * N ^ (e + 1) * fact (e + 1)
+    have hM_eq : 4M = 4 * fact (e + 3) * (e + 2) * N ^ (e + 1) * fact (e + 1)
       rw [hM]; unfold vstick.D_const; rw [pow_succ.nat]; ring
-    have hprod_le : 4 * M ≤ 2 ^ S * 2 ^ (S ^ 2) * 2 ^ S * 2 ^ (S ^ 2) * 2 ^ (S ^ 2)
+    have hprod_le : 4M ≤ 2 ^ S * 2 ^ (S²) * 2 ^ S * 2 ^ (S²) * 2 ^ (S²)
       rw [hM_eq]
-      have p1 : 4 * fact (e + 3) ≤ 2 ^ S * 2 ^ (S ^ 2) := hmul_le _ _ _ _ h1 h2
-      have p2 : (4 * fact (e + 3)) * (e + 2) ≤ (2 ^ S * 2 ^ (S ^ 2)) * 2 ^ S := hmul_le _ _ _ _ p1 h3
-      have p3 : (4 * fact (e + 3) * (e + 2)) * N ^ (e + 1) ≤ (2 ^ S * 2 ^ (S ^ 2) * 2 ^ S) * 2 ^ (S ^ 2) := hmul_le _ _ _ _ p2 h4
+      have p1 : 4 * fact (e + 3) ≤ 2 ^ S * 2 ^ (S²) := hmul_le _ _ _ _ h1 h2
+      have p2 : (4 * fact (e + 3)) * (e + 2) ≤ (2 ^ S * 2 ^ (S²)) * 2 ^ S := hmul_le _ _ _ _ p1 h3
+      have p3 : (4 * fact (e + 3) * (e + 2)) * N ^ (e + 1) ≤ (2 ^ S * 2 ^ (S²) * 2 ^ S) * 2 ^ (S²) := hmul_le _ _ _ _ p2 h4
       exact hmul_le _ _ _ _ p3 h5
-    have hexp : 2 ^ S * 2 ^ (S ^ 2) * 2 ^ S * 2 ^ (S ^ 2) * 2 ^ (S ^ 2) = 2 ^ (S + S ^ 2 + S + S ^ 2 + S ^ 2)
+    have hexp : 2 ^ S * 2 ^ (S²) * 2 ^ S * 2 ^ (S²) * 2 ^ (S²) = 2 ^ (S + S² + S + S² + S²)
       rw [hpow_add, hpow_add, hpow_add, hpow_add]
     rw [hexp] at hprod_le
-    have hle_exp : S + S ^ 2 + S + S ^ 2 + S ^ 2 ≤ 5 * S ^ 2
+    have hle_exp : S + S² + S + S² + S² ≤ 5S²
       rw [pow_two.nat]; nlinarith
     exact le_trans.nat hprod_le (hpow_mono_exp 2 _ _ (by omega) hle_exp)
   -- 2. (4 * M)^phi <= 2^(5 * S^3)
-  have h4M_pow : (4 * M) ^ (euler_totient N) ≤ 2 ^ (5 * S ^ 3)
-    have ha : (4 * M) ^ (euler_totient N) ≤ (2 ^ (5 * S ^ 2)) ^ (euler_totient N) := hpow_mono_base _ _ _ h4M_le
+  have h4M_pow : (4M) ^ (euler_totient N) ≤ 2 ^ (5S³)
+    have ha : (4M) ^ (euler_totient N) ≤ (2 ^ (5S²)) ^ (euler_totient N) := hpow_mono_base _ _ _ h4M_le
     rw [hpow_mul] at ha
-    have hexp : 5 * S ^ 2 * euler_totient N ≤ 5 * S ^ 3
+    have hexp : 5S² * euler_totient N ≤ 5S³
       have h3eq : (3 : ℕ) = 2 + 1 := by omega
-      have h3 : S ^ 3 = S ^ 2 * S := by rw [h3eq, pow_succ.nat]
-      have hm := hmul_le (5 * S ^ 2) (5 * S ^ 2) (euler_totient N) S (by omega) (by omega)
-      have heq : 5 * S ^ 2 * S = 5 * (S ^ 2 * S) := by ring
+      have h3 : S³ = S² * S := by rw [h3eq, pow_succ.nat]
+      have hm := hmul_le (5S²) (5S²) (euler_totient N) S (by omega) (by omega)
+      have heq : 5S² * S = 5 * (S² * S) := by ring
       rw [h3, ← heq]; exact hm
     exact le_trans.nat ha (hpow_mono_exp 2 _ _ (by omega) hexp)
   -- 3. fact(phi) <= 2^(S^2)
-  have hfact_phi : fact (euler_totient N) ≤ 2 ^ (S ^ 2)
+  have hfact_phi : fact (euler_totient N) ≤ 2 ^ (S²)
     have ha : fact (euler_totient N) ≤ (euler_totient N) ^ (euler_totient N) := hfact_le_pow (euler_totient N)
     have hb1 : (euler_totient N) ^ (euler_totient N) ≤ S ^ (euler_totient N) := hpow_mono_base (euler_totient N) S (euler_totient N) (by omega)
     have hb2 : S ^ (euler_totient N) ≤ S ^ S := hpow_mono_exp S (euler_totient N) S (by omega) (by omega)
     have hc : S ^ S ≤ (2 ^ S) ^ S := hpow_mono_base S (2 ^ S) S (hle_two_pow S)
     rw [hpow_mul, ← pow_two.nat] at hc; omega
   -- 4. K_factor <= 2^(8 * S^2)
-  have hK_le : vstick.K_factor N e ≤ 2 ^ (8 * S ^ 2)
+  have hK_le : vstick.K_factor N e ≤ 2 ^ (8S²)
     unfold vstick.K_factor
-    have h12 : 1 + 2 * N ≤ 2 ^ (2 * S) := le_trans.nat (by omega) (hle_two_pow (2 * S))
-    have h2S_pos : 1 ≤ 2 ^ (2 * S) := by have := pow_pos.nat 2 (2 * S) (by omega); omega
-    have h1 : (1 + N) ^ e - 1 ≤ (2 ^ (2 * S)) ^ S
+    have h12 : 1 + 2N ≤ 2 ^ (2S) := le_trans.nat (by omega) (hle_two_pow (2S))
+    have h2S_pos : 1 ≤ 2 ^ (2S) := by have := pow_pos.nat 2 (2S) (by omega); omega
+    have h1 : (1 + N) ^ e - 1 ≤ (2 ^ (2S)) ^ S
       have s0 : (1 + N) ^ e - 1 ≤ (1 + N) ^ e := by omega
-      have s1 := hpow_mono_base (1 + N) (1 + 2 * N) e (by omega)
-      have s2 := hpow_mono_base (1 + 2 * N) (2 ^ (2 * S)) e h12
-      have s3 := hpow_mono_exp (2 ^ (2 * S)) e S h2S_pos (by omega)
+      have s1 := hpow_mono_base (1 + N) (1 + 2N) e (by omega)
+      have s2 := hpow_mono_base (1 + 2N) (2 ^ (2S)) e h12
+      have s3 := hpow_mono_exp (2 ^ (2S)) e S h2S_pos (by omega)
       omega
-    have h2 : (1 + N) ^ (e + 1) - 1 ≤ (2 ^ (2 * S)) ^ S
+    have h2 : (1 + N) ^ (e + 1) - 1 ≤ (2 ^ (2S)) ^ S
       have s0 : (1 + N) ^ (e + 1) - 1 ≤ (1 + N) ^ (e + 1) := by omega
-      have s1 := hpow_mono_base (1 + N) (1 + 2 * N) (e + 1) (by omega)
-      have s2 := hpow_mono_base (1 + 2 * N) (2 ^ (2 * S)) (e + 1) h12
-      have s3 := hpow_mono_exp (2 ^ (2 * S)) (e + 1) S h2S_pos (by omega)
+      have s1 := hpow_mono_base (1 + N) (1 + 2N) (e + 1) (by omega)
+      have s2 := hpow_mono_base (1 + 2N) (2 ^ (2S)) (e + 1) h12
+      have s3 := hpow_mono_exp (2 ^ (2S)) (e + 1) S h2S_pos (by omega)
       omega
-    have h3 : (1 + 2 * N) ^ e - 1 ≤ (2 ^ (2 * S)) ^ S
-      have s0 : (1 + 2 * N) ^ e - 1 ≤ (1 + 2 * N) ^ e := by omega
-      have s2 := hpow_mono_base (1 + 2 * N) (2 ^ (2 * S)) e h12
-      have s3 := hpow_mono_exp (2 ^ (2 * S)) e S h2S_pos (by omega)
+    have h3 : (1 + 2N) ^ e - 1 ≤ (2 ^ (2S)) ^ S
+      have s0 : (1 + 2N) ^ e - 1 ≤ (1 + 2N) ^ e := by omega
+      have s2 := hpow_mono_base (1 + 2N) (2 ^ (2S)) e h12
+      have s3 := hpow_mono_exp (2 ^ (2S)) e S h2S_pos (by omega)
       omega
-    have h4 : (1 + 2 * N) ^ (e + 1) - 1 ≤ (2 ^ (2 * S)) ^ S
-      have s0 : (1 + 2 * N) ^ (e + 1) - 1 ≤ (1 + 2 * N) ^ (e + 1) := by omega
-      have s2 := hpow_mono_base (1 + 2 * N) (2 ^ (2 * S)) (e + 1) h12
-      have s3 := hpow_mono_exp (2 ^ (2 * S)) (e + 1) S h2S_pos (by omega)
+    have h4 : (1 + 2N) ^ (e + 1) - 1 ≤ (2 ^ (2S)) ^ S
+      have s0 : (1 + 2N) ^ (e + 1) - 1 ≤ (1 + 2N) ^ (e + 1) := by omega
+      have s2 := hpow_mono_base (1 + 2N) (2 ^ (2S)) (e + 1) h12
+      have s3 := hpow_mono_exp (2 ^ (2S)) (e + 1) S h2S_pos (by omega)
       omega
-    have hB : (2 ^ (2 * S)) ^ S = 2 ^ (2 * S ^ 2)
+    have hB : (2 ^ (2S)) ^ S = 2 ^ (2S²)
       rw [hpow_mul]; congr 1; rw [pow_two.nat]; ring
     rw [hB] at h1 h2 h3 h4
-    have p1 : ((1 + N) ^ e - 1) * ((1 + N) ^ (e + 1) - 1) ≤ 2 ^ (2 * S ^ 2) * 2 ^ (2 * S ^ 2) := hmul_le _ _ _ _ h1 h2
-    have p2 : (((1 + N) ^ e - 1) * ((1 + N) ^ (e + 1) - 1)) * ((1 + 2 * N) ^ e - 1) ≤ (2 ^ (2 * S ^ 2) * 2 ^ (2 * S ^ 2)) * 2 ^ (2 * S ^ 2) := hmul_le _ _ _ _ p1 h3
-    have p3 : (((1 + N) ^ e - 1) * ((1 + N) ^ (e + 1) - 1) * ((1 + 2 * N) ^ e - 1)) * ((1 + 2 * N) ^ (e + 1) - 1) ≤
-        (2 ^ (2 * S ^ 2) * 2 ^ (2 * S ^ 2) * 2 ^ (2 * S ^ 2)) * 2 ^ (2 * S ^ 2) := hmul_le _ _ _ _ p2 h4
-    have h8 : 2 ^ (2 * S ^ 2) * 2 ^ (2 * S ^ 2) * 2 ^ (2 * S ^ 2) * 2 ^ (2 * S ^ 2) = 2 ^ (8 * S ^ 2)
+    have p1 : ((1 + N) ^ e - 1) * ((1 + N) ^ (e + 1) - 1) ≤ 2 ^ (2S²) * 2 ^ (2S²) := hmul_le _ _ _ _ h1 h2
+    have p2 : (((1 + N) ^ e - 1) * ((1 + N) ^ (e + 1) - 1)) * ((1 + 2N) ^ e - 1) ≤ (2 ^ (2S²) * 2 ^ (2S²)) * 2 ^ (2S²) := hmul_le _ _ _ _ p1 h3
+    have p3 : (((1 + N) ^ e - 1) * ((1 + N) ^ (e + 1) - 1) * ((1 + 2N) ^ e - 1)) * ((1 + 2N) ^ (e + 1) - 1) ≤
+        (2 ^ (2S²) * 2 ^ (2S²) * 2 ^ (2S²)) * 2 ^ (2S²) := hmul_le _ _ _ _ p2 h4
+    have h8 : 2 ^ (2S²) * 2 ^ (2S²) * 2 ^ (2S²) * 2 ^ (2S²) = 2 ^ (8S²)
       rw [← hpow_add, ← hpow_add, ← hpow_add]; congr 1; ring
     rw [← h8]; exact p3
   -- 5. Multiply all three: 8 * S^2 + S^2 + 5 * S^3 <= S^6 (since S >= 5)!
   unfold vstick.stickelberger_int
-  have h1 : fact (euler_totient N) * (4 * M) ^ (euler_totient N) ≤ 2 ^ (S ^ 2) * 2 ^ (5 * S ^ 3) := hmul_le _ _ _ _ hfact_phi h4M_pow
+  have h1 : fact (euler_totient N) * (4M) ^ (euler_totient N) ≤ 2 ^ (S²) * 2 ^ (5S³) := hmul_le _ _ _ _ hfact_phi h4M_pow
   have h2 : vstick.K_factor N e * nat_of_int (|rmat.det (0 : ℤ) 1 vstick.zadd (fun x => -x) vstick.zmul (euler_totient N) (vstick.T_mat N e)|) ≤
-      2 ^ (8 * S ^ 2) * (2 ^ (S ^ 2) * 2 ^ (5 * S ^ 3))
-    have hdet2 : nat_of_int (|rmat.det (0 : ℤ) 1 vstick.zadd (fun x => -x) vstick.zmul (euler_totient N) (vstick.T_mat N e)|) ≤ 2 ^ (S ^ 2) * 2 ^ (5 * S ^ 3) := le_trans.nat hdet_le_nat h1
+      2 ^ (8S²) * (2 ^ (S²) * 2 ^ (5S³))
+    have hdet2 : nat_of_int (|rmat.det (0 : ℤ) 1 vstick.zadd (fun x => -x) vstick.zmul (euler_totient N) (vstick.T_mat N e)|) ≤ 2 ^ (S²) * 2 ^ (5S³) := le_trans.nat hdet_le_nat h1
     exact hmul_le _ _ _ _ hK_le hdet2
-  have hcomb : 2 ^ (8 * S ^ 2) * (2 ^ (S ^ 2) * 2 ^ (5 * S ^ 3)) = 2 ^ (8 * S ^ 2 + (S ^ 2 + 5 * S ^ 3))
+  have hcomb : 2 ^ (8S²) * (2 ^ (S²) * 2 ^ (5S³)) = 2 ^ (8S² + (S² + 5S³))
     rw [hpow_add, hpow_add]
   rw [hcomb] at h2
-  have hexp_le : 8 * S ^ 2 + (S ^ 2 + 5 * S ^ 3) ≤ S ^ 6
+  have hexp_le : 8S² + (S² + 5S³) ≤ S⁶
     have h3eq : (3 : ℕ) = 2 + 1 := by omega
     have h6eq : (6 : ℕ) = 3 + 3 := by omega
-    have hS3 : S ^ 3 = S ^ 2 * S := by rw [h3eq, pow_succ.nat]
-    have hS6 : S ^ 6 = S ^ 3 * S ^ 3 := by rw [h6eq, hpow_add]
-    have hS2 : 25 ≤ S ^ 2 := by rw [pow_two.nat]; exact hmul_le 5 S 5 S hS_ge5 hS_ge5
-    have hS3_ge : 125 ≤ S ^ 3 := by rw [hS3]; exact hmul_le 25 (S ^ 2) 5 S hS2 hS_ge5
-    have h1 : 9 * S ^ 2 ≤ 2 * S ^ 3
+    have hS3 : S³ = S² * S := by rw [h3eq, pow_succ.nat]
+    have hS6 : S⁶ = S³ * S³ := by rw [h6eq, hpow_add]
+    have hS2 : 25 ≤ S² := by rw [pow_two.nat]; exact hmul_le 5 S 5 S hS_ge5 hS_ge5
+    have hS3_ge : 125 ≤ S³ := by rw [hS3]; exact hmul_le 25 (S²) 5 S hS2 hS_ge5
+    have h1 : 9S² ≤ 2S³
       rw [hS3]
-      have hm := hmul_le 9 (2 * S) (S ^ 2) (S ^ 2) (by omega) (by omega)
-      have heq : 2 * S * S ^ 2 = 2 * (S ^ 2 * S) := by ring
+      have hm := hmul_le 9 (2S) (S²) (S²) (by omega) (by omega)
+      have heq : 2S * S² = 2 * (S² * S) := by ring
       rw [← heq]; exact hm
-    have h2 : 7 * S ^ 3 ≤ S ^ 3 * S ^ 3 := hmul_le 7 (S ^ 3) (S ^ 3) (S ^ 3) (by omega) (by omega)
+    have h2 : 7S³ ≤ S³ * S³ := hmul_le 7 (S³) (S³) (S³) (by omega) (by omega)
     rw [hS6]; omega
   exact le_trans.nat h2 (hpow_mono_exp 2 _ _ (by omega) hexp_le)
 
@@ -5630,12 +5630,12 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
     · exfalso; exact hl.2 r (by have := hr.1; nlinarith) hr.1 hrl
   by_cases hdvd1 : l ∣ (1 + N)
   · -- l | (1 + N) => choose c = 1 + 2 * N (coprime to l since l | (1+N) and l | (1+2N) => l | N => l | 1!)
-    refine ⟨1 + 2 * N, ?_, ?_, ?_⟩
-    · have h1 : 1 + 2 * N = 1 + N * 2 := by ring
+    refine ⟨1 + 2N, ?_, ?_, ?_⟩
+    · have h1 : 1 + 2N = 1 + N * 2 := by ring
       rw [h1]; exact add_mul_mod.nat 1 2 N
     · apply hprime_unit
       intro hdvd2
-      have hsum : 1 + 2 * N = (1 + N) + N := by ring
+      have hsum : 1 + 2N = (1 + N) + N := by ring
       rw [hsum] at hdvd2
       have hlN : l ∣ N := hdvd_sub_of_add (1 + N) N hdvd1 hdvd2
       have hcomm : 1 + N = N + 1 := by ring
@@ -5644,8 +5644,8 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
       unfold dvd at hl1
       rw [(div_mod_of_lt.nat 1 l (by have := hl.1; omega)).2] at hl1; omega
     · unfold vstick.stickelberger_int vstick.K_factor dvd
-      set a := ((1 + 2 * N) ^ e - 1) * ((1 + 2 * N) ^ (e + 1) - 1) with ha
-      have hre : ((1 + N) ^ e - 1) * ((1 + N) ^ (e + 1) - 1) * ((1 + 2 * N) ^ e - 1) * ((1 + 2 * N) ^ (e + 1) - 1) *
+      set a := ((1 + 2N) ^ e - 1) * ((1 + 2N) ^ (e + 1) - 1) with ha
+      have hre : ((1 + N) ^ e - 1) * ((1 + N) ^ (e + 1) - 1) * ((1 + 2N) ^ e - 1) * ((1 + 2N) ^ (e + 1) - 1) *
           nat_of_int (|rmat.det (0 : ℤ) 1 vstick.zadd (fun x => -x) vstick.zmul (euler_totient N) (vstick.T_mat N e)|) =
           a * (((1 + N) ^ e - 1) * ((1 + N) ^ (e + 1) - 1) *
           nat_of_int (|rmat.det (0 : ℤ) 1 vstick.zadd (fun x => -x) vstick.zmul (euler_totient N) (vstick.T_mat N e)|)) := by rw [ha]; ring
@@ -5656,9 +5656,9 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
       rw [h1]; exact add_mul_mod.nat 1 1 N
     · unfold vstick.stickelberger_int vstick.K_factor dvd
       set a := ((1 + N) ^ e - 1) * ((1 + N) ^ (e + 1) - 1) with ha
-      have hre : a * ((1 + 2 * N) ^ e - 1) * ((1 + 2 * N) ^ (e + 1) - 1) *
+      have hre : a * ((1 + 2N) ^ e - 1) * ((1 + 2N) ^ (e + 1) - 1) *
           nat_of_int (|rmat.det (0 : ℤ) 1 vstick.zadd (fun x => -x) vstick.zmul (euler_totient N) (vstick.T_mat N e)|) =
-          a * (((1 + 2 * N) ^ e - 1) * ((1 + 2 * N) ^ (e + 1) - 1) *
+          a * (((1 + 2N) ^ e - 1) * ((1 + 2N) ^ (e + 1) - 1) *
           nat_of_int (|rmat.det (0 : ℤ) 1 vstick.zadd (fun x => -x) vstick.zmul (euler_totient N) (vstick.T_mat N e)|)) := by ring
       rw [hre]; exact mul_mod_right.nat a _
 
@@ -6294,7 +6294,7 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
 
 + vstick.exists_isStickelbergerBound (N e : ℕ) (hN : 1 ≤ N) (he : 1 ≤ e)
     (O : α → Prop) (o0 o1 : α) (oadd : α → α → α) (oneg : α → α) (omul : α → α → α) :
-    ∃ X : ℕ, 1 ≤ X ∧ X ≤ 2 ^ ((N + e + 3) ^ 6) ∧
+    ∃ X : ℕ, 1 ≤ X ∧ X ≤ 2 ^ ((N + e + 3)⁶) ∧
       vstick.IsStickelbergerBound N e X O o0 o1 oadd oneg omul
   exact ⟨vstick.stickelberger_int N e,
     vstick.stickelberger_int_pos N e hN he,

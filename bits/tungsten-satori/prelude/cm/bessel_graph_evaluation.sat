@@ -21,20 +21,20 @@ import cm.truncated_matrix_products
 
 + bframe.pair.evaluate (d k : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (a : ℕ) (N : ℝ) (p : ℂ)
     (U S : ℕ → ℕ → ℂ) (B β : ℝ) (gap : ℕ) (h : bframe.member d k N S) :
-    let Q := bframe.pair d k s l a N p U B β gap in let x := chsp.trunc (d+(2*k+2)) S in
-    bframe.coefficient (d+(2*k+2)) s l (cmat.block_diag d cmat.id U) (cmat.mul (d+(2*k+2)) S cmat.id)=Q.psi (Q.j x) ∧
+    let Q := bframe.pair d k s l a N p U B β gap in let x := chsp.trunc (d+(2k+2)) S in
+    bframe.coefficient (d+(2k+2)) s l (cmat.block_diag d cmat.id U) (cmat.mul (d+(2k+2)) S cmat.id)=Q.psi (Q.j x) ∧
     Q.j2 x d d=S d d ∧ Q.phase x=bframe.phase d k p S
   have t := bframe.read.trunc d k N S h
-  have e : ∀ X, bframe.first d k N U X=cmat.in_basis (d+(2*k+2)) (cmat.block_diag d cmat.id U) (bframe.read d k N X)
+  have e : ∀ X, bframe.first d k N U X=cmat.in_basis (d+(2k+2)) (cmat.block_diag d cmat.id U) (bframe.read d k N X)
     intro X; unfold bframe.first; trivial
   have j : (bframe.pair d k s l a N p U B β gap).j=bframe.first d k N U := by rfl
   have y : (bframe.pair d k s l a N p U B β gap).j2=bframe.read d k N := by rfl
   have v : (bframe.pair d k s l a N p U B β gap).phase=bframe.character d k N p := by rfl
-  have r : (bframe.pair d k s l a N p U B β gap).psi=dsnear.psi (d+(2*k+2)) s l := by rfl
+  have r : (bframe.pair d k s l a N p U B β gap).psi=dsnear.psi (d+(2k+2)) s l := by rfl
   rw [j,y,v,r]
   constructor
   · rw [bframe.coefficient.id,e,t]; unfold bframe.coefficient; trivial
   constructor
-  · rw [t]; have z := chsp.trunc.eq (d+(2*k+2)) S; exact z d (by omega) d (by omega)
+  · rw [t]; have z := chsp.trunc.eq (d+(2k+2)) S; exact z d (by omega) d (by omega)
   unfold bframe.character; rw [t]; unfold bframe.phase
-  rw [fprec.adjacent.trunc (d+(2*k+2)) (d+1) k S (by omega)]
+  rw [fprec.adjacent.trunc (d+(2k+2)) (d+1) k S (by omega)]

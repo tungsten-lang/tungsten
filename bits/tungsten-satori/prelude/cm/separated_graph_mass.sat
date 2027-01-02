@@ -33,8 +33,8 @@ import cm.largest_window_rules
     S.mean (fun x => P.majorant (j x))≤2*16^(8*P.N)*1
   obtain ⟨m,n,F,G,v,e⟩ := u; rw [e]
   have w := LaplacePair.extent.bounds P b t
-  have r : 0<200*(P.extent t)^5 := by linarith [one_le_pow.real (P.extent t) 5 (by linarith [w.1])]
-  have tr := LaplacePair.geometry.translations P l l2 C j move h g cl (200*(P.extent t)^5)
+  have r : 0<200*(P.extent t)⁵ := by linarith [one_le_pow.real (P.extent t) 5 (by linarith [w.1])]
+  have tr := LaplacePair.geometry.translations P l l2 C j move h g cl (200*(P.extent t)⁵)
   constructor
   · have sub : ∀ y, C y → P.patch j P.inner_scale y → P.window j (P.extent t) y
       intro y c p
@@ -42,9 +42,9 @@ import cm.largest_window_rules
       exact LaplacePair.geometry.in_window P l l2 C j move h g (P.extent t) w.1 y c (LaplacePair.patch.base P j avg.dim b y p)
     have near := LaplacePair.geometry.inner P l l2 C j move h g b _ r w.2.2
     have pack := LaplacePair.geometry.inner_pack P l l2 C j move h g b
-    exact packing.windows.lower C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)^5)) m n F G v move tr (P.patch j P.inner_scale) (fun x => P.small l l2 (j x)) sub near P.beta P.N (by linarith) pack
+    exact packing.windows.lower C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)⁵)) m n F G v move tr (P.patch j P.inner_scale) (fun x => P.small l l2 (j x)) sub near P.beta P.N (by linarith) pack
   have a := LaplacePair.geometry.shells P l l2 C j move h g
-  exact packing.windows.upper C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)^5)) m n F G v move tr (P.layers j).level (fun x => P.decay (j x)) P.N pos a.1 a.2
+  exact packing.windows.upper C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)⁵)) m n F G v move tr (P.layers j).level (fun x => P.decay (j x)) P.N pos a.1 a.2
 + BesselGraphSum.small_mass.of_separated (G : BesselGraphSum) (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : (ℕ → ℕ → ℂ) → Prop) (j : (ℕ → ℕ → ℂ) → α) (move : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ))
     (h : P.factors l l2) (g : P.geometry l l2 C j move)
     (b : 2400≤P.beta) (pos : 1≤P.N) (cl : ∀ x y, C x → C y → C (move x y))

@@ -9,12 +9,12 @@ import cm.graded_chart_discriminant
     (iu : fgl.isometry E n G P) (iv : fgl.isometry E n G Q)
     (mem : ∀ i<n, ∀ j<m, E (Y i j)) :
     ccm_norm r J φ (cmat.det m (cuwa.isometry_difference n G P Q Y Y))≤
-      ((2:ℝ)^m)^(2*f)*ccm_norm r J φ (cmat.det m (cmat.cross_gram n G Y Y))
+      ((2:ℝ)^m)^(2f)*ccm_norm r J φ (cmat.det m (cmat.cross_gram n G Y Y))
   have a := cuwa.paired_columns.mul E lat.nf.1 n m G P Y iu mem
   have d := cuwa.paired_columns.mul E lat.nf.1 n m G Q Y iv mem
   have h := cuwa.difference_gram.norm_bound E r J φ lat.cm n m G (cmat.mul n P Y) Y (cmat.mul n Q Y) Y p a d
   rw [←lat.count] at h
-  have pos := pow_nonneg.real ((2:ℝ)^m) (2*f) (pow_nonneg.real 2 m (by linarith))
+  have pos := pow_nonneg.real ((2:ℝ)^m) (2f) (pow_nonneg.real 2 m (by linarith))
   have nn := mul_nonneg.real _ _ pos (ccm_norm.nonneg r J φ (cmat.det m (cmat.cross_gram n G Y Y)))
   unfold cuwa.isometry_difference
   exact le_of_mul_self_le_mul_self.real _ _ nn h
@@ -27,7 +27,7 @@ import cm.graded_chart_discriminant
     let G := cuwa.middle_metric b (complex.of_real (N:ℝ)) in
     let h := ccm_norm r J φ (cmat.det m (cmat.cross_gram (b+1) G Y Y)) in
     ccm_norm r J φ (cmat.det m (cuwa.chart_difference b (complex.of_real (N:ℝ)) U F Y Y)) ≤
-      ((2:ℝ)^m)^(2*f)*h
+      ((2:ℝ)^m)^(2f)*h
   have p : ∀ i<r, J i → cmat.is_psd (b+1) (cmat.map (φ i) (cuwa.middle_metric b (complex.of_real (N:ℝ))))
     intro i hi hit; exact cuwa.middle_metric.embedded b N (φ i) (lat.cm.aut i hi hit)
   have iu := fgl.isometry.inv E lat.nf.1 (b+1) _ U u

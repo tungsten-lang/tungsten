@@ -53,7 +53,7 @@ import rh.separated_sheet_windows
     ladder.length 5 s n=s*ladder.length 5 1 n
   have a := darboux.integral_agrees;unfold darboux.agrees at a
   unfold ladder.length
-  rw [a _ _ _ _ (ladder.stack.mass 5 s (10*s) n p (by linarith) (by linarith)),
+  rw [a _ _ _ _ (ladder.stack.mass 5 s (10s) n p (by linarith) (by linarith)),
     a _ _ _ _ (ladder.stack.mass 5 1 10 n (by linarith) (by linarith) (by linarith))]
   ring
 

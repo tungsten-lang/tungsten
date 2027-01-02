@@ -10,8 +10,8 @@ import rh.section_frobenius_substitution
   ∀ y, P.X.finite y → ∀ e : ℝ, 0<e →
     ∃ T : SectionRanks β, ∃ q p U, 0<q ∧ cz.substitute S T B c q p ∧ cz.test T U ∧
       ((q:ℝ)*c)^2*(cz.contacts P S.n s X y-e)≤U (cz.contact T) ∧
-      U T.quot≤((q:ℝ)*c)^2*(P.X.deg y+e) ∧
-      U (cz.pulled S T q p A)≤((q:ℝ)*c)^2*(P.B.inner w y+e)
+      U T.quot≤((q:ℝ)*c)²*(P.X.deg y+e) ∧
+      U (cz.pulled S T q p A)≤((q:ℝ)*c)²*(P.B.inner w y+e)
 
 + cz.dual (S : SectionRanks β) (h : cz.system S) (P : UnitPencil α δ)
     (s : ℕ → ℕ) (X : ℕ → α) (B : ℕ → ℝ → ℝ) (c : ℝ) (l : 0<c) (w : δ)

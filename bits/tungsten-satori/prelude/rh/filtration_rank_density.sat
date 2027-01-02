@@ -13,7 +13,7 @@ import rh.filtration_step_rounding
 
 + az.dense (K : ResidueCone α) (h : tx.space K) (H : α → ℝ → σ → Prop)
     (a : α) (B : ℝ) (S : ℝ → α → α) (s : az.translate K H a B S)
-    (U : α → Prop) (m : az.build K H U) (c e : ℝ) (p : 0<c) (q : 0<e) (b : 1≤c*e) (x : α) :
+    (U : α → Prop) (m : az.build K H U) (c e : ℝ) (p : 0<c) (q : 0<e) (b : 1≤ce) (x : α) :
     ∃ y, az.grid H U c y ∧ K.dist x y≤(1+B)*e
   obtain ⟨z,l,d⟩ := m.1 x e q
   have f := az.rounding c e p b

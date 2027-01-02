@@ -4,7 +4,7 @@
 import dyadic.exact_map
 
 -> dface.term (B a b c t : ℕ) (x y : ℝ) : Prop :=
-  (a+b+c < 3*t → y = 0) ∧ (a+b+c = 3*t → x = y) ∧
+  (a+b+c < 3t → y = 0) ∧ (a+b+c = 3t → x = y) ∧
   (x ≠ 0 → a = t ∧ b = t ∧ c = t ∧ t ≤ B)
 
 + dface.zero (B a b c t : ℕ) : dface.term B a b c t 0 0
@@ -14,17 +14,17 @@ import dyadic.exact_map
     (r : dface.term B a b c t x y) (s : dface.term C i j k u v w) :
     dface.term (B+C) (a+i) (b+j) (c+k) (t+u) (x*v) (y*w)
   obtain ⟨r1,r2,r3⟩ := r; obtain ⟨s1,s2,s3⟩ := s
-  have p : a+b+c < 3*t → x = 0
+  have p : a+b+c < 3t → x = 0
     intro lt; by_contra h; obtain ⟨l,m,n,o⟩ := r3 h; omega
-  have q : i+j+k < 3*u → v = 0
+  have q : i+j+k < 3u → v = 0
     intro lt; by_contra h; obtain ⟨l,m,n,o⟩ := s3 h; omega
   refine ⟨?_,?_,?_⟩
-  · intro lt; by_cases e : a+b+c < 3*t
+  · intro lt; by_cases e : a+b+c < 3t
     · rw [r1 e,zero_mul.real]
     · rw [s1 (by omega),mul_zero.real]
-  · intro eq; by_cases e : a+b+c < 3*t
+  · intro eq; by_cases e : a+b+c < 3t
     · rw [p e,r1 e,zero_mul.real,zero_mul.real]
-    · by_cases f : i+j+k < 3*u
+    · by_cases f : i+j+k < 3u
       · rw [q f,s1 f,mul_zero.real,mul_zero.real]
       · rw [r2 (by omega),s2 (by omega)]
   · intro h

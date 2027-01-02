@@ -12,7 +12,7 @@ structure dfb.Row := (a : ℝ) (b : ℝ) (c : ℝ) (weak : Prop)
 
 + dfb.at (W : ℝ) (p : dfb.Row) (x : ℝ) :
     mx.ok (dfb.project W p) x ↔ dfb.holds p x (W-x)
-  change mx.cmp p.weak ((p.a-p.b)*x^1) (p.c-p.b*W) ↔ mx.cmp p.weak (p.a*x+p.b*(W-x)) p.c
+  change mx.cmp p.weak ((p.a-p.b)*x¹) (p.c-p.b*W) ↔ mx.cmp p.weak (p.a*x+p.b*(W-x)) p.c
   rw [pow_one.real]; unfold mx.cmp
   constructor <;> intro h <;> obtain k | k := h
   · left; linarith

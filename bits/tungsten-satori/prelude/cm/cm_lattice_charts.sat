@@ -330,8 +330,8 @@ import algebra.frame_transport
     rw [e, e, complex.conj_one]
   · rw [succ_eq_add_one.nat, cpow_nat.succ_eq, cpow_nat.succ_eq, complex.conj_mul, ih]
 
-+ ccl.split_two (f : ℕ) (G : ℕ → ℂ) : csum (2 * f) G = complex.add (csum f G) (csum f (fun h => G (f + h)))
-  have two : 2 * f = f + f := by ring
++ ccl.split_two (f : ℕ) (G : ℕ → ℂ) : csum (2f) G = complex.add (csum f G) (csum f (fun h => G (f + h)))
+  have two : 2f = f + f := by ring
   rw [two, csum.split_add]
 
 -- The columns are injective in both conjugations (𝓞_E ⊗ ℝ ≅ ℂ^Φ: the Vandermonde systems at the nodes ζ^(place t) and

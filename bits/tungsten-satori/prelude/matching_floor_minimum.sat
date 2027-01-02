@@ -10,7 +10,7 @@ import dyadic.matching_minimum
 + mfl.curve : mxp.Curve mfl.cost
   have t := mxp.scale _ 5 (mxp.nat 1) (by decide)
   have u := mxp.scale _ (1/2) (mxp.add _ _ (mxp.nat 2) t) (by decide)
-  have e : mfl.cost = (fun x => 1/2*(x^2+5*x^1))
+  have e : mfl.cost = (fun x => 1/2*(x²+5x¹))
     funext x; unfold mfl.cost; ring
   rw [e]; exact u
 

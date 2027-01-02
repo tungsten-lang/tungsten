@@ -5,12 +5,12 @@ import dyadic.linear_tests
 import dyadic.last_window
 
 -> dli.edge (K u i j : ℕ) : ℝ :=
-  db.bit (i < 10*K+1 ∧ j = i+dli.X K u)*2^(i*dli.Y K u)
+  db.bit (i < 10K+1 ∧ j = i+dli.X K u)*2^(i*dli.Y K u)
 -> dli.last (K u i j : ℕ) : ℝ :=
-  db.bit (j = i+dli.X K u)*2^((26*K-i)*dli.Y K u)
+  db.bit (j = i+dli.X K u)*2^((26K-i)*dli.Y K u)
 -> dli.right (K p i j l : ℕ) : ℝ :=
-  db.bit (i+j+l+3*dli.X K p = 26*K)*2^(i*dli.c K p+j*dli.d K p)
--> dli.slot (K u i j : ℕ) : ℕ := 26*K-(6*dli.X K u+i+j)
+  db.bit (i+j+l+3*dli.X K p = 26K)*2^(i*dli.c K p+j*dli.d K p)
+-> dli.slot (K u i j : ℕ) : ℕ := 26K-(6*dli.X K u+i+j)
 -> dli.left (K : ℕ) (P : ℕ → ℝ) (u i j l : ℕ) : ℝ :=
   db.bit (l = dli.slot K u i j)*(P i*P j/2^(dli.norm K u))*2^(i*dli.a K u+j*dli.b K u)
 

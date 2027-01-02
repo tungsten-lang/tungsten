@@ -3,9 +3,9 @@
 import finite.joint_cost
 
 + fjp.budget (d : ℕ) (r c : ℝ) (l : 22 ≤ d) (p : 48 ≤ r)
-    (b : (d:ℝ)*((d:ℝ)-1) < 11*r) (t : c*(r+(d:ℝ)) ≤ (d:ℝ)*((d:ℝ)-1)) :
+    (b : (d:ℝ)*((d:ℝ)-1) < 11r) (t : c*(r+(d:ℝ)) ≤ (d:ℝ)*((d:ℝ)-1)) :
     ∃ j m : ℕ, (d:ℝ)-(j:ℝ)-2 < (d:ℝ)-c ∧ 0 < (d:ℝ)-c ∧ j ≤ m+m+1 ∧
-      3*(j+1) < d ∧ j+j+(m+1)+(2+(m+1)) < d ∧ 2*(j+j+(m+1)+2)+j+2 < 2*d
+      3*(j+1) < d ∧ j+j+(m+1)+(2+(m+1)) < d ∧ 2*(j+j+(m+1)+2)+j+2 < 2d
   have y : 22 ≤ (d:ℝ)
     have w : ((22:ℕ):ℝ) = 22 := by decide
     linarith [(cast_le.real _ _).mpr l]

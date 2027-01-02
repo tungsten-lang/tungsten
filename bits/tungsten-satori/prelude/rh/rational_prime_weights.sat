@@ -15,7 +15,7 @@ import rh.frobenius_sheet_mass
   rw [if_neg hp];constructor <;> linarith
 
 + ladder.weight.total (Q t : ℕ) (pt : 1≤(t:ℝ)) :
-    (∑ p<t+1, ladder.weight Q p)≤(t:ℝ)^2
+    (∑ p<t+1, ladder.weight Q p)≤(t:ℝ)²
   have h := sum_le.real (ladder.weight Q) (fun _ => (t:ℝ)-1) (t+1) (by intro i hi;exact (ladder.weight.bounds Q t i pt hi).2)
   rw [sum_const.real,cast_succ.real] at h;linarith
 

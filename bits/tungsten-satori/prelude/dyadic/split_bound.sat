@@ -25,7 +25,7 @@ import dyadic.split_powers
 + lrank.bound (d n m g : ℕ) (hn : 0 < n) (V : ℕ → ℕ → Prop) (plan : lam.plan d n V)
     (w : ℕ → ℝ) (pos : sbox.weights n w) (P : ℕ → Prop) (all : ∀ i < d+2, P i)
     (M : da.Form) (r : ℝ) (p : lrank.cost n V w g M r) (cmp : da.Order (d+2) (dj.diag m P) M) :
-    (m:ℝ) ≤ 4*r
+    (m:ℝ) ≤ 4r
   obtain ⟨h,N,run⟩ := cmp 1 (by decide) (2+n*m) (by omega)
   obtain ⟨k,hk,pk,t⟩ := lrank.growth n (g+h*(d+2)+n*m) m N
   obtain ⟨l,pay,a⟩ := run k hk

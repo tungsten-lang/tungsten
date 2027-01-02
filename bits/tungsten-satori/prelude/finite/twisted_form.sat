@@ -26,7 +26,7 @@ import symmetric_coordinates
   · exact b j hj i hi v
   · rw [s]; exact b i hi j hj (by omega)
 
-+ flr.strict (d : ℕ) : ∃ m a b, 2*m+d = d*d ∧
++ flr.strict (d : ℕ) : ∃ m a b, 2m+d = d*d ∧
     ∀ i < d, ∀ j < d, i < j → ∃ t < m, a t = i ∧ b t = j
   obtain ⟨m,a,b,u,v⟩ := symc.exists (d-1)
   refine ⟨m,a,fun t => b t+1,?_,?_⟩

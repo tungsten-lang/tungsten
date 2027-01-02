@@ -18,7 +18,7 @@ import algebra.tested_projection
   intro i hi j hj
   rw [schur.based.product b κ e B nz cmat.id cmat.id A h i hi j hj,v i hi j hj,cmat.mul_id_left _ _ i j hi]
 
-+ hua.eichler.trivial_head (n b k p : ℕ) (len : n=b+(2*k+1))
++ hua.eichler.trivial_head (n b k p : ℕ) (len : n=b+(2k+1))
     (H X S : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) :
     cmat.eq_on b (hua.eichler n b k p H X S) cmat.id
   intro i hi j hj; unfold hua.eichler

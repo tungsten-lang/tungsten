@@ -7135,7 +7135,7 @@ private + wcb_fock_pairing_perm_basis_eq (n : ℕ) (κ : ℕ → ℕ) (f : ℕ �
     (hq : ∀ h < q, κ' h = 0)
     (h₀ : ∀ h : ℕ, 1 ≤ h → h < n → κ₀ h = κ' h + γ h) :
     ∃ c : ℂ, czint c ∧ complex.im c = 0 ∧ 0 < complex.re c ∧
-      (∀ L : ℕ, (∑ h < n, if q ≤ h then h * κ₀ h else 0) ≤ L → complex.re c ≤ ((L : ℝ) ^ L) ^ 3) ∧
+      (∀ L : ℕ, (∑ h < n, if q ≤ h then h * κ₀ h else 0) ≤ L → complex.re c ≤ ((L : ℝ) ^ L)³) ∧
       ∃ η : ℕ → ℂ, (∀ i < schur.dim n κ₀, czint (η i)) ∧
         ∀ u : ℕ → ℕ, sernau.is_midx (n * n) u →
           complex.mul c (sernau.mvps_mul (n * n) (schur.weyl_kernel n γ (schur.perm_mat n f)) (schur.weyl_kernel n κ' cmat.id) u) =
@@ -9071,7 +9071,7 @@ private + wcb_branch_vector_ne_zero (n : ℕ) (γ κ' : ℕ → ℕ) :
       (∀ (L : ℕ), (∑ h < n, if q ≤ h then h * κ₀ h else 0) ≤ L →
         ∀ ξ : ℕ → ℂ,
           schur.weyl_norm_sq_single n κ₀ (cmat.apply (schur.dim (n + 1) κ) br ξ) ≤
-          (((L : ℝ) ^ L) ^ 3) ^ 2 * schur.weyl_norm_sq_single (n + 1) κ ξ) ∧
+          (((L : ℝ) ^ L)³) ^ 2 * schur.weyl_norm_sq_single (n + 1) κ ξ) ∧
       schur.spans_branching_maps n κ₀ κ e₀ e br
   rw [hk]
   set κs : ℕ → ℕ := fun h => γ h + κ' h with hκs_def
@@ -9461,7 +9461,7 @@ private + wcb_branch_vector_ne_zero (n : ℕ) (γ κ' : ℕ → ℕ) :
     intro v; exact schur.weyl_norm_sq_single_nonneg (n + 1) κs v
   have hnorm_bound : ∀ L : ℕ, (∑ h < n, if q ≤ h then h * κ₀ h else 0) ≤ L →
       ∀ ξ : ℕ → ℂ, schur.weyl_norm_sq_single n κ₀ (cmat.apply d_big B ξ) ≤
-        (((L : ℝ) ^ L) ^ 3) ^ 2 * schur.weyl_norm_sq_single (n + 1) κs ξ := by
+        (((L : ℝ) ^ L)³) ^ 2 * schur.weyl_norm_sq_single (n + 1) κs ξ := by
     intro L hL ξ
     set η_v : ℕ → ℂ := cmat.apply d_big B ξ with hηv_def
     set u_v : ℕ → ℂ := cmat.apply d0 C_mat η_v with huv_def
@@ -9553,11 +9553,11 @@ private + wcb_branch_vector_ne_zero (n : ℕ) (γ κ' : ℕ → ℕ) :
     have hnn_η := schur.weyl_norm_sq_single_nonneg n κ₀ η_v
     have hnn_ξ := schur.weyl_norm_sq_single_nonneg (n + 1) κs ξ
     have hc_bd := hc_le L hL
-    have hbd_sq : schur.weyl_norm_sq_single (n + 1) κs w_vec ≤ (((L : ℝ) ^ L) ^ 3) ^ 2 := by
-      have hsq2 : (((L : ℝ) ^ L) ^ 3) ^ 2 = (((L : ℝ) ^ L) ^ 3) * (((L : ℝ) ^ L) ^ 3) := by ring
+    have hbd_sq : schur.weyl_norm_sq_single (n + 1) κs w_vec ≤ (((L : ℝ) ^ L)³)² := by
+      have hsq2 : (((L : ℝ) ^ L)³)² = (((L : ℝ) ^ L)³) * (((L : ℝ) ^ L)³) := by ring
       rw [hsq2]
       have hnn_c : 0 ≤ complex.re c := by linarith
-      have hnn_L : 0 ≤ ((L : ℝ) ^ L) ^ 3 := by linarith
+      have hnn_L : 0 ≤ ((L : ℝ) ^ L)³ := by linarith
       have hmul := mul_le_mul.real _ _ _ _ hc_bd hc_bd hnn_c hnn_L
       linarith
     have hstep : schur.weyl_norm_sq_single n κ₀ η_v ≤ schur.weyl_norm_sq_single (n + 1) κs w_vec * schur.weyl_norm_sq_single (n + 1) κs ξ := by
@@ -10424,15 +10424,15 @@ private + wcb_pow_self_mono (a b : ℕ) (hab : a ≤ b) :
     have h3 := h2 a b hab; linarith
 
 private + wcb_pow6_le (x y : ℝ) (hx : 0 ≤ x) (hxy : x ≤ y) :
-    ((x ^ 3) ^ 2) ≤ ((y ^ 3) ^ 2)
+    ((x³)²) ≤ ((y³)²)
   have hy : 0 ≤ y := by linarith
   have h2 := mul_le_mul.real x y x y hxy hxy hx hy
   have h3 := mul_le_mul.real (x * x) (y * y) x y h2 hxy hx (mul_nonneg.real y y hy hy)
   have h6 := mul_le_mul.real ((x * x) * x) ((y * y) * y) ((x * x) * x) ((y * y) * y) h3 h3
     (mul_nonneg.real (x * x) x (mul_nonneg.real x x hx hx) hx)
     (mul_nonneg.real (y * y) y (mul_nonneg.real y y hy hy) hy)
-  have hr1 : ((x ^ 3) ^ 2) = ((x * x) * x) * ((x * x) * x) := by ring
-  have hr2 : ((y ^ 3) ^ 2) = ((y * y) * y) * ((y * y) * y) := by ring
+  have hr1 : ((x³)²) = ((x * x) * x) * ((x * x) * x) := by ring
+  have hr2 : ((y³)²) = ((y * y) * y) * ((y * y) * y) := by ring
   linarith
 
 private + wcb_id_is_unitary (n : ℕ) : cmat.is_unitary n cmat.id cmat.id
@@ -10475,7 +10475,7 @@ private + wcb_branching_single_with_adjoint (n q : ℕ) (γ κ' κ κ₀ : ℕ �
       (∀ a < schur.dim (n + 1) κ, ∀ b < schur.dim n κ₀, complex.conj (C_mat a b) = C_mat a b) ∧
       (∀ i < schur.dim n κ₀, ∀ j < schur.dim n κ₀,
         cmat.mul (schur.dim (n + 1) κ) br C_mat i j = complex.mul (complex.of_real m_r) (cmat.id i j)) ∧
-      (0 ≤ m_r ∧ m_r ≤ ((((∑ h < n, if q ≤ h then h * κ₀ h else 0 : ℕ) : ℝ) ^ (∑ h < n, if q ≤ h then h * κ₀ h else 0)) ^ 3) ^ 2)
+      (0 ≤ m_r ∧ m_r ≤ ((((∑ h < n, if q ≤ h then h * κ₀ h else 0 : ℕ) : ℝ) ^ (∑ h < n, if q ≤ h then h * κ₀ h else 0))³)²)
   obtain ⟨br, hbr_cz, hbr_eqv, hbr_norm, hbr_spans⟩ :=
     schur.exists_branching_matrix n q γ κ' κ κ₀ e e₀ hγ0 hκ'0 hκ₀_sl hk h₀ hq h₁
   set d0 := schur.dim n κ₀ with hd0_def
@@ -10810,7 +10810,7 @@ private + wcb_branching_single_with_adjoint (n q : ℕ) (γ κ' κ κ₀ : ℕ �
     rw [complex.conj_conj, complex.conj_of_real] at hcc; exact hcc
   have hmr_nn : 0 ≤ m_r := by rw [hmr_def]; exact schur.weyl_norm_sq_single_nonneg (n + 1) κ w_v
   set S_q := ∑ h < n, if q ≤ h then h * κ₀ h else 0 with hSq_def
-  have hmr_le : m_r ≤ (((S_q : ℝ) ^ S_q) ^ 3) ^ 2 := by
+  have hmr_le : m_r ≤ (((S_q : ℝ) ^ S_q)³)² := by
     have hbd := hbr_norm S_q (by rw [hSq_def]; omega) w_v
     rw [← hmr_def] at hbd
     have hnorm_bw : schur.weyl_norm_sq_single n κ₀ (cmat.apply d_big br w_v) = m_r * m_r := by
@@ -10826,10 +10826,10 @@ private + wcb_branching_single_with_adjoint (n q : ℕ) (γ κ' κ κ₀ : ℕ �
       rw [hsc, hnormI, complex.mul_one_r, complex.of_real_re]
     rw [hnorm_bw] at hbd
     by_cases h0 : m_r = 0
-    · rw [h0]; exact pow_nonneg.real (((S_q : ℝ) ^ S_q) ^ 3) 2 (pow_nonneg.real ((S_q : ℝ) ^ S_q) 3 (pow_nonneg.real (S_q : ℝ) S_q (cast_nonneg.real S_q)))
+    · rw [h0]; exact pow_nonneg.real (((S_q : ℝ) ^ S_q)³) 2 (pow_nonneg.real ((S_q : ℝ) ^ S_q) 3 (pow_nonneg.real (S_q : ℝ) S_q (cast_nonneg.real S_q)))
     · have hpos : 0 < m_r := by linarith
       by_contra hgt
-      have hlt : (((S_q : ℝ) ^ S_q) ^ 3) ^ 2 < m_r := by linarith
+      have hlt : (((S_q : ℝ) ^ S_q)³)² < m_r := by linarith
       have hm := mul_lt_mul_of_pos_right.real _ _ _ hlt hpos
       linarith
   refine ⟨br, C_mat, m_r, hbr_cz, hbr_eqv, hbr_spans, hbr_ne, hG_C, hC_real, ?_, hmr_nn, hmr_le⟩
@@ -10877,7 +10877,7 @@ private + wcb_branching_single_with_adjoint (n q : ℕ) (γ κ' κ κ₀ : ℕ �
         ∀ ξ : ℕ → ℂ,
           schur.weyl_norm_sq F n_fam κ₀_fam
             (cmat.apply (schur.fam_dim F (fun τ => n_fam τ + 1) κ_fam) br ξ) ≤
-          (((L : ℝ) ^ L) ^ 3) ^ 2 * schur.weyl_norm_sq F (fun τ => n_fam τ + 1) κ_fam ξ) ∧
+          (((L : ℝ) ^ L)³) ^ 2 * schur.weyl_norm_sq F (fun τ => n_fam τ + 1) κ_fam ξ) ∧
       schur.spans_branching_maps_fam F n_fam κ₀_fam κ_fam e₀_fam e_fam br
   set N_fam : ℕ → ℕ := fun τ => n_fam τ + 1 with hNf_def
   -- Build `(br, C_mat, m_r)` by induction on `m ≤ F`:
@@ -10928,7 +10928,7 @@ private + wcb_branching_single_with_adjoint (n q : ℕ) (γ κ' κ κ₀ : ℕ �
         have h1 : complex.of_real 1 = complex.one := complex.ext (by simp) (by simp)
         rw [h1, complex.one_mul]
       · rw [sum_below_zero, pow_zero.real]
-        have h1 : ((1 : ℝ) ^ 3) ^ 2 = 1 := by ring
+        have h1 : ((1 : ℝ)³)² = 1 := by ring
         rw [h1]; exact ⟨by linarith, by linarith⟩
       · intro T _; refine ⟨T 0 0, ?_⟩; intro i hi j hj
         rw [schur.fam_dim_zero] at hi; rw [schur.fam_dim_zero] at hj
@@ -11020,13 +11020,13 @@ private + wcb_branching_single_with_adjoint (n q : ℕ) (γ κ' κ κ₀ : ℕ �
         set s_p := ∑ h < n_fam p, if q ≤ h then h * κ₀_fam p h else 0 with hsp_def
         constructor
         · exact mul_nonneg.real m_p m_1 hmp_bd.1 hm1_bd.1
-        · have hnn_s : 0 ≤ (((s_p : ℝ) ^ s_p) ^ 3) ^ 2 :=
-            pow_nonneg.real (((s_p : ℝ) ^ s_p) ^ 3) 2 (pow_nonneg.real ((s_p : ℝ) ^ s_p) 3 (pow_nonneg.real (s_p : ℝ) s_p (cast_nonneg.real s_p)))
-          have hnn_P : 0 ≤ (((S_p : ℝ) ^ S_p) ^ 3) ^ 2 :=
-            pow_nonneg.real (((S_p : ℝ) ^ S_p) ^ 3) 2 (pow_nonneg.real ((S_p : ℝ) ^ S_p) 3 (pow_nonneg.real (S_p : ℝ) S_p (cast_nonneg.real S_p)))
+        · have hnn_s : 0 ≤ (((s_p : ℝ) ^ s_p)³)² :=
+            pow_nonneg.real (((s_p : ℝ) ^ s_p)³) 2 (pow_nonneg.real ((s_p : ℝ) ^ s_p) 3 (pow_nonneg.real (s_p : ℝ) s_p (cast_nonneg.real s_p)))
+          have hnn_P : 0 ≤ (((S_p : ℝ) ^ S_p)³)² :=
+            pow_nonneg.real (((S_p : ℝ) ^ S_p)³) 2 (pow_nonneg.real ((S_p : ℝ) ^ S_p) 3 (pow_nonneg.real (S_p : ℝ) S_p (cast_nonneg.real S_p)))
           have hm := mul_le_mul.real _ _ _ _ hmp_bd.2 hm1_bd.2 hm1_bd.1 hnn_P
-          have hfac : ((((S_p : ℝ) ^ S_p) ^ 3) ^ 2) * ((((s_p : ℝ) ^ s_p) ^ 3) ^ 2) =
-              ((((S_p : ℝ) ^ S_p) * ((s_p : ℝ) ^ s_p)) ^ 3) ^ 2 := by ring
+          have hfac : ((((S_p : ℝ) ^ S_p)³)²) * ((((s_p : ℝ) ^ s_p)³)²) =
+              ((((S_p : ℝ) ^ S_p) * ((s_p : ℝ) ^ s_p))³) ^ 2 := by ring
           have hpm := wcb_pow_self_mul S_p s_p
           have h6 := wcb_pow6_le (((S_p : ℝ) ^ S_p) * ((s_p : ℝ) ^ s_p)) (((S_p + s_p : ℕ) : ℝ) ^ (S_p + s_p))
             (mul_nonneg.real _ _ (pow_nonneg.real (S_p : ℝ) S_p (cast_nonneg.real S_p)) (pow_nonneg.real (s_p : ℝ) s_p (cast_nonneg.real s_p))) hpm
@@ -11249,7 +11249,7 @@ private + wcb_branching_single_with_adjoint (n q : ℕ) (γ κ' κ κ₀ : ℕ �
   have hnorm_bound : ∀ L : ℕ, (∑ τ < F, ∑ h < n_fam τ, if q ≤ h then h * κ₀_fam τ h else 0) ≤ L →
       ∀ ξ : ℕ → ℂ,
         schur.weyl_norm_sq F n_fam κ₀_fam (cmat.apply (schur.fam_dim F N_fam κ_fam) br ξ) ≤
-        (((L : ℝ) ^ L) ^ 3) ^ 2 * schur.weyl_norm_sq F N_fam κ_fam ξ := by
+        (((L : ℝ) ^ L)³) ^ 2 * schur.weyl_norm_sq F N_fam κ_fam ξ := by
     intro L hL ξ
     set D0 := schur.fam_dim F n_fam κ₀_fam with hD0_def
     set D_big := schur.fam_dim F N_fam κ_fam with hDbig_def
@@ -11353,7 +11353,7 @@ private + wcb_branching_single_with_adjoint (n q : ℕ) (γ κ' κ κ₀ : ℕ �
     set S_tot := ∑ τ < F, ∑ h < n_fam τ, if q ≤ h then h * κ₀_fam τ h else 0 with hStot_def
     have hmono := wcb_pow6_le ((S_tot : ℝ) ^ S_tot) ((L : ℝ) ^ L)
       (pow_nonneg.real (S_tot : ℝ) S_tot (cast_nonneg.real S_tot)) (wcb_pow_self_mono S_tot L hL)
-    have hmr_L : m_r ≤ (((L : ℝ) ^ L) ^ 3) ^ 2 := by linarith [hm_bd.2]
+    have hmr_L : m_r ≤ (((L : ℝ) ^ L)³)² := by linarith [hm_bd.2]
     have hm2 := mul_le_mul_of_nonneg_right.real _ _ _ hmr_L hnn_ξ
     linarith
   refine ⟨br, ?_, ?_, ?_, ?_⟩

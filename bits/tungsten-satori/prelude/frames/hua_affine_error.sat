@@ -9,7 +9,7 @@ import frames.hua_weight_error
     (ε B : ℝ) (bn : 0≤B)
     (step : ∀ k<p, complex.abs (complex.sub (Y i k) (X i k))≤ε)
     (scaled : ∀ k<p, complex.abs (T j k)≤B) :
-    complex.norm_sq (complex.sub (hua.action p A Y T i j) (hua.action p A X T i j))≤((p:ℝ)*(ε*B))^2
+    complex.norm_sq (complex.sub (hua.action p A Y T i j) (hua.action p A X T i j))≤((p:ℝ)*(ε*B))²
   set v := fun k => complex.mul (complex.sub (Y i k) (X i k)) (complex.conj (T j k)) with hv
   have e : complex.sub (hua.action p A Y T i j) (hua.action p A X T i j)=csum p v
     have u : complex.sub (cmat.mul p Y (cmat.adj T) i j) (cmat.mul p X (cmat.adj T) i j)=csum p v
@@ -29,7 +29,7 @@ import frames.hua_weight_error
 
 + hua.action.compare (b p d e f m : ℕ) (pd : p≤d) (A T : ℕ → ℕ → ℕ → ℂ)
     (F X Y : ℕ → ℕ → ℕ → ℕ → ℂ)
-    (ε B : ℝ) (bn : 0≤B) (size : 2*(b:ℝ)*(p:ℝ)*((p:ℝ)*(ε*B))^2≤1)
+    (ε B : ℝ) (bn : 0≤B) (size : 2*(b:ℝ)*(p:ℝ)*((p:ℝ)*(ε*B))²≤1)
     (scaled : ∀ i<f, ∀ j<p, ∀ k<p, complex.abs (T i j k)≤B)
     (read : ∀ t<m, ∀ i<f, ∀ r<b, ∀ j<p, F t i r j=hua.action p (A i) (X t i) (T i) r j)
     (step : ∀ t<m, ∀ i<f, ∀ r<b, ∀ k<p, complex.abs (complex.sub (Y t i r k) (X t i r k))≤ε) :

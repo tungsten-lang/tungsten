@@ -20,7 +20,7 @@ import rh.taylor_opposite_axes
     (C : SectionChart α σ) (K : ResidueCone α) (A : CommRing σ) (h : mz.chart M r C K)
     (l : bz.linear C) (U V : σ → σ) (T : OrbitTriple α)
     (weights : bz.weights C.U 3 (yx.four T.down T.y T.up T.up))
-    (opp : (K.len (K.join T.down T.up))^2≤0)
+    (opp : (K.len (K.join T.down T.up))²≤0)
     (p u n : ℕ) (a d c : ℝ) (hd : 0<d) (le : d≤c)
     (mask : ℝ → σ) (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (z : α)
     (axes : sz.split C U V T c) (act : tz.action K A p mask F L)

@@ -331,7 +331,7 @@ import number_theory.hecke_u1
 -- norm `N = cm_norm_K` from E to K, a rational number.
 + cm_field.norm_data (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
     (hnd : ¬ (d ∣ N1)) :
-    cnf_norm_data_on (cm_field d N1) (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1)
+    cnf_norm_data_on (cm_field d N1) (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1)
   have hone : zmod.is_unit N1 (1 % N1) := (zmod.is_unit_mod N1 1).mpr (cmh.unit_one N1 hN1)
   have hlt1 : 1 % N1 < N1 := mod_lt.nat 1 N1 (by omega)
   refine ⟨?_, ?_, ?_, ?_⟩
@@ -393,10 +393,10 @@ import number_theory.hecke_u1
       · have hu' : ¬ zmod.is_unit N1 ((N1 + i) % N1)
           intro h; exact hu ((cmh.unit_shift N1 i).mp h)
         rw [if_neg hu, if_neg hu', complex.conj_one]
-    have h2 : 2 * N1 = N1 + N1 := by omega
+    have h2 : 2N1 = N1 + N1 := by omega
     have hsplit := cmh.cprod_split N1 N1
         (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)
-    show crat (cprod_c (2 * N1)
+    show crat (cprod_c (2N1)
         (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one))
     rw [h2, hsplit, hP1, hP2]
     exact cmh.quad_norm_crat d (cm_norm_K d N1 x) (cm_norm_K.mem_quad d N1 hprime hd4 hN1 hnd x hx)
@@ -411,10 +411,10 @@ import number_theory.hecke_u1
 -- them with a member of the full Galois family.
 + cm_field.places_transitive (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
     (hnd : ¬ (d ∣ N1)) (l : ℕ) (v v' : ℂ → ℝ) (hv : cpadic_place l v) (hv' : cpadic_place l v') :
-    ∃ i < 2 * N1, zmod.is_unit N1 (i % N1) ∧
+    ∃ i < 2N1, zmod.is_unit N1 (i % N1) ∧
       cnf_same (cm_field d N1) v' (fun z => v (cm_full_gal d N1 i z))
   obtain ⟨i, hi, hJ, hs⟩ := cnf.transitive_on (cm_field d N1) (2 * euler_totient N1)
-      (cm_field.cnf d N1 hprime hd4 hN1 hnd) (2 * N1) (fun i => zmod.is_unit N1 (i % N1))
+      (cm_field.cnf d N1 hprime hd4 hN1 hnd) (2N1) (fun i => zmod.is_unit N1 (i % N1))
       (cm_full_gal d N1) (cm_field.norm_data d N1 hprime hd4 hN1 hnd) l v v' hv hv'
   exact ⟨i, hi, hJ, hs⟩
 

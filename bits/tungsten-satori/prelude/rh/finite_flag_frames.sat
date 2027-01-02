@@ -17,11 +17,11 @@ import rh.scalar_triple_interpolation
     yx.translate P.U T v p u j l P.N d ∧ mz.moving D P F g T.hi w p u j l d
 
 -> mz.frames (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
-  yx.base A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
-  tx.action A.S A.P A.Q (q^2) A.F ∧ 0<A.d ∧
+  yx.base A.P (q²) ∧ tx.problem A.Q (q²) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q²) A.F ∧ 0<A.d ∧
   (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
     ∃ F T, mz.triple D A.P F T A.w p ∧ mz.axes D A.P F T A.w A.v p u j a A.d ∧
-      ∀ i<q^2, mz.moving D A.P F A.w (A.P.node i) (x i) p u j a A.d)
+      ∀ i<q², mz.moving D A.P F A.w (A.P.node i) (x i) p u j a A.d)
 
 + mz.moved (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (m : ℕ) (h : yx.base P m)
     (F : ℕ → δ → α) (g : δ) (i : ℕ) (x : α) (p u j : ℕ) (a d : ℝ)

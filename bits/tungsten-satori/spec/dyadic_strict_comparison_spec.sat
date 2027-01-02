@@ -29,7 +29,7 @@ import dyadic.strict_comparison
 -- and with the maximal remainder. The constant is independent of t.
 + reblock_test.convert (d : ℕ) (X : db.New) :
     ∃ a u v : ℕ, 0 < a ∧ ∀ t r : ℕ, 0 < t → r < 4 →
-      ∃ q : ℕ, 0 < q ∧ q ≤ a*2^t ∧ dc.trial d X X (4*t+r) q u v 3
+      ∃ q : ℕ, 0 < q ∧ q ≤ a*2^t ∧ dc.trial d X X (4t+r) q u v 3
   obtain ⟨a,b,pa,pb,convert⟩ := db.reblocking d X X 2 4 3 (by decide) (by decide) (by decide)
   obtain ⟨u,v,step⟩ := convert 0 0
   refine ⟨a,u,v,pa,?_⟩; intro t r pt hr

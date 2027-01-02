@@ -11,23 +11,23 @@ import frames.signed_column_product
   exact mul_le_mul.real _ _ _ _ a (h k (by omega)) (abs_nonneg.real (t k : ℝ)) (pow_nonneg.real B k (by linarith))
 
 + bframe.columns.bound (k : ℕ) (t : ℕ → ℤ) (c : ℕ → ℝ) (B : ℝ) (b : 1≤B)
-    (nodes : ∀ i<2*k+2, |(t i : ℝ)|≤B)
-    (lo : ∀ i<2*k+3, 1≤c i) (g : bframe.moments k (bframe.columns t c)) :
-    ∀ i<2*k+2, ∀ j<2*k+2, complex.abs (bframe.columns t c i j)≤B^(2*k+2)
-  have h := moment.product.bound B b t (2*k+2) nodes
+    (nodes : ∀ i<2k+2, |(t i : ℝ)|≤B)
+    (lo : ∀ i<2k+3, 1≤c i) (g : bframe.moments k (bframe.columns t c)) :
+    ∀ i<2k+2, ∀ j<2k+2, complex.abs (bframe.columns t c i j)≤B^(2k+2)
+  have h := moment.product.bound B b t (2k+2) nodes
   rw [←bframe.moments.product k t c g] at h
   have one := lo 0 (by omega)
-  have high : c 0≤B^(2*k+2) := by nlinarith [le_abs_self.real (c 0*c 0)]
+  have high : c 0≤B^(2k+2) := by nlinarith [le_abs_self.real (c 0*c 0)]
   intro i hi j hj
   have large := lo (i+1) (by omega)
-  have p := one_le_pow.real B (2*k+2) b
+  have p := one_le_pow.real B (2k+2) b
   unfold bframe.columns bframe.power
   rw [complex.abs_of_real,abs_div.real,abs_of_nonneg.real (c (i+1)) (by linarith)]
   apply (div_le_iff.real _ _ (c (i+1)) (by linarith)).mpr
-  have extend : B^(2*k+2)≤B^(2*k+2)*c (i+1) := by nlinarith
+  have extend : B^(2k+2)≤B^(2k+2)*c (i+1) := by nlinarith
   apply le_trans.real _ _ _ _ extend
   by_cases zero : j=0
   · rw [if_pos zero,zero,pow_zero.real,mul_one.real,abs_of_nonneg.real (c 0) (by linarith)]; exact high
   rw [if_neg zero,one_mul.real,abs_pow.real]
   have l := pow_le_pow_left.real _ _ j (abs_nonneg.real (t i : ℝ)) (nodes i hi)
-  exact le_trans.real _ _ _ l (pow_le_pow_right.real B j (2*k+2) b (by omega))
+  exact le_trans.real _ _ _ l (pow_le_pow_right.real B j (2k+2) b (by omega))

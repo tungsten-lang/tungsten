@@ -6,10 +6,10 @@ import finite.fifteen_completion
   ∀ n, b ≤ n → n ≤ N → ∀ A, sqf.frame k n A A ((k:ℝ)+1) 1 →
     ∃ B, fqm.data k N a B ∧ ∀ i < n, B i = A i
 
-+ fxt.lower_cut (k N b : ℕ) (a : ℝ) (p : b < N) (z : a^2 = (k:ℝ)+2)
++ fxt.lower_cut (k N b : ℕ) (a : ℝ) (p : b < N) (z : a² = (k:ℝ)+2)
     (q : fxt.cutoff k N (b+1) a)
     (g : ∀ A, sqf.frame k b A A ((k:ℝ)+1) 1 →
-      ∃ v, finite_l2.dot k v v = a ∧ ∀ i < b, (finite_l2.dot k (A i) v)^2 = 1) :
+      ∃ v, finite_l2.dot k v v = a ∧ ∀ i < b, (finite_l2.dot k (A i) v)² = 1) :
     fxt.cutoff k N b a
   intro n l u A h
   by_cases e : n = b
@@ -25,7 +25,7 @@ import finite.fifteen_completion
     (A : ℕ → ℕ → ℝ) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
     ∃ B, fqm.data k N a B ∧ (∀ i < n, B i = A i) ∧
       ∀ x, finite_l2.dot k x x = a →
-        ((∀ i < n, (finite_l2.dot k (A i) x)^2 = 1) ↔ ∃ i < N, n ≤ i ∧ fqh.line k x (B i))
+        ((∀ i < n, (finite_l2.dot k (A i) x)² = 1) ↔ ∃ i < N, n ≤ i ∧ fqh.line k x (B i))
   obtain ⟨B,t,e⟩ := q n l u A h
   refine ⟨B,t,e,?_⟩; intro x f
   rw [←fqh.recover k N n B a t u v x f]

@@ -32,7 +32,7 @@ import rh.lipschitz_height_witness
     (p q o : α) (r s A B : ℝ)
     (hp : height.near X p r A) (hq : height.near X q s B) (free : height.near X o 0 0)
     (gain : ∀ i<N, 0<W i → g*f i≤v i p+v i q+v i o-v i (X.join (X.join p q) o)) :
-    g*(∑ i<N, W i*f i)≤A+B+2*L*(r+s)
+    g*(∑ i<N, W i*f i)≤A+B+2L*(r+s)
   have l := height.weighted X valid sym N W v L R nn size lip
   have a := height.gain X valid L _ pl l sym pen p q o r s A B hp hq free
   set u := X.join (X.join p q) o with eq

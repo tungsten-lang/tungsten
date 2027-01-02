@@ -16,7 +16,7 @@ import finite.variance_completion
 + vat.extend79 (A : ℕ → ℕ → ℝ) (h : sqf.frame 79 3139 A A 80 1) :
     ∃ B, fqm.data 79 3160 9 B ∧ (∀ i < 3139, B i = A i) ∧
       ∀ x, finite_l2.dot 79 x x = 9 →
-        ((∀ i < 3139, (finite_l2.dot 79 (A i) x)^2 = 1) ↔ ∃ i < 3160, 3139 ≤ i ∧ fqh.line 79 x (B i))
+        ((∀ i < 3139, (finite_l2.dot 79 (A i) x)² = 1) ↔ ∃ i < 3160, 3139 ≤ i ∧ fqh.line 79 x (B i))
   have r : ((79:ℕ):ℝ)+1 = 80 := by decide
   have y : 3139+21 = 3160 := by decide
   rw [←r] at h; rw [←y]

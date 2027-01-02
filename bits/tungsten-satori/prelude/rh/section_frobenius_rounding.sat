@@ -10,7 +10,7 @@ import rh.parabolic_common_level
 -> cz.multiply (L : ℕ → ℕ) (q i : ℕ) : ℕ := L i*q
 
 + cz.round (R j q k : ℕ) (l : k<q) (c : ℝ) (p : 0<c) :
-    az.cut c ((((R*q:ℕ):ℝ)-((j*q+k:ℕ):ℝ))/((q:ℝ)*c))=((R:ℝ)-(j:ℝ))/c
+    az.cut c ((((R*q:ℕ):ℝ)-((jq+k:ℕ):ℝ))/((q:ℝ)*c))=((R:ℝ)-(j:ℝ))/c
   have a : 0<(q:ℝ) := (cast_pos.real q).mpr (by omega)
   have z := (cast_lt.real k q).mpr l
   set x := (((R*q:ℕ):ℝ)-((j*q+k:ℕ):ℝ))/((q:ℝ)*c) with eq

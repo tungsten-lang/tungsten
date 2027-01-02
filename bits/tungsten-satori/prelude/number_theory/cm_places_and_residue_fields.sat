@@ -61,11 +61,11 @@ private + pl_pow_mod (a k p : ℕ) : (a % p) ^ k % p = a ^ k % p
   · rw [pow_zero.nat, pow_zero.nat]
   · rw [succ_eq_add_one.nat, pow_succ.nat, pow_succ.nat, mul_mod.nat, ihr, zmod.mod_mod, ← mul_mod.nat]
 
-private + pl_pow_mul_mod (a b k p : ℕ) : (a ^ (b * k)) % p = ((a ^ b % p) ^ k) % p
+private + pl_pow_mul_mod (a b k p : ℕ) : (a ^ (bk)) % p = ((a ^ b % p) ^ k) % p
   rw [pl_pow_mod, ← pow_mul.nat]
 
 private + pl_div_mul (a b : ℝ) (hb : b ≠ 0) : a / b * b = a
-  have h1 : a / b * b = b * a / b := by rw [div_def.real a b, div_def.real (b * a) b]; ring
+  have h1 : a / b * b = ba / b := by rw [div_def.real a b, div_def.real (b * a) b]; ring
   rw [h1]; exact mul_div_cancel_left.real b a hb
 
 private + pl_rpow_zero (x : ℝ) : rpow x 0 = 1
@@ -87,7 +87,7 @@ private + pl_mod_mod_left (x a b : ℕ) (ha : 0 < a) (hb : 0 < b) : (x % (a * b)
   rw [h2, add_mul_mod.nat]
 
 private + pl_mod_mod_right (x a b : ℕ) (ha : 0 < a) (hb : 0 < b) : (x % (a * b)) % b = x % b
-  have hc : a * b = b * a := by ring
+  have hc : a * b = ba := by ring
   rw [hc]; exact pl_mod_mod_left x b a hb ha
 
 private + pl_dvd_iff_mod_zero (p a : ℕ) (hp : 0 < p) : p ∣ a ↔ a % p = 0
@@ -125,10 +125,10 @@ private + pl_dvd_iff_mod_zero (p a : ℕ) (hp : 0 < p) : p ∣ a ↔ a % p = 0
   have hR := cm_int.subring d N1 hd4 hN1
   -- `t := zeta_q 7 = (zeta_q N1)^{4 * k28} ∈ cm_int d N1`:
   set t := zeta_q 7 with ht_def
-  have ht_eq_pow : t = cpow_nat (zeta_q N1) (4 * k28) := by
+  have ht_eq_pow : t = cpow_nat (zeta_q N1) (4k28) := by
     rw [ht_def]
-    exact (zeta_q.pow_divisor N1 7 (4 * k28) (by decide) (by omega) (by rw [hk28]; ring)).symm
-  have ht_mem : cm_int d N1 t := by rw [ht_eq_pow]; exact cm_int.pow_zeta_mem d N1 hd4 hN1 (4 * k28)
+    exact (zeta_q.pow_divisor N1 7 (4k28) (by decide) (by omega) (by rw [hk28]; ring)).symm
+  have ht_mem : cm_int d N1 t := by rw [ht_eq_pow]; exact cm_int.pow_zeta_mem d N1 hd4 hN1 (4k28)
   have ht7 : cpow_nat t 7 = complex.one := by rw [ht_def]; exact zeta_q.pow_eq_one 7 (by decide)
   have ht_ne1 : t ≠ complex.one
     intro h1
@@ -165,7 +165,7 @@ private + pl_dvd_iff_mod_zero (p a : ℕ) (hp : 0 < p) : p ∣ a ↔ a % p = 0
   have ht_conj : complex.conj t = cpow_nat t 6 := by
     rw [ht_def]; exact zeta_q.conj_eq_pow_sub_one 7 (by decide)
   have ht_pow_mod : ∀ a : ℕ, cpow_nat t a = cpow_nat t (a % 7) := fun a => by rw [ht_def]; exact zeta_q.pow_mod 7 a (by decide)
-  have ht_conj_pow : ∀ k : ℕ, complex.conj (cpow_nat t k) = cpow_nat t ((6 * k) % 7)
+  have ht_conj_pow : ∀ k : ℕ, complex.conj (cpow_nat t k) = cpow_nat t ((6k) % 7)
     intro k
     have hrec : ∀ r : ℕ, complex.conj (cpow_nat t r) = cpow_nat (complex.conj t) r
       intro r; induction r with s ihs
@@ -791,7 +791,7 @@ private + pl_dvd_iff_mod_zero (p a : ℕ) (hp : 0 < p) : p ∣ a ↔ a % p = 0
       rw [(hdlog_sp (a % p) hda').2, zmod.mod_mod, (hdlog_sp a hda).2]
   · intro a hda; rw [hchi_def, if_pos hda]
   · rw [hchi_def, if_neg (not_dvd_one_of_ge_two p hp2)]
-    have h0 : g ^ (dlog 1) % p = g ^ 0 % p := by
+    have h0 : g ^ (dlog 1) % p = g⁰ % p := by
       rw [(hdlog_sp 1 (not_dvd_one_of_ge_two p hp2)).2, pow_zero.nat]
     rw [hzeta_eq_of_g_eq (dlog 1) 0 h0, pl_cpow_zero]
   · intro a b; rw [hchi_def]
@@ -820,7 +820,7 @@ private + pl_dvd_iff_mod_zero (p a : ℕ) (hp : 0 < p) : p ∣ a ↔ a % p = 0
   · intro k hk1 hkM
     refine ⟨g, hnd_g, ?_⟩
     rw [hchi_def, if_neg hnd_g]
-    have hg_eq : g ^ (dlog g) % p = g ^ 1 % p := by
+    have hg_eq : g ^ (dlog g) % p = g¹ % p := by
       rw [(hdlog_sp g hnd_g).2]; have h10 : (1 : ℕ) = 0 + 1 := rfl; rw [h10, pow_succ.nat, pow_zero.nat, one_mul.nat]
     rw [hzeta_eq_of_g_eq (dlog g) 1 hg_eq]
     have h10 : (1 : ℕ) = 0 + 1 := rfl
@@ -1228,7 +1228,7 @@ private + pl_add_le (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a b : �
 -- Helper: `legendre_sym p (p - 1) * legendre_sym p d = 1` when `d ≡ 3 (mod 4)` prime and `p ≡ 1 (mod d)` odd prime!
 + cm_quad_split.exists_c0_root_mod_p (d N1 p : ℕ) (hd_pr : is_prime_nat d) (hd4 : d % 4 = 3)
     (hN1 : 1 ≤ N1) (hp_pr : is_prime_nat p) (hmod : p % (N1 * d) = 1) :
-    ∃ r0 < p, (r0 * r0 + (d + 1) / 4) % p = r0 % p ∧ (2 * r0) % p ≠ 1 % p
+    ∃ r0 < p, (r0 * r0 + (d + 1) / 4) % p = r0 % p ∧ (2r0) % p ≠ 1 % p
   have hd2 : 2 ≤ d := hd_pr.1
   have hd3 : 3 ≤ d := by omega
   have hd_odd : d % 2 = 1 := by omega
@@ -1304,28 +1304,28 @@ private + pl_add_le (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a b : �
   have h2inv : (2 * inv2) % p = 1 := by rw [hinv2_def]; exact fp.mul_inv_mod p 2 hp_pr hnd2
   set r0 := ((1 + s) * inv2) % p with hr0_def
   have hr0_lt : r0 < p := by rw [hr0_def]; exact mod_lt.nat _ p (by omega)
-  have h2r0 : (2 * r0) % p = (1 + s) % p
+  have h2r0 : (2r0) % p = (1 + s) % p
     rw [hr0_def, mul_mod.nat, zmod.mod_mod, ← mul_mod.nat]
     have h1 : 2 * ((1 + s) * inv2) = (1 + s) * (2 * inv2) := by ring
     rw [h1, mul_mod.nat, h2inv, mul_one.nat, zmod.mod_mod]
   -- Show `(4 * (r0 * r0 + (d + 1) / 4)) % p = (4 * r0) % p`, then cancel `4`!
-  have h4eq : (4 * (r0 * r0 + (d + 1) / 4)) % p = (4 * r0) % p
+  have h4eq : (4 * (r0 * r0 + (d + 1) / 4)) % p = (4r0) % p
     have hd_mul : 4 * ((d + 1) / 4) = d + 1 := by
       have hm4 : (d + 1) % 4 = 0 := by rw [add_mod.nat, hd4]; decide
       have h := div_add_mod.nat (d + 1) 4; omega
-    have h1 : 4 * (r0 * r0 + (d + 1) / 4) = (2 * r0) * (2 * r0) + d + 1 := by
-      have h' : 4 * (r0 * r0 + (d + 1) / 4) = (2 * r0) * (2 * r0) + 4 * ((d + 1) / 4) := by ring
+    have h1 : 4 * (r0 * r0 + (d + 1) / 4) = (2r0) * (2r0) + d + 1 := by
+      have h' : 4 * (r0 * r0 + (d + 1) / 4) = (2r0) * (2r0) + 4 * ((d + 1) / 4) := by ring
       rw [h', hd_mul]; ring
-    have h2 : ((2 * r0) * (2 * r0) + d + 1) % p = ((1 + s) * (1 + s) + d + 1) % p := by
-      rw [add_mod.nat ((2 * r0) * (2 * r0) + d) 1 p, add_mod.nat ((2 * r0) * (2 * r0)) d p,
-          mul_mod.nat (2 * r0) (2 * r0) p, h2r0, ← mul_mod.nat (1 + s) (1 + s) p,
+    have h2 : ((2r0) * (2r0) + d + 1) % p = ((1 + s) * (1 + s) + d + 1) % p := by
+      rw [add_mod.nat ((2r0) * (2r0) + d) 1 p, add_mod.nat ((2r0) * (2r0)) d p,
+          mul_mod.nat (2r0) (2r0) p, h2r0, ← mul_mod.nat (1 + s) (1 + s) p,
           ← add_mod.nat ((1 + s) * (1 + s)) d p, ← add_mod.nat ((1 + s) * (1 + s) + d) 1 p]
     have h3 : (1 + s) * (1 + s) + d + 1 = (s * s + d) + 2 * (1 + s) := by ring
     have h4 : ((s * s + d) + 2 * (1 + s)) % p = (2 * (1 + s)) % p := by
       rw [add_mod.nat, hs_eq, zero_add.nat, zmod.mod_mod]
-    have h5 : (4 * r0) % p = (2 * (1 + s)) % p := by
-      have h' : 4 * r0 = 2 * (2 * r0) := by ring
-      rw [h', mul_mod.nat 2 (2 * r0) p, h2r0, ← mul_mod.nat 2 (1 + s) p]
+    have h5 : (4r0) % p = (2 * (1 + s)) % p := by
+      have h' : 4r0 = 2 * (2r0) := by ring
+      rw [h', mul_mod.nat 2 (2r0) p, h2r0, ← mul_mod.nat 2 (1 + s) p]
     rw [h1, h2, h3, h4, ← h5]
   have hnd4 : ¬ (p ∣ 4) := by
     intro h4p; have h4e : (4 : ℕ) = 2 * 2 := by decide; rw [h4e] at h4p
@@ -1352,7 +1352,7 @@ private + pl_add_le (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a b : �
     (hN1 : 1 ≤ N1) (hp_pr : is_prime_nat p) (hmod : p % (N1 * d) = 1) (hv : cpadic_place p v) :
     ∃ r < p,
       v (complex.sub (quad_c0 d) (complex.of_real (r : ℝ))) ≤ 1 / (p : ℝ) ∧
-      (r * r + (d + 1) / 4) % p = r % p ∧ (2 * r) % p ≠ 1 % p
+      (r * r + (d + 1) / 4) % p = r % p ∧ (2r) % p ≠ 1 % p
   have hp2 : 2 ≤ p := hp_pr.1
   have hp_pos : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr (by omega)
   obtain ⟨r0, hr0_lt, hr0_sq, hr0_ne⟩ := cm_quad_split.exists_c0_root_mod_p d N1 p hd_pr hd4 hN1 hp_pr hmod
@@ -1403,18 +1403,18 @@ private + pl_add_le (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a b : �
       exact ((mod_eq_iff_dvd_sub p ((d + 1) / 4) (r0 * r1) (by omega) (by omega)).mpr hnat).symm
   have hr1_ne_r0 : r0 ≠ r1 := by
     intro heq; rw [← heq] at hsum_r
-    have h2 : r0 + r0 = 2 * r0 := by ring
+    have h2 : r0 + r0 = 2r0 := by ring
     rw [h2] at hsum_r; exact hr0_ne hsum_r
   have hr1_sq : (r1 * r1 + (d + 1) / 4) % p = r1 % p := by
     have h1 : (r1 * (r0 + r1)) % p = r1 % p := by rw [mul_mod.nat, hsum_r, ← mul_mod.nat, mul_one.nat]
     have hd : r1 * (r0 + r1) = r1 * r1 + r0 * r1 := by ring
     rw [hd, add_mod.nat, hmul_r, ← add_mod.nat] at h1; exact h1
-  have hr1_ne : (2 * r1) % p ≠ 1 % p := by
+  have hr1_ne : (2r1) % p ≠ 1 % p := by
     intro h21
-    have hadd : (2 * r0 + 2 * r1) % p = (2 * (r0 + r1)) % p := by have h : 2 * r0 + 2 * r1 = 2 * (r0 + r1) := by ring; rw [h]
-    rw [add_mod.nat (2 * r0) (2 * r1) p, h21, mul_mod.nat 2 (r0 + r1) p, hsum_r, ← mul_mod.nat 2 1 p, mul_one.nat] at hadd
+    have hadd : (2r0 + 2r1) % p = (2 * (r0 + r1)) % p := by have h : 2r0 + 2r1 = 2 * (r0 + r1) := by ring; rw [h]
+    rw [add_mod.nat (2r0) (2r1) p, h21, mul_mod.nat 2 (r0 + r1) p, hsum_r, ← mul_mod.nat 2 1 p, mul_one.nat] at hadd
     -- `(2 * r0) % p + 1 ≡ 2 (mod p)` ⇒ `(2 * r0) % p = 1 = 1 % p`!
-    have hlt := mod_lt.nat (2 * r0) p (by omega)
+    have hlt := mod_lt.nat (2r0) p (by omega)
     have h1p : 1 % p = 1 := (div_mod_of_lt.nat 1 p (by omega)).2
     have hp3 : 3 ≤ p := by
       have hd3 : 3 ≤ d := by have h := hd_pr.1; omega
@@ -1422,9 +1422,9 @@ private + pl_add_le (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a b : �
       nlinarith
     have h2p : 2 % p = 2 := (div_mod_of_lt.nat 2 p (by omega)).2
     rw [h1p, h2p] at hadd
-    by_cases htop : (2 * r0) % p + 1 = p
+    by_cases htop : (2r0) % p + 1 = p
     · rw [htop, (pl_dvd_iff_mod_zero p p (by omega)).mp ((dvd.iff_exists p p (by omega)).mpr ⟨1, by ring⟩)] at hadd; omega
-    · rw [(div_mod_of_lt.nat ((2 * r0) % p + 1) p (by omega)).2] at hadd
+    · rw [(div_mod_of_lt.nat ((2r0) % p + 1) p (by omega)).2] at hadd
       exact hr0_ne (by rw [h1p]; omega)
   -- Product `(c_0 - r0) * (c_0 - r1) ∈ p · 𝓞_E` ⇒ `v ((c_0 - r0) * (c_0 - r1)) ≤ 1 / p`!
   have hprod_le : v (complex.mul (complex.sub (quad_c0 d) (complex.of_real (r0 : ℝ)))
@@ -1526,7 +1526,7 @@ private + pl_add_le (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a b : �
   -- `(c_0 - r) + conj(c_0 - r) = (c_0 + conj c_0) - 2 r = 1 - 2 r`!
   have hsum_eq : complex.add (complex.sub (quad_c0 d) (complex.of_real (r : ℝ)))
       (complex.conj (complex.sub (quad_c0 d) (complex.of_real (r : ℝ)))) =
-      complex.sub complex.one (complex.of_real ((2 * r : ℕ) : ℝ))
+      complex.sub complex.one (complex.of_real ((2r : ℕ) : ℝ))
     have hc_sub : complex.conj (complex.sub (quad_c0 d) (complex.of_real (r : ℝ))) =
         complex.sub (complex.conj (quad_c0 d)) (complex.of_real (r : ℝ)) := by
       have hcn : ∀ z : ℂ, complex.conj (complex.neg z) = complex.neg (complex.conj z) := fun z => by unfold complex.conj complex.neg; simp; congr; ring
@@ -1559,7 +1559,7 @@ private + pl_add_le (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a b : �
       · exfalso; exact complex.of_real_nat_ne_zero 2 (by decide) h20
       · exact pl_eq_of_sub_zero _ _ hz0
     rw [hc_sub]
-    have h2r : complex.of_real ((2 * r : ℕ) : ℝ) = complex.add (complex.of_real (r : ℝ)) (complex.of_real (r : ℝ)) := by
+    have h2r : complex.of_real ((2r : ℕ) : ℝ) = complex.add (complex.of_real (r : ℝ)) (complex.of_real (r : ℝ)) := by
       rw [cast_mul.real, complex.of_real_mul]
       have h21 : complex.of_real ((2 : ℕ) : ℝ) = complex.add complex.one complex.one := by
         have hr2 : ((2 : ℕ) : ℝ) = 1 + 1 := by have h : (2 : ℕ) = 1 + 1 := rfl; rw [h, cast_add.real, cast_one.real]
@@ -1568,7 +1568,7 @@ private + pl_add_le (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a b : �
     have hre : complex.add (complex.sub (quad_c0 d) (complex.of_real (r : ℝ))) (complex.sub (complex.conj (quad_c0 d)) (complex.of_real (r : ℝ))) =
         complex.sub (complex.add (quad_c0 d) (complex.conj (quad_c0 d))) (complex.add (complex.of_real (r : ℝ)) (complex.of_real (r : ℝ))) := by ring
     rw [hre, hc_sum, h2r]
-  have hv_sum_lt1 : v (complex.sub complex.one (complex.of_real ((2 * r : ℕ) : ℝ))) < 1 := by
+  have hv_sum_lt1 : v (complex.sub complex.one (complex.of_real ((2r : ℕ) : ℝ))) < 1 := by
     rw [← hsum_eq]
     have hm := cpadic_place.add_le_max p v hv (complex.sub (quad_c0 d) (complex.of_real (r : ℝ)))
       (complex.conj (complex.sub (quad_c0 d) (complex.of_real (r : ℝ))))
@@ -1580,19 +1580,19 @@ private + pl_add_le (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a b : �
   by_cases hr0 : r = 0
   · rw [hr0, mul_zero.nat, cast_zero.real, complex.of_real_zero, pl_sub_zero, cpadic_place.one p v hv] at hv_sum_lt1
     linarith
-  · have hge1 : 1 ≤ 2 * r := by omega
-    have hsub : complex.sub complex.one (complex.of_real ((2 * r : ℕ) : ℝ)) = complex.neg (complex.of_real (((2 * r - 1 : ℕ) : ℝ))) := by
-      have h1 : 2 * r = (2 * r - 1) + 1 := by omega
-      have h2 : ((2 * r : ℕ) : ℝ) = ((2 * r - 1 : ℕ) : ℝ) + 1 := by rw [← cast_one.real, ← cast_add.real, ← h1]
+  · have hge1 : 1 ≤ 2r := by omega
+    have hsub : complex.sub complex.one (complex.of_real ((2r : ℕ) : ℝ)) = complex.neg (complex.of_real (((2r - 1 : ℕ) : ℝ))) := by
+      have h1 : 2r = (2r - 1) + 1 := by omega
+      have h2 : ((2r : ℕ) : ℝ) = ((2r - 1 : ℕ) : ℝ) + 1 := by rw [← cast_one.real, ← cast_add.real, ← h1]
       rw [h2, complex.of_real_add, complex.of_real_one]; ring
     rw [hsub, cpadic_place.neg p v hv] at hv_sum_lt1
-    have hnd : ¬ (p ∣ (2 * r - 1)) := by
+    have hnd : ¬ (p ∣ (2r - 1)) := by
       intro hdvd; apply hr_ne
-      exact (mod_eq_iff_dvd_sub p (2 * r) 1 (by omega) hge1).mpr hdvd
-    have hpos : 0 < 2 * r - 1 := by
-      by_contra h0; have hz : 2 * r = 1 := by omega
+      exact (mod_eq_iff_dvd_sub p (2r) 1 (by omega) hge1).mpr hdvd
+    have hpos : 0 < 2r - 1 := by
+      by_contra h0; have hz : 2r = 1 := by omega
       exact hr_ne (by rw [hz])
-    have hv1 := cpadic_place.nat_unit p v hv (2 * r - 1) hpos hnd
+    have hv1 := cpadic_place.nat_unit p v hv (2r - 1) hpos hnd
     linarith
 
 -- Helper integer monic linear-factor product `∏_{k < t} (X - r k)` in `ℤ[X]`:
@@ -2151,7 +2151,7 @@ private + pl_add_le (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (a b : �
     (hN1 : 1 ≤ N1) (hp_pr : is_prime_nat p) (hmod : p % (N1 * d) = 1) (hv : cpadic_place p v) :
     ∃ (red : ℂ → ℕ) (r0 z0 : ℕ),
       r0 < p ∧ z0 < p ∧ 1 ≤ z0 ∧ fp.is_ord p z0 N1 ∧
-      (r0 * r0 + (d + 1) / 4) % p = r0 % p ∧ (2 * r0) % p ≠ 1 % p ∧
+      (r0 * r0 + (d + 1) / 4) % p = r0 % p ∧ (2r0) % p ≠ 1 % p ∧
       red (quad_c0 d) = r0 ∧ red (zeta_q N1) = z0 ∧
       (∀ x : ℂ, cm_int d N1 x → red x < p) ∧
       (∀ x : ℂ, cm_int d N1 x → v (complex.sub x (complex.of_real (red x : ℝ))) ≤ 1 / (p : ℝ)) ∧
@@ -2659,7 +2659,7 @@ private + pl_fp_pow_of_same_ord (p N1 z1 z2 : ℕ) (hp : is_prime_nat p) (hN1 : 
   -- Apply `hex_pow` BOTH ways to get `u, w < N1` with `z1^u ≡ z2` and `z2^w ≡ z1`, so `u * w ≡ 1 (mod N1)`!
   obtain ⟨u, hu_lt, hu_eq⟩ := hex_pow z1 z2 hz1_lt hz2_lt ho1 ho2
   obtain ⟨w, hw_lt, hw_eq⟩ := hex_pow z2 z1 hz2_lt hz1_lt ho2 ho1
-  have huw_pow : z1 ^ (u * w) % p = z1 ^ 1 % p := by
+  have huw_pow : z1 ^ (u * w) % p = z1¹ % p := by
     rw [pl_pow_mul_mod, hu_eq, hw_eq, pow_one.nat, (div_mod_of_lt.nat z1 p hz1_lt).2]
   have hnd_z1 : ¬ (p ∣ z1) := by
     intro hpa
@@ -2920,7 +2920,7 @@ private + pl_fp_pow_of_same_ord (p N1 z1 z2 : ℕ) (hp : is_prime_nat p) (hN1 : 
     have h1 : r + (p + 1 - r) = 1 + p * 1 := by omega
     rw [h1, add_mul_mod.nat]
   rw [← hreq] at hsum
-  have h2r : r + r = 2 * r := by ring
+  have h2r : r + r = 2r := by ring
   rw [h2r] at hsum; exact hr_ne hsum
 
 -- FREE ACTION OF `Gal(E/K) ≅ (ℤ/N1)^×` ON SPLIT PLACES (`smul_eq_self_iff_eq_one`, `WeilDataOfE.lean:154`)!

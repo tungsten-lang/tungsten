@@ -15,7 +15,7 @@
 @[simp] axiom zero_mul.nat (a : ℕ) : 0 * a = 0
 + left_distrib.nat (a b c : ℕ) : a * (b + c) = a * b + a * c := by ring
 + right_distrib.nat (a b c : ℕ) : (a + b) * c = a * c + b * c := by ring
-@[simp] axiom pow_zero.nat (a : ℕ) : a ^ 0 = 1
+@[simp] axiom pow_zero.nat (a : ℕ) : a⁰ = 1
 axiom pow_succ.nat (a : ℕ) (n : ℕ) : a ^ (n + 1) = a ^ n * a
 @[simp] axiom le_refl.nat (a : ℕ) : a ≤ a
 axiom le_trans.nat (a b c : ℕ) : a ≤ b → b ≤ c → a ≤ c
@@ -56,7 +56,7 @@ axiom mul_assoc.int (a b c : ℤ) : a * b * c = a * (b * c)
 @[simp] axiom zero_mul.int (a : ℤ) : 0 * a = 0
 axiom left_distrib.int (a b c : ℤ) : a * (b + c) = a * b + a * c
 axiom right_distrib.int (a b c : ℤ) : (a + b) * c = a * c + b * c
-@[simp] axiom pow_zero.int (a : ℤ) : a ^ 0 = 1
+@[simp] axiom pow_zero.int (a : ℤ) : a⁰ = 1
 axiom pow_succ.int (a : ℤ) (n : ℕ) : a ^ (n + 1) = a ^ n * a
 @[simp] axiom le_refl.int (a : ℤ) : a ≤ a
 axiom le_trans.int (a b c : ℤ) : a ≤ b → b ≤ c → a ≤ c
@@ -101,7 +101,7 @@ axiom mul_assoc.rat (a b c : ℚ) : a * b * c = a * (b * c)
 @[simp] axiom zero_mul.rat (a : ℚ) : 0 * a = 0
 axiom left_distrib.rat (a b c : ℚ) : a * (b + c) = a * b + a * c
 axiom right_distrib.rat (a b c : ℚ) : (a + b) * c = a * c + b * c
-@[simp] axiom pow_zero.rat (a : ℚ) : a ^ 0 = 1
+@[simp] axiom pow_zero.rat (a : ℚ) : a⁰ = 1
 axiom pow_succ.rat (a : ℚ) (n : ℕ) : a ^ (n + 1) = a ^ n * a
 @[simp] axiom le_refl.rat (a : ℚ) : a ≤ a
 axiom le_trans.rat (a b c : ℚ) : a ≤ b → b ≤ c → a ≤ c
@@ -144,7 +144,7 @@ axiom mul_assoc.real (a b c : ℝ) : a * b * c = a * (b * c)
 @[simp] axiom zero_mul.real (a : ℝ) : 0 * a = 0
 axiom left_distrib.real (a b c : ℝ) : a * (b + c) = a * b + a * c
 axiom right_distrib.real (a b c : ℝ) : (a + b) * c = a * c + b * c
-@[simp] axiom pow_zero.real (a : ℝ) : a ^ 0 = 1
+@[simp] axiom pow_zero.real (a : ℝ) : a⁰ = 1
 axiom pow_succ.real (a : ℝ) (n : ℕ) : a ^ (n + 1) = a ^ n * a
 @[simp] axiom le_refl.real (a : ℝ) : a ≤ a
 axiom le_trans.real (a b c : ℝ) : a ≤ b → b ≤ c → a ≤ c

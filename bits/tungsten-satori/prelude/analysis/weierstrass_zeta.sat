@@ -88,7 +88,7 @@ import analysis.liouville_periodic
 -- The decay of a term: `|(z - w)^(-1) + w^(-1) + z w^(-2)| ≤ 2 R^2 |w|^(-3)` for `|z| ≤ R`,
 -- `2 R ≤ |w|`.
 + wz.term_bound (z w : ℂ) (R : ℝ) (hz : complex.abs z ≤ R) (hw0 : w ≠ complex.zero)
-    (hR : 2 * R ≤ complex.abs w) :
+    (hR : 2R ≤ complex.abs w) :
     complex.abs (cwz_term z w) ≤ 2 * (R * R) * (1 / complex.abs w ^ 3)
   have ht := wp.abs_pos w hw0
   have hz0 := complex.abs_nonneg z

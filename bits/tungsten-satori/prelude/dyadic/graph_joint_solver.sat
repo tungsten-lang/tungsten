@@ -6,7 +6,7 @@ import dyadic.graph_six_solver
 -> db.graph_joint_decide (f g : ℕ → ℕ → ℕ) : dnet.Result :=
   dar.run f g (31*db.graph_peak f g ≤ 98*db.graph_margin f g)
 
-+ djp.graph_test (R B : ℕ) : dar.test 80 191 R B ↔ 31*R ≤ 98*B
++ djp.graph_test (R B : ℕ) : dar.test 80 191 R B ↔ 31R ≤ 98B
   have a : dar.a 80 191 = 31 := by decide
   have b : dar.b 80 191 = 98 := by decide
   unfold dar.test; rw [a,b]; constructor <;> intro h <;> omega

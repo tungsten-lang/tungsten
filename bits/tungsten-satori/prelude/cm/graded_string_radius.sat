@@ -20,13 +20,13 @@ import cm.cm_string_update
   exact le_trans.real _ _ _ (cmat.radius.of_entries n _ _ nn w) (le_max_right.real 1 ((n : ℝ)*max 1 K))
 
 + cuwa.string_update.radius (n b k r : ℕ) (L : Mat n n) (R : ℝ) (nn : 0≤R)
-    (l : cuwa.opposite n (2*k) (cuwa.string_grade b k) L) :
+    (l : cuwa.opposite n (2k) (cuwa.string_grade b k) L) :
     ∃ C : ℝ, 1≤C ∧ ∀ z : ℕ → ℂ, (∀ j<k+1, complex.abs (z j)≤R) → cmat.radius n (cuwa.string_update n b k r L z)≤C
-  obtain ⟨C,c,h⟩ := cuwa.point.uniform_radius n (2*k) (cuwa.string_grade b k) L R nn l
+  obtain ⟨C,c,h⟩ := cuwa.point.uniform_radius n (2k) (cuwa.string_grade b k) L R nn l
   refine ⟨C,c,?_⟩;intro z t
   apply h (cuwa.band b k r z)
   intro i hi j hj;unfold cuwa.band cuwa.slice
-  by_cases e : cuwa.string_grade b k i+cuwa.string_grade b k j=2*k+r
+  by_cases e : cuwa.string_grade b k i+cuwa.string_grade b k j=2k+r
   · rw [if_pos e];unfold cuwa.panel
     by_cases u : b+k<i ∧ b≤j ∧ j≤b+k
     · rw [if_pos u];have v := u.2.2;exact t (j-b) (by omega)

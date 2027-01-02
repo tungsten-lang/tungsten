@@ -9,7 +9,7 @@ import frames.frame_negative_form
 -> cuwa.dual_bound (n d : ℕ) (H E : ℕ → ℕ → ℂ) : Prop :=
   cmat.is_psd d (fun i j => complex.sub (cuwa.negative_gram n H E i j) (cmat.id i j))
 
-+ cuwa.hua_dominates.pair (n b k d : ℕ) (len : n=b+(2*k+1))
++ cuwa.hua_dominates.pair (n b k d : ℕ) (len : n=b+(2k+1))
     (H S M V E : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (sig : cuwa.flag_signature n b k H)
     (perp : ∀ i<d, ∀ r, b≤r → r≤b+k → cmat.mul n H V r i=cmat.mul n H E r i)
     (mix : ∀ i<d, ∀ j<d, cuwa.negative_form d S M i j=complex.neg (cmat.cross_gram n H E V i j))

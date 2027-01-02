@@ -38,7 +38,7 @@ import dyadic.path_filter
   unfold dpath.survives; rw [←t]
   simp [da.act,dpath.source,da.product,dj.diag,dpath.W,da.prod_bit,dpath.hit,dpath.src]
 
-+ dpath.equal (d i K m : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q) (big : 2*K ≤ m)
++ dpath.equal (d i K m : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q) (big : 2K ≤ m)
     (x : ℕ → ℕ) (b : dpath.balance d i x) :
     dpath.out d K Q x ↔ dpath.survives d i K m P Q x
   constructor
@@ -51,7 +51,7 @@ import dyadic.path_filter
     rw [e] at p
     exact ⟨u,a.1,v,a.2,dpath.recover d i K P Q h x u v p⟩
 
-+ dpath.face (d i K m : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q) (big : 2*K ≤ m) :
++ dpath.face (d i K m : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q) (big : 2K ≤ m) :
     dsum.map (d+2) i (d+1) d (2*(K*K)) dpath.weight (dpath.target d K Q) (dpath.source d i m P) (dpath.W d i K P Q)
   intro x; rw [dpath.value d i K P Q h x,dpath.action d i K m P Q h x]
   refine ⟨?_,?_,?_⟩
@@ -71,7 +71,7 @@ import dyadic.path_filter
 + dpath.source_finite (d i m : ℕ) (P : ℕ → Prop) : da.Finite (dpath.source d i m P)
   exact da.finite_product _ _ (dj.finite m P) (da.finite_product _ _ (dj.finite m (dj.ends i (d+1))) (dj.finite m (dj.ends d i)))
 
-+ dpath.order (d i K m : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q) (big : 2*K ≤ m) :
++ dpath.order (d i K m : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q) (big : 2K ≤ m) :
     da.Order (d+2) (dpath.target d K Q) (dpath.source d i m P)
   have z := h.1
   exact dsum.order (d+2) i (d+1) d (by omega) (by omega) (by omega) (2*(K*K)) 0 dpath.weight _ _ (dpath.target_finite d K Q) (dpath.source_finite d i m P) (dpath.W d i K P Q) (by intro s u v; exact db.bit_height _ _) (dpath.face d i K m P Q h big)

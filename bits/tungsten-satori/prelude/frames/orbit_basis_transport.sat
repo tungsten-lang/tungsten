@@ -77,7 +77,7 @@ import frames.tight_orbit_action
       let ρ := galg.change_rep b W τ in let Q := cmat.mul b W P in
       galg.is_unitary_rep N e m b ρ ∧ galg.orbit_spans N n b ρ Q ∧
       galg.tight_orbit N n b ρ Q ((N:ℝ)*(n:ℝ)/(b:ℝ)) ∧
-      (b:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (galg.orbit_coeff b ρ Q s))=(N:ℝ)*(n:ℝ)^2
+      (b:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (galg.orbit_coeff b ρ Q s))=(N:ℝ)*(n:ℝ)²
   have positive : ∀ t : ℕ, 0<t → 0<(t:ℝ)
     intro t ht; have a := (cast_lt.real _ _).mpr ht; rw [cast_zero.real] at a; exact a
   have hb := positive b live

@@ -53,13 +53,13 @@ import envelope_budget
 
 + dwg.region (cs : list dwg.Cap) (L w u : ℝ) :
     all (envp.holds L w u) (envp.ceiling :: map dwg.line cs) ↔
-      u ≤ L ∧ ∀ c ∈ cs, dwg.bound c (3*u-w) u L
+      u ≤ L ∧ ∀ c ∈ cs, dwg.bound c (3u-w) u L
   have e : envp.holds L w u envp.ceiling ↔ u ≤ L
     change ((1:ℕ):ℝ)*u ≤ ((1:ℕ):ℝ)*L+((0:ℕ):ℝ)*w ↔ u ≤ L
     rw [cast_one.real,cast_zero.real]; constructor <;> intro h <;> linarith
-  have k : ∀ c, envp.holds L w u (dwg.line c) ↔ dwg.bound c (3*u-w) u L
+  have k : ∀ c, envp.holds L w u (dwg.line c) ↔ dwg.bound c (3u-w) u L
     intro c
-    change ((3*c.a+c.b:ℕ):ℝ)*u ≤ (c.d:ℝ)*L+(c.a:ℝ)*w ↔ dwg.bound c (3*u-w) u L
+    change ((3*c.a+c.b:ℕ):ℝ)*u ≤ (c.d:ℝ)*L+(c.a:ℝ)*w ↔ dwg.bound c (3u-w) u L
     have v : ((3:ℕ):ℝ) = 3 := by decide
     rw [cast_add.real,cast_mul.real,v]; unfold dwg.bound
     constructor <;> intro h <;> linarith

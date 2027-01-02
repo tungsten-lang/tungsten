@@ -33,7 +33,7 @@ import cm.fock_unitary_reindex
   complex.conj (amp.synthesis k m w W (amp.slice_coeff l r g b y) i)
 + amp.synthesis.join (k l m r s : ℕ) (w v : ℕ → ℝ) (W V : ℕ → ℕ → ℕ → ℂ)
     (g : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j<s) :
-    amp.synthesis (k*l) (m*r) (amp.join_weights l w v) (amp.join_fields l s r W V) g (i*s+j)=
+    amp.synthesis (kl) (mr) (amp.join_weights l w v) (amp.join_fields l s r W V) g (i*s+j)=
       amp.synthesis l r v V (amp.partial_synthesis k m l r w W g i) j
   unfold amp.partial_synthesis amp.synthesis cdot
   simp only [complex.conj_conj,←csum.scale_left,←csum.scale_right]
@@ -52,7 +52,7 @@ import cm.fock_unitary_reindex
   rw [mul];ring
 
 + amp.family_energy.join (k l m r : ℕ) (w v : ℕ → ℝ) (g : ℕ → ℕ → ℂ) :
-    amp.family_energy (k*l) (m*r) (amp.join_weights l w v) g=
+    amp.family_energy (kl) (mr) (amp.join_weights l w v) g=
       ∑ b<l, v b*(∑ y<r, amp.family_energy k m w (amp.slice_coeff l r g b y))
   unfold amp.family_energy l2.energy
   simp only [←sum_const_mul.real,sum_below.rectangular.real k l,sum_below.rectangular.real m r]

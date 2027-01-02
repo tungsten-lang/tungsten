@@ -1050,7 +1050,7 @@ private + sw_l1_subminor_le (n k h : ℕ) :
     rw [hsub_eq, hfs, cast_mul.real]; exact hfin
 
 + schur.hook_number_le (n L : ℕ) (κ : ℕ → ℕ) (hL : schur.deg n κ ≤ L) :
-    complex.re (schur.hook_number n κ) ≤ ((L : ℝ) ^ L) ^ 3
+    complex.re (schur.hook_number n κ) ≤ ((L : ℝ) ^ L)³
   set D := schur.deg n κ with hD_def
   set P := schur.highest_poly n κ with hP_def
   -- Step 1: `sw_l1_norm (n * n) D P ≤ fact D`!
@@ -1217,7 +1217,7 @@ private + sw_l1_subminor_le (n k h : ℕ) :
   have hcub_le : (fact D : ℝ) * (sw_l1_norm (n * n) D P * sw_l1_norm (n * n) D P) ≤
       ((L : ℝ) ^ L) * (((L : ℝ) ^ L) * ((L : ℝ) ^ L)) :=
     mul_le_mul.real _ _ _ _ hf_le hsq3 hnn_sq hnn_LL
-  have hcub : ((L : ℝ) ^ L) ^ 3 = ((L : ℝ) ^ L) * (((L : ℝ) ^ L) * ((L : ℝ) ^ L)) := by ring
+  have hcub : ((L : ℝ) ^ L)³ = ((L : ℝ) ^ L) * (((L : ℝ) ^ L) * ((L : ℝ) ^ L)) := by ring
   linarith
 
 -- ====================================================================================

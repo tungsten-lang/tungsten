@@ -23,7 +23,7 @@ import rh.window_stack_from_cube
 
 + gi.prime_gain (x : ℝ) (Q r n m σ i : ℕ) (prime : prime i) (hi : Q<i) :
     ladder.gains 5 x Q 2 gi.label r n m σ i=
-      (∑ k<nat_floor (10*x)+1, if ∃ j : ℕ, 1≤j ∧ k=i^j then
+      (∑ k<nat_floor (10x)+1, if ∃ j : ℕ, 1≤j ∧ k=i^j then
         (if σ=gi.label k 0 then darboux.integral 1 10 (mellin.stack_product 5 ((k:ℝ)/x) m n) else 0)
         else 0)
   unfold ladder.gains;rw [ladder.above_cutoff _ _ _ _ i prime hi]

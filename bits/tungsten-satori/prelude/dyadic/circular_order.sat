@@ -7,7 +7,7 @@ import dyadic.circular_trade
 
 + darc.round (a k : ℕ) (h : (a+3)/4 ≤ k) : (a:ℝ) ≤ 4*(k:ℝ)
   have t := (div_le_iff_lt_succ_mul.nat (a+3) k 4 (by decide)).mp h
-  have p : a ≤ 4*k := by omega
+  have p : a ≤ 4k := by omega
   rw [←cast_le.real,cast_mul.real] at p; exact p
 
 + db.circular_order (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) (live : ∀ t < n, dhx.live d (P t)) (supply : ∀ t < m, dhx.live d (Q t))

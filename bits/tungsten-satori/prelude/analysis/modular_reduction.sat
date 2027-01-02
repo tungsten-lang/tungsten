@@ -70,7 +70,7 @@ import analysis.cm_lattice
   simp [lsum.cint_re, lsum.cint_im]; ring
 
 -- A unimodular change of basis does not change the lattice.
-+ clattice.basis_change (a b c e : ℤ) (hD : a * e - b * c = 1 ∨ a * e - b * c = -1) (w1 w2 : ℂ) :
++ clattice.basis_change (a b c e : ℤ) (hD : ae - b * c = 1 ∨ ae - b * c = -1) (w1 w2 : ℂ) :
     ∀ z, clattice (complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2))
         (complex.add (complex.mul (c_of_int c) w1) (complex.mul (c_of_int e) w2)) z
       ↔ clattice w1 w2 z
@@ -95,7 +95,7 @@ import analysis.cm_lattice
         (c_of_int (a * e - b * c)) hDc hsq
 
 -- The new basis is ℝ-independent when the old one is.
-+ clattice_ok.basis_change (a b c e : ℤ) (hD : a * e - b * c = 1 ∨ a * e - b * c = -1) (w1 w2 : ℂ)
++ clattice_ok.basis_change (a b c e : ℤ) (hD : ae - b * c = 1 ∨ ae - b * c = -1) (w1 w2 : ℂ)
     (hw : clattice_ok w1 w2) :
     clattice_ok (complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2))
       (complex.add (complex.mul (c_of_int c) w1) (complex.mul (c_of_int e) w2))

@@ -19,7 +19,7 @@ import number_theory.cyclotomic_irred
 
 + nfmk.refine_character (p x h : ℕ) (pos : 0<p) :
     cpow_nat (zeta_q (p*p)) (x*(p*h))=cpow_nat (zeta_q p) ((x%p)*h)
-  have ex : x*(p*h)=p*(x*h) := by ring
+  have ex : x*(p*h)=p*(xh) := by ring
   rw [ex,cpow_nat.mul,zeta_q.pow_divisor (p*p) p p (by omega) (by omega) rfl,cpow_nat.mul,cpow_nat.mul,cpow_nat.pow_mod (zeta_q p) p x (zeta_q.pow_eq_one p (by omega))]
 
 + nfmk.refine_basis (n : ℕ) (R : ℕ → ℕ) (pos : ∀ t<n, 0<R t) (x h : ℕ) :

@@ -9,7 +9,7 @@ import rh.taylor_binary_presentation
     (H R G : α → α) (idx : ρ) (B C : SectionChart α σ)
     (base : nz.base P m) (hd : 0<d) (ap : yx.distinct T) (last : yx.last T<i)
     (grad : hn.gradient P.B P.X (yx.sum P T) g)
-    (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (opp : (P.U.len (P.U.join T.down T.up))²≤0)
     (prof : pz.profile P.U T v p u n a P.N d F (pz.system A p mask) H R)
     (sh : pz.shear (pz.system A p mask) F s G) (iso : kz.embedding P.U P.U G)
     (o : iz.model (D idx).geom (D idx).family (D idx).rank)

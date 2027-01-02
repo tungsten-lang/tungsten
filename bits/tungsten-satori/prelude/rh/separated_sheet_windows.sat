@@ -5,7 +5,7 @@ import rh.window_stack_correlation
 
 + mellin.windows.left (q : ℝ) (n : ℕ) (t : ℝ) (lo : t≤1) : mellin.windows q n t=0
   unfold mellin.windows;apply sum_below.eq_zero.real;intro i hi
-  have b := (cast_le.real (i+1) (2*n)).mpr (by omega)
+  have b := (cast_le.real (i+1) (2n)).mpr (by omega)
   rw [cast_succ.real,cast_mul.real] at b
   have two : ((2:ℕ):ℝ)=2 := by norm_num
   rw [two] at b
@@ -13,7 +13,7 @@ import rh.window_stack_correlation
     intro h;nlinarith [h.2.1,cast_nonneg.real i]
   rw [if_neg no]
 
-+ mellin.windows.right (q : ℝ) (n : ℕ) (t : ℝ) (p : 0<q) (hi : 2*q≤t) :
++ mellin.windows.right (q : ℝ) (n : ℕ) (t : ℝ) (p : 0<q) (hi : 2q≤t) :
     mellin.windows q n t=0
   unfold mellin.windows;apply sum_below.eq_zero.real;intro i h
   have no : ¬((n:ℝ)<(i:ℝ)+1 ∧ 2*(n:ℝ)<((i:ℝ)+1)*t ∧ ((i:ℝ)+1)*t≤q*(2*(n:ℝ)))
@@ -24,11 +24,11 @@ import rh.window_stack_correlation
   (if τ=σ then mellin.windows q n t else 0)+(if τ=0 then mellin.windows q m (t/x) else 0)
 
 + ladder.separate (q x k : ℝ) (n m σ τ ω : ℕ) (p : 2≤q) (scale : 1≤x)
-    (cut : (2*q)^2≤k) (t : ℝ) (lo : 1≤t) :
+    (cut : (2q)²≤k) (t : ℝ) (lo : 1≤t) :
     ladder.count q x n m σ τ (k*t)*ladder.count q x n m σ ω t=
       mellin.stack_product q (k/x) m n t*(if τ=0 then 1 else 0)*(if ω=σ then 1 else 0)
   have px : 0<x := by linarith
-  have big : 2*q≤k := by nlinarith
+  have big : 2q≤k := by nlinarith
   have z := mellin.windows.right q n (k*t) (by linarith) (by nlinarith)
   have e : k/x*t=k*t/x := by field_simp <;> nlinarith
   unfold ladder.count mellin.stack_product;rw [e,z]
@@ -40,5 +40,5 @@ import rh.window_stack_correlation
       · simp [a,b] <;> rfl
       simp [a,b]
     simp [a]
-  have v : 2*q≤k*t/x := by apply (le_div_iff.real _ _ _ px).mpr;nlinarith
+  have v : 2q≤k*t/x := by apply (le_div_iff.real _ _ _ px).mpr;nlinarith
   rw [mellin.windows.right q m (k*t/x) (by linarith) v];simp

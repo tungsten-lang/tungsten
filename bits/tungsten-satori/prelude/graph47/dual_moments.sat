@@ -22,7 +22,7 @@ import graph47.dual_code
 
 + g47.dual_sum (F A : ℕ → ℕ → ℝ) (h : g47.class 320 F A) (y : ℕ → ℝ) (v : g47.dual A y) :
     finite_l2.dot 320 y (fp.apply 320 (g47.small A) y) = 7920
-  have t : (∑ j < 165, (finite_l2.dot 320 y (g47.col A j))^2) =
+  have t : (∑ j < 165, (finite_l2.dot 320 y (g47.col A j))²) =
       ((165:ℕ):ℝ)*6400-3264*(∑ j < 165, g47.back A y j)
     rw [←sum_const.real,←sum_const_mul.real,←sum_sub.real]
     apply sum_below.congr; intro j hj; rw [g47.back]
@@ -49,7 +49,7 @@ import graph47.dual_code
     obtain b | b := v.1 j hj <;> rw [b] <;> ring
   let z := fun j => finite_l2.dot 320 (g47.small A j) y-66+21*y j
   have e : finite_l2.dot 320 z z =
-      (∑ j < 320, (finite_l2.dot 320 (g47.small A j) y)^2)-132*(∑ j < 320, finite_l2.dot 320 (g47.small A j) y)+
+      (∑ j < 320, (finite_l2.dot 320 (g47.small A j) y)²)-132*(∑ j < 320, finite_l2.dot 320 (g47.small A j) y)+
       42*finite_l2.dot 320 y (fp.apply 320 (g47.small A) y)+((320:ℕ):ℝ)*4356-2331*(∑ j < 320, y j)
     have l : finite_l2.dot 320 y (fp.apply 320 (g47.small A) y) = ∑ j < 320, y j*finite_l2.dot 320 (g47.small A j) y := by unfold finite_l2.dot; unfold fp.apply; unfold finite_l2.dot; trivial
     have d : finite_l2.dot 320 z z = ∑ j < 320, z j*z j := by unfold finite_l2.dot; trivial

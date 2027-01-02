@@ -20,7 +20,7 @@ import cm.graded_chart_lattice
     (a : cuwa.shifted_lattice d (cm_N1 N0 s) N n b k (p+q) m A U (cmat.from_cols p (cuwa.flat_cols b B) W) Y J x)
     (z : cuwa.shifted_lattice d (cm_N1 N0 s) N n b k (p+q) m Z F (cmat.from_cols p (cuwa.flat_cols b B) W) Y J y) :
     let f := euler_totient (cm_N1 N0 s) in
-    (((g:ℝ)^m)^(2*f))^2≤(((2:ℝ)^m)^(2*f))^2*(x*y)
+    (((g:ℝ)^m)^(2f))^2≤(((2:ℝ)^m)^(2f))²*(x*y)
   have ok := ctf.field_ok_of_params N0 d s par
   have f := cm_field.subfield _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
   have star := cm_field.conj_closed _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd

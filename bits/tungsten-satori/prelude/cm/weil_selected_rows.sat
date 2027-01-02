@@ -64,7 +64,7 @@ import cm.block_phase_transport
 #axioms SplitPrincipalPlaces.divided_name_packet.source_coordinate
 
 -- With the Weil scalar normalized by the local index, the two responses share one coefficient.
-+ complex.weil_index_row (k : ℕ) (beta c M Z : ℂ) (pos : 0<k) (index : (k : ℝ)=(complex.abs beta)^2) :
++ complex.weil_index_row (k : ℕ) (beta c M Z : ℂ) (pos : 0<k) (index : (k : ℝ)=(complex.abs beta)²) :
     let a := complex.inv (complex.conj beta) in let t := complex.mul (cmat.nat_entry k) M in
     let u := complex.mul (complex.mul beta M) c in let v := complex.mul (complex.mul a Z) c in
     complex.mul (complex.conj beta) (complex.sub u v)=complex.mul c (complex.sub t Z) ∧ (u=v ↔ c=complex.zero ∨ t=Z)

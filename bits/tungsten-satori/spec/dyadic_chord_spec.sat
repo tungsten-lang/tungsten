@@ -13,12 +13,12 @@ import dyadic.chord_certificate
 
 + dct.any (s : ℝ) (h : 0 < s) (w : ℕ → ℝ) (p : dpg.face 8 (s*log 2) w) :
     ∃ H, spectral.Point (db.Odata 6 s) H ∧
-      (∀ i < 8, dpg.read 8 (fun k => (3*k)%8) H i = w i) ∧
+      (∀ i < 8, dpg.read 8 (fun k => (3k)%8) H i = w i) ∧
       dhx.edge H 0 7 = dhc.dist (s*log 2) (dhc.prefix w) 0 5 ∧
       dhx.edge H 3 4 = dhc.dist (s*log 2) (dhc.prefix w) 1 4 ∧
       dhx.edge H 3 1 = dhc.dist (s*log 2) (dhc.prefix w) 1 3 ∧
       dhx.edge H 7 5 = dhc.dist (s*log 2) (dhc.prefix w) 5 7
-  obtain ⟨H,t,e,g⟩ := db.noncrossing_face 6 s h (fun k => (3*k)%8) (by decide) w p dct.arcs dct.nested
+  obtain ⟨H,t,e,g⟩ := db.noncrossing_face 6 s h (fun k => (3k)%8) (by decide) w p dct.arcs dct.nested
   exact ⟨H,t,e,g 0 5 (by decide) (by decide) (by decide),g 1 4 (by decide) (by decide) (by decide),
     g 1 3 (by decide) (by decide) (by decide),g 5 7 (by decide) (by decide) (by decide)⟩
 

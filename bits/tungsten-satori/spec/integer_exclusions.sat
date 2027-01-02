@@ -6,19 +6,19 @@
 
 -- The strict lower bound and six differently scaled exclusions all refer
 -- to the difference x - y. One exclusion occurs twice.
-+ shifted (x y : ℤ) (h : 2*y < 2*x + 2)
-    (p : x ≠ y ∧ y + 1 ≠ x ∧ 2*x ≠ 2*y + 4 ∧ x + 5 ≠ y + 8 ∧
-      3*y + 12 ≠ 3*x ∧ y ≠ x ∧ x - y ≠ 5) :
++ shifted (x y : ℤ) (h : 2y < 2x + 2)
+    (p : x ≠ y ∧ y + 1 ≠ x ∧ 2x ≠ 2y + 4 ∧ x + 5 ≠ y + 8 ∧
+      3y + 12 ≠ 3x ∧ y ≠ x ∧ x - y ≠ 5) :
     y + 6 ≤ x := by linarith
 
-+ descend (x : ℤ) (h : 3*x ≤ -4)
-    (p : x ≠ -4 ∧ -3 ≠ x ∧ 2*x ≠ -4 ∧ -5 ≠ x) :
++ descend (x : ℤ) (h : 3x ≤ -4)
+    (p : x ≠ -4 ∧ -3 ≠ x ∧ 2x ≠ -4 ∧ -5 ≠ x) :
     x ≤ -6 := by omega
 
 -- Neither endpoint is a direct bound on x. Arithmetic handles the two
 -- outer intervals, and integer cuts rule out all the interior gaps.
 + indirect (x y z : ℤ) (a : y ≤ x) (b : 1 ≤ y) (c : x ≤ z) (d : z ≤ 6)
-    (p : x ≠ 6 ∧ 4 ≠ x ∧ x ≠ 3 ∧ 2*x ≠ 4 ∧ 3 ≠ 3*x ∧ x ≠ 5) :
+    (p : x ≠ 6 ∧ 4 ≠ x ∧ x ≠ 3 ∧ 2x ≠ 4 ∧ 3 ≠ 3x ∧ x ≠ 5) :
     False := by omega
 
 + isolated (x : ℤ) (lo : -3 ≤ x) (hi : x ≤ 3)

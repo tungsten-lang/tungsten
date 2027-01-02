@@ -8,7 +8,7 @@ import cm.matrix_coordinate_determinant
   let a := k-p+b in
   if i<a then cmat.id (if i<k-p then b+p+i else i-(k-p)) j else
   if i=a then complex.mul (complex.inv c) (Z (b+k) j) else
-  if i<a+1+p then Z (b+(i-(a+1))) j else cmat.id (b+2*k-(i-(a+1+p))) j
+  if i<a+1+p then Z (b+(i-(a+1))) j else cmat.id (b+2k-(i-(a+1+p))) j
 
 + cuwa.lift_map.fixed (b k p : ℕ) (Z : ℕ → ℕ → ℂ) (c : ℂ)
     (i j : ℕ) (hi : i<k-p+b+k) :
@@ -32,7 +32,7 @@ import cm.matrix_coordinate_determinant
   · rw [if_pos (by omega),if_pos lt]; omega
   rw [if_neg (by omega),if_neg lt]
 
-+ cuwa.lift_map.det (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
++ cuwa.lift_map.det (n b k p : ℕ) (len : n=b+(2k+1)) (le : p≤k)
     (Z : ℕ → ℕ → ℂ) (c : ℂ) (nz : c≠complex.zero) :
     let B := fun i j => Z (b+(if i<p then i else k)) (b+(if j<p then j else k)) in
     ∃ e, complex.mul e e=complex.one ∧

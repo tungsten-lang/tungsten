@@ -12,7 +12,7 @@ import rh.cone_opposite_mass
 + ux.read (E : ι → DigitProbe κ μ ν) (A : α → β) (O : β → Prop)
     (H : ResidueCone γ) (J : α → γ) (T : GaussInt → γ)
     (v b : γ) (M N U B e : ℝ) (k : ℕ) (pk : 0<k)
-    (h : tx.space H) (mass : M^2=U+B) (base : N^2=B)
+    (h : tx.space H) (mass : M²=U+B) (base : N²=B)
     (full : ux.good H M T k) (small : ux.error k≤e)
     (pair : ∀ s, ux.undo E H M (T s) v ∧ ux.undo E H N b (T s))
     (opp : ux.opposites E A O H J T M) :
@@ -22,7 +22,7 @@ import rh.cone_opposite_mass
     have cap := ux.short E H h M (T s) v top
     have hit := ux.absorb E H h M _ _ top _ (ux.budget k pk).2.1 (full s)
     refine ⟨by linarith,by linarith,?_⟩;intro l
-    have f : N^2*(N^2-(H.len b)^2)≤(0:ℝ)^2 := by rw [l,base];linarith
+    have f : N²*(N^2-(H.len b)²)≤(0:ℝ)² := by rw [l,base];linarith
     have z := ux.absorb E H h N _ _ low 0 (by linarith) f
     rw [h.1.1.1 (T s) b];linarith
   intro o ho;obtain ⟨x,red,near⟩ := opp o ho

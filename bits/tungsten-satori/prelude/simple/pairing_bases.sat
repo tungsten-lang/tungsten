@@ -6,7 +6,7 @@ import finite.disjoint_bases
     spn.frame k r B A
   intro i hi j hj; rw [finite_l2.dot_comm,p j hj i hi]; constructor <;> intro y <;> omega
 
-+ spn.support (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
++ spn.support (k r : ℕ) (l : 3 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) :
     fsb.robust k r B ∧ fsb.joint k r B
   obtain ⟨U,V,h⟩ := spn.simple k r y 1 A B p
@@ -20,7 +20,7 @@ import finite.disjoint_bases
     intro i hi j hj s hs; rw [Y_def]; unfold sfm.pad; rw [if_neg (by omega)]; unfold sdl.cols; trivial
   exact ⟨sdi.robust k r (by omega) 1 X Y t B B u,sdi.joint k r l 1 X Y t B B _ _ u v⟩
 
-+ spn.bases (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
++ spn.bases (k r : ℕ) (l : 3 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) (i : ℕ) :
     ∃ T S P Q, fbi.pair k k P (fsb.pick A T) ∧ fbi.pair k k Q (fsb.pick B S) ∧
       (∀ j < k, T j < r ∧ T j ≠ i) ∧ (∀ j < k, S j < r ∧ S j ≠ i) ∧

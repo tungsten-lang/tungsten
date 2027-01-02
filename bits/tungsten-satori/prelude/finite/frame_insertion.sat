@@ -9,7 +9,7 @@ import finite.crossing_tail
     have q : k ≤ l := by omega
     have t : k*k ≤ l*l := by nlinarith
     nlinarith
-  have g : k*k < 3*n+1 := by nlinarith
+  have g : k*k < 3n+1 := by nlinarith
   have t : (k:ℝ)*(k:ℝ) < 3*(n:ℝ)+1
     have v := (cast_lt.real _ _).mpr g
     have c : ((3:ℕ):ℝ) = 3 := by decide
@@ -18,7 +18,7 @@ import finite.crossing_tail
   nlinarith
 
 + fqm.spanning (k n l : ℕ) (u : 3 ≤ k) (y : 2*(n+l+1) = k*(k+1)) (b : l*l < k+2)
-    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2)
     (h : sqf.frame k n A A ((k:ℝ)+1) 1) : flr.detect k n A
   obtain ⟨t,r,q⟩ := fqm.room k n l u y b
   have g : ftd.roots k n A a 0 (-1)
@@ -28,15 +28,15 @@ import finite.crossing_tail
   rw [z]; linarith
 
 + fqm.insert (k n l : ℕ) (u : 3 ≤ k) (y : 2*(n+l+1) = k*(k+1)) (b : l*l < k+2)
-    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2)
     (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
-    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)² = 1
   have r := fqm.spanning k n l u y b a A p z h
   obtain ⟨T,e,t,g⟩ := fqm.extend_matrices k n l y a A p z h
   have f : n+l+1 = n+(l+1) := by omega
   have m : (k:ℝ)+1 = a^2-1 := by linarith
   rw [f,m] at e; rw [f] at t
-  have v : (((l+1:ℕ):ℝ)-1)^2 < a^2
+  have v : (((l+1:ℕ):ℝ)-1)² < a²
     have s := (cast_lt.real _ _).mpr b
     have c : ((2:ℕ):ℝ) = 2 := by decide
     rw [cast_mul.real,cast_add.real,c] at s

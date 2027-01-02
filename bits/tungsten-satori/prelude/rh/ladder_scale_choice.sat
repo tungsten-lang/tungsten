@@ -2,7 +2,7 @@
 -- Select the integer covering both scales in HeightLowerBound/Main.lean.
 import analysis.classical_landau_osc
 
-+ ladder.step (q u : ℝ) (p : 2≤q) (far : log (2*q)≤u) :
++ ladder.step (q u : ℝ) (p : 2≤q) (far : log (2q)≤u) :
     1≤u ∧ 1≤exp u
   have a := log_le_sub_one ((1:ℝ)/2) (by linarith)
   rw [log_div 1 2 (by linarith) (by linarith),log_one] at a
@@ -10,10 +10,10 @@ import analysis.classical_landau_osc
   rw [log_mul 2 q (by linarith) (by linarith)] at far
   constructor <;> linarith [exp_ge_one_add u]
 
-+ ladder.cover (q u : ℝ) (Q : ℕ) (p : 2≤q) (far : log (2*q)≤u) (cut : (2*q)^2≤(Q:ℝ)) :
-    ∃ t : ℕ, Q≤t ∧ 2*q*exp u≤(t:ℝ) ∧ log (t:ℝ)≤(log (2*(Q:ℝ))+1)*u
++ ladder.cover (q u : ℝ) (Q : ℕ) (p : 2≤q) (far : log (2q)≤u) (cut : (2q)²≤(Q:ℝ)) :
+    ∃ t : ℕ, Q≤t ∧ 2q*exp u≤(t:ℝ) ∧ log (t:ℝ)≤(log (2*(Q:ℝ))+1)*u
   obtain ⟨l,h⟩ := ladder.step q u p far
-  have qp : 2*q≤(Q:ℝ) := by nlinarith
+  have qp : 2q≤(Q:ℝ) := by nlinarith
   have pq : 0<(Q:ℝ) := by linarith
   obtain ⟨j,low,hi⟩ := nat_floor.exists ((Q:ℝ)*exp u) (by nlinarith)
   rw [cast_succ.real] at hi

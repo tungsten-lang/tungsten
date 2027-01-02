@@ -6041,7 +6041,7 @@ prop_structure gcoh.CosetData (PG : α → Prop) (oneG : α) (mulG : α → α �
         by_contra hgt
         set q := (ξ g + ξ h) / n - 2 with hq_def
         have ht : (ξ g + ξ h) / n = q + 2 := by omega
-        have hm : n * ((ξ g + ξ h) / n) = n * q + 2 * n := by rw [ht]; ring
+        have hm : n * ((ξ g + ξ h) / n) = n * q + 2n := by rw [ht]; ring
         rw [hm] at hdiv; omega
       have hn_pos : (0 : ℚ) < (n : ℚ) := (cast_pos.rat n).mpr (by omega)
       have hn_ne : (n : ℚ) ≠ 0 := by linarith

@@ -6,7 +6,7 @@ import rh.local_gradient_frames
     (g : δ)
     (i : ℕ) (x : α) (p u j : ℕ) (a d t : ℝ) (pd : 0<d) (pt : 0<t)
     (b : nz.move P g i x p u j a d) (l : wx.gaps t (wx.row p u a (j+1)) (wx.row p u a j)) :
-    P.N*d*(t*(P.U.len x)^2)≤P.X.contact i (P.U.scale P.N (P.U.scale t x)) g
+    P.N*d*(t*(P.U.len x)²)≤P.X.contact i (P.U.scale P.N (P.U.scale t x)) g
   obtain ⟨T,v,q,act⟩ := b
   rw [←q];exact nz.torus P m h T g v x p u j a d t pd pt act l
 

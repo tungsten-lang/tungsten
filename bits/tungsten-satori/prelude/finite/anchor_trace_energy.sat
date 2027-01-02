@@ -7,7 +7,7 @@ import finite.anchor_trace_moment
     (H P X : ℕ → ℕ → ℝ) (l : H = fbt.total d M) (h : fsv.inv k H P X)
     (z : ℕ → ℝ) (e : z = fun t => smq.inner k X (M t)) :
     smq.inner d (fsv.avg k M X) (fsv.avg k M X) = r*finite_l2.dot d z z+smq.tr k P
-  have a : finite_l2.dot d z z = ∑ t < d, (smq.inner k X (M t))^2
+  have a : finite_l2.dot d z z = ∑ t < d, (smq.inner k X (M t))²
     rw [e,finite_l2.dot]; apply sum_below.congr; intro t ht; ring
   rw [a,fsv.expand k d M s c X h.2.2.2.1,←fsv.diagonal k d M c X,←fsv.total k d M H P X l h,
     ←sum_const_mul.real,←sum_add.real]
@@ -27,7 +27,7 @@ import finite.anchor_trace_moment
     (a : ∀ i < n, T i = smq.dyad (A i)) (w : ℕ → ℝ) (m r b : ℝ)
     (pw : ∀ i < n, 0 ≤ w i) (mass : (∑ i < n, w i) = m*b) (pm : 0 < m)
     (H P X Q : ℕ → ℕ → ℝ) (inv : fsv.inv k H P X) (e : Q = stq.mix 1 (-1) fp.unit P)
-    (h : fsv.synth k n T w (stq.mix (2*r) m Q fp.unit))
+    (h : fsv.synth k n T w (stq.mix (2r) m Q fp.unit))
     (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i)) (u : ∀ i < d, ∀ j < k, fov.fix k P (M i j))
     (form : ∀ i < n, fsv.gram k d (fbt.rows k M (A i)) H) :
     smq.inner d (fsv.avg k M X) (fsv.avg k M X) ≤ b*b*smq.tr k P

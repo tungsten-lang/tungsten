@@ -22,7 +22,7 @@ import finite.reflection_threshold
   nlinarith [mul_nonneg.real (23-(d:ℝ)) (d:ℝ) (by linarith) (by linarith)]
 
 + fjp.six (d : ℕ) (r a h : ℝ) (g : 24 ≤ d) (p : 49 ≤ a*a)
-    (c : (d:ℝ)-h = 6) (b : (d:ℝ)*((d:ℝ)-1) < 11*r) :
+    (c : (d:ℝ)-h = 6) (b : (d:ℝ)*((d:ℝ)-1) < 11r) :
     fjp.ready d r a h
   have y : 24 ≤ (d:ℝ)
     have z : ((24:ℕ):ℝ) = 24 := by decide
@@ -57,7 +57,7 @@ import finite.reflection_threshold
   nlinarith [mul_nonneg.real (23-(d:ℝ)) (d:ℝ) (by linarith) (by linarith)]
 
 + fjp.seven (d : ℕ) (r a h : ℝ) (g : 24 ≤ d) (p : 49 ≤ a*a)
-    (c : (d:ℝ)-h = 7) (b : (d:ℝ)*((d:ℝ)-1) < 11*r) :
+    (c : (d:ℝ)-h = 7) (b : (d:ℝ)*((d:ℝ)-1) < 11r) :
     fjp.ready d r a h
   have y : 24 ≤ (d:ℝ)
     have z : ((24:ℕ):ℝ) = 24 := by decide
@@ -73,7 +73,7 @@ import finite.reflection_threshold
   linarith
 
 + fjp.eight (d : ℕ) (r a h : ℝ) (g : 31 ≤ d) (p : 49 ≤ a*a)
-    (pr : 48 ≤ r) (c : (d:ℝ)-h = 8) (b : (d:ℝ)*((d:ℝ)-1) < 11*r) :
+    (pr : 48 ≤ r) (c : (d:ℝ)-h = 8) (b : (d:ℝ)*((d:ℝ)-1) < 11r) :
     fjp.ready d r a h
   have y : 31 ≤ (d:ℝ)
     have z : ((31:ℕ):ℝ) = 31 := by decide

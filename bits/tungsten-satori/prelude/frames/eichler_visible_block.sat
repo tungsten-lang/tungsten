@@ -21,7 +21,7 @@ import cm.matrix_patch_limits
     have z : cmat.id l j=complex.zero := by unfold cmat.id; rw [if_neg (by omega)]
     rw [z]; ring
   rw [h,cmat.mul_id_right n E (b+i) j (by omega),cmat.mul_id_left n D (b+i) j (by omega)]
-+ cuwa.eichler.rows.head (n b k : ℕ) (len : n=b+(2*k+1)) (g t : ℂ) (H G S : ℕ → ℕ → ℂ)
++ cuwa.eichler.rows.head (n b k : ℕ) (len : n=b+(2k+1)) (g t : ℂ) (H G S : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (i j : ℕ) (hj : j<b) :
     cuwa.eichler.rows n b k g t H G S i j=complex.neg (cmat.frame_dual n H (cuwa.eichler.head b G) i j)
   have z : ∀ C, cmat.mul k C (cuwa.eichler.dual n b H) i j=complex.zero
@@ -29,14 +29,14 @@ import cm.matrix_patch_limits
     rw [cuwa.eichler.dual.zero n b k len H sig r j hr (by omega)]; ring
   unfold cuwa.eichler.rows cuwa.msub; rw [z]; ring
 
-+ cuwa.eichler.read_head (n b k : ℕ) (len : n=b+(2*k+1)) (g t : ℂ) (H G S : ℕ → ℕ → ℂ)
++ cuwa.eichler.read_head (n b k : ℕ) (len : n=b+(2k+1)) (g t : ℂ) (H G S : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (i j : ℕ) (hi : i<k) (hj : j<b) :
     cuwa.eichler n b k g t H G S (b+i) j=complex.mul g (complex.neg (cmat.frame_dual n H (cuwa.eichler.head b G) i j))
   have h := cuwa.eichler.on_top n b k (by omega) g t H G S cmat.id i j hi
   rw [cmat.mul_id_right n _ (b+i) j (by omega),cmat.mul_id_right n _ i j (by omega),cuwa.eichler.rows.head n b k len g t H G S sig i j hj] at h
   have z : cmat.id (b+i) j=complex.zero := by unfold cmat.id; rw [if_neg (by omega)]
   rw [z,complex.zero_add] at h; exact h
-+ hua.eichler.window (n b k p : ℕ) (len : n=b+(2*k+1)) (H D X S : ℕ → ℕ → ℂ)
++ hua.eichler.window (n b k p : ℕ) (len : n=b+(2k+1)) (H D X S : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (head : cuwa.head_fixed n b k D)
     (B K : ℝ) (cost : cmat.radius n (hua.eichler n b k p H X (fun _ _ => complex.zero))≤B)
     (small : cmat.radius n (cmat.mul n (hua.eichler n b k p H X S) D)≤K)

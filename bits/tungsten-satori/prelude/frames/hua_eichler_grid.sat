@@ -23,7 +23,7 @@ import cm.graded_cayley
   unfold hua.eichler cuwa.eichler cuwa.eichler.step cmat.eichler.shift cuwa.madd cmat.scalar_multiple
   rw [zero,prod]; ring
 
-+ hua.eichler.properties (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k) (H X S : ℕ → ℕ → ℂ)
++ hua.eichler.properties (n b k p : ℕ) (len : n=b+(2k+1)) (le : p≤k) (H X S : ℕ → ℕ → ℂ)
     (herm : cmat.is_hermitian n H) (sig : cuwa.flag_signature n b k H)
     (skew : ∀ i<k, ∀ j<k, cmat.adj S i j=complex.neg (S i j)) :
     let A := hua.eichler n b k p H X S in

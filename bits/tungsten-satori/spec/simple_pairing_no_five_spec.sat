@@ -7,11 +7,11 @@ import simple.pairing_no_five
 + fpt.balance : 14*(5*80+72*5-52*14)+3*224 = 14*16+896
   decide
 
-+ fpt.anchor : (14+4)^2+3*14^2 = 16+896
++ fpt.anchor : (14+4)²+3*14² = 16+896
   decide
 
-+ fpt.even (v : ℕ → ℝ) (s : ∀ i < 14, (v i)^2 = 1) :
-    16 ≤ (fpc.total 14 v + 4*v 0)^2+3*(fpc.total 14 v)^2
++ fpt.even (v : ℕ → ℝ) (s : ∀ i < 14, (v i)² = 1) :
+    16 ≤ (fpc.total 14 v + 4*v 0)²+3*(fpc.total 14 v)²
   exact fpc.lower _ _ (s 0 (by decide)) (fpc.discrete v s)
 
 + fpt.border : ¬wbr.fit 5 14 4

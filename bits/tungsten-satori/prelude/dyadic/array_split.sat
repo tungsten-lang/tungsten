@@ -8,8 +8,8 @@ import dyadic.array_form
     exact ⟨p.1.symm,p.2.symm⟩
 
 + da.qr (m i j : ℕ) (h : j < m) :
-    i = (m*i+j)/m ∧ j = (m*i+j)%m
-  exact div_mod_unique.nat (m*i+j) m i j rfl h
+    i = (mi+j)/m ∧ j = (mi+j)%m
+  exact div_mod_unique.nat (mi+j) m i j rfl h
 
 + da.args_split (d : ℕ) (N : db.Array) (x y : ℕ → ℕ) (hy : ∀ s < d+3, y s < da.axes d N s) :
     ∀ s, db.limit (d+1) (da.args d (da.mix (da.axes d N) x y)) s / N.dim s = db.limit (d+1) (da.args d x) s ∧

@@ -3,7 +3,7 @@
 import finite.triad_middle
 
 + fjr.cases (d n : ℕ) (r a h : ℝ) (g : 24 ≤ d) (pr : 48 ≤ r) (p : 49 ≤ a*a)
-    (q : h ≤ (d:ℝ)-2) (t : h = (n:ℝ)) (b : 2*((d:ℝ)*((d:ℝ)-1)) ≤ 23*r)
+    (q : h ≤ (d:ℝ)-2) (t : h = (n:ℝ)) (b : 2*((d:ℝ)*((d:ℝ)-1)) ≤ 23r)
     (tr : ((d:ℝ)-h)*(r+(d:ℝ)) ≤ (d:ℝ)*((d:ℝ)-1))
     (val : r*(8*((d:ℝ)-h)+32) ≤ 9*(d:ℝ)*((d:ℝ)-1)) :
     fjp.ready d r a h ∨ fjr.ready d r a h

@@ -27,5 +27,5 @@ import rh.gaussian_scalar_compatibility
   rw [a];ring
 
 + rd.rigid (K : ResidueCone β) (h : nf.space K) (x y : β)
-    (l : (K.len x)^2≤(K.len y)^2) (seen : (K.len y)^2≤K.inner x y) : x=y
+    (l : (K.len x)²≤(K.len y)²) (seen : (K.len y)²≤K.inner x y) : x=y
   apply h.2.2;rw [h.1.2.2.1];linarith

@@ -47,6 +47,6 @@ import heat_source
 
 + increases_with_insulation : heat_interval.energy (fun t x => t) 0 1 1-heat_interval.energy (fun t x => t) 0 1 0 = 1
   have agree := darboux.integral_agrees; unfold darboux.agrees at agree
-  have first := agree 0 1 (fun x => (0:ℝ)^2) (0^2*(1-0)) (darboux.const 0 1 (0^2) (by decide))
-  have last := agree 0 1 (fun x => (1:ℝ)^2) (1^2*(1-0)) (darboux.const 0 1 (1^2) (by decide))
+  have first := agree 0 1 (fun x => (0:ℝ)²) (0²*(1-0)) (darboux.const 0 1 (0²) (by decide))
+  have last := agree 0 1 (fun x => (1:ℝ)²) (1²*(1-0)) (darboux.const 0 1 (1²) (by decide))
   unfold heat_interval.energy; linarith

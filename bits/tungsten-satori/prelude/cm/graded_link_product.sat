@@ -41,7 +41,7 @@ import number_theory.nf_lattice_count
     (l : cuwa.paired_columns E n k G X A) (s : cuwa.paired_columns E n k G Y B)
     (d : ℂ) (eq : d=cmat.det k (cuwa.difference_gram n G X A Y B))
     (z : ℂ) (nz : complex.mul z d≠complex.zero) (whole : cnf_int E (complex.mul z d)) :
-    let factor := ((2:ℝ)^k)^(2*f) in
+    let factor := ((2:ℝ)^k)^(2f) in
     1≤(ccm_norm r J φ z*ccm_norm r J φ z)*
       ((factor*ccm_norm r J φ (cmat.det k (cmat.cross_gram n G A A)))*
        (factor*ccm_norm r J φ (cmat.det k (cmat.cross_gram n G B B))))

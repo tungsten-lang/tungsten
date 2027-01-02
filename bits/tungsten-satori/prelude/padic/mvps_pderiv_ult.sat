@@ -174,7 +174,7 @@ import padic.four_squares_hensel
       have hvF_pos : 0 < v_abs (F_inv alpha) := by rw [hvF_eq]; exact mul_pos.real _ _ hvpi_pow_pos hv_gt0
       have hp_abs_pos : 0 < padic.abs p p := padic.abs_pos p p (by linarith [hp.1])
       have hp_abs_lt1 : padic.abs p p < 1
-        have hp1 : p ^ 1 = p := by have e1 : (1 : ℕ) = 0 + 1 := (by rfl); rw [e1, pow_succ.nat, pow_zero.nat]; ring
+        have hp1 : p¹ = p := by have e1 : (1 : ℕ) = 0 + 1 := (by rfl); rw [e1, pow_succ.nat, pow_zero.nat]; ring
         have hp_eq := sernau.padic_abs_prime_pow p 1 hp
         rw [hp1, cast_one.real] at hp_eq
         rw [hp_eq]; unfold rpow

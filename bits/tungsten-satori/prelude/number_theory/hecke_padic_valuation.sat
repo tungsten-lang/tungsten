@@ -304,14 +304,14 @@ private + hpv_abs_prod_sq_eq_norm (r : ℕ) (J : ℕ → Prop) (phi : ℕ → �
     · rw [if_pos hJ, if_pos hJ]
       have ha0 := complex.abs_nonneg (phi k x)
       refine ⟨?_, mul_nonneg.real _ _ hnn ha0⟩
-      have he : ((∏ j < k, if J j then complex.abs (phi j x) else (1 : ℝ)) * complex.abs (phi k x)) ^ 2
-          = ((∏ j < k, if J j then complex.abs (phi j x) else (1 : ℝ)) ^ 2)
+      have he : ((∏ j < k, if J j then complex.abs (phi j x) else (1 : ℝ)) * complex.abs (phi k x))²
+          = ((∏ j < k, if J j then complex.abs (phi j x) else (1 : ℝ))²)
               * (complex.abs (phi k x) * complex.abs (phi k x)) := by ring
       rw [he, hsq]
     · rw [if_neg hJ, if_neg hJ]
       refine ⟨?_, by linarith⟩
-      have he : ((∏ j < k, if J j then complex.abs (phi j x) else (1 : ℝ)) * 1) ^ 2
-          = (∏ j < k, if J j then complex.abs (phi j x) else (1 : ℝ)) ^ 2 * 1 := by ring
+      have he : ((∏ j < k, if J j then complex.abs (phi j x) else (1 : ℝ)) * 1)²
+          = (∏ j < k, if J j then complex.abs (phi j x) else (1 : ℝ))² * 1 := by ring
       rw [he, hsq]
 
 -- General unramified-place integrality of `(cm_upsilon N0 d s u) · √(N(ū))`:
@@ -337,7 +337,7 @@ private + hpv_abs_prod_sq_eq_norm (r : ℕ) (J : ℕ → Prop) (phi : ℕ → �
   have hG := cm_field.norm_data d N1 hprime hd4 hN1 hnd
   rw [← hE_def] at hE hnf hcm hlat hG
   -- Bad modulus `M0 := 2 * d * N1`
-  set M0 := 2 * d * N1 with hM0_def
+  set M0 := 2d * N1 with hM0_def
   have hM0_ge2 : 2 ≤ M0 := by rw [hM0_def]; nlinarith
   have hM0_ge1 : 1 ≤ M0 := by omega
   have hdM0 : d ∣ M0 := (dvd.iff_exists d M0 (by omega)).mpr ⟨2 * N1, by rw [hM0_def]; ring⟩
@@ -350,7 +350,7 @@ private + hpv_abs_prod_sq_eq_norm (r : ℕ) (J : ℕ → Prop) (phi : ℕ → �
   have hnormf : ∀ x : ℂ, cnf_int E x → x ≠ complex.zero → cs_unit E M0 x →
       ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x = (cdiv_norm E (cdiv_of E M0 x) : ℝ)
     intro x hx hx0 hxS
-    have hDx := cdiv_of.eff E (2 * euler_totient N1) hnf M0 hM0_ge1 (2 * N1)
+    have hDx := cdiv_of.eff E (2 * euler_totient N1) hnf M0 hM0_ge1 (2N1)
         (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG x hx hx0
     obtain ⟨Mx, wx, hwx⟩ := hDx.fin
     rw [cdiv_norm.eq E (2 * euler_totient N1) hnf M0 hM0_ge1 (cdiv_of E M0 x) hDx Mx wx hwx]
@@ -363,7 +363,7 @@ private + hpv_abs_prod_sq_eq_norm (r : ℕ) (J : ℕ → Prop) (phi : ℕ → �
   have hp_nd_2 : ¬ (p ∣ 2) := not_dvd_of_pos_lt p 2 (by decide) (by omega)
   have hp_nd_d : ¬ (p ∣ d) := distinct_primes_not_dvd p d hp hprime hpd
   have hub_M0_one : ub (complex.of_real (M0 : ℝ)) = 1
-    rw [hM0_def, cpadic_place.nat_mul p ub hub (2 * d) N1, cpadic_place.nat_mul p ub hub 2 d,
+    rw [hM0_def, cpadic_place.nat_mul p ub hub (2d) N1, cpadic_place.nat_mul p ub hub 2 d,
         cpadic_place.nat_unit p ub hub 2 (by decide) hp_nd_2,
         cpadic_place.nat_unit p ub hub d (by omega) hp_nd_d,
         cpadic_place.nat_unit p ub hub N1 (by omega) hpN1]
@@ -403,7 +403,7 @@ private + hpv_abs_prod_sq_eq_norm (r : ℕ) (J : ℕ → Prop) (phi : ℕ → �
         rw [if_neg hc1, if_neg hc2]
   -- Uniform class exponent gives `h ≥ 1` and `x ∈ cnf_int E \ {0}` (`cs_unit E M0 x`) with `(x) = h · D1`
   obtain ⟨h, hh1, hcexp⟩ := cdiv.class_exp E N1 (zmod.is_unit N1) (cm_gal_aut d N1) (euler_totient N1)
-      (cm_lattice_basis d N1) hlat M0 hM0_ge2 (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG hnormf
+      (cm_lattice_basis d N1) hlat M0 hM0_ge2 (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG hnormf
   obtain ⟨x, hxi, hx0, hxS, hxD⟩ := hcexp D1 hD1_eff
   -- `cnf_ord E ub x = h` and `ub` is the unique finite place where `w' x ≠ 1`
   have hord_ub : cnf_ord E ub x = (h : ℤ)
@@ -474,10 +474,10 @@ private + hpv_abs_prod_sq_eq_norm (r : ℕ) (J : ℕ → Prop) (phi : ℕ → �
     have hm : ((2 : ℕ) : ℝ) * (1 / 2) = 1 := by norm_num
     rw [hm, rpow.one_eq_m44 (q : ℝ) hq_pos]
   obtain ⟨habs_sq, habs_nn⟩ := hpv_abs_prod_sq_eq_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x
-  have hsqh_sq : (sq ^ h) ^ 2 = ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x
-    have hc : (sq ^ h) ^ 2 = (sq ^ 2) ^ h
+  have hsqh_sq : (sq ^ h)² = ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x
+    have hc : (sq ^ h)² = (sq ^ 2) ^ h
       rw [← pow_mul.real, ← pow_mul.real]
-      have hm : h * 2 = 2 * h := by ring
+      have hm : h * 2 = 2h := by ring
       rw [hm]
     rw [hc, hsq_sq, hnorm_x, cast_pow.real]
   have habs_eq_sqh : (∏ j < N1, if zmod.is_unit N1 j then complex.abs (cm_gal_aut d N1 j x) else (1 : ℝ)) = sq ^ h
@@ -560,7 +560,7 @@ private + hpv_abs_prod_sq_eq_norm (r : ℕ) (J : ℕ → Prop) (phi : ℕ → �
     have hm : ((2 : ℕ) : ℝ) * (1 / 2) = 1 := by norm_num
     rw [hm, rpow.one_eq_m44 (p : ℝ) hp_pos]
   have hv_sq : v (complex.of_real (rpow (p : ℝ) (1 / 2))) = 1
-    have hp2 : (v (complex.of_real (rpow (p : ℝ) (1 / 2)))) ^ 2 = (1 : ℝ) ^ 2
+    have hp2 : (v (complex.of_real (rpow (p : ℝ) (1 / 2))))² = (1 : ℝ)²
       rw [← cpadic_place.pow p0 v hv, hsq_sq, hvp, one_pow.real]
     exact hpv.pow_inj_nonneg _ 1 (cpadic_place.nonneg p0 v hv (complex.of_real (rpow (p : ℝ) (1 / 2)))) (by linarith) 2 (by decide) hp2
   have hle1 : v (cm_upsilon N0 d s u) ≤ 1
@@ -826,7 +826,7 @@ private + hpv_cprod_single_eq (M : ℕ) (f : ℕ → ℂ) (P : ℕ → Prop) (va
     have hnormf : ∀ x : ℂ, cnf_int E x → x ≠ complex.zero → cs_unit E M0 x →
         ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x = (cdiv_norm E (cdiv_of E M0 x) : ℝ)
       intro x hx hx0 hxS
-      have hDx := cdiv_of.eff E (2 * euler_totient N1) hnf M0 hM0_ge1 (2 * N1)
+      have hDx := cdiv_of.eff E (2 * euler_totient N1) hnf M0 hM0_ge1 (2N1)
           (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG x hx hx0
       obtain ⟨Mx, wx, hwx⟩ := hDx.fin
       rw [cdiv_norm.eq E (2 * euler_totient N1) hnf M0 hM0_ge1 (cdiv_of E M0 x) hDx Mx wx hwx]
@@ -834,7 +834,7 @@ private + hpv_cprod_single_eq (M : ℕ) (f : ℕ → ℂ) (P : ℕ → Prop) (va
       exact cm_field.norm_formula d N1 hprime hd4 hN1 hnd M0 hM0_ge1 hdM0 h2M0 hN1M0 x hx hx0 hxS Mx wx hwx
     -- Finite list `(L0, pr0, V0)` covering all places above primes `≤ M0` (hence all bad places `cbad M0`)
     obtain ⟨L0, pr0, V0, hV0_pl, hV0_cov⟩ := cnf.places_below E (2 * euler_totient N1) hnf
-        (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG M0
+        (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG M0
     have hbad_in_V0 : ∀ (lv : ℕ) (v' : ℂ → ℝ), cpadic_place lv v' → cbad M0 v' →
         ∃ j < L0, cnf_same E v' (V0 j)
       intro lv v' hlv hbad
@@ -1036,9 +1036,9 @@ private + hpv_cprod_single_eq (M : ℕ) (f : ℕ → ℂ) (P : ℕ → Prop) (va
       rw [hcomm, complex.mul_inv_cancel _ hDb_ne, complex.one_mul, ← hγ_def]
     obtain ⟨n_cl, hn_cl1, hcexp⟩ := cdiv.class_exp E N1 (zmod.is_unit N1) (cm_gal_aut d N1)
         (euler_totient N1) (cm_lattice_basis d N1) hlat M0 hM0_ge2
-        (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG hnormf
+        (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG hnormf
     have hDnum_eff := cdiv_of.eff E (2 * euler_totient N1) hnf M0 hM0_ge1
-        (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG num hnum_int hnum0
+        (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG num hnum_int hnum0
     obtain ⟨y, hy_int, hy0, hyS, hy_div⟩ := hcexp (cdiv_of E M0 num) hDnum_eff
     set uy := complex.mul y (complex.inv (complex.conj y)) with huy_def
     have huy : cu1 E uy := by rw [huy_def]; exact cu1.of_quot E hE hcm.conj_mem y hy_int.1 hy0

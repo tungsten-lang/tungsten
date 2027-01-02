@@ -38,7 +38,7 @@ use proof_source
     if session.failures != previous + 1 || session.theorems[name] != nil
       raise "Cauchy accepted an invalid sign, form or bound: " + name
   if suffix == "rat"
-    session.run_source("axiom false_cauchy_weight (n : ℕ) (w : ℕ → ℚ) : ∀ i < n, 0 ≤ w i\n+ marked_cauchy (n : ℕ) (w f g : ℕ → ℚ) : (sum_below n (fun i => w i*(f i*g i)))^2 ≤ (sum_below n (fun i => w i*(f i*f i)))*(sum_below n (fun i => w i*(g i*g i))) \n  have hw := false_cauchy_weight n w\n  auto\n")
+    session.run_source("axiom false_cauchy_weight (n : ℕ) (w : ℕ → ℚ) : ∀ i < n, 0 ≤ w i\n+ marked_cauchy (n : ℕ) (w f g : ℕ → ℚ) : (sum_below n (fun i => w i*(f i*g i)))² ≤ (sum_below n (fun i => w i*(f i*f i)))*(sum_below n (fun i => w i*(g i*g i))) \n  have hw := false_cauchy_weight n w\n  auto\n")
     th = session.theorems["marked_cauchy"]
     if th == nil || th.hyps.size != 0 || th.tags != ["axiom:false_cauchy_weight", "oracle:arith", "oracle:ring"]
       raise "Cauchy lost its weight assumption tag"

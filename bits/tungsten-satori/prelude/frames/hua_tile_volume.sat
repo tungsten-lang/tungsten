@@ -16,10 +16,10 @@ import cm.residue_row_count
 
 + hua.column_count.volume (p : ℕ) (Q : ℕ → ℕ → ℕ) (i : ℕ) (s : ℕ → ℝ) (W R : ℝ)
     (w : 0<W) (pos : ∀ j<p, 0<s j) (side : ∀ j<p, s j*W≤(Q i j:ℝ)*R) :
-    (real_prod p s)^2*(W^2)^p≤(hua.column_count p Q i:ℝ)*(R^2)^p
+    (real_prod p s)^2*(W²)^p≤(hua.column_count p Q i:ℝ)*(R²)^p
   unfold hua.column_count
   rw [←real_prod.powers]
-  apply hua.radix.volume p (hua.radix Q i) (fun j => (s j)^2) (W^2) (R^2) (pow_pos.real _ 2 w)
+  apply hua.radix.volume p (hua.radix Q i) (fun j => (s j)²) (W²) (R²) (pow_pos.real _ 2 w)
   · intro j hj; exact pow_pos.real _ 2 (pos j hj)
   intro j hj
   have a := pow_le_pow_left.real _ _ 2 (le_of_lt.real _ _ (mul_pos.real _ _ (pos j hj) w)) (side j hj)
@@ -28,12 +28,12 @@ import cm.residue_row_count
 
 + hua.row_count.volume (p b f : ℕ) (Q : ℕ → ℕ → ℕ) (s : ℕ → ℕ → ℝ) (W R : ℝ)
     (w : 0<W) (pos : ∀ i<f, ∀ j<p, 0<s i j) (side : ∀ i<f, ∀ j<p, s i j*W≤(Q i j:ℝ)*R) :
-    (real_prod f (fun i => real_prod p (s i)))^(2*b)*(W^2)^(p*b*f)≤
-      (((hua.row_count p f Q)^b:ℕ):ℝ)*(R^2)^(p*b*f)
-  have g : ∀ i<f, 0<(real_prod p (s i))^2
+    (real_prod f (fun i => real_prod p (s i)))^(2b)*(W²)^(p*b*f)≤
+      (((hua.row_count p f Q)^b:ℕ):ℝ)*(R²)^(p*b*f)
+  have g : ∀ i<f, 0<(real_prod p (s i))²
     intro i hi; exact pow_pos.real _ 2 (real_prod.pos p (s i) (pos i hi))
-  have v := hua.radix.volume f (hua.column_count p Q) (fun i => (real_prod p (s i))^2) ((W^2)^p) ((R^2)^p) (pow_pos.real _ p (pow_pos.real _ 2 w)) g (fun i hi => hua.column_count.volume p Q i (s i) W R w (pos i hi) (side i hi))
-  have u := pow_le_pow_left.real _ _ b (le_of_lt.real _ _ (mul_pos.real _ _ (real_prod.pos f (fun i => (real_prod p (s i))^2) g) (pow_pos.real _ f (pow_pos.real _ p (pow_pos.real _ 2 w))))) v
+  have v := hua.radix.volume f (hua.column_count p Q) (fun i => (real_prod p (s i))²) ((W²)^p) ((R²)^p) (pow_pos.real _ p (pow_pos.real _ 2 w)) g (fun i hi => hua.column_count.volume p Q i (s i) W R w (pos i hi) (side i hi))
+  have u := pow_le_pow_left.real _ _ b (le_of_lt.real _ _ (mul_pos.real _ _ (real_prod.pos f (fun i => (real_prod p (s i))²) g) (pow_pos.real _ f (pow_pos.real _ p (pow_pos.real _ 2 w))))) v
   have e : p*b*f=p*f*b := by ring
-  rw [real_prod.powers,mul_pow.real,mul_pow.real,←pow_mul.real _ 2 b,←pow_mul.real (W^2) p f,←pow_mul.real (R^2) p f,←pow_mul.real (W^2) (p*f) b,←pow_mul.real (R^2) (p*f) b] at u
+  rw [real_prod.powers,mul_pow.real,mul_pow.real,←pow_mul.real _ 2 b,←pow_mul.real (W²) p f,←pow_mul.real (R²) p f,←pow_mul.real (W²) (p*f) b,←pow_mul.real (R²) (p*f) b] at u
   unfold hua.row_count; rw [cast_pow.real,e]; exact u

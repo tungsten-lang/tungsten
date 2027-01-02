@@ -47,7 +47,7 @@ import rh.window_stack_log_mass
   left;exact mellin.windows.right 5 n t (by linarith) (by linarith)
 
 + gi.sheet.mass (n g : ℕ) (s : ℝ) (p : 0<s) :
-    (g:ℝ)*darboux.integral s (10*s) (fun t => mellin.windows 5 n (t/s)*(1/t))=log ((((5^n)^g:ℕ)):ℝ)
+    (g:ℝ)*darboux.integral s (10s) (fun t => mellin.windows 5 n (t/s)*(1/t))=log ((((5^n)^g:ℕ)):ℝ)
   have h := darboux.integral_agrees;unfold darboux.agrees at h
-  have e : 10*s=2*5*s := by ring
+  have e : 10s=2*5s := by ring
   rw [e,h _ _ _ _ (ladder.stack.log_mass 5 s n p (by linarith)),gi.sheet.entropy]

@@ -4,7 +4,7 @@ import algebra.embedded_operator_bound
 
 + cmat.pairing.uniform_entries (n : ℕ) (X : ℕ → ℕ → ℂ) (v : ℕ → ℂ) (h : ℝ)
     (small : ∀ i<n, ∀ j<n, complex.abs (X i j)≤h) :
-    complex.abs (cmat.pairing n X v v)≤h*(∑ i<n, complex.abs (v i))^2
+    complex.abs (cmat.pairing n X v v)≤h*(∑ i<n, complex.abs (v i))²
   have e := cmat.pairing.entry_bound n X v v (fun i j => h) small
   simp only [sum_const_mul.real] at e
   rw [sum_mul_const.real] at e

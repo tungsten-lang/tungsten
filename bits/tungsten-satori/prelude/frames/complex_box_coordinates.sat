@@ -11,7 +11,7 @@ import cm.fock_unitary_reindex
   have h := div_mod_unique.nat (t*N+u) N t u (by ring) hu
   unfold hua.digit; rw [nfmk.digit_succ,←h.1,←h.2]
 
-+ hua.pair.bound (n m i j : ℕ) (hi : i<n) (hj : j<m) : i*m+j<n*m
++ hua.pair.bound (n m i j : ℕ) (hi : i<n) (hj : j<m) : i*m+j<nm
   have l := mul_le_mul_of_nonneg_right.nat (i+1) n m (by omega) (by omega)
   have a : (i+1)*m=i*m+m := by ring
   omega

@@ -2,7 +2,7 @@
 -- The signed image can be degenerate on the original parameters.
 import finite.normal_recovery
 
-+ fjb.complete (d n c : ℕ) (l : 3*c < 2*d) (A : ℕ → α) (B : α → α → ℕ → ℝ)
++ fjb.complete (d n c : ℕ) (l : 3c < 2d) (A : ℕ → α) (B : α → α → ℕ → ℝ)
     (S : α → ℕ → ℝ) (T : α → α → α) (o : fvc.onto d S)
     (t : fvc.action d S T) (q : fvc.model d S B T)
     (w : ℕ → ℝ) (f : fpl.normal d S w) (h : finite_l2.dot d w w = 1)

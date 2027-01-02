@@ -30,7 +30,7 @@ import cm.bessel_level_separation
   have vi : cmat.eq_on n (cmat.mul n (bframe.orbit n W Y V) (cmat.inv n (bframe.orbit n W Y V))) cmat.id := cmat.mul_inv_eq_id n _ reg
   exact (cmat.cancel_right_entries n (bframe.matrix n W P) (bframe.orbit n W Y V) _ vi i j hj).symm
 
-+ bframe.orbit.distance (n d k : ℕ) (M ε : ℝ) (size : n=d+(2*k+2)) (s : ℕ → ℝ)
++ bframe.orbit.distance (n d k : ℕ) (M ε : ℝ) (size : n=d+(2k+2)) (s : ℕ → ℝ)
     (hs : cmat.is_sign_vec n s) (W U V X Y Z : Mat n n)
     (w : cmat.det n W≠complex.zero) (u : bframe.member d k M U) (v : bframe.member d k M V)
     (e : cmat.eq_on n Z (cmat.mul n X Y)) (unit : cmat.is_indef_unitary n s (bframe.orbit n W Y V)) :

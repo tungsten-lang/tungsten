@@ -27,7 +27,7 @@ import arith
 + distance (x y : ℝ) : |x-y| ≤ |x| + |y| := by auto
 
 + stride (a : ℕ → ℝ) (L : ℝ) (ha : tends_to a L) :
-    tends_to (fun i => a (2*i+1)) L := by auto
+    tends_to (fun i => a (2i+1)) L := by auto
 + increasing_index (a : ℕ → ℝ) (L : ℝ) (f : ℕ → ℕ) (ha : tends_to a L)
     (later : ∀ j, j ≤ f j) : tends_to (fun i => a (f i)) L := by auto
 + change_tail (a b : ℕ → ℝ) (n : ℕ) (L : ℝ)

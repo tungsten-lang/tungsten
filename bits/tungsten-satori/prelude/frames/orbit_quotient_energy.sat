@@ -88,7 +88,7 @@ import frames.covariant_trace_energy
     (F : ℕ → ℕ → ℕ → ℂ) (c : ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff b τ P s x y=F s x y) :
     let A := cmat.mul d U (cmat.adj U) in
     (N:ℝ)*cmat.real_trace n (F e)=galg.support_size N S*cmat.real_trace b A ∧
-    (N:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (F s))=(galg.support_size N S)^2*cmat.hs_norm_sq b b A
+    (N:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (F s))=(galg.support_size N S)²*cmat.hs_norm_sq b b A
   have tight := galg.supported_action.tight N e m v G n S W h off d ρ Q rep span coeff
   have hit : ∀ i<b, ∀ j<N*n, cmat.mul d U (galg.orbit_frame n d ρ Q) i j=galg.orbit_frame n b τ P i j
     intro i hi j hj; have p := cmat.block_range N n j hj
@@ -108,6 +108,6 @@ import frames.covariant_trace_energy
   rw [←sum_const_mul.real]; apply sum_below.congr; intro i hi
   rw [←sum_const_mul.real]; apply sum_below.congr; intro j hj
   rw [row i hi j hj,complex.norm_sq_mul]
-  have scalar : ∀ r : ℝ, complex.norm_sq (complex.of_real r)=r^2
+  have scalar : ∀ r : ℝ, complex.norm_sq (complex.of_real r)=r²
     intro r; unfold complex.norm_sq complex.of_real; ring
   rw [scalar]

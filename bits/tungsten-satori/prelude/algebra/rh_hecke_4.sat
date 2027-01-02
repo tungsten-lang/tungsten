@@ -1732,7 +1732,7 @@ private + tw_sum_single_real (n j : ℕ) (hj : j < n) (f : ℕ → ℝ) (hz : �
     (a a' : ℕ) (ha' : a + 1 = a') (ha'_lt : a' < k) :
     ∃ σ : ℕ → ℝ,
       tw.excess_cone N k p o0 isEven a' (-1) σ ∧
-      (∀ r < N * k, 0 ≤ σ r ∧ σ r ≤ (((p ^ o0 : ℕ) : ℝ) ^ (3 * a')))
+      (∀ r < N * k, 0 ≤ σ r ∧ σ r ≤ (((p ^ o0 : ℕ) : ℝ) ^ (3a')))
   have hNm : N - 1 + 1 = N := by omega
   set P : ℝ := ((p ^ o0 : ℕ) : ℝ) with hP_def
   set q : ℝ := (((p ^ o0) ^ N : ℕ) : ℝ) with hq_def
@@ -1766,20 +1766,20 @@ private + tw_sum_single_real (n j : ℕ) (hj : j < n) (f : ℕ → ℝ) (hz : �
     intro b; rw [hu_def]; by_cases hba : b ≤ a
     · rw [if_pos hba]; have := pow_pos.real P (2 * (a - b)) hP_pos; linarith
     · rw [if_neg hba]; linarith
-  have hs_bnd : ∀ b, 0 ≤ (P ^ 2 - 1) * u b ∧ (P ^ 2 - 1) * u b ≤ P ^ (3 * a')
+  have hs_bnd : ∀ b, 0 ≤ (P² - 1) * u b ∧ (P² - 1) * u b ≤ P ^ (3a')
     intro b; rw [hu_def]; by_cases hba : b ≤ a
     · rw [if_pos hba]
       have hpow_pos := pow_pos.real P (2 * (a - b)) hP_pos
-      have hP2_eq : P ^ 2 = P * P := by ring
-      have hP2_ge : (0 : ℝ) ≤ P ^ 2 - 1 := by rw [hP2_eq]; nlinarith
-      refine ⟨mul_nonneg.real (P ^ 2 - 1) (P ^ (2 * (a - b)) * 2) hP2_ge (by linarith), ?_⟩
-      have h1 : (P ^ 2 - 1) * (P ^ (2 * (a - b)) * 2) ≤ P ^ 2 * (P ^ (2 * (a - b)) * P)
-        have h1a : P ^ 2 - 1 ≤ P ^ 2 := by linarith
+      have hP2_eq : P² = P * P := by ring
+      have hP2_ge : (0 : ℝ) ≤ P² - 1 := by rw [hP2_eq]; nlinarith
+      refine ⟨mul_nonneg.real (P² - 1) (P ^ (2 * (a - b)) * 2) hP2_ge (by linarith), ?_⟩
+      have h1 : (P² - 1) * (P ^ (2 * (a - b)) * 2) ≤ P² * (P ^ (2 * (a - b)) * P)
+        have h1a : P² - 1 ≤ P² := by linarith
         have h1b : P ^ (2 * (a - b)) * 2 ≤ P ^ (2 * (a - b)) * P := by nlinarith
-        have h1c := mul_le_mul_of_nonneg_right.real (P ^ 2 - 1) (P ^ 2) (P ^ (2 * (a - b)) * 2) h1a (by linarith)
-        have h1d := mul_le_mul_of_nonneg_left.real (P ^ (2 * (a - b)) * 2) (P ^ (2 * (a - b)) * P) (P ^ 2) h1b (by linarith)
+        have h1c := mul_le_mul_of_nonneg_right.real (P² - 1) (P²) (P ^ (2 * (a - b)) * 2) h1a (by linarith)
+        have h1d := mul_le_mul_of_nonneg_left.real (P ^ (2 * (a - b)) * 2) (P ^ (2 * (a - b)) * P) (P²) h1b (by linarith)
         linarith
-      have h2 : P ^ 2 * (P ^ (2 * (a - b)) * P) = P ^ (2 * (a - b) + 3)
+      have h2 : P² * (P ^ (2 * (a - b)) * P) = P ^ (2 * (a - b) + 3)
         have e3 : 2 * (a - b) + 3 = (2 * (a - b) + 2) + 1 := by omega
         have e2 : 2 * (a - b) + 2 = 2 * (a - b) + 1 + 1 := by omega
         rw [e3, pow_succ.real, e2, pow_succ.real, pow_succ.real]; ring
@@ -1792,11 +1792,11 @@ private + tw_sum_single_real (n j : ℕ) (hj : j < n) (f : ℕ → ℝ) (hz : �
             rw [es, pow_succ.real]; have := pow_pos.real P (e1 + d) hP_pos; nlinarith
         have eeq : e1 + (e2 - e1) = e2 := by omega
         have h3 := hd (e2 - e1); rw [eeq] at h3; exact h3
-      have h3 := hpow_mono (2 * (a - b) + 3) (3 * a') (by omega)
+      have h3 := hpow_mono (2 * (a - b) + 3) (3a') (by omega)
       linarith
-    · rw [if_neg hba]; have := pow_pos.real P (3 * a') hP_pos; exact ⟨by linarith, by linarith⟩
+    · rw [if_neg hba]; have := pow_pos.real P (3a') hP_pos; exact ⟨by linarith, by linarith⟩
   have hNk : N * k = (N - 1 + 1) * k := by rw [hNm]
-  have hσ_val : ∀ s < N, ∀ b < k, σ (s * k + b) = (if isEven s then (P ^ 2 - 1) * u b else (P - P) * u b)
+  have hσ_val : ∀ s < N, ∀ b < k, σ (s * k + b) = (if isEven s then (P² - 1) * u b else (P - P) * u b)
     intro s hs b hb
     rw [hσ_def, hNk, interlacing.apply_perm_step_mat k (N - 1) isEven P (fun _ x => x) ν s b (fun _ _ x hx => hx) (by omega) hb]
     unfold interlacing.perm_step_val interlacing.sign_v
@@ -1809,7 +1809,7 @@ private + tw_sum_single_real (n j : ℕ) (hj : j < n) (f : ℕ → ℝ) (hz : �
       rw [if_pos he, if_pos he, if_pos he, if_neg hne]; ring
     · have hyes : isEven (interlacing.j_next (N - 1) s) := hjn_ev.mpr he
       rw [if_neg he, if_neg he, if_neg he, if_pos hyes]; ring
-  have hu_step : ∀ b, u b = P ^ 2 * u (b + 1) + (if b + 1 = a' then 2 else 0)
+  have hu_step : ∀ b, u b = P² * u (b + 1) + (if b + 1 = a' then 2 else 0)
     intro b; rw [hu_def]
     by_cases hba : b = a
     · rw [if_pos (by omega), if_neg (by omega), if_pos (by omega), hba]
@@ -1825,7 +1825,7 @@ private + tw_sum_single_real (n j : ℕ) (hj : j < n) (f : ℕ → ℝ) (hz : �
   · intro i hi b hb
     rw [hσ_def, hP_def, tw.excess_weight_dot_perm_step N k p o0 hN (by omega) isEven hmod i b (b + 1) hi (by omega) hb (by omega) ν, ← hq_def, ← hP_def]
     have hps_eq : interlacing.perm_step_val k (N - 1) isEven P (fun _ x => x) ν (if isEven i then b + 1 else b) i =
-        if isEven i then (P ^ 2 - 1) * u (b + 1) else 0
+        if isEven i then (P² - 1) * u (b + 1) else 0
       have h1 := hσ_val i hi (if isEven i then b + 1 else b) (by by_cases he : isEven i; (rw [if_pos he]; omega); (rw [if_neg he]; omega))
       rw [hσ_def, hNk, interlacing.apply_perm_step_mat k (N - 1) isEven P (fun _ x => x) ν i _ (fun _ _ x hx => hx) (by omega) (by by_cases he : isEven i; (rw [if_pos he]; omega); (rw [if_neg he]; omega))] at h1
       by_cases he : isEven i
@@ -1835,25 +1835,25 @@ private + tw_sum_single_real (n j : ℕ) (hj : j < n) (f : ℕ → ℝ) (hz : �
     have hstep := hu_step b
     by_cases he : isEven i
     · rw [if_pos he, if_pos he]
-      have hdiff : (P ^ 2 - 1) * u (b + 1) - (1 * u b - 1 * u (b + 1)) = -(if b + 1 = a' then (2 : ℝ) else 0)
+      have hdiff : (P² - 1) * u (b + 1) - (1 * u b - 1 * u (b + 1)) = -(if b + 1 = a' then (2 : ℝ) else 0)
         rw [hstep]; ring
       rw [hdiff]
       by_cases hba' : b + 1 = a'
       · rw [if_pos hba', if_pos hba']; linarith
       · rw [if_neg hba', if_neg hba']; linarith
     · rw [if_neg he, if_neg he]
-      have hdiff : 0 - (P * u b - P * u (b + 1)) = -P * ((P ^ 2 - 1) * u (b + 1)) - P * (if b + 1 = a' then (2 : ℝ) else 0)
+      have hdiff : 0 - (P * u b - P * u (b + 1)) = -P * ((P² - 1) * u (b + 1)) - P * (if b + 1 = a' then (2 : ℝ) else 0)
         rw [hstep]; ring
       rw [hdiff]
       have hsb := (hs_bnd (b + 1)).1
-      have hPsb : 0 ≤ P * ((P ^ 2 - 1) * u (b + 1)) := mul_nonneg.real P ((P ^ 2 - 1) * u (b + 1)) (by linarith) hsb
+      have hPsb : 0 ≤ P * ((P² - 1) * u (b + 1)) := mul_nonneg.real P ((P² - 1) * u (b + 1)) (by linarith) hsb
       by_cases hba' : b + 1 = a'
       · rw [if_pos hba', if_pos hba']
-        have ht : -P * ((P ^ 2 - 1) * u (b + 1)) - P * 2 ≤ -2 := by linarith
+        have ht : -P * ((P² - 1) * u (b + 1)) - P * 2 ≤ -2 := by linarith
         have hm := mul_le_mul_of_nonneg_left.real _ (-2) (1 - 1 / q) ht (by linarith)
         linarith
       · rw [if_neg hba', if_neg hba']
-        have ht : -P * ((P ^ 2 - 1) * u (b + 1)) - P * 0 ≤ 0 := by linarith
+        have ht : -P * ((P² - 1) * u (b + 1)) - P * 0 ≤ 0 := by linarith
         have hm := mul_le_mul_of_nonneg_left.real _ 0 (1 - 1 / q) ht (by linarith)
         linarith
   · intro r hr
@@ -1865,7 +1865,7 @@ private + tw_sum_single_real (n j : ℕ) (hj : j < n) (f : ℕ → ℝ) (hz : �
     by_cases he : isEven (r / k)
     · rw [if_pos he]; exact hs_bnd (r % k)
     · rw [if_neg he]; have h0 : (P - P) * u (r % k) = 0 := by ring
-      rw [h0]; have := pow_pos.real P (3 * a') hP_pos; exact ⟨by linarith, by linarith⟩
+      rw [h0]; have := pow_pos.real P (3a') hP_pos; exact ⟨by linarith, by linarith⟩
 
 -- Upper bound on `interlacing.slab k m D` volume via `jvol.simplex_slab_le` + `jvol.has_vol_prod`:
 + tw.slab_vol_le (k : ℕ) (hk : 1 ≤ k) :
@@ -3942,15 +3942,15 @@ private + tw_hmon_card_pow_le_mdeg_card (N k n : ℕ) (hN : 1 ≤ N) (hk : 1 ≤
 -- Size conditions (`Counting.lean:163-166`):
 prop_structure HeckeSizes (P d N k n r ell : ℕ) (κ y z : ℝ) :=
   r_pos : 0 < r
-  two_r_le_k : 2 * r ≤ k
+  two_r_le_k : 2r ≤ k
   κ_le_one : κ ≤ 1
   one_le_y : 1 ≤ y
   two_ell_eq_N : ell + ell = N
   deg_lt_P_ell : N * (n * (k * (ell + 2))) + n + k < P ^ ell
-  six_c_le_y : ((6 * (2 * ((k + k ^ 2) * (d * N) * N) + 2) + 2 : ℕ) : ℝ) ≤ y
+  six_c_le_y : ((6 * (2 * ((k + k²) * (d * N) * N) + 2) + 2 : ℕ) : ℝ) ≤ y
   kappa_bound : 2 * ((N + 2 : ℕ) : ℝ) * (k : ℝ) / y ≤ κ
-  shift_bound : (y + ((N * (k + 1) : ℕ) : ℝ)) * (k : ℝ) * ((P : ℝ) ^ (3 * r)) + (k : ℝ) + 2 ≤ (1 / y) * (n : ℝ)
-  z_bound : ((N : ℝ) * (n : ℝ)) * (1 / ((P : ℝ) ^ (2 * r)) + ((r : ℝ) ^ 2) / ((k : ℝ) * (P : ℝ))) ≤ z
+  shift_bound : (y + ((N * (k + 1) : ℕ) : ℝ)) * (k : ℝ) * ((P : ℝ) ^ (3r)) + (k : ℝ) + 2 ≤ (1 / y) * (n : ℝ)
+  z_bound : ((N : ℝ) * (n : ℝ)) * (1 / ((P : ℝ) ^ (2r)) + ((r : ℝ)²) / ((k : ℝ) * (P : ℝ))) ≤ z
 
 -- FLAGSHIP FLAG-VOLUME EXCESS-CONDITION BOUND (`Counting.lean:173-203`):
 + tw.index_mul_finrank_excess_cond_le
@@ -4037,14 +4037,14 @@ prop_structure HeckeSizes (P d N k n r ell : ℕ) (κ y z : ℝ) :=
     exact mul_nonneg.real _ _ (by linarith) (cast_nonneg.real n)
   have hD_le : ∀ s < N, D s ≤ Dmax
     intro s hs; rw [hD_def, hDm_def]
-    have hsum_τ : (∑ c < k, τ (s * k + c)) ≤ H * ((k : ℝ) * ((P : ℝ) ^ (3 * a')))
-      have h1 : (∑ c < k, τ (s * k + c)) ≤ ∑ c < k, (H * ((P : ℝ) ^ (3 * a')))
+    have hsum_τ : (∑ c < k, τ (s * k + c)) ≤ H * ((k : ℝ) * ((P : ℝ) ^ (3a')))
+      have h1 : (∑ c < k, τ (s * k + c)) ≤ ∑ c < k, (H * ((P : ℝ) ^ (3a')))
         apply sum_le.real; intro c hc
         have hlt : s * k + c < N * k
           have ha1 := mul_le_mul_right.nat k (s + 1) N (by omega); have e : (s + 1) * k = s * k + k := by ring; omega
         rw [hτ_def, hP_def]; exact mul_le_mul_of_nonneg_left.real _ _ H (hσ_bnd (s * k + c) hlt).2 (by linarith)
-      have h2 : (∑ c < k, (H * ((P : ℝ) ^ (3 * a')))) = (k : ℝ) * (H * ((P : ℝ) ^ (3 * a')))
-        apply nat.induct (fun t => (∑ c < t, (H * ((P : ℝ) ^ (3 * a')))) = (t : ℝ) * (H * ((P : ℝ) ^ (3 * a'))))
+      have h2 : (∑ c < k, (H * ((P : ℝ) ^ (3a')))) = (k : ℝ) * (H * ((P : ℝ) ^ (3a')))
+        apply nat.induct (fun t => (∑ c < t, (H * ((P : ℝ) ^ (3a')))) = (t : ℝ) * (H * ((P : ℝ) ^ (3a'))))
         · rw [sum_below_zero, cast_zero.real]; ring
         · intro t iht; rw [sum_below_succ, cast_add.real, cast_one.real, iht]; ring
       linarith
@@ -4052,7 +4052,7 @@ prop_structure HeckeSizes (P d N k n r ell : ℕ) (κ y z : ℝ) :=
     rw [← hH_def] at hsh
     have hcast_n : ((n + k + 1 : ℕ) : ℝ) = (n : ℝ) + (k : ℝ) + 1
       rw [cast_add.real, cast_add.real, cast_one.real]
-    have hH_assoc : H * ((k : ℝ) * ((P : ℝ) ^ (3 * a'))) = H * (k : ℝ) * ((P : ℝ) ^ (3 * a')) := by ring
+    have hH_assoc : H * ((k : ℝ) * ((P : ℝ) ^ (3a'))) = H * (k : ℝ) * ((P : ℝ) ^ (3a')) := by ring
     linarith
   -- Apply `tw.slab_vol_le` and `interlacing.prod_mul_volume_inter_slab`!
   obtain ⟨V_slab, hV_slab, hVslab_le⟩ := tw.slab_vol_le k hk_ge1 (N - 1) D Dmax hDmax_nn (fun j hj => hD_le j (by omega))
@@ -4260,8 +4260,8 @@ private + tw_sum_real_bij (M : ℕ) (f : ℕ → ℝ) (σ σi : ℕ → ℕ)
   have h2ell := hbig.two_ell_eq_N
   set P := p ^ o0 with hP_def
   -- Show `2 * r < N` from `P^(3*r) ≤ n < P^ell` and `2ell = N`:
-  have h2r_lt_N : 2 * r < N
-    have hP3r_le_n : P ^ (3 * r) ≤ n
+  have h2r_lt_N : 2r < N
+    have hP3r_le_n : P ^ (3r) ≤ n
       have hsh := hbig.shift_bound
       have h1h_le1 : 1 / h ≤ 1
         rw [div_def.real]; have hinv_pos : 0 < 1 / h := div_pos.real 1 h (by linarith) (by linarith)
@@ -4273,14 +4273,14 @@ private + tw_sum_real_bij (M : ℕ) (f : ℕ → ℝ) (σ σi : ℕ → ℕ)
         have h1 : (1 : ℝ) ≤ h + ((N * (k + 1) : ℕ) : ℝ) := by have := cast_nonneg.real (N * (k + 1)); linarith
         have h2 : (1 : ℝ) ≤ (k : ℝ) := by have := (cast_le.real 1 k).mpr hk_ge1; rw [cast_one.real] at this; exact this
         have h3 := mul_le_mul_of_nonneg_right.real 1 (h + ((N * (k + 1) : ℕ) : ℝ)) (k : ℝ) h1 (by linarith); linarith
-      have hP3_nn : (0 : ℝ) ≤ (P : ℝ) ^ (3 * r) := pow_nonneg.real (P : ℝ) (3 * r) (cast_nonneg.real P)
-      have hmul := mul_le_mul_of_nonneg_right.real 1 ((h + ((N * (k + 1) : ℕ) : ℝ)) * (k : ℝ)) ((P : ℝ) ^ (3 * r)) hcoeff_ge1 hP3_nn
+      have hP3_nn : (0 : ℝ) ≤ (P : ℝ) ^ (3r) := pow_nonneg.real (P : ℝ) (3r) (cast_nonneg.real P)
+      have hmul := mul_le_mul_of_nonneg_right.real 1 ((h + ((N * (k + 1) : ℕ) : ℝ)) * (k : ℝ)) ((P : ℝ) ^ (3r)) hcoeff_ge1 hP3_nn
       have hk_nn := cast_nonneg.real k
-      have hP3_le_r : ((P ^ (3 * r) : ℕ) : ℝ) ≤ (n : ℝ) := by rw [cast_pow.real]; linarith
+      have hP3_le_r : ((P ^ (3r) : ℕ) : ℝ) ≤ (n : ℝ) := by rw [cast_pow.real]; linarith
       exact (cast_le.real _ _).mp hP3_le_r
     have hn_lt_Pell : n < P ^ ell := by have hd := hbig.deg_lt_P_ell; omega
-    have hP3r_lt : P ^ (3 * r) < P ^ ell := by omega
-    have h3r_lt_ell : 3 * r < ell
+    have hP3r_lt : P ^ (3r) < P ^ ell := by omega
+    have h3r_lt_ell : 3r < ell
       by_contra hge
       have hmono : ∀ a b, a ≤ b → P ^ a ≤ P ^ b
         intro a b hab
@@ -4290,7 +4290,7 @@ private + tw_sum_real_bij (M : ℕ) (f : ℕ → ℝ) (σ σi : ℕ → ℕ)
           · intro d ihd; have es : a + (d + 1) = (a + d) + 1 := by omega; rw [es, pow_succ.nat]
             have h1 := mul_le_mul_left.nat (P ^ (a + d)) 1 P (by omega); omega
         have e : a + (b - a) = b := by omega; rw [← e]; exact hgen (b - a)
-      have := hmono ell (3 * r) (by omega); omega
+      have := hmono ell (3r) (by omega); omega
     omega
   -- Cost function `cost j` on monomial indices `j < M`:
   set M := tw.mdeg_card N k n with hM_def
@@ -4509,68 +4509,68 @@ private + tw_sum_real_bij (M : ℕ) (f : ℕ → ℝ) (σ σi : ℕ → ℕ)
       have h1 : 2 * (N / 2) = N := by omega
       rw [← hc2, ← cast_mul.real, h1]
     have hP_pos : (0 : ℝ) < (P : ℝ) := (cast_pos.real P).mpr (by omega)
-    have hP2r_pos : (0 : ℝ) < (P : ℝ) ^ (2 * r) := pow_pos.real (P : ℝ) (2 * r) hP_pos
+    have hP2r_pos : (0 : ℝ) < (P : ℝ) ^ (2r) := pow_pos.real (P : ℝ) (2r) hP_pos
     have hk_pos_r : (0 : ℝ) < (k : ℝ) := (cast_pos.real k).mpr (by omega)
     have hsum_c : (∑ c < k, ∑ s < N, wt_fn (c * N + s)) ≤
-        (k : ℝ) * (N : ℝ) * (1 / ((P : ℝ) ^ (2 * r)) + ((r : ℝ) ^ 2) / ((k : ℝ) * (P : ℝ)))
+        (k : ℝ) * (N : ℝ) * (1 / ((P : ℝ) ^ (2r)) + ((r : ℝ)²) / ((k : ℝ) * (P : ℝ)))
       have ha : (∑ c < k, ∑ s < N, wt_fn (c * N + s)) =
-          (∑ c < 2 * r, ((N / 2 : ℕ) : ℝ) / (P : ℝ)) + ∑ j < k - 2 * r, ((N / 2 : ℕ) : ℝ) / ((P : ℝ) ^ (2 * r))
+          (∑ c < 2r, ((N / 2 : ℕ) : ℝ) / (P : ℝ)) + ∑ j < k - 2r, ((N / 2 : ℕ) : ℝ) / ((P : ℝ) ^ (2r))
         have hcon : (∑ c < k, ∑ s < N, wt_fn (c * N + s)) = ∑ c < k, ((N / 2 : ℕ) : ℝ) / (((P ^ (if 2 * r ≤ c then 2 * r else 1) : ℕ) : ℝ))
           apply sum_congr.real; exact hfiber
-        have ek : 2 * r + (k - 2 * r) = k := by omega
+        have ek : 2r + (k - 2r) = k := by omega
         have ha0 : (∑ c < k, ((N / 2 : ℕ) : ℝ) / (((P ^ (if 2 * r ≤ c then 2 * r else 1) : ℕ) : ℝ))) =
-            ∑ c < 2 * r + (k - 2 * r), ((N / 2 : ℕ) : ℝ) / (((P ^ (if 2 * r ≤ c then 2 * r else 1) : ℕ) : ℝ)) := by rw [ek]
-        rw [hcon, ha0, tw_sum_split_real (2 * r) _ (k - 2 * r)]
+            ∑ c < 2r + (k - 2r), ((N / 2 : ℕ) : ℝ) / (((P ^ (if 2 * r ≤ c then 2 * r else 1) : ℕ) : ℝ)) := by rw [ek]
+        rw [hcon, ha0, tw_sum_split_real (2r) _ (k - 2r)]
         congr 1
         · apply sum_congr.real; intro c hc; rw [if_neg (by omega), pow_one.nat]
         · apply sum_congr.real; intro j _; rw [if_pos (by omega), cast_pow.real]
-      have hs1 : (∑ c < 2 * r, ((N / 2 : ℕ) : ℝ) / (P : ℝ)) = ((2 * r : ℕ) : ℝ) * (((N / 2 : ℕ) : ℝ) / (P : ℝ))
+      have hs1 : (∑ c < 2r, ((N / 2 : ℕ) : ℝ) / (P : ℝ)) = ((2r : ℕ) : ℝ) * (((N / 2 : ℕ) : ℝ) / (P : ℝ))
         apply nat.induct (fun t => (∑ c < t, ((N / 2 : ℕ) : ℝ) / (P : ℝ)) = (t : ℝ) * (((N / 2 : ℕ) : ℝ) / (P : ℝ)))
         · rw [sum_below_zero, cast_zero.real]; ring
         · intro t iht; rw [sum_below_succ, cast_add.real, cast_one.real, iht]; ring
-      have hs2 : (∑ j < k - 2 * r, ((N / 2 : ℕ) : ℝ) / ((P : ℝ) ^ (2 * r))) = ((k - 2 * r : ℕ) : ℝ) * (((N / 2 : ℕ) : ℝ) / ((P : ℝ) ^ (2 * r)))
-        apply nat.induct (fun t => (∑ j < t, ((N / 2 : ℕ) : ℝ) / ((P : ℝ) ^ (2 * r))) = (t : ℝ) * (((N / 2 : ℕ) : ℝ) / ((P : ℝ) ^ (2 * r))))
+      have hs2 : (∑ j < k - 2r, ((N / 2 : ℕ) : ℝ) / ((P : ℝ) ^ (2r))) = ((k - 2r : ℕ) : ℝ) * (((N / 2 : ℕ) : ℝ) / ((P : ℝ) ^ (2r)))
+        apply nat.induct (fun t => (∑ j < t, ((N / 2 : ℕ) : ℝ) / ((P : ℝ) ^ (2r))) = (t : ℝ) * (((N / 2 : ℕ) : ℝ) / ((P : ℝ) ^ (2r))))
         · rw [sum_below_zero, cast_zero.real]; ring
         · intro t iht; rw [sum_below_succ, cast_add.real, cast_one.real, iht]; ring
-      have hterm1 : ((2 * r : ℕ) : ℝ) * (((N / 2 : ℕ) : ℝ) / (P : ℝ)) ≤ (k : ℝ) * (N : ℝ) * (((r : ℝ) ^ 2) / ((k : ℝ) * (P : ℝ)))
-        have hr_le_r2 : (r : ℝ) ≤ (r : ℝ) ^ 2
+      have hterm1 : ((2r : ℕ) : ℝ) * (((N / 2 : ℕ) : ℝ) / (P : ℝ)) ≤ (k : ℝ) * (N : ℝ) * (((r : ℝ)²) / ((k : ℝ) * (P : ℝ)))
+        have hr_le_r2 : (r : ℝ) ≤ (r : ℝ)²
           have hr1 : 1 ≤ r := by omega
           have h1 : r ≤ r * r := by have := mul_le_mul_left.nat r 1 r hr1; omega
           have h2 := (cast_le.real r (r * r)).mpr h1
           rw [cast_mul.real] at h2
-          have e2 : (r : ℝ) ^ 2 = (r : ℝ) * (r : ℝ) := by ring
+          have e2 : (r : ℝ)² = (r : ℝ) * (r : ℝ) := by ring
           rw [e2]; exact h2
-        have hL_eq : ((2 * r : ℕ) : ℝ) * (((N / 2 : ℕ) : ℝ) / (P : ℝ)) = (N : ℝ) * (r : ℝ) * (1 / (P : ℝ))
+        have hL_eq : ((2r : ℕ) : ℝ) * (((N / 2 : ℕ) : ℝ) / (P : ℝ)) = (N : ℝ) * (r : ℝ) * (1 / (P : ℝ))
           rw [cast_mul.real, hc2, div_def.real ((N / 2 : ℕ) : ℝ) (P : ℝ)]
           calc (2 * (r : ℝ)) * (((N / 2 : ℕ) : ℝ) * (1 / (P : ℝ))) = (2 * ((N / 2 : ℕ) : ℝ)) * (r : ℝ) * (1 / (P : ℝ)) := by ring
             _ = (N : ℝ) * (r : ℝ) * (1 / (P : ℝ)) := by rw [hN2_eq]
-        have hR_eq : (k : ℝ) * (N : ℝ) * (((r : ℝ) ^ 2) / ((k : ℝ) * (P : ℝ))) = (N : ℝ) * ((r : ℝ) ^ 2) * (1 / (P : ℝ))
-          rw [div_def.real ((r : ℝ) ^ 2) ((k : ℝ) * (P : ℝ)), ← one_div_mul_one_div.real (k : ℝ) (P : ℝ)]
+        have hR_eq : (k : ℝ) * (N : ℝ) * (((r : ℝ)²) / ((k : ℝ) * (P : ℝ))) = (N : ℝ) * ((r : ℝ)²) * (1 / (P : ℝ))
+          rw [div_def.real ((r : ℝ)²) ((k : ℝ) * (P : ℝ)), ← one_div_mul_one_div.real (k : ℝ) (P : ℝ)]
           have hcan := mul_inv_cancel.real (k : ℝ) (by linarith)
-          calc (k : ℝ) * (N : ℝ) * (((r : ℝ) ^ 2) * ((1 / (k : ℝ)) * (1 / (P : ℝ)))) =
-              ((k : ℝ) * (1 / (k : ℝ))) * ((N : ℝ) * ((r : ℝ) ^ 2) * (1 / (P : ℝ))) := by ring
-            _ = 1 * ((N : ℝ) * ((r : ℝ) ^ 2) * (1 / (P : ℝ))) := by rw [hcan]
-            _ = (N : ℝ) * ((r : ℝ) ^ 2) * (1 / (P : ℝ)) := by ring
+          calc (k : ℝ) * (N : ℝ) * (((r : ℝ)²) * ((1 / (k : ℝ)) * (1 / (P : ℝ)))) =
+              ((k : ℝ) * (1 / (k : ℝ))) * ((N : ℝ) * ((r : ℝ)²) * (1 / (P : ℝ))) := by ring
+            _ = 1 * ((N : ℝ) * ((r : ℝ)²) * (1 / (P : ℝ))) := by rw [hcan]
+            _ = (N : ℝ) * ((r : ℝ)²) * (1 / (P : ℝ)) := by ring
         rw [hL_eq, hR_eq]
         have hNP_nn : 0 ≤ (N : ℝ) * (1 / (P : ℝ)) := mul_nonneg.real _ _ (cast_nonneg.real N) (div_nonneg.real 1 (P : ℝ) (by linarith) (by linarith))
-        have hm := mul_le_mul_of_nonneg_left.real (r : ℝ) ((r : ℝ) ^ 2) ((N : ℝ) * (1 / (P : ℝ))) hr_le_r2 hNP_nn
+        have hm := mul_le_mul_of_nonneg_left.real (r : ℝ) ((r : ℝ)²) ((N : ℝ) * (1 / (P : ℝ))) hr_le_r2 hNP_nn
         linarith
-      have hterm2 : ((k - 2 * r : ℕ) : ℝ) * (((N / 2 : ℕ) : ℝ) / ((P : ℝ) ^ (2 * r))) ≤ (k : ℝ) * (N : ℝ) * (1 / ((P : ℝ) ^ (2 * r)))
-        have hk_le : ((k - 2 * r : ℕ) : ℝ) ≤ (k : ℝ) := (cast_le.real _ _).mpr (by omega)
+      have hterm2 : ((k - 2r : ℕ) : ℝ) * (((N / 2 : ℕ) : ℝ) / ((P : ℝ) ^ (2r))) ≤ (k : ℝ) * (N : ℝ) * (1 / ((P : ℝ) ^ (2r)))
+        have hk_le : ((k - 2r : ℕ) : ℝ) ≤ (k : ℝ) := (cast_le.real _ _).mpr (by omega)
         have hN2_le : ((N / 2 : ℕ) : ℝ) ≤ (N : ℝ) := (cast_le.real _ _).mpr (by omega)
-        have hinv_nn : 0 ≤ 1 / ((P : ℝ) ^ (2 * r)) := div_nonneg.real 1 _ (by linarith) (by linarith)
-        rw [div_def.real ((N / 2 : ℕ) : ℝ) ((P : ℝ) ^ (2 * r))]
+        have hinv_nn : 0 ≤ 1 / ((P : ℝ) ^ (2r)) := div_nonneg.real 1 _ (by linarith) (by linarith)
+        rw [div_def.real ((N / 2 : ℕ) : ℝ) ((P : ℝ) ^ (2r))]
         have h1 := mul_le_mul_of_nonneg_right.real _ _ ((N / 2 : ℕ) : ℝ) hk_le (cast_nonneg.real (N / 2))
         have h2 := mul_le_mul_of_nonneg_left.real _ _ (k : ℝ) hN2_le (cast_nonneg.real k)
-        have h12 : ((k - 2 * r : ℕ) : ℝ) * ((N / 2 : ℕ) : ℝ) ≤ (k : ℝ) * (N : ℝ) := by linarith
-        have h3 := mul_le_mul_of_nonneg_right.real _ _ (1 / ((P : ℝ) ^ (2 * r))) h12 hinv_nn
+        have h12 : ((k - 2r : ℕ) : ℝ) * ((N / 2 : ℕ) : ℝ) ≤ (k : ℝ) * (N : ℝ) := by linarith
+        have h3 := mul_le_mul_of_nonneg_right.real _ _ (1 / ((P : ℝ) ^ (2r))) h12 hinv_nn
         linarith
       rw [ha, hs1, hs2]; linarith
     have hmul_n := mul_le_mul_of_nonneg_left.real _ _ (n : ℝ) hsum_c (cast_nonneg.real n)
     have hzb := hbig.z_bound
     have hkz := mul_le_mul_of_nonneg_left.real _ z (k : ℝ) hzb (cast_nonneg.real k)
-    have heq_r : (n : ℝ) * ((k : ℝ) * (N : ℝ) * (1 / ((P : ℝ) ^ (2 * r)) + ((r : ℝ) ^ 2) / ((k : ℝ) * (P : ℝ)))) =
-        (k : ℝ) * (((N : ℝ) * (n : ℝ)) * (1 / ((P : ℝ) ^ (2 * r)) + ((r : ℝ) ^ 2) / ((k : ℝ) * (P : ℝ)))) := by ring
+    have heq_r : (n : ℝ) * ((k : ℝ) * (N : ℝ) * (1 / ((P : ℝ) ^ (2r)) + ((r : ℝ)²) / ((k : ℝ) * (P : ℝ)))) =
+        (k : ℝ) * (((N : ℝ) * (n : ℝ)) * (1 / ((P : ℝ) ^ (2r)) + ((r : ℝ)²) / ((k : ℝ) * (P : ℝ)))) := by ring
     rw [h1, h3]; linarith
   -- Sum `hsum_cost_inv` over `b < k` and apply `hrow_avg` to each `j < M`:
   have hsum_cost_le : (∑ j < M, cost j) ≤ z * (M : ℝ)

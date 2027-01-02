@@ -24,7 +24,7 @@ import rh.filtration_unit_rounding
     rw [mz.scale P r C K h _ _ _ q,y,b.1.2.2.1]
   apply mz.round C K b A (K.scale (1/L) (C.S (L-t) x))
   · intro v;apply (e 0 v).mpr;exact (z (0*L-(L-t)) v).1 (by linarith)
-  · intro v u;exact (z (2*L-(L-t)) v).2 (by linarith) ((e 2 v).mp u)
+  · intro v u;exact (z (2L-(L-t)) v).2 (by linarith) ((e 2 v).mp u)
   intro v;have y : 1*L-(L-t)=t := by ring
   rw [e,y];exact w v
 

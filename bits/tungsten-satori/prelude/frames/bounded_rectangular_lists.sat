@@ -10,7 +10,7 @@ import frames.rational_sample_radius
       (∀ i<n, ∀ j<r, cnf_int E (complex.mul (ccm_box.den den) (X i j))) →
       (∀ i<n, ∀ j<r, ∀ s, cfield_aut s → complex.abs (s (X i j))≤B) →
       ∃ t<K, ∀ i<n, ∀ j<r, X i j=L t i j
-  obtain ⟨q,deep⟩ := exists_nat_gt.real (2*B)
+  obtain ⟨q,deep⟩ := exists_nat_gt.real (2B)
   have hq : 1≤q
     by_contra no; have e : q=0 := by omega
     rw [e,cast_zero.real] at deep; linarith

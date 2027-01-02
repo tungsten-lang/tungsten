@@ -6,7 +6,7 @@ import rh.parabolic_gradient_norm
 
 + bz.dist_shift (C : SectionChart α σ) (K : ResidueCone α) (h : bz.base C K)
     (k : tx.space K) (x y : α) (u v : ℝ) :
-    (K.dist (C.S u x) (C.S v y))^2=(K.dist x y)^2+2*(u-v)*(K.inner x C.a-K.inner y C.a)+((u-v)*C.B)^2
+    (K.dist (C.S u x) (C.S v y))^2=(K.dist x y)²+2*(u-v)*(K.inner x C.a-K.inner y C.a)+((u-v)*C.B)²
   obtain ⟨_,_,_,s,m,_⟩ := h.1
   have t := k.1.1.1
   rw [k.1.1.2.2.1,k.1.1.2.2.1]
@@ -29,12 +29,12 @@ import rh.parabolic_gradient_norm
     (k : tx.space K) (x y z w : α) (u r : ℝ) (b : 0≤r*C.B)
     (l : K.dist x z≤r*C.B) (a : K.dist y w≤r*C.B)
     (o : az.le C.H z (C.S (u+r) w)) :
-    K.dist (C.meet x (C.S u y)) x≤4*r*C.B
+    K.dist (C.meet x (C.S u y)) x≤4r*C.B
   have g := bz.dist_shift C K h k y w u u
   have q : K.dist (C.S u y) (C.S u w)=K.dist y w
     apply tx.root _ _ (k.2.2 (C.S u y) (C.S u w)) (k.2.2 y w);linarith
   have d := bz.dist_shift C K h k w w u (u+r)
-  have z0 : (K.dist w w)^2=0 := by rw [k.1.1.2.2.1,rc.diag K k.1.1 k.1.2.1];ring
+  have z0 : (K.dist w w)²=0 := by rw [k.1.1.2.2.1,rc.diag K k.1.1 k.1.2.1];ring
   have f : K.dist (C.S u w) (C.S (u+r) w)=r*C.B
     apply tx.root _ _ (k.2.2 (C.S u w) (C.S (u+r) w)) b;linarith
   have j := tx.triangle K k (C.S u y) (C.S u w) (C.S (u+r) w)

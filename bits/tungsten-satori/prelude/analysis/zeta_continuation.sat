@@ -177,7 +177,7 @@ import analysis.dirichlet_holomorphy
     set C := 1 / 2 + complex.abs (complex.inv (complex.sub s complex.one)) + 1 with hC
     have hC_pos : 0 < C := by rw [hC]; linarith [complex.abs_nonneg (complex.inv (complex.sub s complex.one))]
     obtain ⟨N1, hN1⟩ := hZ (e / 2) (by linarith)
-    obtain ⟨N2, hN2⟩ := ht0 (e / (2 * C)) (div_pos.real e (2 * C) he (by linarith))
+    obtain ⟨N2, hN2⟩ := ht0 (e / (2C)) (div_pos.real e (2C) he (by linarith))
     use N1 + N2; intro N hN
     have hgoal : complex.abs (complex.sub (complex.add (complex.add (complex.inv (complex.sub s complex.one)) (complex.of_real (1 / 2))) (csum N (zeta_em2_term s))) Z) < e
       rw [zeta.em2_partial_sum_eq_dseries s N hne]
@@ -224,7 +224,7 @@ import analysis.dirichlet_holomorphy
       have htail_bd : (1 / 2) * rpow aN (-complex.re s) + complex.abs (complex.inv (complex.sub s complex.one)) * rpow aN (-alpha) ≤ C * rpow aN (-alpha)
         rw [hC]; nlinarith [rpow.pos aN (-alpha)]
       have hCmul : C * rpow aN (-alpha) < e / 2
-        have h := (lt_div_iff.real (rpow aN (-alpha)) e (2 * C) (by linarith)).mp h2
+        have h := (lt_div_iff.real (rpow aN (-alpha)) e (2C) (by linarith)).mp h2
         linarith
       linarith
     exact hgoal
@@ -335,42 +335,42 @@ import analysis.dirichlet_holomorphy
 -- THEOREM 3 (EXPLICIT UNIFORM VERTICAL BOUND FOR zeta_EM2(sigma + 2it) — DISCHARGES `hbdd`!):
 + zeta.em2_vertical_bound (zeta : ℂ → ℂ) (hzeta : is_zeta_em2 zeta)
     (t sigma : ℝ) (ht : t ≠ 0) (hs1 : 1 < sigma) (hs2 : sigma < 2) :
-    complex.abs (zeta (complex.mk sigma (2 * t))) ≤ 1 / (2 * |t|) + 1 / 2 + (2 + 2 * |t|) * (3 + 2 * |t|) / 4
-  have hne : complex.mk sigma (2 * t) ≠ complex.one
+    complex.abs (zeta (complex.mk sigma (2t))) ≤ 1 / (2 * |t|) + 1 / 2 + (2 + 2 * |t|) * (3 + 2 * |t|) / 4
+  have hne : complex.mk sigma (2t) ≠ complex.one
     intro hz
-    have hr : complex.re (complex.mk sigma (2 * t)) = complex.re complex.one := by rw [hz]
+    have hr : complex.re (complex.mk sigma (2t)) = complex.re complex.one := by rw [hz]
     simp at hr; linarith
-  have hb := zeta.em2_abs_le_of_re_ge_one zeta hzeta (complex.mk sigma (2 * t)) (by simp; linarith) hne
+  have hb := zeta.em2_abs_le_of_re_ge_one zeta hzeta (complex.mk sigma (2t)) (by simp; linarith) hne
   have ht_pos : 0 < |t|
     have hnn := abs_nonneg.real t
     by_contra hle
     have h0 : |t| = 0 := by linarith
     have ht0 : t = 0 := by linarith [le_abs_self.real t, neg_le_abs.real t]
     exact ht ht0
-  have hsub_ge : 2 * |t| ≤ complex.abs (complex.sub (complex.mk sigma (2 * t)) complex.one)
-    have h1 := complex.im_abs_le (complex.sub (complex.mk sigma (2 * t)) complex.one)
+  have hsub_ge : 2 * |t| ≤ complex.abs (complex.sub (complex.mk sigma (2t)) complex.one)
+    have h1 := complex.im_abs_le (complex.sub (complex.mk sigma (2t)) complex.one)
     simp at h1
-    have h2 : |2 * t - 0| = 2 * |t|
-      have h0 : 2 * t - 0 = 2 * t := by ring
+    have h2 : |2t - 0| = 2 * |t|
+      have h0 : 2t - 0 = 2t := by ring
       rw [h0, abs_mul.real, abs_of_pos.real 2 (by decide)]
     linarith
-  have hinv_le : 1 / complex.abs (complex.sub (complex.mk sigma (2 * t)) complex.one) ≤ 1 / (2 * |t|)
+  have hinv_le : 1 / complex.abs (complex.sub (complex.mk sigma (2t)) complex.one) ≤ 1 / (2 * |t|)
     have hpos1 : 0 < 2 * |t| := by linarith
-    have hpos2 : 0 < complex.abs (complex.sub (complex.mk sigma (2 * t)) complex.one) := by linarith
+    have hpos2 : 0 < complex.abs (complex.sub (complex.mk sigma (2t)) complex.one) := by linarith
     field_simp; linarith
-  have hs_le : complex.abs (complex.mk sigma (2 * t)) ≤ 2 + 2 * |t|
-    have h := complex.abs_le_re_add_im (complex.mk sigma (2 * t))
+  have hs_le : complex.abs (complex.mk sigma (2t)) ≤ 2 + 2 * |t|
+    have h := complex.abs_le_re_add_im (complex.mk sigma (2t))
     simp at h
     rw [abs_of_pos.real sigma (by linarith), abs_mul.real, abs_of_pos.real 2 (by decide)] at h
     linarith
-  have hs1_le : complex.abs (complex.add (complex.mk sigma (2 * t)) complex.one) ≤ 3 + 2 * |t|
-    have h := complex.abs_le_re_add_im (complex.add (complex.mk sigma (2 * t)) complex.one)
+  have hs1_le : complex.abs (complex.add (complex.mk sigma (2t)) complex.one) ≤ 3 + 2 * |t|
+    have h := complex.abs_le_re_add_im (complex.add (complex.mk sigma (2t)) complex.one)
     simp at h
     rw [abs_of_pos.real (sigma + 1) (by linarith), abs_mul.real, abs_of_pos.real 2 (by decide)] at h
     linarith
-  have hprod_le : complex.abs (complex.mk sigma (2 * t)) * complex.abs (complex.add (complex.mk sigma (2 * t)) complex.one) ≤ (2 + 2 * |t|) * (3 + 2 * |t|)
-    have hm1 := mul_le_mul_of_nonneg_right.real (complex.abs (complex.mk sigma (2 * t))) (2 + 2 * |t|) (complex.abs (complex.add (complex.mk sigma (2 * t)) complex.one)) hs_le (complex.abs_nonneg (complex.add (complex.mk sigma (2 * t)) complex.one))
-    have hm2 := mul_le_mul_of_nonneg_left.real (complex.abs (complex.add (complex.mk sigma (2 * t)) complex.one)) (3 + 2 * |t|) (2 + 2 * |t|) hs1_le (by linarith)
+  have hprod_le : complex.abs (complex.mk sigma (2t)) * complex.abs (complex.add (complex.mk sigma (2t)) complex.one) ≤ (2 + 2 * |t|) * (3 + 2 * |t|)
+    have hm1 := mul_le_mul_of_nonneg_right.real (complex.abs (complex.mk sigma (2t))) (2 + 2 * |t|) (complex.abs (complex.add (complex.mk sigma (2t)) complex.one)) hs_le (complex.abs_nonneg (complex.add (complex.mk sigma (2t)) complex.one))
+    have hm2 := mul_le_mul_of_nonneg_left.real (complex.abs (complex.add (complex.mk sigma (2t)) complex.one)) (3 + 2 * |t|) (2 + 2 * |t|) hs1_le (by linarith)
     linarith
   linarith
 
@@ -1079,9 +1079,9 @@ import analysis.dirichlet_holomorphy
 + zeta.em2_ne_zero_re_eq_one_of_mertens (zeta : ℂ → ℂ) (hzeta : is_zeta_em2 zeta)
     (t : ℝ) (ht : t ≠ 0)
     (hmertens : ∀ sigma : ℝ, 1 < sigma → sigma < 2 →
-      1 ≤ (complex.abs (zeta (complex.of_real sigma))) ^ 3 *
+      1 ≤ (complex.abs (zeta (complex.of_real sigma)))³ *
           (complex.abs (zeta (complex.mk sigma t))) ^ 4 *
-          complex.abs (zeta (complex.mk sigma (2 * t)))) :
+          complex.abs (zeta (complex.mk sigma (2t)))) :
     zeta (complex.mk 1 t) ≠ complex.zero
   have hne1 : complex.mk 1 t ≠ complex.one
     intro hz

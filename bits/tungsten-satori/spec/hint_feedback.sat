@@ -50,7 +50,7 @@ axiom mul_le_mul_of_nonneg_right.real (a b c : ℝ) (h : a ≤ b) (hc : 0 ≤ c)
 -- A default library rule can expose one missing guard without being named.
 + quotient (a b c : ℝ) (h : a ≤ b*c) : a/c ≤ b := by auto
 -- normalized_edge_bound from Gotsman–Linial, with denominator positivity removed.
-+ edge_bound (N C T a : ℝ) (hedge : C ≤ 2*T) (henergy : T ≤ 4*a*N) : C/N ≤ 8*a := by auto
++ edge_bound (N C T a : ℝ) (hedge : C ≤ 2T) (henergy : T ≤ 4a*N) : C/N ≤ 8a := by auto
 + power_guard (a b : ℝ) (n : ℕ) (h : a < b) : a^n ≤ b^n := by auto
 + refuted_guard (a b c : ℝ) (h : a ≤ b*c) (hc : c = 0) : a/c ≤ b := by auto
 + unrelated_guard (a b c t : ℝ) (ht : 0 < t) : a/c ≤ b := by auto

@@ -383,7 +383,7 @@ import choice
     (hU : cunit_data E r J phi g eps lam) :
     ∃ C1 : ℝ, 0 < C1 ∧ C1 ≤ 1 ∧ ∀ (k : ℕ → ℤ) (s : ℝ), 0 ≤ s → ∀ x : ℂ, x ≠ complex.zero →
       complex.abs (cselfsim_F r J phi g lam k s x)
-        ≤ rpow C1 (-s) * rpow (ccm_size r J phi x) (-((2 * g : ℝ) * s))
+        ≤ rpow C1 (-s) * rpow (ccm_size r J phi x) (-((2g : ℝ) * s))
   obtain ⟨c, C, hc, hC, hsupp⟩ := cfd_weight.support_size E r J phi g hcm hg hcount eps lam hU
   have hC1p : 0 < C + 1 := by linarith
   have hq : 0 < C / (C + 1) := div_pos.real C (C + 1) hC hC1p
@@ -393,7 +393,7 @@ import choice
   refine ⟨C / (C + 1), hq, hq1, ?_⟩
   intro k s hs x hx
   have hp1 := rpow.pos (C / (C + 1)) (-s)
-  have hp2 := rpow.pos (ccm_size r J phi x) (-((2 * g : ℝ) * s))
+  have hp2 := rpow.pos (ccm_size r J phi x) (-((2g : ℝ) * s))
   by_cases hw : cfd_weight r J phi g lam x = 0
   · have e : cselfsim_F r J phi g lam k s x = complex.zero
       unfold cselfsim_F
@@ -410,7 +410,7 @@ import choice
         (-s) hu hut (by linarith)
     rw [nflc.rpow_mul (C / (C + 1)) (rpow (ccm_size r J phi x) (2 * (g : ℝ))) (-s) hq hr,
       hss.rpow_rpow (ccm_size r J phi x) (2 * (g : ℝ)) (-s)] at h1
-    have e3 : 2 * (g : ℝ) * -s = -((2 * g : ℝ) * s) := by ring
+    have e3 : 2 * (g : ℝ) * -s = -((2g : ℝ) * s) := by ring
     rw [e3] at h1
     linarith
 
@@ -423,13 +423,13 @@ import choice
   have hg := ccm_lattice.g_pos E r J phi g b h
   have hcount := h.count
   obtain ⟨C1, hC1, hC11, hdom⟩ := hss.F_dom E r J phi g hcm hg hcount eps lam hU
-  have h2g : (0 : ℝ) < (2 * g : ℝ) := (cast_pos.real (2 * g)).mpr (by omega)
-  have htau : (2 * g : ℝ) < (2 * g : ℝ) * s := by nlinarith
-  obtain ⟨B0, hB0⟩ := ccm_lattice.size_summable E r J phi g b h ((2 * g : ℝ) * s) htau
+  have h2g : (0 : ℝ) < (2g : ℝ) := (cast_pos.real (2g)).mpr (by omega)
+  have htau : (2g : ℝ) < (2g : ℝ) * s := by nlinarith
+  obtain ⟨B0, hB0⟩ := ccm_lattice.size_summable E r J phi g b h ((2g : ℝ) * s) htau
   refine ⟨rpow C1 (-s) * B0, ?_⟩
   have hp := rpow.pos C1 (-s)
   apply hss.dom T (fun x : ℂ => cnf_int E x ∧ x ≠ complex.zero) (cselfsim_F r J phi g lam k s)
-      (fun x => rpow (ccm_size r J phi x) (-((2 * g : ℝ) * s))) (rpow C1 (-s)) B0
+      (fun x => rpow (ccm_size r J phi x) (-((2g : ℝ) * s))) (rpow C1 (-s)) B0
   · linarith
   · exact hT
   · exact hB0
@@ -483,13 +483,13 @@ import choice
   have hp := rpow.pos C1 (-2)
   have hc2 := hss.rpow_le_two C1 s hC1 hC11 hs2
   have hle : ∀ x, T x → complex.abs (cselfsim_F r J phi g lam k s x)
-      ≤ rpow C1 (-2) * rpow (ccm_size r J phi x) (-((2 * g : ℝ) * s))
+      ≤ rpow C1 (-2) * rpow (ccm_size r J phi x) (-((2g : ℝ) * s))
     intro x hx
     have d := hdom k s (by linarith) x (hT x hx).2
-    have hr := rpow.pos (ccm_size r J phi x) (-((2 * g : ℝ) * s))
+    have hr := rpow.pos (ccm_size r J phi x) (-((2g : ℝ) * s))
     nlinarith
   have h1 := hss.dom T (fun x : ℂ => cnf_int E x ∧ x ≠ complex.zero) (cselfsim_F r J phi g lam k s)
-      (fun x => rpow (ccm_size r J phi x) (-((2 * g : ℝ) * s))) (rpow C1 (-2)) (Cz / (s - 1))
+      (fun x => rpow (ccm_size r J phi x) (-((2g : ℝ) * s))) (rpow C1 (-2)) (Cz / (s - 1))
       (by linarith) hT (hCz s hs1 hs2) hle
   have e : rpow C1 (-2) * (Cz / (s - 1)) = rpow C1 (-2) * Cz / (s - 1) := (mul_div_assoc.real (rpow C1 (-2)) Cz (s - 1)).symm
   rw [e] at h1

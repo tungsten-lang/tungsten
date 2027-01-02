@@ -144,7 +144,7 @@ import number_theory.nf_integral_closure
 
 -- The integers of absolute value at most `M` are the `2 M + 1` numbers `j - M`, `j ≤ 2 M`.
 + nfkr.int_enum (M : ℕ) (c : ℂ) (hc : czint c) (hab : complex.abs c ≤ (M : ℝ)) :
-    ∃ j < 2 * M + 1, c = c_of_int ((j : ℤ) - (M : ℤ))
+    ∃ j < 2M + 1, c = c_of_int ((j : ℤ) - (M : ℤ))
   obtain ⟨z, hz⟩ := hc
   rw [hz] at hab
   unfold c_of_int at hab
@@ -254,13 +254,13 @@ import number_theory.nf_integral_closure
     · rw [succ_eq_add_one.nat] at hr ⊢
       obtain ⟨k0, hk0⟩ := ihr (by omega)
       have hF : ∀ k : ℕ, (fun k => D k = d ∧ ∀ i < r, P k i = P k0 i) k →
-          ∃ t < 2 * M + 1, (fun k => P k r) k = (fun t : ℕ => c_of_int ((t : ℤ) - (M : ℤ))) t
+          ∃ t < 2M + 1, (fun k => P k r) k = (fun t : ℕ => c_of_int ((t : ℤ) - (M : ℤ))) t
         intro k hS
         have hDk : D k = d := hS.1
         have hg := (hPk k).2.2 r (by omega)
         exact nfkr.int_enum M (P k r) hg.1 (by linarith [hg.2])
       obtain ⟨t, ht, hiot⟩ := nfkr.pigeon (fun k => D k = d ∧ ∀ i < r, P k i = P k0 i)
-          (fun k => P k r) (fun t : ℕ => c_of_int ((t : ℤ) - (M : ℤ))) (2 * M + 1) hk0 hF
+          (fun k => P k r) (fun t : ℕ => c_of_int ((t : ℤ) - (M : ℤ))) (2M + 1) hk0 hF
       obtain ⟨k1, hk1N, hk1S, hk1⟩ := hiot 0
       use k1
       intro N

@@ -4,7 +4,7 @@ import matching_alternating_rank
 
 + sfm.full (k n : ℕ) (x y : ℝ) (p : x ≠ 0) (q : x+y ≠ 0)
     (X Y : ℕ → ℕ → ℕ → ℝ) (h : sfm.matrix k n x y X Y)
-    (b : 2*n ≤ k*(k+1)) (v : ℕ → ℝ) (z : alt.null k n Y v) :
+    (b : 2n ≤ k*(k+1)) (v : ℕ → ℝ) (z : alt.null k n Y v) :
     ∀ t < n, v t = 0
   obtain ⟨m,a,d,s,l⟩ := sfm.list k
   let P := fun i u => sfm.weight x y (a i) (d i)*X (a i) (d i) u

@@ -10,9 +10,9 @@ import frames.split_chart_metric_rows
   have e : sqrt x*(t*(sqrt (1/x)/2))+s*(sqrt (1/x)/2)*sqrt x=(s+t)/2*(sqrt x*sqrt (1/x)) := by ring
   rw [e,root,mul_one.real]
 
-+ cuwa.split_chart.pair (n b k : ℕ) (len : n=b+(2*k+1)) (pos : 0<b)
++ cuwa.split_chart.pair (n b k : ℕ) (len : n=b+(2k+1)) (pos : 0<b)
     (H : ℕ → ℕ → ℂ) (rows : cuwa.split_rows n b k H)
-    (N : ℝ) (R : ℕ → ℝ) (rat : ∀ r<k, 0<R r) (i j : ℕ) (head : b≤i) (hi : i<b+2*k) (hj : j<n) :
+    (N : ℝ) (R : ℕ → ℝ) (rat : ∀ r<k, 0<R r) (i j : ℕ) (head : b≤i) (hi : i<b+2k) (hj : j<n) :
     cmat.pull_metric n (cuwa.split_chart b k N R) H i j=cmat.diag_real (bframe.signs (b-1)) i j
   set t := cuwa.alternating_slot b i with ht
   have lt : t<k := by rw [ht]; exact cuwa.alternating_slot.lt b k i head hi
@@ -24,7 +24,7 @@ import frames.split_chart_metric_rows
   · simp only [if_pos h]; rw [if_neg (by omega)]
     unfold cmat.id; rw [if_neg (by omega),if_neg (by omega)]; ring
   simp only [if_neg h]
-  by_cases c : j=b+2*k
+  by_cases c : j=b+2k
   · simp only [if_pos c]; rw [if_neg (by omega)]
     unfold cmat.id; rw [if_neg (by omega),if_neg (by omega)]; ring
   simp only [if_neg c]

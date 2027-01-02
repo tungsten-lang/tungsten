@@ -25,7 +25,7 @@ import finite.invariant_image
     fpl.com,fpl.sub,fpl.sub,h i,h j (H i (H y v)),h i (H j (H x u)),h j (H i (H x u)),
     finite_l2.dot_comm d (H j (H y v)),finite_l2.dot_comm d (H i (H y v))]; ring
 
-+ fjb.seed (d c : ℕ) (l : 3*c < 2*d) (S : α → ℕ → ℝ) (H : α → (ℕ → ℝ) → ℕ → ℝ)
++ fjb.seed (d c : ℕ) (l : 3c < 2d) (S : α → ℕ → ℝ) (H : α → (ℕ → ℝ) → ℕ → ℝ)
     (h : fjb.laws d S H) (E : α → Prop) (t : ∀ x, E x → fjb.center d H x)
     (a : α) (b : fjb.cover d c S E) :
     ∃ x, E x ∧ finite_l2.dot d (S x) (S x) ≠ 0 ∧ ∀ v, fjb.quiet d H (H x v)

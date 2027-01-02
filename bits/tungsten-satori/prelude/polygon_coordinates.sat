@@ -15,7 +15,7 @@ import polygon_rotation
     rw [sum_below_succ,ih (by omega),dhc.gap,if_pos h]; ring
 
 + dhc.total (n : ℕ) (a : 0 < n) (L : ℝ) (x : ℕ → ℝ) :
-    (∑ i < n, dhc.gap n L x i) = 2*L
+    (∑ i < n, dhc.gap n L x i) = 2L
   have t := sum_below_succ (n-1) (dhc.gap n L x)
   have e : n-1+1 = n := by omega
   rw [e,dhc.telescope n L x (n-1) (by omega),dhc.gap,if_neg (by omega)] at t
@@ -34,7 +34,7 @@ import polygon_rotation
     dhc.shape n L (dhc.prefix w) ∧ ∀ i < n, dhc.gap n L (dhc.prefix w) i = w i
   have z : dhc.prefix w 0 = 0 := by rfl
   have e : n-1+1 = n := by omega
-  have l : dhc.prefix w (n-1)+w (n-1) = 2*L
+  have l : dhc.prefix w (n-1)+w (n-1) = 2L
     have v := sum_below_succ (n-1) w
     rw [e,p.2] at v; exact v.symm
   have u := p.1 (n-1) (by omega)

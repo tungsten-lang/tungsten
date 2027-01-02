@@ -40,10 +40,10 @@ import graph47.read_block
 
 + g47.read_row (F X B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
     (p : g47.model F X) (m : ℕ) (u : g47.family m F B C) (w : ℕ → ℝ)
-    (r : ∀ i < 168+m, (finite_l2.dot 47 (g47.layout X B C i) w)^2 = 1)
-    (e : (finite_l2.dot 47 g47.probe w)^2 ≤ 2) :
+    (r : ∀ i < 168+m, (finite_l2.dot 47 (g47.layout X B C i) w)² = 1)
+    (e : (finite_l2.dot 47 g47.probe w)² ≤ 2) :
     ∃ c b, g47.fits m F B C c b
-  have a : ∀ i < 3, (finite_l2.dot 47 (g47.top i) w)^2 = 1
+  have a : ∀ i < 3, (finite_l2.dot 47 (g47.top i) w)² = 1
     intro i hi; have l := r i (by omega)
     rw [g47.layout,fop.left_row 168 _ _ i (by omega),fop.left_row 3 _ _ i hi] at l; exact l
   obtain ⟨v,t,d⟩ := g47.orient w a e

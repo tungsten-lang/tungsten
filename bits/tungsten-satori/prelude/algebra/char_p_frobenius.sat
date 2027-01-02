@@ -175,7 +175,7 @@ import analysis.classical_landau_osc
   have hpair_zero : ∀ u v : ℕ, ((u + v) % 2 = 1 ∨ rho) → sernau.rsum r0 radd J (fun i => rmul (sernau.rpow_n r1 rmul (L i) (p ^ u)) (sernau.rpow_n r1 rmul (L i) (p ^ v))) = r0
     have hge : ∀ u v : ℕ, v ≤ u → ((u + v) % 2 = 1 ∨ rho) → sernau.rsum r0 radd J (fun i => rmul (sernau.rpow_n r1 rmul (L i) (p ^ u)) (sernau.rpow_n r1 rmul (L i) (p ^ v))) = r0
       intro u v hvu huv; have hu_sp : u = (u - v) + v := by omega
-      have hpar : (u - v) % 2 = 1 ∨ rho := by obtain hod | hr := huv; (left; have h2v : u + v = (u - v) + 2 * v := by omega; rw [h2v, add_mul_mod.nat] at hod; exact hod); (right; exact hr)
+      have hpar : (u - v) % 2 = 1 ∨ rho := by obtain hod | hr := huv; (left; have h2v : u + v = (u - v) + 2v := by omega; rw [h2v, add_mul_mod.nat] at hod; exact hod); (right; exact hr)
       rw [hfr.2.2.2.1 J _ (fun i => sernau.rpow_n r1 rmul (rmul (sernau.rpow_n r1 rmul (L i) (p ^ (u - v))) (L i)) (p ^ v)) (by intro i _; rw [hb.2.2.2.2.2.2.2.2.2, hb.2.2.2.2.2.2.2.2.1, ← pow_add.nat p (u - v) v, ← hu_sp]), ← hfr.2.1 J v, hq (u - v) hpar, hr0_pow (p ^ v) (pow_pos.nat p v (by linarith [hp.1]))]
     intro u v huv; by_cases hvu : v ≤ u; exact hge u v hvu huv
     rw [hfr.2.2.2.1 J _ (fun i => rmul (sernau.rpow_n r1 rmul (L i) (p ^ v)) (sernau.rpow_n r1 rmul (L i) (p ^ u))) (by intro i _; exact hmul_comm _ _)]
@@ -187,49 +187,49 @@ import analysis.classical_landau_osc
       apply hfr.2.2.2.1 B; intro a _; rw [(hfr.2.2.1 B _ _).1]; apply hfr.2.2.2.1 B; intro b _; rw [hb.2.2.2.2.2.2.2.2.1, hb.2.2.2.2.2.2.2.2.1, ← pow_add.nat, ← pow_add.nat]
     have hz_B : ∀ M : ℕ, sernau.rsum r0 radd M (fun _ => r0) = r0 := by intro M; induction M with m ihm; rfl; (rw [succ_eq_add_one.nat]; have hs : sernau.rsum r0 radd (m + 1) (fun _ => r0) = radd (sernau.rsum r0 radd m (fun _ => r0)) r0 := by rfl; rw [hs, ihm, hadd_0])
     rw [hfr.2.2.2.1 J _ _ hcon_i, hfr.2.2.2.2 J B, hfr.2.2.2.1 B _ (fun _ => r0) (by intro a ha; rw [hfr.2.2.2.2 J B, hfr.2.2.2.1 B _ (fun _ => r0) (by intro b hb; exact hpair_zero (e * a + s1) (e * b + s2) (hpar a ha b hb)), hz_B B]), hz_B B]
-  have hp1_e : p + 1 = p ^ 1 + p ^ 0 := by rw [pow_one.nat, pow_zero.nat]
-  have hp_pe : p + p ^ e = p ^ 1 + p ^ e := by rw [pow_one.nat]
+  have hp1_e : p + 1 = p¹ + p⁰ := by rw [pow_one.nat, pow_zero.nat]
+  have hp_pe : p + p ^ e = p¹ + p ^ e := by rw [pow_one.nat]
   rw [hp1_e, hp_pe]; constructor
-  · apply hprod_van 1 0; intro a _ b _; obtain h1 | h2 := he; (right; exact h1.2); (left; rw [h2]; have hre : 2 * a + 1 + (2 * b + 0) = 1 + 2 * (a + b) := by ring; rw [hre, add_mul_mod.nat]; decide)
-  · apply hprod_van 1 e; intro a _ b _; obtain h1 | h2 := he; (right; exact h1.2); (left; rw [h2]; have hre : 2 * a + 1 + (2 * b + 2) = 1 + 2 * (a + b + 1) := by ring; rw [hre, add_mul_mod.nat]; decide)
+  · apply hprod_van 1 0; intro a _ b _; obtain h1 | h2 := he; (right; exact h1.2); (left; rw [h2]; have hre : 2a + 1 + (2b + 0) = 1 + 2 * (a + b) := by ring; rw [hre, add_mul_mod.nat]; decide)
+  · apply hprod_van 1 e; intro a _ b _; obtain h1 | h2 := he; (right; exact h1.2); (left; rw [h2]; have hre : 2a + 1 + (2b + 2) = 1 + 2 * (a + b + 1) := by ring; rw [hre, add_mul_mod.nat]; decide)
 
 + sernau.coeff_sum_frob_ne_zero_iff (p Phi_card J_card x : ℕ) (r_mat : ℕ → ℕ → ℕ) (d : ℕ → ℕ)
     (hp : is_prime_nat p) (hx : x < Phi_card) (t_coeff : ℕ → (ℕ → ℕ) → ℕ)
-    (ht_frob_p : ∀ i < J_card, ∀ B : ℕ, (∑ v < Phi_card, d v) < p ^ (2 * B + 1) →
-      (t_coeff i d) % p = (∑ n < B, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2 * n + 1) else 0)) then ((r_mat y i) ^ (p ^ (2 * n + 1))) else 0) % p) :
+    (ht_frob_p : ∀ i < J_card, ∀ B : ℕ, (∑ v < Phi_card, d v) < p ^ (2B + 1) →
+      (t_coeff i d) % p = (∑ n < B, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2n + 1) else 0)) then ((r_mat y i) ^ (p ^ (2n + 1))) else 0) % p) :
     ((∑ i < J_card, t_coeff i d * r_mat x i) % p ≠ 0 ↔
-     ∃ (n y : ℕ), y < Phi_card ∧ (∑ i < J_card, ((r_mat y i) ^ (p ^ (2 * n + 1))) * r_mat x i) % p ≠ 0 ∧ (∀ u < Phi_card, d u = (if u = y then p ^ (2 * n + 1) else 0)))
+     ∃ (n y : ℕ), y < Phi_card ∧ (∑ i < J_card, ((r_mat y i) ^ (p ^ (2n + 1))) * r_mat x i) % p ≠ 0 ∧ (∀ u < Phi_card, d u = (if u = y then p ^ (2n + 1) else 0)))
   set D_tot := ∑ v < Phi_card, d v with hD_def; have hp2 : 2 ≤ p := hp.1
   have hlt_s : ∀ k : ℕ, k < p ^ k := by intro k; induction k with m ihm; (rw [pow_zero.nat]; decide); (rw [succ_eq_add_one.nat, pow_succ.nat]; have hm1 := mul_le_mul_of_nonneg_right.nat (m + 1) (p ^ m) p (by omega) (by omega); have hm2 := mul_le_mul_of_nonneg_left.nat 2 p (m + 1) hp2 (by omega); omega)
   have hlt_pow : D_tot < p ^ (2 * (D_tot + 1) + 1) := by have hle_p := le_of_dvd.nat (p ^ (2 * (D_tot + 1) + 1)) (p ^ D_tot) (pow_pos.nat p _ (by omega)) (pow_dvd_pow_of_le p D_tot (2 * (D_tot + 1) + 1) (by omega) (by omega)); have h := hlt_s D_tot; omega
   set B := D_tot + 1
   have hmod_sum : (∑ i < J_card, t_coeff i d * r_mat x i) % p =
-      (∑ n < B, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2 * n + 1) else 0)) then (∑ i < J_card, ((r_mat y i) ^ (p ^ (2 * n + 1))) * r_mat x i) else 0) % p
+      (∑ n < B, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2n + 1) else 0)) then (∑ i < J_card, ((r_mat y i) ^ (p ^ (2n + 1))) * r_mat x i) else 0) % p
     have h1 : ∀ M : ℕ, M ≤ J_card → (∑ i < M, t_coeff i d * r_mat x i) % p =
-        (∑ i < M, (∑ n < B, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2 * n + 1) else 0)) then ((r_mat y i) ^ (p ^ (2 * n + 1))) * r_mat x i else 0)) % p
+        (∑ i < M, (∑ n < B, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2n + 1) else 0)) then ((r_mat y i) ^ (p ^ (2n + 1))) * r_mat x i else 0)) % p
       intro M; induction M with _ m ihm hmJ; rfl
       rw [succ_eq_add_one.nat] at hmJ ⊢; rw [sum_below_succ, sum_below_succ, add_mod.nat, ihm (by omega)]
-      have hmul_in : (∑ k < B, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2 * k + 1) else 0)) then ((r_mat y m) ^ (p ^ (2 * k + 1))) * r_mat x m else 0) =
-          (∑ k < B, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2 * k + 1) else 0)) then ((r_mat y m) ^ (p ^ (2 * k + 1))) else 0) * r_mat x m
+      have hmul_in : (∑ k < B, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2k + 1) else 0)) then ((r_mat y m) ^ (p ^ (2k + 1))) * r_mat x m else 0) =
+          (∑ k < B, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2k + 1) else 0)) then ((r_mat y m) ^ (p ^ (2k + 1))) else 0) * r_mat x m
         rw [← sum_mul_const.nat]; apply sum_below.congr; intro k _; rw [← sum_mul_const.nat]; apply sum_below.congr; intro y _
-        by_cases hc : ∀ u < Phi_card, d u = (if u = y then p ^ (2 * k + 1) else 0); (rw [if_pos hc, if_pos hc]); (rw [if_neg hc, if_neg hc]; ring)
+        by_cases hc : ∀ u < Phi_card, d u = (if u = y then p ^ (2k + 1) else 0); (rw [if_pos hc, if_pos hc]); (rw [if_neg hc, if_neg hc]; ring)
       have htm_mod : (t_coeff m d * r_mat x m) % p =
-          ((∑ k < B, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2 * k + 1) else 0)) then ((r_mat y m) ^ (p ^ (2 * k + 1))) else 0) * r_mat x m) % p
+          ((∑ k < B, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2k + 1) else 0)) then ((r_mat y m) ^ (p ^ (2k + 1))) else 0) * r_mat x m) % p
         rw [mul_mod.nat (t_coeff m d) (r_mat x m) p, ht_frob_p m (by omega) B hlt_pow, ← mul_mod.nat]
       rw [hmul_in, ← add_mod.nat _ _ p, add_mod.nat _ (t_coeff m d * r_mat x m) p, htm_mod, ← add_mod.nat]
     rw [h1 J_card (by omega)]
-    have hsw_nat : (∑ i < J_card, ∑ n < B, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2 * n + 1) else 0)) then ((r_mat y i) ^ (p ^ (2 * n + 1))) * r_mat x i else 0) =
-        ∑ n < B, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2 * n + 1) else 0)) then (∑ i < J_card, ((r_mat y i) ^ (p ^ (2 * n + 1))) * r_mat x i) else 0
+    have hsw_nat : (∑ i < J_card, ∑ n < B, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2n + 1) else 0)) then ((r_mat y i) ^ (p ^ (2n + 1))) * r_mat x i else 0) =
+        ∑ n < B, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2n + 1) else 0)) then (∑ i < J_card, ((r_mat y i) ^ (p ^ (2n + 1))) * r_mat x i) else 0
       rw [sum_swap.nat]; apply sum_below.congr; intro n _; rw [sum_swap.nat]; apply sum_below.congr; intro y _
-      by_cases hc : ∀ u < Phi_card, d u = (if u = y then p ^ (2 * n + 1) else 0); (rw [if_pos hc]; apply sum_below.congr; intro i _; rw [if_pos hc])
+      by_cases hc : ∀ u < Phi_card, d u = (if u = y then p ^ (2n + 1) else 0); (rw [if_pos hc]; apply sum_below.congr; intro i _; rw [if_pos hc])
       rw [if_neg hc]
-      have hz_J : ∀ K : ℕ, (∑ i < K, if (∀ u < Phi_card, d u = (if u = y then p ^ (2 * n + 1) else 0)) then ((r_mat y i) ^ (p ^ (2 * n + 1))) * r_mat x i else 0) = 0 := by intro K; induction K with m ihm; rw [sum_below_zero]; (rw [succ_eq_add_one.nat, sum_below_succ, ihm, if_neg hc]; omega)
+      have hz_J : ∀ K : ℕ, (∑ i < K, if (∀ u < Phi_card, d u = (if u = y then p ^ (2n + 1) else 0)) then ((r_mat y i) ^ (p ^ (2n + 1))) * r_mat x i else 0) = 0 := by intro K; induction K with m ihm; rw [sum_below_zero]; (rw [succ_eq_add_one.nat, sum_below_succ, ihm, if_neg hc]; omega)
       exact hz_J J_card
     rw [hsw_nat]
-  have huniq : ∀ n1 y1 n2 y2 : ℕ, y1 < Phi_card → y2 < Phi_card → (∀ u < Phi_card, d u = (if u = y1 then p ^ (2 * n1 + 1) else 0)) → (∀ u < Phi_card, d u = (if u = y2 then p ^ (2 * n2 + 1) else 0)) → n1 = n2 ∧ y1 = y2
-    intro n1 y1 n2 y2 hy1 hy2 h1 h2; have hd1 := h1 y1 hy1; rw [if_pos (by rfl)] at hd1; have hd2 := h2 y1 hy1; have hp_pos := pow_pos.nat p (2 * n1 + 1) (by omega)
+  have huniq : ∀ n1 y1 n2 y2 : ℕ, y1 < Phi_card → y2 < Phi_card → (∀ u < Phi_card, d u = (if u = y1 then p ^ (2n1 + 1) else 0)) → (∀ u < Phi_card, d u = (if u = y2 then p ^ (2n2 + 1) else 0)) → n1 = n2 ∧ y1 = y2
+    intro n1 y1 n2 y2 hy1 hy2 h1 h2; have hd1 := h1 y1 hy1; rw [if_pos (by rfl)] at hd1; have hd2 := h2 y1 hy1; have hp_pos := pow_pos.nat p (2n1 + 1) (by omega)
     have hy_eq : y1 = y2 := by by_contra hne; rw [if_neg hne] at hd2; omega
-    rw [hd1, hy_eq, if_pos (by rfl)] at hd2; obtain ⟨_, he_eq⟩ := sernau.prime_pow_unique p (2 * n1 + 1) p (2 * n2 + 1) hp hp (by omega) (by omega) hd2; exact ⟨by omega, hy_eq⟩
+    rw [hd1, hy_eq, if_pos (by rfl)] at hd2; obtain ⟨_, he_eq⟩ := sernau.prime_pow_unique p (2n1 + 1) p (2n2 + 1) hp hp (by omega) (by omega) hd2; exact ⟨by omega, hy_eq⟩
   have hsing1 : ∀ (M idx : ℕ) (f : ℕ → ℕ), idx < M → (∀ k < M, k ≠ idx → f k = 0) → (∑ k < M, f k) = f idx
     intro M idx f; induction M with _ _ m ihm hlt hz; omega
     rw [succ_eq_add_one.nat] at hlt ⊢; rw [sum_below_succ]; by_cases him : idx < m; (rw [ihm him (by intro k hk hne; exact hz k (by omega) hne), hz m (by omega) (by omega)]; omega)
@@ -238,12 +238,12 @@ import analysis.classical_landau_osc
     rw [he, hz0 idx (by omega)]; omega
   rw [hmod_sum]; constructor
   · intro hnz; by_contra hno
-    have hall0 : ∀ n < B, ∀ y < Phi_card, (if (∀ u < Phi_card, d u = (if u = y then p ^ (2 * n + 1) else 0)) then (∑ i < J_card, ((r_mat y i) ^ (p ^ (2 * n + 1))) * r_mat x i) else 0) % p = 0
-      intro n _ y hy; by_cases hc : ∀ u < Phi_card, d u = (if u = y then p ^ (2 * n + 1) else 0); (rw [if_pos hc]; by_contra hnz_ny; exact hno ⟨n, y, hy, hnz_ny, hc⟩); (rw [if_neg hc, (div_mod_of_lt.nat 0 p (by omega)).2])
-    have hsum0 : ∀ M : ℕ, M ≤ B → (∑ n < M, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2 * n + 1) else 0)) then (∑ i < J_card, ((r_mat y i) ^ (p ^ (2 * n + 1))) * r_mat x i) else 0) % p = 0
+    have hall0 : ∀ n < B, ∀ y < Phi_card, (if (∀ u < Phi_card, d u = (if u = y then p ^ (2n + 1) else 0)) then (∑ i < J_card, ((r_mat y i) ^ (p ^ (2n + 1))) * r_mat x i) else 0) % p = 0
+      intro n _ y hy; by_cases hc : ∀ u < Phi_card, d u = (if u = y then p ^ (2n + 1) else 0); (rw [if_pos hc]; by_contra hnz_ny; exact hno ⟨n, y, hy, hnz_ny, hc⟩); (rw [if_neg hc, (div_mod_of_lt.nat 0 p (by omega)).2])
+    have hsum0 : ∀ M : ℕ, M ≤ B → (∑ n < M, ∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2n + 1) else 0)) then (∑ i < J_card, ((r_mat y i) ^ (p ^ (2n + 1))) * r_mat x i) else 0) % p = 0
       intro M; induction M with _ m ihm hmB; (rw [sum_below_zero, (div_mod_of_lt.nat 0 p (by omega)).2])
       rw [succ_eq_add_one.nat] at hmB ⊢; rw [sum_below_succ, add_mod.nat, ihm (by omega)]
-      have hy0 : ∀ K : ℕ, K ≤ Phi_card → (∑ y < K, if (∀ u < Phi_card, d u = (if u = y then p ^ (2 * m + 1) else 0)) then (∑ i < J_card, ((r_mat y i) ^ (p ^ (2 * m + 1))) * r_mat x i) else 0) % p = 0
+      have hy0 : ∀ K : ℕ, K ≤ Phi_card → (∑ y < K, if (∀ u < Phi_card, d u = (if u = y then p ^ (2m + 1) else 0)) then (∑ i < J_card, ((r_mat y i) ^ (p ^ (2m + 1))) * r_mat x i) else 0) % p = 0
         intro K; induction K with _ l ihl hl; (rw [sum_below_zero, (div_mod_of_lt.nat 0 p (by omega)).2]); (rw [succ_eq_add_one.nat] at hl ⊢; rw [sum_below_succ, add_mod.nat, ihl (by omega), hall0 m (by omega) l (by omega), zero_add.nat, (div_mod_of_lt.nat 0 p (by omega)).2])
       rw [hy0 Phi_card (by omega), zero_add.nat, (div_mod_of_lt.nat 0 p (by omega)).2]
     exact hnz (hsum0 B (by omega))
@@ -255,10 +255,10 @@ import analysis.classical_landau_osc
         rw [succ_eq_add_one.nat] at hlt ⊢; rw [sum_below_succ]
         by_cases hym : y0 < m; (have h := ihm hym; omega); (have he : m = y0 := by omega; rw [he]; omega)
       have hd_ge : d y0 ≤ D_tot := by rw [hD_def]; exact hle_sum Phi_card hy0
-      have hn_le := hlt_s (2 * n0 + 1); omega
-    have hz_other_n : ∀ n < B, n ≠ n0 → (∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2 * n + 1) else 0)) then (∑ i < J_card, ((r_mat y i) ^ (p ^ (2 * n + 1))) * r_mat x i) else 0) = 0
+      have hn_le := hlt_s (2n0 + 1); omega
+    have hz_other_n : ∀ n < B, n ≠ n0 → (∑ y < Phi_card, if (∀ u < Phi_card, d u = (if u = y then p ^ (2n + 1) else 0)) then (∑ i < J_card, ((r_mat y i) ^ (p ^ (2n + 1))) * r_mat x i) else 0) = 0
       intro n _ hnn
-      have hz_y : ∀ K : ℕ, K ≤ Phi_card → (∑ y < K, if (∀ u < Phi_card, d u = (if u = y then p ^ (2 * n + 1) else 0)) then (∑ i < J_card, ((r_mat y i) ^ (p ^ (2 * n + 1))) * r_mat x i) else 0) = 0
+      have hz_y : ∀ K : ℕ, K ≤ Phi_card → (∑ y < K, if (∀ u < Phi_card, d u = (if u = y then p ^ (2n + 1) else 0)) then (∑ i < J_card, ((r_mat y i) ^ (p ^ (2n + 1))) * r_mat x i) else 0) = 0
         intro K; induction K with _ l ihl hl; rw [sum_below_zero]
         rw [succ_eq_add_one.nat] at hl ⊢; rw [sum_below_succ, ihl (by omega), if_neg (by intro hdl; exact hnn (huniq n l n0 y0 (by omega) hy0 hdl hd0).1)]; omega
       exact hz_y Phi_card (by omega)

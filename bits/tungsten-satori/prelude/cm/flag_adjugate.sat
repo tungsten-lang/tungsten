@@ -11,7 +11,7 @@ import algebra.auerbach_ostrowski
   unfold cmat.adjugate cmat.cofactor; rw [csign.even _ even,complex.one_mul,d]
   apply cmat.det_congr; intro i hi j hj; unfold minor_mat; rw [if_pos hi,if_pos hj]
 
-+ cuwa.frame_product.adjugate (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ) :
++ cuwa.frame_product.adjugate (n b k : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ) :
     let Z := cuwa.frame_product n b H A in
     ∃ y, cuwa.flag_span n b (k+1) y ∧ y (b+k)=cmat.det k Z ∧
       (∀ i, b≤i → i<b+k → cmat.apply n H (cmat.apply n A y) i=complex.zero) ∧

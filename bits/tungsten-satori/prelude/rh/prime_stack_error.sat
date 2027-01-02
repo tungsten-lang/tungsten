@@ -5,13 +5,13 @@ import rh.window_stack_correlation
 import rh.smoothed_prime_error
 
 -> pcount.stack (q : ℝ) (Q : ℕ) (Λ : ℕ → ℝ) (x : ℝ) (n m : ℕ) : ℝ :=
-  ∑ k<nat_floor (2*q*x)+1, if pcount.rough Q k then
-    Λ k*darboux.integral 1 (2*q) (mellin.stack_product q ((k:ℝ)/x) n m) else 0
+  ∑ k<nat_floor (2q*x)+1, if pcount.rough Q k then
+    Λ k*darboux.integral 1 (2q) (mellin.stack_product q ((k:ℝ)/x) n m) else 0
 
 + pcount.stack.error (q : ℝ) (Q : ℕ) (Λ : ℕ → ℝ) (x : ℝ) (n m : ℕ)
     (p : 2≤q) (pos : 0<x) :
     |pcount.stack q Q Λ x n m-(n:ℝ)*(m:ℝ)*pcount.smooth q Q Λ x|≤
-      (∑ k<nat_floor (2*q*x)+1, if pcount.rough Q k then |Λ k| else 0)*(((n:ℝ)+(m:ℝ)+1)*(2*q-1))
+      (∑ k<nat_floor (2q*x)+1, if pcount.rough Q k then |Λ k| else 0)*(((n:ℝ)+(m:ℝ)+1)*(2q-1))
   unfold pcount.stack pcount.smooth
   rw [←sum_const_mul.real,←sum_sub.real,←sum_mul_const.real]
   have aux : ∀ N : ℕ, ∀ f g : ℕ → ℝ, (∀ i<N, |f i|≤g i) → |∑ i<N, f i|≤∑ i<N, g i

@@ -44,13 +44,13 @@ import cm.determinant_frequency_gauss
 + cm_split.squared_weil_norm (det : ℝ) (r : ℕ) (z : ℂ) (pos : 0<det) (value : complex.abs z=1/(sqrt det)^r) :
     (complex.abs z)^2*det^r=1
   have bpos := pow_pos.real (sqrt det) r (sqrt_pos det pos); have sq := sq_sqrt det (by linarith)
-  have sqr : ((sqrt det)^r)^2=det^r := by rw [pow_two.real,←mul_pow.real,←pow_two.real,sq]
+  have sqr : ((sqrt det)^r)²=det^r := by rw [pow_two.real,←mul_pow.real,←pow_two.real,sq]
   rw [value,div_pow.real,one_pow.real,←sqr]; field_simp
 
 -> SplitPrincipalPlaces.index_normalization (V : SplitPrincipalPlaces) (B : DividedBlock) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large) : Prop :=
   let r := B.columns in let k := V.residue_index B (V.gamma_digits B e piG s) in let c := V.column_kernel_count B e s in let u := V.frequency_count (B.large*r) in
   let det := cm_split.det_abs (cm_split.stack_lattice e B.large piG s) V.count V.place in
-  (k : ℝ)*(c : ℝ)=(complex.abs beta)^2*((u : ℝ)*det^r) ∧ ((k : ℝ)=(complex.abs beta)^2 ↔ (c : ℝ)=(u : ℝ)*det^r)
+  (k : ℝ)*(c : ℝ)=(complex.abs beta)²*((u : ℝ)*det^r) ∧ ((k : ℝ)=(complex.abs beta)² ↔ (c : ℝ)=(u : ℝ)*det^r)
 
 + SplitPrincipalPlaces.index_normalization_of_weil (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
     (split : V.at_split d N piG) (emb : B.row_embeddings) (room : B.columns≤B.small)
@@ -66,15 +66,15 @@ import cm.determinant_frequency_gauss
   simp only [←hr,←hh,←hp,←hk,←hc,←hu] at ar
   have eq : (k : ℝ)*(c : ℝ)=(u : ℝ)*(p : ℝ)^(h*r) := by rw [←cast_mul.real,←cast_pow.real,←cast_mul.real,ar]
   have powers : ((p : ℝ)^h)^r=(p : ℝ)^(h*r) := (pow_mul.real (p : ℝ) h r).symm
-  have product : (complex.abs beta)^2*S^r=(p : ℝ)^(h*r) := by rw [←norm,mul_pow.real,←mul_assoc.real,mag,one_mul.real,powers]
-  have law : (k : ℝ)*(c : ℝ)=(complex.abs beta)^2*((u : ℝ)*S^r) := by rw [eq,←product]; ring
+  have product : (complex.abs beta)²S^r=(p : ℝ)^(h*r) := by rw [←norm,mul_pow.real,←mul_assoc.real,mag,one_mul.real,powers]
+  have law : (k : ℝ)*(c : ℝ)=(complex.abs beta)²*((u : ℝ)*S^r) := by rw [eq,←product]; ring
   have kp := SplitPrincipalPlaces.residue_index_pos V B (V.gamma_digits B e piG s) split.valid; rw [←hk] at kp
   have cp := SplitPrincipalPlaces.column_kernel_count_pos V B e s split.valid; rw [←hc] at cp
   have kr := (cast_pos.real k).mpr kp; have cr := (cast_pos.real c).mpr cp
   unfold SplitPrincipalPlaces.index_normalization; simp only [←hr,←hk,←hc,←hu,←hS]
   refine ⟨law,?_⟩; constructor
   · intro equal; rw [←equal] at law; have nz : (k : ℝ)≠0 := by linarith; rw [←mul_div_cancel_left.real (k : ℝ) (c : ℝ) nz,law,mul_div_cancel_left.real _ _ nz]
-  · intro equal; rw [←equal] at law; have nz : (c : ℝ)≠0 := by linarith; rw [mul_comm.real (k : ℝ) (c : ℝ),mul_comm.real ((complex.abs beta)^2) (c : ℝ)] at law; rw [←mul_div_cancel_left.real (c : ℝ) (k : ℝ) nz,law,mul_div_cancel_left.real _ _ nz]
+  · intro equal; rw [←equal] at law; have nz : (c : ℝ)≠0 := by linarith; rw [mul_comm.real (k : ℝ) (c : ℝ),mul_comm.real ((complex.abs beta)²) (c : ℝ)] at law; rw [←mul_div_cancel_left.real (c : ℝ) (k : ℝ) nz,law,mul_div_cancel_left.real _ _ nz]
 
 #axioms real_prod.nat_power
 #axioms SplitPrincipalPlaces.det_abs_unmarked
@@ -141,7 +141,7 @@ import cm.determinant_frequency_gauss
 
 + SplitPrincipalPlaces.index_normalization.zero_rows (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
     (split : V.at_split d N piG) (law : V.index_normalization B e piG beta s) (small : V.rows_residue_zero B e s) :
-    ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)^2
+    ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)²
   apply law.2.mpr; rw [SplitPrincipalPlaces.zero_residue_column_count V B e s split.valid small,SplitPrincipalPlaces.zero_residue_stack_det V B d N e piG s split small,one_pow.real,mul_one.real]
 
 #axioms ValuationRowBasis.bottom_unit_of_small
@@ -251,7 +251,7 @@ import cm.determinant_frequency_gauss
 
 + SplitPrincipalPlaces.index_normalization.retracting (V : SplitPrincipalPlaces) (B : DividedBlock) (d N e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)
     (split : V.at_split d N piG) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1) (law : V.index_normalization B e piG beta s) (ret : V.retracting_rows B e s) :
-    ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)^2
+    ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)²
   set n := B.large with hn; set r := B.columns with hr; set p := prod_below V.count V.prime with hp
   set S := cm_split.det_abs (cm_split.stack_lattice e n piG s) V.count V.place with hS
   have weights := SplitPrincipalPlaces.retracting_stack_det V B d N e piG s split (by rw [←hn]; exact integer) ret; simp only [←hn,←hp,←hS] at weights
@@ -280,11 +280,11 @@ import cm.determinant_frequency_gauss
     let J := V.sample_frame B in let T := V.refined_left B A in let k := V.residue_index B A in
     ∀ f g : Vec J.ambient, (∀ v<J.ambient, f v≠complex.zero → ∃ b<J.ambient, T b=v) →
       J.sample_pairing (fun b => f (T b)) (fun b => g (T b))=complex.mul (cmat.nat_entry k) (J.sample_pairing f g) ∧
-      J.sample_pairing (fun v => complex.mul beta (f v)) (fun v => complex.mul beta (g v))=complex.mul (complex.of_real ((complex.abs beta)^2)) (J.sample_pairing f g)
+      J.sample_pairing (fun v => complex.mul beta (f v)) (fun v => complex.mul beta (g v))=complex.mul (complex.of_real ((complex.abs beta)²)) (J.sample_pairing f g)
   set J := V.sample_frame B with hJ; set T := V.refined_left B A with hT; set k := V.residue_index B A with hk
   have metric : J.metric=cmat.id := by rw [hJ]; rfl
   have factor := SplitPrincipalPlaces.refined_left_sum V B A valid; simp only [←hJ,←hT,←hk] at factor
-  have scalar : complex.mul (complex.conj beta) beta=complex.of_real ((complex.abs beta)^2) := by rw [complex.mul_comm,complex.mul_conj,←complex.abs_sq,pow_two.real]
+  have scalar : complex.mul (complex.conj beta) beta=complex.of_real ((complex.abs beta)²) := by rw [complex.mul_comm,complex.mul_conj,←complex.abs_sq,pow_two.real]
   intro f g supp; rw [MetricFrame.sample_pairing_counting J metric,MetricFrame.sample_pairing_counting J metric,MetricFrame.sample_pairing_counting J metric]; constructor
   · unfold cdot; apply factor (fun v => complex.mul (complex.conj (f v)) (g v))
     intro v vv nz; apply supp v vv; intro zero; apply nz; rw [zero]; have cz : complex.conj complex.zero=complex.zero := by apply complex.ext <;> simp
@@ -292,7 +292,7 @@ import cm.determinant_frequency_gauss
   · rw [cdot.scale_left,cdot.scale_right,←complex.mul_assoc,scalar]
 
 + SplitPrincipalPlaces.fiber_isometry_iff (V : SplitPrincipalPlaces) (B : DividedBlock) (A : ℕ → ℕ → ℕ → ℕ) (beta : ℂ) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) :
-    let J := V.sample_frame B in J.fiber_isometry (V.refined_left B A) beta ↔ ((V.residue_index B A : ℕ) : ℝ)=(complex.abs beta)^2
+    let J := V.sample_frame B in J.fiber_isometry (V.refined_left B A) beta ↔ ((V.residue_index B A : ℕ) : ℝ)=(complex.abs beta)²
   set J := V.sample_frame B with hJ; set T := V.refined_left B A with hT; set k := V.residue_index B A with hk
   have metric : J.metric=cmat.id := by rw [hJ]; rfl
   have norms := SplitPrincipalPlaces.pullback_pairings V B A beta valid; simp only [←hJ,←hT,←hk] at norms
@@ -343,14 +343,14 @@ import cm.determinant_frequency_gauss
     rw [MetricFrame.sample_pairing_counting J metric,MetricFrame.sample_pairing_counting J metric]; unfold cdot; apply csum.congr; intro b bb; rw [pull b bb]
   have weight := law.1; rw [←hA] at weight
   rw [point,test.1,test.2]; unfold cmat.nat_entry
-  rw [←complex.mul_assoc,←complex.mul_assoc,complex.mul_of_real,complex.mul_of_real,mul_comm.real _ ((V.residue_index B A : ℕ) : ℝ),weight,mul_comm.real ((complex.abs beta)^2)]
+  rw [←complex.mul_assoc,←complex.mul_assoc,complex.mul_of_real,complex.mul_of_real,mul_comm.real _ ((V.residue_index B A : ℕ) : ℝ),weight,mul_comm.real ((complex.abs beta)²)]
 
 #axioms SplitPrincipalPlaces.pullback_pairings
 #axioms SplitPrincipalPlaces.name_transfer.weighted_pairing
 
 prop_structure SplitPrincipalPlaces.weil_name_transfer (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large) :=
   normalization : V.index_normalization B e piG beta s
-  isometry_iff : let A := V.gamma_digits B e piG s in (V.sample_frame B).fiber_isometry (V.refined_left B A) beta ↔ ((V.residue_index B A : ℕ) : ℝ)=(complex.abs beta)^2
+  isometry_iff : let A := V.gamma_digits B e piG s in (V.sample_frame B).fiber_isometry (V.refined_left B A) beta ↔ ((V.residue_index B A : ℕ) : ℝ)=(complex.abs beta)²
   isometry_of_rows : (V.rows_residue_zero B e s ∨ V.retracting_rows B e s) → (V.sample_frame B).fiber_isometry (V.refined_left B (V.gamma_digits B e piG s)) beta
   pairing : let J := V.sample_frame B in let T := V.refined_left B (V.gamma_digits B e piG s) in let target := V.target_name B e piG s in J.fiber_isometry T beta → ∀ g : Vec J.ambient, J.sample_pairing (V.source_name B E piG) (fun b => g (T b))=J.sample_pairing (fun v => complex.mul beta (target v)) (fun v => complex.mul beta (g v))
   weighted_pairing : let J := V.sample_frame B in let T := V.refined_left B (V.gamma_digits B e piG s) in let target := V.target_name B e piG s in let r := B.columns in let u := V.frequency_count (B.large*r) in let det := cm_split.det_abs (cm_split.stack_lattice e B.large piG s) V.count V.place in ∀ g : Vec J.ambient, complex.mul (cmat.nat_entry (V.column_kernel_count B e s)) (J.sample_pairing (V.source_name B E piG) (fun b => g (T b)))=complex.mul (complex.of_real ((u : ℝ)*det^r)) (J.sample_pairing (fun v => complex.mul beta (target v)) (fun v => complex.mul beta (g v)))

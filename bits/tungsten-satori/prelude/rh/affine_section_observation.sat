@@ -21,8 +21,8 @@ import rh.affine_three_mark_padding
   have z := bz.room C.J C.H 3 X c h R f (fun i => L i+R) (by intro i hi;omega)
   obtain ⟨y,k,e⟩ := rz.pad M C K a b j l X c h L d x r R
   apply (e v t).mp
-  rw [q _ z];right;refine ⟨d+3*R,?_,?_⟩
+  rw [q _ z];right;refine ⟨d+3R,?_,?_⟩
   · rw [rz.top] at w;rw [rz.top,cast_add.real,cast_add.real,cast_add.real,cast_add.real,cast_mul.real];linarith
-  have y0 : ez.jet M.A 3 (d+3*R+1) y 0=zx.jet C.J 3 y (d+3*R) 0 := by rw [←j.1];rfl
+  have y0 : ez.jet M.A 3 (d+3R+1) y 0=zx.jet C.J 3 y (d+3R) 0 := by rw [←j.1];rfl
   rw [y0];apply b.2.2.2.2.2.2.2.2 _ _ y
   intro i hi r0 hr;rw [←j.1];exact k.2 i hi r0

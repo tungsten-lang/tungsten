@@ -1115,7 +1115,7 @@ private + cm_vp_fact_eq (p r : ℕ) (hp : is_prime_nat p) :
         by_contra hgt
         have hge : a / d + b / d + 2 ≤ (a + b) / d := by omega
         have hmul := mul_le_mul_left.nat d (a / d + b / d + 2) ((a + b) / d) hge
-        have hexp : d * (a / d + b / d + 2) = d * (a / d) + d * (b / d) + 2 * d := by ring
+        have hexp : d * (a / d + b / d + 2) = d * (a / d) + d * (b / d) + 2d := by ring
         omega
       omega
   have h2 := hle_sum f; omega
@@ -2097,7 +2097,7 @@ private + cm_real_sum_single (n i0 : ℕ) (hi0 : i0 < n) (F : ℕ → ℝ) (hz :
   rw [hgen n (by omega), if_pos hi0]
 
 + cm.row_wt_single (k a b : ℕ) (ha : a < k) (hb : b < k) (x : ℕ → ℝ) :
-    cm.row_wt k x (sernau.midx_single (a * k + b) 1) = x a
+    cm.row_wt k x (sernau.midx_single (ak + b) 1) = x a
   unfold cm.row_wt sernau.midx_single
   have hrow0 : ∀ i < k, i ≠ a → (∑ j < k, ((if i * k + j = a * k + b then 1 else 0 : ℕ) : ℝ) * x i) = 0
     intro i hi hne
@@ -2119,7 +2119,7 @@ private + cm_real_sum_single (n i0 : ℕ) (hi0 : i0 < n) (F : ℕ → ℝ) (hz :
   rw [if_pos (by rfl)]; ring
 
 + cm.col_wt_single (k a b : ℕ) (ha : a < k) (hb : b < k) (x : ℕ → ℝ) :
-    cm.col_wt k x (sernau.midx_single (a * k + b) 1) = x b
+    cm.col_wt k x (sernau.midx_single (ak + b) 1) = x b
   unfold cm.col_wt sernau.midx_single
   have hrow0 : ∀ i < k, i ≠ a → (∑ j < k, ((if i * k + j = a * k + b then 1 else 0 : ℕ) : ℝ) * x j) = 0
     intro i hi hne

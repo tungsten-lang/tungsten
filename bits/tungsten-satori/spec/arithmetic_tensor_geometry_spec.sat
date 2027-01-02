@@ -12,7 +12,7 @@ import arithmetic_tensor_geometry
   · rw [if_pos h]; decide
   · rw [if_neg h]; decide
 
-+ atg_test.volume : (nat_prod 2 atg_test.d) ^ 2 * 2 ^ 2 ≤ 380 ^ 2 := by decide
++ atg_test.volume : (nat_prod 2 atg_test.d)² * 2² ≤ 380² := by decide
 
 + atg_test.mass_two : atg.mass 2 atg_test.d 2 ((2 : ℕ) : ℝ) = 1 / 2
   rw [atg.prime_power_mass 2 2 2 atg_test.d (by decide) atg_test.positive]
@@ -42,7 +42,7 @@ import arithmetic_tensor_geometry
 #axioms atg.prime_power_mass
 #axioms atg_test.ratio
 
-+ atg_test.halfway (k : ℤ) : (8 : ℤ)^2 ≤ (8 + k*16)^2
++ atg_test.halfway (k : ℤ) : (8 : ℤ)² ≤ (8 + k*16)²
   exact atg.centered 16 8 k (by decide) (by decide) (by decide)
 
 #axioms atg.least_energy

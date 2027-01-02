@@ -4,7 +4,7 @@ import finite.plane_moments
 import finite.common_image
 
 + fcm.repair (d : ℕ) (G : ℕ → ℕ → ℝ) (m : ℝ)
-    (p : 0 < smq.tr d G) (h : (m-2)*smq.inner d G G < (smq.tr d G)^2)
+    (p : 0 < smq.tr d G) (h : (m-2)*smq.inner d G G < (smq.tr d G)²)
     (w : ℕ → ℝ) (u : finite_l2.dot d w w = 1) (v : fbi.orth d d G w) :
     ∃ c, 0 < smq.tr d (stq.mix 1 c G (smq.dyad w)) ∧
       (m-1)*smq.inner d (stq.mix 1 c G (smq.dyad w)) (stq.mix 1 c G (smq.dyad w)) <

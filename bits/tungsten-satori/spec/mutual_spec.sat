@@ -134,7 +134,7 @@ class HPow α β γ := (hPow : α → β → γ)
 
 instance cpow_hpow : HPow ℂ ℕ ℂ := HPow.mk cpow_nat
 
-+ hpow_complex_ring (z w : ℂ) : (z + w) ^ 2 = z ^ 2 + z * w + w * z + w ^ 2 := by ring
++ hpow_complex_ring (z w : ℂ) : (z + w)² = z² + z * w + wz + w² := by ring
 
 -- ============================================================================
 -- 7. Uniform `_`, `(by ...)`, and untyped `fun` in `have`, `obtain`, `exact`

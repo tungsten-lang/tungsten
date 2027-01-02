@@ -2,7 +2,7 @@
 import order
 
 + envelope.three (f extra : ℝ)
-    (unit : extra ≤ 1) (union : extra ≤ 3*f) :
+    (unit : extra ≤ 1) (union : extra ≤ 3f) :
     3*(extra-f) ≤ 2
   linarith
 

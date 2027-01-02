@@ -25,7 +25,7 @@ import simple.walsh_support
 -> sws.minor_fit (k m d : ℕ) : Prop :=
   ∃ X Y U V, sws.match k m d X Y U V ∧ sws.listing m (2^d) U ∧ sws.listing m (2^d) V
 
-+ sws.fit (k r m d t : ℕ) (l : 3 < k) (y : 2*r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ sws.fit (k r m d t : ℕ) (l : 3 < k) (y : 2r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (h : spn.frame k r A B) (e : m+t = r) (b : t+3 < k) (z : sws.embeds k r m d A B) :
     sws.minor_fit k m d
   obtain ⟨S,x,w,U,V,g,u,v,a⟩ := z

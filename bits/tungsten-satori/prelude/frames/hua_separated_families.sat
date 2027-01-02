@@ -4,7 +4,7 @@ import frames.hua_physical_average
 
 -> hua.family (p b f d e M : ℕ) (W : ℝ) (Z : ℕ → ℕ → ℕ → ℕ → ℂ) (T : ℕ → ℕ → ℕ → ℂ)
     (w : ℕ → ℝ) : Prop :=
-  ∃ m : ℕ, ∃ X : ℕ → ℕ → ℕ → ℕ → ℂ, hua.spaced m f b p (2*W) X ∧
+  ∃ m : ℕ, ∃ X : ℕ → ℕ → ℕ → ℕ → ℂ, hua.spaced m f b p (2W) X ∧
   ∃ A : ℕ → ℕ → ℕ → ℂ, ∃ F : ℕ → ℕ → ℕ → ℕ → ℕ → ℂ,
     (∀ a<m, ∀ t<M, ∀ i<f, ∀ u<b, ∀ j<p,
       F a t i u j=hua.action p (A i) (hua.translate X Z a t i) (T i) u j) ∧

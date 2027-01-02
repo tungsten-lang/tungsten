@@ -46,19 +46,19 @@ import cm.unitary_commutator_estimate
   intro i hi j hj; rw [dsnear.adj_sub,id,dsnear.sub_mul,dsnear.mul_sub,cmat.mul_id_left n H i j hi,cmat.mul_id_right n H i j hj]
   rw [←h i hi j hj,cmat.mul_assoc n _ r g,cmat.mul_congr_right n (cmat.mul n (cmat.adj r) H) (cmat.mul n r g) cmat.id i j (fun t ht => e t ht j hj),cmat.mul_id_right n _ i j hj]
 + bframe.shift.adjoint (d k : ℕ) (N : ℂ) (g r : ℕ → ℕ → ℂ)
-    (u : cmat.is_unitary (d+(2*k+2)) (cmat.block_diag d cmat.id (bframe.form k N)) r)
-    (e : cmat.eq_on (d+(2*k+2)) (cmat.mul (d+(2*k+2)) r g) cmat.id) :
+    (u : cmat.is_unitary (d+(2k+2)) (cmat.block_diag d cmat.id (bframe.form k N)) r)
+    (e : cmat.eq_on (d+(2k+2)) (cmat.mul (d+(2k+2)) r g) cmat.id) :
     bframe.adjoint k N (bframe.shift d g) (bframe.shift d r)
-  have h := cmat.unitary.shift_adjoint (d+(2*k+2)) (cmat.block_diag d cmat.id (bframe.form k N)) g r u e
-  exact cmat.trailing.adjoint d (2*k+2) cmat.id (bframe.form k N) (dsnear.mat_sub g cmat.id) (dsnear.mat_sub r cmat.id) h
+  have h := cmat.unitary.shift_adjoint (d+(2k+2)) (cmat.block_diag d cmat.id (bframe.form k N)) g r u e
+  exact cmat.trailing.adjoint d (2k+2) cmat.id (bframe.form k N) (dsnear.mat_sub g cmat.id) (dsnear.mat_sub r cmat.id) h
 
 + bframe.basis.trace (d k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U g r : ℕ → ℕ → ℂ)
     (h : bframe.basis k w a N p U) (nz : complex.of_real N≠complex.zero)
-    (u : cmat.is_unitary (d+(2*k+2)) (cmat.block_diag d cmat.id (bframe.form k (complex.of_real N))) r)
-    (v : cuwa.string_block (d+(2*k+2)) (d+1) k g) (t : cuwa.string_block (d+(2*k+2)) (d+1) k r)
-    (e : cmat.eq_on (d+(2*k+2)) (cmat.mul (d+(2*k+2)) g r) cmat.id)
-    (f : cmat.eq_on (d+(2*k+2)) (cmat.mul (d+(2*k+2)) r g) cmat.id) :
-    cmat.trace (2*k+2) (cmat.mul (2*k+2) (bframe.operator k w U) (bframe.shift d g))=
+    (u : cmat.is_unitary (d+(2k+2)) (cmat.block_diag d cmat.id (bframe.form k (complex.of_real N))) r)
+    (v : cuwa.string_block (d+(2k+2)) (d+1) k g) (t : cuwa.string_block (d+(2k+2)) (d+1) k r)
+    (e : cmat.eq_on (d+(2k+2)) (cmat.mul (d+(2k+2)) g r) cmat.id)
+    (f : cmat.eq_on (d+(2k+2)) (cmat.mul (d+(2k+2)) r g) cmat.id) :
+    cmat.trace (2k+2) (cmat.mul (2k+2) (bframe.operator k w U) (bframe.shift d g))=
     complex.add (complex.mul (complex.of_real (a : ℝ)) (dsnear.mat_sub g cmat.id d d)) (bframe.imag (complex.mul p (fprec.adjacent (d+1) k g)))
   have x := bframe.basis.self_adjoint k w a N p U h
   have y := bframe.shift.adjoint d k (complex.of_real N) g r u f

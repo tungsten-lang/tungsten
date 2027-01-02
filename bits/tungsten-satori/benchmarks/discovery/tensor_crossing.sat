@@ -1,3 +1,3 @@
 -> crossing (a b c d e f g h : ℚ) : ℚ :=
-    -(a+h)*(b+g)*(a+h+b+g) - (a+h)*(f+2*c)*(h+2*a) + (c+f)*(e+2*d)*(a+h+b+g) +
-    (c+f)*(f+2*c)*(g+2*b) + (d+e)*(e+2*d)*(h+2*a) - (b+g)*(d+e)*(g+2*b)
+    -(a+h)*(b+g)*(a+h+b+g) - (a+h)*(f+2c)*(h+2a) + (c+f)*(e+2d)*(a+h+b+g) +
+    (c+f)*(f+2c)*(g+2b) + (d+e)*(e+2d)*(h+2a) - (b+g)*(d+e)*(g+2b)

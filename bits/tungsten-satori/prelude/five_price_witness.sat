@@ -8,7 +8,7 @@ import five_price_comparison
 
 + fp.test (u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) (h : fp.All u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34)
     (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b)
-    (l : 2*a+b = 2*u+v) (t : 6*a+2*b ≤ 6*u+2*v)
+    (l : 2a+b = 2u+v) (t : 6a+2b ≤ 6u+2v)
     (k01 k02 k03 k04 k12 k13 k14 k23 k24 k34 c01 c02 c03 c04 c12 c13 c14 c23 c24 c34 : ℝ)
     (K : fr.Fits 2 6 k01 k02 k03 k04 k12 k13 k14 k23 k24 k34) (C : fr.Fits 1 2 c01 c02 c03 c04 c12 c13 c14 c23 c24 c34) :
     0 ≤ a*(k01*x01+k02*x02+k03*x03+k04*x04+k12*x12+k13*x13+k14*x14+k23*x23+k24*x24+k34*x34)+b*(c01*x01+c02*x02+c03*x03+c04*x04+c12*x12+c13*x13+c14*x14+c23*x23+c24*x24+c34*x34)
@@ -16,7 +16,7 @@ import five_price_comparison
   rw [l] at f
   have m := f.1
   obtain ⟨p01,p02,p03,p04,p12,p13,p14,p23,p24,p34⟩ := f.2
-  have g : fr.Fits (2*u+v) (6*u+2*v)
+  have g : fr.Fits (2u+v) (6u+2v)
       (a*k01+b*c01) (a*k02+b*c02) (a*k03+b*c03) (a*k04+b*c04) (a*k12+b*c12)
       (a*k13+b*c13) (a*k14+b*c14) (a*k23+b*c23) (a*k24+b*c24) (a*k34+b*c34) :=
     ⟨m,fp.relax _ _ _ t _ _ _ _ _ _ _ _ _ _ p01,
@@ -35,11 +35,11 @@ import five_price_comparison
 + fp.cut_test (u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) (hu : 0 ≤ u) (hv : 0 < v) (h : fp.All u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34)
     (c01 c02 c03 c04 c12 c13 c14 c23 c24 c34 : ℝ) (C : fr.Fits 1 2 c01 c02 c03 c04 c12 c13 c14 c23 c24 c34) :
     0 ≤ c01*x01+c02*x02+c03*x03+c04*x04+c12*x12+c13*x13+c14*x14+c23*x23+c24*x24+c34*x34
-  have z := fp.test u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 h 0 (2*u+v)
+  have z := fp.test u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 h 0 (2u+v)
     (by decide) (by linarith) (by ring) (by linarith)
     2 1 1 1 1 1 1 2 2 2 c01 c02 c03 c04 c12 c13 c14 c23 c24 c34 (by decide) C
   by_contra bad
-  have n := mul_lt_mul_of_pos_left.real (c01*x01+c02*x02+c03*x03+c04*x04+c12*x12+c13*x13+c14*x14+c23*x23+c24*x24+c34*x34) 0 (2*u+v) (by linarith) (by linarith)
+  have n := mul_lt_mul_of_pos_left.real (c01*x01+c02*x02+c03*x03+c04*x04+c12*x12+c13*x13+c14*x14+c23*x23+c24*x24+c34*x34) 0 (2u+v) (by linarith) (by linarith)
   linarith
 
 + fp.cuts (u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) (hu : 0 ≤ u) (hv : 0 < v) (h : fp.All u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34) :

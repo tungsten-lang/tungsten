@@ -1,8 +1,8 @@
 import finite.projector_obstruction
 
 + svt.upper (x z : ℝ) (h : 0 ≤ x ∧ x ≤ 3) :
-    900*1632*10*x*z ≤ 202500*(z*z)+13*1632^2*25*x
+    900*1632*10x*z ≤ 202500*(z*z)+13*1632²*25x
   linarith [fsv.young 5 5 z x (by decide) (by decide) h]
 
-+ svt.gap : 5*900*6*5712 > 5*202500*75+13*9*816^2
++ svt.gap : 5*900*6*5712 > 5*202500*75+13*9*816²
   decide

@@ -4,7 +4,7 @@ import finite.frame_distance
 import finite.equiangular_pair
 
 -> fqh.small (k d : ℕ) : Prop :=
-  d ≤ k ∨ (d ≤ k+1 ∧ ∃ j : ℕ, k = 2*j+1)
+  d ≤ k ∨ (d ≤ k+1 ∧ ∃ j : ℕ, k = 2j+1)
 
 + fqh.limit (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (h : fqm.data k n a A)
     (x : ℕ → ℝ) (e : finite_l2.dot k x x = a) (d : ℕ) (b : fqh.small k d)
@@ -18,7 +18,7 @@ import finite.equiangular_pair
 
 + fqh.erased (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (h : fqm.data k n a A)
     (P : ℕ → Prop) (b : fqh.small k (sel.count n P)) (x : ℕ → ℝ) (e : finite_l2.dot k x x = a) :
-    (∀ i < n, ¬P i → (finite_l2.dot k (A i) x)^2 = 1) ↔ ∃ i < n, P i ∧ fqh.line k x (A i)
+    (∀ i < n, ¬P i → (finite_l2.dot k (A i) x)² = 1) ↔ ∃ i < n, P i ∧ fqh.line k x (A i)
   constructor
   · intro t
     have v : fqh.distance k n A x ≤ sel.count n P
@@ -44,7 +44,7 @@ import finite.equiangular_pair
 
 + fqh.recover (k n m : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (h : fqm.data k n a A)
     (p : m ≤ n) (b : fqh.small k (n-m)) (x : ℕ → ℝ) (e : finite_l2.dot k x x = a) :
-    (∀ i < m, (finite_l2.dot k (A i) x)^2 = 1) ↔ ∃ i < n, m ≤ i ∧ fqh.line k x (A i)
+    (∀ i < m, (finite_l2.dot k (A i) x)² = 1) ↔ ∃ i < n, m ≤ i ∧ fqh.line k x (A i)
   have z : fqh.small k (sel.count n (fun i => m ≤ i)) := by rw [fqh.suffix n m p]; exact b
   rw [←fqh.erased k n A a h (fun i => m ≤ i) z x e]
   constructor
@@ -64,7 +64,7 @@ import finite.equiangular_pair
 + fqm.pair_iff (k n : ℕ) (a : ℝ) (A : ℕ → ℕ → ℝ) (u v : ℕ → ℝ)
     (h : fqm.data k (n+2) a (fqm.append_pair n A u v))
     (x : ℕ → ℝ) (e : finite_l2.dot k x x = a) :
-    (∀ i < n, (finite_l2.dot k (A i) x)^2 = 1) ↔ fqh.line k x u ∨ fqh.line k x v
+    (∀ i < n, (finite_l2.dot k (A i) x)² = 1) ↔ fqh.line k x u ∨ fqh.line k x v
   have t : 2 ≤ k
     have f := h.1
     by_contra z; have y : k = 0 ∨ k = 1 := by omega

@@ -3,9 +3,9 @@
 -- one positive power of p when p is at least 100.
 import rh.gaussian_prime_directions
 
--> stair.band (x : ℝ) (k : ℕ) : Prop := x<10*(k:ℝ) ∧ (k:ℝ)<10*x
+-> stair.band (x : ℝ) (k : ℕ) : Prop := x<10*(k:ℝ) ∧ (k:ℝ)<10x
 
-+ stair.band.gap (p a b : ℕ) (h : 100≤p) (l : a<b) : 100*p^a≤p^b
++ stair.band.gap (p a b : ℕ) (h : 100≤p) (l : a<b) : 100p^a≤p^b
   have e := pow_le_pow_right.nat p (a+1) b (by omega) (by omega)
   rw [pow_succ.nat] at e;nlinarith
 
@@ -25,7 +25,7 @@ import rh.gaussian_prime_directions
     have e : (k:ℝ)/x*u=(k:ℝ)*u/x := by rw [mul_comm.real _ u,←mul_div_assoc.real,mul_comm.real u]
     rw [e]
     by_cases a : x<10*(k:ℝ)
-    · have b : 10*x≤(k:ℝ)
+    · have b : 10x≤(k:ℝ)
         by_contra bad;exact h ⟨a,by linarith⟩
       have j : 2*5≤(k:ℝ)*u/x := by apply (le_div_iff.real _ _ _ p).mpr;nlinarith
       rw [mellin.windows.right 5 m ((k:ℝ)*u/x) (by linarith) j,zero_mul.real]

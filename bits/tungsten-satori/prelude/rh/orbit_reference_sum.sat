@@ -32,12 +32,12 @@ import rh.orbit_overlap_lengths
     (a : oc.anchor D R N S (oc.total D X Y)) (f : oc.flat D N S X Y)
     (n : ℕ) (hn : n<N) (i : ℕ) :
     rc.balance D (oc.half D X Y n i) (oc.half D Y X n i)
-      (D.space.join (oc.total D X Y n i) (oc.total D X Y (n+1) i)) ((bp.len D (oc.total D X Y n i))^2)
+      (D.space.join (oc.total D X Y n i) (oc.total D X Y (n+1) i)) ((bp.len D (oc.total D X Y n i))²)
   obtain ⟨o,b,d⟩ := oc.on_top D p N S fr R red h X Y u v a f n hn i
   obtain ⟨l,r⟩ := oc.old_lower D p N S fr X Y u v n hn i
   have c := fr.2.2.1
-  have eq : (bp.len D (oc.half D X Y n i))^2+(bp.len D (oc.half D Y X n i))^2=
-      (bp.len D (oc.total D X Y n i))^2+(bp.len D (oc.total D X Y (n+1) i))^2
+  have eq : (bp.len D (oc.half D X Y n i))²+(bp.len D (oc.half D Y X n i))²=
+      (bp.len D (oc.total D X Y n i))^2+(bp.len D (oc.total D X Y (n+1) i))²
     rw [oc.size D N S c X Y u n (by omega) i,oc.size D N S c X Y u (n+1) (by omega) i,
       oc.part D N S c X Y v n hn i,oc.part D N S c Y X u n hn i];ring
   set U := oc.total D X Y n i with e

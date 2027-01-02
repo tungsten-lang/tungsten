@@ -678,7 +678,7 @@ private + rv_cpoly_prod_monic_int (v : ℂ → ℝ) (hv : is_ultrametric_norm v)
           by_cases hm0 : m = 0
           · rw [if_pos hm0, if_pos hm0, if_pos hm0]
             refine ⟨0, by omega, ?_⟩
-            change 1 ≤ v complex.one * r ^ 0; rw [hv_u.1.2.1, pow_zero.real]; linarith
+            change 1 ≤ v complex.one * r⁰; rw [hv_u.1.2.1, pow_zero.real]; linarith
           · rw [if_neg hm0, if_neg hm0, if_neg hm0]
             have hm_pos : 0 < m := by omega
             set k := (idx - 1) / m with hk_def

@@ -14,16 +14,16 @@ import dyadic.spoke_bound
   rw [cast_mul.real,c] at f; exact ⟨n,hn,pn,f⟩
 
 + sw.cancel (n : ℕ) (pn : 2 ≤ n) (a b c d : ℝ) (pos : 0 ≤ b) (p : 0 ≤ c) (q : 0 ≤ d)
-    (u : c ≤ 2^n) (v : d ≤ 2^n) (le : a^n ≤ c*(d*b^n)) : a ≤ 4*b
+    (u : c ≤ 2^n) (v : d ≤ 2^n) (le : a^n ≤ c*(d*b^n)) : a ≤ 4b
   have pow := pow_nonneg.real b n pos
   have h := mul_le_mul_of_nonneg_right.real _ _ _ v pow
   have i := mul_le_mul_of_nonneg_left.real _ _ _ h p
   have j := mul_le_mul_of_nonneg_right.real _ _ _ u (mul_nonneg.real (2^n) _ (pow_nonneg.real 2 n (by linarith)) pow)
-  have e : (4*b)^n = 2^n*(2^n*b^n)
+  have e : (4b)^n = 2^n*(2^n*b^n)
     have t : (4:ℝ) = 2*2 := by decide
     rw [t,mul_pow.real,mul_pow.real,mul_assoc.real]
   by_contra bad
-  have r := pow_lt_pow_left.real (4*b) a n (by linarith) (by linarith) (by omega)
+  have r := pow_lt_pow_left.real (4b) a n (by linarith) (by linarith) (by omega)
   linarith
 
 + sw.nonneg (x y : ℝ) (xs : list db.Cell) : 0 ≤ sw.mass x y xs

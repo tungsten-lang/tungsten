@@ -30,13 +30,13 @@ import cm.divided_block_theta
 -- residue class mod q², in both directions. No inverse witness is input.
 + cmat.principal_affine (r : ℕ) (w : ℂ → ℝ) (q : ℝ) (R A T : ℕ → ℕ → ℂ) (i : ℕ)
     (hv : is_ultrametric_norm w) (nn : 0≤q) (small : q<1) (principal : cmat.principal r w q R) (target : ∀ j<r, w (T i j)≤q) :
-    (∀ j<r, w (complex.sub (cmat.mul r A R i j) (T i j))≤q^2) ↔ (∀ j<r, w (complex.sub (A i j) (T i j))≤q^2)
-  have close : ∀ x y : ℂ, w (complex.sub x y)≤q^2 → w y≤q → w x≤q
+    (∀ j<r, w (complex.sub (cmat.mul r A R i j) (T i j))≤q²) ↔ (∀ j<r, w (complex.sub (A i j) (T i j))≤q²)
+  have close : ∀ x y : ℂ, w (complex.sub x y)≤q² → w y≤q → w x≤q
     intro x y near bound
     have eq : complex.add (complex.sub x y) y=x := by ring
     have sum := hv.2.2 (complex.sub x y) y
     rw [eq] at sum; exact le_trans.real _ _ _ sum (max_le.real (w (complex.sub x y)) (w y) q (by nlinarith) bound)
-  have equiv : (∀ j<r, w (A i j)≤q) → ∀ j<r, w (complex.sub (cmat.mul r A R i j) (T i j))≤q^2 ↔ w (complex.sub (A i j) (T i j))≤q^2
+  have equiv : (∀ j<r, w (A i j)≤q) → ∀ j<r, w (complex.sub (cmat.mul r A R i j) (T i j))≤q² ↔ w (complex.sub (A i j) (T i j))≤q²
     intro bound j hj
     apply is_ultrametric_norm.same_ball w hv
     rw [cmat.increment_action r A R i j hj]
@@ -52,7 +52,7 @@ import cm.divided_block_theta
 
 + DividedBlock.translate (B : DividedBlock) (pi : ℂ) (w : ℂ → ℝ) (G X Y R : ℕ → ℕ → ℂ)
     (hv : is_ultrametric_norm w) (small : w pi<1) (principal : cmat.principal B.columns w (w pi) R) :
-    B.affine pi w ((w pi)^2) G (cmat.mul B.columns X R) (cmat.mul B.columns Y R) ↔ B.affine pi w ((w pi)^2) G X Y
+    B.affine pi w ((w pi)²) G (cmat.mul B.columns X R) (cmat.mul B.columns Y R) ↔ B.affine pi w ((w pi)²) G X Y
   set Z := cmat.from_rows B.large X Y with hZ
   set T := cmat.divided_target B.large pi B.marked with hT
   have target : ∀ i<B.large+B.small, ∀ j<B.columns, w (T i j)≤w pi
@@ -69,7 +69,7 @@ import cm.divided_block_theta
       cmat.mul B.columns (cmat.mul (B.large+B.small) G Z) R i j
     intro i j; rw [cmat.mul_congr_right (B.large+B.small) G (cmat.from_rows B.large (cmat.mul B.columns X R) (cmat.mul B.columns Y R)) (cmat.mul B.columns Z R) i j (fun k _ => e k j),← cmat.mul_rect_assoc]
   unfold DividedBlock.affine; simp only [act,← hZ,← hT]
-  have both : ∀ i<B.large+B.small, (∀ j<B.columns, w (complex.sub (cmat.mul B.columns (cmat.mul (B.large+B.small) G Z) R i j) (T i j))≤(w pi)^2) ↔ (∀ j<B.columns, w (complex.sub (cmat.mul (B.large+B.small) G Z i j) (T i j))≤(w pi)^2)
+  have both : ∀ i<B.large+B.small, (∀ j<B.columns, w (complex.sub (cmat.mul B.columns (cmat.mul (B.large+B.small) G Z) R i j) (T i j))≤(w pi)²) ↔ (∀ j<B.columns, w (complex.sub (cmat.mul (B.large+B.small) G Z i j) (T i j))≤(w pi)²)
     intro i hi; exact cmat.principal_affine B.columns w (w pi) R (cmat.mul (B.large+B.small) G Z) T i hv (hv.1.2.2.1 pi) small principal (target i hi)
   constructor
   · intro shifted i hi; exact (both i hi).mp (shifted i hi)
@@ -99,13 +99,13 @@ import cm.divided_block_theta
 
 + cmat.principal_normalizer (r : ℕ) (w : ℂ → ℝ) (q : ℝ) (R S : ℕ → ℕ → ℂ)
     (hv : is_ultrametric_norm w) (nn : 0≤q) (hr : cmat.principal r w q R) (hs : cmat.principal r w q S) :
-    cmat.principal r w (q^2) (cmat.mul r R S) ↔ (∀ i<r, ∀ j<r, w (complex.sub (S i j) (cmat.principal_inverse R i j))≤q^2)
-  have each : ∀ i<r, ∀ j<r, w (cmat.increment (cmat.mul r R S) i j)≤q^2 ↔ w (complex.sub (S i j) (cmat.principal_inverse R i j))≤q^2
+    cmat.principal r w (q²) (cmat.mul r R S) ↔ (∀ i<r, ∀ j<r, w (complex.sub (S i j) (cmat.principal_inverse R i j))≤q²)
+  have each : ∀ i<r, ∀ j<r, w (cmat.increment (cmat.mul r R S) i j)≤q² ↔ w (complex.sub (S i j) (cmat.principal_inverse R i j))≤q²
     intro i hi j hj
     have err := is_ultrametric_norm.matrix_product_le w hv r (cmat.increment R) (cmat.increment S) i j q q nn nn (fun k hk => hr i hi k hk) (fun k hk => hs k hk j hj)
-    have close : w (complex.sub (cmat.increment (cmat.mul r R S) i j) (complex.sub (S i j) (cmat.principal_inverse R i j)))≤q^2
+    have close : w (complex.sub (cmat.increment (cmat.mul r R S) i j) (complex.sub (S i j) (cmat.principal_inverse R i j)))≤q²
       rw [cmat.principal_product_error r R S i j hi hj]; nlinarith
-    have e := is_ultrametric_norm.same_ball w hv (q^2) (cmat.increment (cmat.mul r R S) i j) (complex.sub (S i j) (cmat.principal_inverse R i j)) complex.zero close
+    have e := is_ultrametric_norm.same_ball w hv (q²) (cmat.increment (cmat.mul r R S) i j) (complex.sub (S i j) (cmat.principal_inverse R i j)) complex.zero close
     have sz : ∀ x : ℂ, complex.sub x complex.zero=x := by intro x; ring
     simp only [sz] at e; exact e
   constructor
@@ -125,19 +125,19 @@ import cm.divided_block_theta
     (chosen : cm_split.divided_support piG w) (X Y S : ℕ → ℕ → ℂ)
     (bound : ∀ b<B.columns, B.marked b<B.small) (inj : ∀ b<B.columns, ∀ c<B.columns, B.marked b=B.marked c → b=c)
     (integer : ∀ i<a, ∀ k<B.large, w (s w i k)≤1) (hs : cmat.principal B.columns w (w (complex.conj piG)) S) :
-    B.hit a (complex.conj piG) (s w) w ((w (complex.conj piG))^2) (cmat.mul B.columns X S) (cmat.mul B.columns Y S) ↔
-    (B.affine (complex.conj piG) w ((w (complex.conj piG))^2) ((B.lattice a piG s).scaled_inverse w) X Y ∧
-     ∀ i<B.columns, ∀ j<B.columns, w (complex.sub (S i j) (cmat.principal_inverse (B.row_matrix Y) i j))≤(w (complex.conj piG))^2)
+    B.hit a (complex.conj piG) (s w) w ((w (complex.conj piG))²) (cmat.mul B.columns X S) (cmat.mul B.columns Y S) ↔
+    (B.affine (complex.conj piG) w ((w (complex.conj piG))²) ((B.lattice a piG s).scaled_inverse w) X Y ∧
+     ∀ i<B.columns, ∀ j<B.columns, w (complex.sub (S i j) (cmat.principal_inverse (B.row_matrix Y) i j))≤(w (complex.conj piG))²)
   obtain ⟨p,hp,pos,small,_⟩ := chosen; have hv := cpadic_place.ultrametric p w hp
   set q := w (complex.conj piG) with hq
   set G := (B.lattice a piG s).scaled_inverse w with hG
-  have sq : 0≤q^2 := by nlinarith
-  have slice := DividedBlock.marked_slice B a piG s w (q^2) (cmat.mul B.columns X S) (cmat.mul B.columns Y S) chosen sq bound inj integer
+  have sq : 0≤q² := by nlinarith
+  have slice := DividedBlock.marked_slice B a piG s w (q²) (cmat.mul B.columns X S) (cmat.mul B.columns Y S) chosen sq bound inj integer
   unfold DividedBlock.hit; rw [slice]
   have move := DividedBlock.translate B (complex.conj piG) w G X Y S hv (by rw [← hq]; exact small) (by rw [← hq]; exact hs)
   rw [← hq] at move; rw [← hG,move]
-  have norm : B.affine (complex.conj piG) w (q^2) G X Y → (B.marked_rows w (q^2) (cmat.mul B.columns Y S) ↔
-      (∀ i<B.columns, ∀ j<B.columns, w (complex.sub (S i j) (cmat.principal_inverse (B.row_matrix Y) i j))≤q^2))
+  have norm : B.affine (complex.conj piG) w (q²) G X Y → (B.marked_rows w (q²) (cmat.mul B.columns Y S) ↔
+      (∀ i<B.columns, ∀ j<B.columns, w (complex.sub (S i j) (cmat.principal_inverse (B.row_matrix Y) i j))≤q²))
     intro raw
     have row : cmat.principal B.columns w q (B.row_matrix Y)
       rw [hq,hG] at raw; rw [hq]

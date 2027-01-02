@@ -5,7 +5,7 @@ import frames.sobolev_face_estimate
 -> sgrid.chain (N r m : ℕ) (w : ℕ → ℝ) (G : ℕ → ℝ) (U : ℕ → (ℕ → (ℕ → ℕ) → ℂ) → Prop) : Prop :=
   ∀ j<r, ∀ V, U j V → U (j+1) V ∧
     ∃ (l : ℕ) (C : ℝ) (W : ℕ → ℕ → (ℕ → ℕ) → ℂ), 0≤C ∧ 1+C*(l:ℝ)≤G j ∧ (∀ i<l, U (j+1) (W i)) ∧
-      ∀ x : ℕ → ℕ, (∀ i, x i<N) → (N:ℝ)^2*sgrid.norm m w (sgrid.vector_diff j V) x≤C*(∑ i<l, sgrid.norm m w (W i) x)
+      ∀ x : ℕ → ℕ, (∀ i, x i<N) → (N:ℝ)²*sgrid.norm m w (sgrid.vector_diff j V) x≤C*(∑ i<l, sgrid.norm m w (W i) x)
 
 + sgrid.chain.lower (N j m : ℕ) (n : 0<N) (w G : ℕ → ℝ) (nw : ∀ i<m, 0≤w i)
     (U : ℕ → (ℕ → (ℕ → ℕ) → ℂ) → Prop) (h : sgrid.chain N (j+1) m w G U) (a B : ℝ) (na : 0≤a) (nb : 0≤B)

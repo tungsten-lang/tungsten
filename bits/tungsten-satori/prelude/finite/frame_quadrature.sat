@@ -3,7 +3,7 @@
 import finite.sign_reconstruction
 
 -> fqm.data (k n : ℕ) (a : ℝ) (A : ℕ → ℕ → ℝ) : Prop :=
-  2*n = k*(k+1) ∧ 0 < a ∧ a^2 = (k:ℝ)+2 ∧
+  2n = k*(k+1) ∧ 0 < a ∧ a² = (k:ℝ)+2 ∧
   (∀ i < n, finite_l2.dot k (A i) (A i) = a) ∧ sqf.frame k n A A ((k:ℝ)+1) 1
 
 + fqm.scalar (k n : ℕ) (a : ℝ) (A : ℕ → ℕ → ℝ) (h : fqm.data k n a A) (i j : ℕ)
@@ -30,7 +30,7 @@ import finite.sign_reconstruction
   rw [←fop.left]; unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_const_mul.real]
   apply sum_below.congr; intro i hi; rw [←mul_assoc.real,b i hi]; ring
 
-+ fqm.value (k n : ℕ) (y : 2*n = k*(k+1)) :
++ fqm.value (k n : ℕ) (y : 2n = k*(k+1)) :
     2*fpr.value k n = ((k:ℝ)+1)*((k:ℝ)+2)
   have b := congrArg (fun i : ℕ => (i:ℝ)) y
   have e : ((2:ℕ):ℝ) = 2 := by decide

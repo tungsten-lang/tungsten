@@ -14,8 +14,8 @@ import number_theory.nf_lattice_count
 
 + ccm_lattice.comb_cong_iff (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
     (L : ccm_lattice E r J phi g b) (q : ℕ) (m v : ℕ → ℤ) :
-    ccm_cong E (complex.of_real (q : ℝ)) (cint_comb (2*g) b m) (cint_comb (2*g) b v) ↔
-      ∃ u : ℕ → ℤ, ∀ i<2*g, m i-v i=(q : ℤ)*u i
+    ccm_cong E (complex.of_real (q : ℝ)) (cint_comb (2g) b m) (cint_comb (2g) b v) ↔
+      ∃ u : ℕ → ℤ, ∀ i<2g, m i-v i=(q : ℤ)*u i
   set d := 2*g with hd
   have uniq : ∀ (a c : ℕ → ℤ), cint_comb d b a=cint_comb d b c → ∀ i<d, a i=c i
     intro a c eq; have diff := cint_comb.sub d b a c; rw [eq,complex.sub_self] at diff
@@ -37,9 +37,9 @@ import number_theory.nf_lattice_count
         _=complex.add (cint_comb d b v) (complex.mul (complex.of_real (q : ℝ)) (cint_comb d b u)) := by rw [diff]
 
 + ccm_lattice.scalar_residue_table (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ) (L : ccm_lattice E r J phi g b) (q : ℕ) (pos : 1≤q) :
-    ∃ t : ℕ → ℂ, (∀ i<q^(2*g), cnf_int E (t i)) ∧
-      (∀ x, cnf_int E x → ∃ i<q^(2*g), ccm_cong E (complex.of_real (q : ℝ)) x (t i)) ∧
-      (∀ i<q^(2*g), ∀ j<q^(2*g), ccm_cong E (complex.of_real (q : ℝ)) (t i) (t j) → i=j)
+    ∃ t : ℕ → ℂ, (∀ i<q^(2g), cnf_int E (t i)) ∧
+      (∀ x, cnf_int E x → ∃ i<q^(2g), ccm_cong E (complex.of_real (q : ℝ)) x (t i)) ∧
+      (∀ i<q^(2g), ∀ j<q^(2g), ccm_cong E (complex.of_real (q : ℝ)) (t i) (t j) → i=j)
   set d := 2*g with hd; set R := fun (_ : ℕ) => q with hR
   set digits := nfmk.digit R d with hh; set t := fun i => cint_comb d b (fun j => ((digits i j : ℕ) : ℤ)) with ht
   have size : (∏ i<d, R i)=q^d := by rw [hR]; exact nfmk.constant_radix_size q d

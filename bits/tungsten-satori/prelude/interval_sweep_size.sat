@@ -31,7 +31,7 @@ import interval_sweep
       ∃ a b, l < a ∧ a < b ∧ b < h ∧ ∀ x, a < x → x < b → D x
   induction xs with l h i s k t xs ih l h i s k
   · simp only [sweep.scan] at k
-    refine ⟨(2*l+h)/3,(l+2*h)/3,by linarith,by linarith,by linarith,?_⟩
+    refine ⟨(2l+h)/3,(l+2h)/3,by linarith,by linarith,by linarith,?_⟩
     intro x a b; exact (s l h (by linarith) (by linarith) (by decide) _ x (sweep.mid l h i) ⟨by linarith,by linarith⟩).mp k
   · simp only [sweep.scan] at k; by_cases z : sweep.inside l h t
     · rw [if_pos z] at k; have u := sweep.halves D t xs l h s z

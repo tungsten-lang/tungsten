@@ -13,7 +13,7 @@ import exp_calculus
 import trig_calculus
 
 -- 1. Inline `have ... := by ...;` continuation
-+ have_semi_chain (x y : ℕ) (hxy : x + y = 10) (hy : y = 4) : 2 * x = 12
++ have_semi_chain (x y : ℕ) (hxy : x + y = 10) (hy : y = 4) : 2x = 12
   have hx : x = 6 := by omega; rw [hx]; decide
 
 + have_nested_semi (a b : ℤ) (h1 : a + b = 7) (h2 : a - b = 3) : a * b = 10
@@ -38,7 +38,7 @@ import trig_calculus
 
 -> my_dvd_test (d n : ℕ) : Prop := ∃ q : ℕ, n = d * q
 
-+ def_existential_obtain_and_use (d n : ℕ) (h : my_dvd_test d n) : my_dvd_test d (2 * n)
++ def_existential_obtain_and_use (d n : ℕ) (h : my_dvd_test d n) : my_dvd_test d (2n)
   obtain ⟨q, hq⟩ := h
   use 2 * q
   rw [hq]; ring
@@ -67,7 +67,7 @@ import trig_calculus
 
 + omega_ite_bound (x : ℤ) : (if 0 ≤ x then x else -x) ≥ 0 := by omega
 
-+ omega_mod_poly (p k : ℕ) : (p * 2 + 4 * k) % 2 = 0 := by omega
++ omega_mod_poly (p k : ℕ) : (p * 2 + 4k) % 2 = 0 := by omega
 
 + omega_mul_one_subterm (f : ℕ → ℕ) (p : ℕ) (h : f p = 5) : f (p * 1) = 5 := by omega
 
@@ -122,12 +122,12 @@ instance int_acg_test : AddCommGroupTest ℤ :=
 + intro_unfolds_head_pred (n : ℕ) : pred_forall_test n
   intro k hk; omega
 
-+ intro_destruct_tuple_and_or : ∀ (n : ℕ), (∃ q : ℕ, 1 ≤ q ∧ n = 2 * q) → (n = 0 ∨ 0 < n) → n = 0 ∨ 2 ≤ n
++ intro_destruct_tuple_and_or : ∀ (n : ℕ), (∃ q : ℕ, 1 ≤ q ∧ n = 2q) → (n = 0 ∨ 0 < n) → n = 0 ∨ 2 ≤ n
   intro n ⟨q, hq1, hq⟩ (hz | hpos)
   · left; exact hz
   · right; omega
 
--> nonlinear_box (n : ℕ) : ℕ := n * n + 3 * n + 1
+-> nonlinear_box (n : ℕ) : ℕ := n * n + 3n + 1
 
 + omega_min_defined_fn (n k : ℕ) (hge : k + 1 ≤ nonlinear_box n) :
     min (nonlinear_box n) k = k ∧ max (nonlinear_box n) k = nonlinear_box n
@@ -158,7 +158,7 @@ instance int_acg_test : AddCommGroupTest ℤ :=
   · field_simp
 
 + field_simp_ineq (a b x : ℝ) (hx : 0 < x) (hab : a ≤ b) :
-    a / (2 * x) ≤ b / (2 * x)
+    a / (2x) ≤ b / (2x)
   field_simp; nlinarith
 
 + field_simp_rat (p q : ℚ) (hq : q ≠ 0) :
@@ -224,7 +224,7 @@ instance int_acg_test : AddCommGroupTest ℤ :=
   apply (div_lt_iff.real _ _ _ (by linarith)).mpr
   linarith
 
--> box_double_test (x : ℝ) : ℝ := 2 * x
+-> box_double_test (x : ℝ) : ℝ := 2x
 
 + unfold_and_rw_at_star (x y : ℝ) (hx : box_double_test x = y) (hy : y = 6) :
     box_double_test x + y = 12
@@ -233,13 +233,13 @@ instance int_acg_test : AddCommGroupTest ℤ :=
   linarith
 
 + field_simp_div_pow (x y : ℝ) (hx : 0 < x) (hy : 0 < y) (k : ℕ) :
-    (1 / x) ^ 3 * x ^ 3 + (x / y) ^ k * (y ^ k / x ^ k) = 2
+    (1 / x) ^ 3 * x³ + (x / y) ^ k * (y ^ k / x ^ k) = 2
   field_simp
 
 -- 11. Homomorphic cast normalization in HOL kernel `ring_norm` + `linarith`, `change`, `let`, & projected `if_pos`
 + kernel_homomorphic_cast_ring (a b c : ℕ) (z w : ℤ) (q : ℚ) :
     ((a * (b + c) + succ a : ℕ) : ℝ) = (a : ℝ) * (b : ℝ) + (a : ℝ) * (c : ℝ) + (a : ℝ) + 1 ∧
-    ((z - w : ℤ) ^ 2 : ℝ) = (z : ℝ) ^ 2 - 2 * (z : ℝ) * (w : ℝ) + (w : ℝ) ^ 2 ∧
+    ((z - w : ℤ)² : ℝ) = (z : ℝ)² - 2 * (z : ℝ) * (w : ℝ) + (w : ℝ)² ∧
     ((q / 4 : ℚ) : ℝ) * 4 = (q : ℝ)
   ring
 
@@ -252,10 +252,10 @@ instance int_acg_test : AddCommGroupTest ℤ :=
   field_simp
 
 + change_and_let_no_eager_fold (x : ℝ) (hx : box_double_test x = 10) :
-    2 * x + 2 * x = 20
+    2x + 2x = 20
   let s := 2 * x with hs
   change 2 * x = 10 at hx
-  change (fun u : ℝ => u + u) (2 * x) = 20
+  change (fun u : ℝ => u + u) (2x) = 20
   linarith
 
 + rw_if_pos_projected_iff (P : ℕ → Prop) (b : ℕ) (hab : ∀ n : ℕ, P n ↔ b = n) (hb : b = 5) :
@@ -264,8 +264,8 @@ instance int_acg_test : AddCommGroupTest ℤ :=
 
 -- 12. HOL Kernel Chvátal-Gomory `int_farkas` cuts (`ℕ`/`ℤ`), `nlinarith` widening `ℕ`-casts, `rw` beta-norm, & multi-line pattern defs
 + omega_chvatal_gomory_parity_and_cuts (qP rP qS M : ℕ) (x y : ℤ)
-    (heq : 4 * qP + 2 * rP + 4 * qS = 4 * M) (hr : rP < 2) :
-    rP = 0 ∧ (2 * x + 1 ≠ 2 * y) ∧ ¬ (1 ≤ 3 * x ∧ 3 * x ≤ 2)
+    (heq : 4 * qP + 2 * rP + 4 * qS = 4M) (hr : rP < 2) :
+    rP = 0 ∧ (2x + 1 ≠ 2y) ∧ ¬ (1 ≤ 3x ∧ 3x ≤ 2)
   exact ⟨by omega, by omega, by omega⟩
 
 + nlinarith_nat_cast_mul_pos (k : ℕ) (a b : ℝ) (hp : 0 < pi) (hab : a < b) :

@@ -6,8 +6,8 @@ import finite.anchor_completion
     ∃ c : ℕ, (c+c)+(c+c) < m ∧ ((m:ℝ)-(c:ℝ)-1)*((m:ℝ)-1) < ((c:ℝ)+1)*((k:ℝ)+2)
   let c := (m-1)/4
   have y : (c+c)+(c+c) < m := by rw [c_def]; omega
-  have b : m ≤ 4*c+4 := by rw [c_def]; omega
-  have e : 3*m < k+2+3 := by omega
+  have b : m ≤ 4c+4 := by rw [c_def]; omega
+  have e : 3m < k+2+3 := by omega
   have u := (cast_le.real _ _).mpr b
   have v := (cast_lt.real _ _).mpr e
   have w := (cast_le.real 1 m).mpr (by omega)

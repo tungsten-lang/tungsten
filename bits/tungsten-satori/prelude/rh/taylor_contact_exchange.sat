@@ -104,8 +104,8 @@ import rh.taylor_contact_zero
 
 + ad.energy (P : JetGeometry σ η) (E : SectionFamily τ η) (m : hz.modular E)
     (W : WeightedSteps τ) (w : jz.steps P E W) :
-    (∑ i<W.n+1, ad.delta (fun k => E.rank (W.A k)) i*(ad.level W i)^2)=jz.self E W
-  have e := ad.left (ad.matrix E W W E.rank) W.n W.n (fun i => (ad.level W i)^2)
+    (∑ i<W.n+1, ad.delta (fun k => E.rank (W.A k)) i*(ad.level W i)²)=jz.self E W
+  have e := ad.left (ad.matrix E W W E.rank) W.n W.n (fun i => (ad.level W i)²)
   rw [ad.reversal E m,ad.end_row P E m W W w] at e
   unfold jz.self;rw [←e,←ad.product P E m W W w w];unfold ad.total
   apply sum_below.congr;intro i hi;apply sum_below.congr;intro j hj
@@ -120,13 +120,13 @@ import rh.taylor_contact_zero
 
 + ad.distance (P : JetGeometry σ η) (E : SectionFamily τ η) (m : hz.modular E)
     (W V : WeightedSteps τ) (w : jz.steps P E W) (v : jz.steps P E V) :
-    ad.total (ad.matrix E W V E.rank) W.n V.n (fun i j => (ad.level W i-ad.level V j)^2)=
+    ad.total (ad.matrix E W V E.rank) W.n V.n (fun i j => (ad.level W i-ad.level V j)²)=
       jz.self E W+jz.self E V-2*jz.eval E W (jz.inner E V)
   set X := ad.matrix E W V E.rank with ex
-  have l : ad.total X W.n V.n (fun i j => (ad.level W i)^2)=jz.self E W
-    rw [ex,ad.left _ _ _ (fun i => (ad.level W i)^2),ad.reversal E m,ad.end_row P E m V W v,ad.energy P E m W w]
-  have r : ad.total X W.n V.n (fun i j => (ad.level V j)^2)=jz.self E V
-    rw [ex,ad.right _ _ _ (fun i => (ad.level V i)^2),ad.end_row P E m W V w,ad.energy P E m V v]
+  have l : ad.total X W.n V.n (fun i j => (ad.level W i)²)=jz.self E W
+    rw [ex,ad.left _ _ _ (fun i => (ad.level W i)²),ad.reversal E m,ad.end_row P E m V W v,ad.energy P E m W w]
+  have r : ad.total X W.n V.n (fun i j => (ad.level V j)²)=jz.self E V
+    rw [ex,ad.right _ _ _ (fun i => (ad.level V i)²),ad.end_row P E m W V w,ad.energy P E m V v]
   have h : ad.total X W.n V.n (fun i j => ad.level W i*ad.level V j)=jz.eval E W (jz.inner E V)
     rw [ex];exact ad.product P E m W V w v
   rw [←l,←r,←h,←ad.plus,←ad.multiply,←ad.minus]
@@ -152,7 +152,7 @@ import rh.taylor_contact_zero
     (W V : WeightedSteps τ) (w : jz.steps P E W) (v : jz.steps P E V) (f : τ → ℝ)
     (r : ℝ) (h : ad.control P E f r) (e : ℝ) (he : 0<e) :
     e*(jz.eval E W f-jz.eval E V f)≤
-      e^2*r^2*E.rank E.top+(jz.self E W+jz.self E V-2*jz.eval E W (jz.inner E V))
+      e^2*r²*E.rank E.top+(jz.self E W+jz.self E V-2*jz.eval E W (jz.inner E V))
   have bound := ad.bound (ad.matrix E W V f) (ad.matrix E W V E.rank) W.n V.n (ad.level W) (ad.level V) r e he
     (ad.positive P E b m W V w v) (ad.decrease P E W w) (ad.decrease P E V v)
     (by intro i j;exact (ad.entries P E b m W V w v f r h i j).2)
@@ -165,8 +165,8 @@ import rh.taylor_contact_zero
 + ad.norm (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
     (b : ez.ready P E r) (m : hz.modular E) (W : WeightedSteps τ) (w : jz.steps P E W)
     (f : τ → ℝ) (R : ℝ) (h : ad.control P E f R) :
-    -(R^2*E.rank E.top+jz.self E W)≤jz.eval E W f ∧
-      jz.eval E W f≤R^2*E.rank E.top+jz.self E W
+    -(R²*E.rank E.top+jz.self E W)≤jz.eval E W f ∧
+      jz.eval E W f≤R²*E.rank E.top+jz.self E W
   set Z := mz.bit E 2 (fun _ => False) 0 with ez
   have z : jz.steps P E Z := by rw [ez];exact mz.bits P E r b 2 (fun _ => False) 0
   have lo := ad.estimate P E b.1 m Z W z w f R h 1 (by linarith)

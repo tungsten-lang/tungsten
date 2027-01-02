@@ -3,15 +3,15 @@
 import frames.gram_product_cubature
 
 -> sgrid.word_max (N d : ℕ) (Q : α → ℝ) (D : ℕ → α → α) (L : ℝ) (V : α) : ℝ :=
-  nat_rec Q (fun j prev U => max (prev U) ((N:ℝ)^2*prev (D j U)/L)) d V
+  nat_rec Q (fun j prev U => max (prev U) ((N:ℝ)²*prev (D j U)/L)) d V
 
 + sgrid.word_max.step (N j : ℕ) (Q : α → ℝ) (D : ℕ → α → α) (L : ℝ) (V : α) :
-    sgrid.word_max N (j+1) Q D L V=max (sgrid.word_max N j Q D L V) ((N:ℝ)^2*sgrid.word_max N j Q D L (D j V)/L)
+    sgrid.word_max N (j+1) Q D L V=max (sgrid.word_max N j Q D L V) ((N:ℝ)²*sgrid.word_max N j Q D L (D j V)/L)
   unfold sgrid.word_max;rw [←succ_eq_add_one.nat,nat_rec_succ]
 
 + sgrid.word_max.sum (N : ℕ) (Q : α → ℝ) (D : ℕ → α → α) (L : ℝ) (p : 0<L) (A : ℕ → α → ℝ)
     (zero : ∀ V, A 0 V=Q V)
-    (step : ∀ j V, A (j+1) V=A j V+(N:ℝ)^2*A j (D j V)) (d : ℕ) :
+    (step : ∀ j V, A (j+1) V=A j V+(N:ℝ)²*A j (D j V)) (d : ℕ) :
     ∀ V, A d V≤(1+L)^d*sgrid.word_max N d Q D L V
   induction d with V j ih V
   · rw [zero,pow_zero.real,one_mul.real];have h : sgrid.word_max N 0 Q D L V=Q V := by rfl
@@ -19,7 +19,7 @@ import frames.gram_product_cubature
   rw [succ_eq_add_one.nat,step,pow_succ.real]
   have a : sgrid.word_max N j Q D L V≤sgrid.word_max N (j+1) Q D L V
     rw [sgrid.word_max.step];exact le_max_left.real _ _
-  have b : (N:ℝ)^2*sgrid.word_max N j Q D L (D j V)≤sgrid.word_max N (j+1) Q D L V*L
+  have b : (N:ℝ)²*sgrid.word_max N j Q D L (D j V)≤sgrid.word_max N (j+1) Q D L V*L
     apply (div_le_iff.real _ _ _ p).mp;rw [sgrid.word_max.step];exact le_max_right.real _ _
   have q := pow_nonneg.real (1+L) j (by linarith)
   have u := mul_le_mul_of_nonneg_left.real _ _ _ (ih (D j V)) (sq_nonneg.real (N:ℝ))
@@ -41,7 +41,7 @@ import frames.gram_product_cubature
   ∑ i<m, w i*sgrid.jet N r (V i) x
 
 + sgrid.energy.step (m : ℕ) (w : ℕ → ℝ) (N j : ℕ) (V : ℕ → (ℕ → ℕ) → ℂ) :
-    sgrid.energy m w N (j+1) V=(fun x => sgrid.energy m w N j V x+(N:ℝ)^2*sgrid.energy m w N j (sgrid.vector_diff j V) x)
+    sgrid.energy m w N (j+1) V=(fun x => sgrid.energy m w N j V x+(N:ℝ)²*sgrid.energy m w N j (sgrid.vector_diff j V) x)
   funext x;unfold sgrid.energy sgrid.vector_diff
   rw [←sum_const_mul.real,←sum_add.real];apply sum_below.congr;intro i hi;rw [sgrid.jet.step];ring
 + sgrid.energy.trace (N r m : ℕ) (w : ℕ → ℝ) (nw : ∀ i<m, 0≤w i) (V : ℕ → (ℕ → ℕ) → ℂ) :
@@ -57,7 +57,7 @@ import frames.gram_product_cubature
     sgrid.integral f h b N P Z (sgrid.energy m w N r V)≤(1+L)^r*
       sgrid.word_max N r (fun G => sgrid.integral f h b N P Z (sgrid.energy m w N 0 G)) sgrid.vector_diff L V
   set A := fun j G => sgrid.integral f h b N P Z (sgrid.energy m w N j G) with hA
-  have eq : ∀ j G, A (j+1) G=A j G+(N:ℝ)^2*A j (sgrid.vector_diff j G)
+  have eq : ∀ j G, A (j+1) G=A j G+(N:ℝ)²*A j (sgrid.vector_diff j G)
     intro j G;rw [hA,sgrid.energy.step,sgrid.integral.linear]
   have z := sgrid.word_max.sum N (fun G => sgrid.integral f h b N P Z (sgrid.energy m w N 0 G)) sgrid.vector_diff L p A (by intro G;rw [hA]) eq r V
   rw [hA] at z;exact z
@@ -66,14 +66,14 @@ import frames.gram_product_cubature
     (reg : sgrid.regular f h P Z) (n : 0<N)
     (w : ℕ → ℝ) (nw : ∀ i<m, 0≤w i) (V : ℕ → (ℕ → ℕ) → ℂ) (L : ℝ) (p : 0<L) :
     sgrid.floor f h b Z*(∑ i<m, w i*complex.norm_sq (V i (fun _ => 0)))≤
-      (real_prod f P)^(18*h^2)*((1+L)^(f*(2*h^2))*
-        sgrid.word_max N (f*(2*h^2)) (fun G => sgrid.integral f h b N P Z (sgrid.energy m w N 0 G)) sgrid.vector_diff L V)
+      (real_prod f P)^(18h²)*((1+L)^(f*(2h²))*
+        sgrid.word_max N (f*(2h²)) (fun G => sgrid.integral f h b N P Z (sgrid.energy m w N 0 G)) sgrid.vector_diff L V)
   obtain ⟨a,q⟩ := sgrid.regular.floor f h b N P Z reg n
   have np := real_prod.pos f P (by intro i hi;linarith [(reg i hi).1])
-  have nn : ∀ x, 0≤sgrid.energy m w N (f*(2*h^2)) V x
-    intro x;unfold sgrid.energy;apply sum_nonneg.real;intro i hi;exact mul_nonneg.real _ _ (nw i hi) (sgrid.jet.nn N (f*(2*h^2)) (V i) x)
-  have z := sgrid.weighted N (f*(2*h^2)) n _ (le_of_lt.real _ _ a) (fun x => sgrid.jacobian f h b (sgrid.chart h N P Z x)) q (sgrid.energy m w N (f*(2*h^2)) V) nn _ (sgrid.energy.trace N (f*(2*h^2)) m w nw V)
+  have nn : ∀ x, 0≤sgrid.energy m w N (f*(2h²)) V x
+    intro x;unfold sgrid.energy;apply sum_nonneg.real;intro i hi;exact mul_nonneg.real _ _ (nw i hi) (sgrid.jet.nn N (f*(2h²)) (V i) x)
+  have z := sgrid.weighted N (f*(2h²)) n _ (le_of_lt.real _ _ a) (fun x => sgrid.jacobian f h b (sgrid.chart h N P Z x)) q (sgrid.energy m w N (f*(2h²)) V) nn _ (sgrid.energy.trace N (f*(2h²)) m w nw V)
   have ne : 0≤∑ i<m, w i*complex.norm_sq (V i (fun _ => 0))
     apply sum_nonneg.real;intro i hi;exact mul_nonneg.real _ _ (nw i hi) (complex.norm_sq_nonneg (V i (fun _ => 0)))
-  have v := sgrid.regular.normalize f h b N P Z reg (sgrid.energy m w N (f*(2*h^2)) V) _ (mul_nonneg.real _ _ (le_of_lt.real _ _ a) ne) z
-  exact le_trans.real _ _ _ v (mul_le_mul_of_nonneg_left.real _ _ _ (sgrid.energy.words f h b N m P Z w L p (f*(2*h^2)) V) (pow_nonneg.real _ (18*h^2) (le_of_lt.real _ _ np)))
+  have v := sgrid.regular.normalize f h b N P Z reg (sgrid.energy m w N (f*(2h²)) V) _ (mul_nonneg.real _ _ (le_of_lt.real _ _ a) ne) z
+  exact le_trans.real _ _ _ v (mul_le_mul_of_nonneg_left.real _ _ _ (sgrid.energy.words f h b N m P Z w L p (f*(2h²)) V) (pow_nonneg.real _ (18h²) (le_of_lt.real _ _ np)))

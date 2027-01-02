@@ -5,7 +5,7 @@
 import rh.affine_scalar_projection
 
 -> lz.close (F : (ℕ → Prop) → Prop) (K : ResidueCone α) (Y : ℕ → α) (x : α) : Prop :=
-  ∀ e : ℝ, 0<e → F (fun i => (K.dist (Y i) x)^2≤e)
+  ∀ e : ℝ, 0<e → F (fun i => (K.dist (Y i) x)²≤e)
 
 -> lz.constants (P : JetGeometry σ η) (E : SectionFamily τ η) (U : UnitPencil α δ)
     (A : ScalarFibre α τ δ) : Prop :=
@@ -33,7 +33,7 @@ import rh.affine_scalar_projection
   have y : 0<e := by rw [eq];exact div_pos.real _ _ (by linarith) v
   have z : e*(B+3)=a-lz.form F K X x
     rw [eq,mul_div_cancel.real _ _ (by linarith)]
-  have f := tx.both F u.1 _ _ s (h (e^2) (by nlinarith))
+  have f := tx.both F u.1 _ _ s (h (e²) (by nlinarith))
   have w := tx.both F u.1 _ _ (l _ y) (lz.pair F u K k X B s x _ y)
   obtain ⟨i,g,o⟩ := u.1.2.2.2 _ (tx.both F u.1 _ _ f w)
   have t : K.dist (Y i) x≤e := by nlinarith [g.2]

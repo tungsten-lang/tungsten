@@ -9,11 +9,11 @@ import rh.cone_opposite_cancellation
     D.space.dist (D.space.join (D.space.join x b) z) (D.space.join x (D.space.join b z))=0
   have a := bp.split.linear D p v m c info f z o x b h sx sb
   have t := bp.split.transport D p v m c info f z o x b h sx sb
-  have eq : (bp.len D (D.space.join x (D.space.join b z)))^2=
+  have eq : (bp.len D (D.space.join x (D.space.join b z)))²=
       (bp.len D (D.space.join (D.space.join x b) z))^2
     rw [(c x (D.space.join b z)).2.2,(c (D.space.join x b) z).2.2,(c b z).2.2,(c x b).2.2,a,t];ring
   set y := D.space.join (D.space.join x b) z with ey
-  have r : (bp.len D y)^2≤D.inner y x+D.inner y b+D.inner y z
+  have r : (bp.len D y)²≤D.inner y x+D.inner y b+D.inner y z
     rw [ey]
     have u := bp.super D v m c info (D.space.join x b) z x
     have w := bp.super D v m c info (D.space.join x b) z b

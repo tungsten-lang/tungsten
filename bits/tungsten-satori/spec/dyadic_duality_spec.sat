@@ -32,7 +32,7 @@ import dyadic.wire_polynomials
 -> dual_test.b : sc.Expr := sc_sum dual_test.x (sc_sum dual_test.x dual_test.x)
 
 + dual_test.eval (q : ℝ) :
-    db.poly dual_test.a q = q*q+2 ∧ db.poly dual_test.b q = 3*q
+    db.poly dual_test.a q = q*q+2 ∧ db.poly dual_test.b q = 3q
   simp only [db.poly,dual_test.a,dual_test.b,dual_test.x,sc.eval]; ring
 
 + dual_test.endpoints :

@@ -21,7 +21,7 @@ import dyadic.antipodes
     have t := mul_pos.real ((j:ℝ)+1) _ (by linarith [cast_nonneg.real j]) (pow_pos.real (m+1) j (by linarith))
     linarith
 
-+ dwey.twice (k : ℕ) (p : 0 < k) : ((((2*k+1)^k):ℕ):ℝ) ≤ 2*((((2*k)^k):ℕ):ℝ)
++ dwey.twice (k : ℕ) (p : 0 < k) : ((((2k+1)^k):ℕ):ℝ) ≤ 2*((((2k)^k):ℕ):ℝ)
   have u := (cast_pos.real _).mpr p
   have t := dwey.overhead (2*(k:ℝ)) (by linarith) k
   have c : ((2:ℕ):ℝ) = 2 := by decide
@@ -41,10 +41,10 @@ import dyadic.antipodes
     (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (e : dhx.edge H 0 2 = s*log 2) :
     spectral.value s (H (dal.edge 1 3 k)) ≤
     2*(spectral.value s (H (dal.edge 2 3 k))+spectral.value s (H (dal.edge 1 2 k)))
-  have u : 0 < 2*k := by omega
+  have u : 0 < 2k := by omega
   have v := sc.evaluate db.old (db.oldBelow d) s hs H h
-  have t := dwey.charge d (2*k) k p u w _ v
-  have g := pow_pos.nat (2*k) k u
+  have t := dwey.charge d (2k) k p u w _ v
+  have g := pow_pos.nat (2k) k u
   rw [dwey.full d _ g s hs H h e] at t
   have r : 0 ≤ spectral.value s (H (dal.edge 2 3 k))+spectral.value s (H (dal.edge 1 2 k)) :=
     by linarith [spectral.value_pos s (H (dal.edge 2 3 k)),spectral.value_pos s (H (dal.edge 1 2 k))]

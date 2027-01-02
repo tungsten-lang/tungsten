@@ -32,7 +32,7 @@ import cm.flag_signature
   rw [cmat.mul_congr_left n H (cmat.mul n (cmat.mul n (cmat.adj A) H) A) B i j (by intro k hk; exact (iso i hi k hk).symm),cmat.mul_assoc]
   rw [cmat.mul_congr_right n _ _ cmat.id i j (by intro k hk; exact ab k hk j hj),cmat.mul_id_right n _ i j hj]
 
-+ cuwa.same_middle.frame (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
++ cuwa.same_middle.frame (n b k : ℕ) (len : n=b+(2k+1)) (H : ℕ → ℕ → ℂ)
     (pair : cuwa.paired_flag n b k H) (x v : ℕ → ℂ) (h : cuwa.same_middle n b k x v)
     (i : ℕ) (hi : i<k+1) :
     cmat.apply n H x (b+i)=cmat.apply n H v (b+i)
@@ -40,7 +40,7 @@ import cm.flag_signature
   rw [cuwa.row_apply n H (b+i) _ (by omega) _ row x,cuwa.row_apply n H (b+i) _ (by omega) _ row v]
   rw [h _ (by omega) (by omega)]
 
-+ cuwa.common_flag.trim_output (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
++ cuwa.common_flag.trim_output (n b k p : ℕ) (len : n=b+(2k+1)) (le : p≤k)
     (H A : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H)
     (iso : cmat.is_unitary n H A) (nz : cmat.det n A≠complex.zero)
     (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)

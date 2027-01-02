@@ -8,7 +8,7 @@ import simple.walsh_window
 + wst.cut : sws.gate 26 351 12 ∧ ¬sws.gate 26 351 13
   decide
 
-+ wst.power : 335 ≤ (2:ℕ)^11 ∧ ¬sws.test 26 335 11 64
++ wst.power : 335 ≤ (2:ℕ)¹¹ ∧ ¬sws.test 26 335 11 64
   decide
 
 + wst.thirty (A B : ℕ → ℕ → ℝ) (h : spn.frame 30 465 A B) :
@@ -25,9 +25,9 @@ import simple.walsh_window
   have t := spn.limit 4 10 1 (by decide) (by decide) A B h (by decide); omega
 
 + wst.partial (A B : ℕ → ℕ → ℝ) (h : spn.frame 26 351 A B) :
-    ¬∀ i < 14, finite_l2.dot 26 (A (2*i)) (B (2*i)) = 0
+    ¬∀ i < 14, finite_l2.dot 26 (A (2i)) (B (2i)) = 0
   intro p
-  have e : ∀ i < 14, 2*i < 351 ∧ fpar.exception (finite_l2.dot 26 (A (2*i)) (B (2*i)))
+  have e : ∀ i < 14, 2i < 351 ∧ fpar.exception (finite_l2.dot 26 (A (2i)) (B (2i)))
     intro i hi; rw [p i hi]; exact ⟨by omega,1,0-1,by decide⟩
-  have b := spn.partial 26 351 12 14 (by decide) (by decide) A B h (by decide) (fun i => 2*i) e (by decide)
+  have b := spn.partial 26 351 12 14 (by decide) (by decide) A B h (by decide) (fun i => 2i) e (by decide)
   omega

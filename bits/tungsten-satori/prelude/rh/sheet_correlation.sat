@@ -11,12 +11,12 @@ import rh.separated_sheet_windows
   rw [zero_mul.real,zero_mul.real,zero_add.real,add_zero.real] at v;exact v
 
 + ladder.correlation (q x k B : ℝ) (n m σ τ ω : ℕ) (p : 2≤q) (scale : 1≤x)
-    (cut : (2*q)^2≤k) (wide : 2*q≤B) :
+    (cut : (2q)²≤k) (wide : 2q≤B) :
     darboux.has_integral (fun t => ladder.count q x n m σ τ (k*t)*ladder.count q x n m σ ω t) 0 B
-      (darboux.integral 1 (2*q) (mellin.stack_product q (k/x) m n)*(if τ=0 then 1 else 0)*(if ω=σ then 1 else 0))
+      (darboux.integral 1 (2q) (mellin.stack_product q (k/x) m n)*(if τ=0 then 1 else 0)*(if ω=σ then 1 else 0))
   have px : 0<x := by linarith
   have pk : 0<k := by nlinarith
-  obtain ⟨I,h⟩ := mellin.stack_integrable q (k/x) (div_pos.real _ _ pk px) m n 1 (2*q) (by linarith)
+  obtain ⟨I,h⟩ := mellin.stack_integrable q (k/x) (div_pos.real _ _ pk px) m n 1 (2q) (by linarith)
   have g := darboux.integral_agrees;unfold darboux.agrees at g
   rw [g _ _ _ _ h]
   have a := darboux.scale _ _ _ _ ((if τ=0 then (1:ℝ) else 0)*(if ω=σ then 1 else 0)) h
@@ -33,9 +33,9 @@ import rh.separated_sheet_windows
   rw [ladder.separate q x k n m σ τ ω p scale cut t (by linarith)]
   unfold mellin.stack_product;rw [mellin.windows.right q n t (by linarith) ht];ring
 
-+ ladder.stack.tail (q x k : ℝ) (n m : ℕ) (p : 2≤q) (px : 0<x) (high : 2*q*x≤k) :
-    darboux.integral 1 (2*q) (mellin.stack_product q (k/x) m n)=0
++ ladder.stack.tail (q x k : ℝ) (n m : ℕ) (p : 2≤q) (px : 0<x) (high : 2q*x≤k) :
+    darboux.integral 1 (2q) (mellin.stack_product q (k/x) m n)=0
   have b := (le_div_iff.real _ _ _ px).mpr high
-  have h := darboux.congr _ (mellin.stack_product q (k/x) m n) _ _ _ (darboux.const 1 (2*q) 0 (by linarith)) (by intro t ht hi;unfold mellin.stack_product;rw [mellin.windows.right q m (k/x*t) (by linarith) (by nlinarith),zero_mul.real])
+  have h := darboux.congr _ (mellin.stack_product q (k/x) m n) _ _ _ (darboux.const 1 (2q) 0 (by linarith)) (by intro t ht hi;unfold mellin.stack_product;rw [mellin.windows.right q m (k/x*t) (by linarith) (by nlinarith),zero_mul.real])
   have g := darboux.integral_agrees;unfold darboux.agrees at g
   rw [g _ _ _ _ h];ring

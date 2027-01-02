@@ -49,7 +49,7 @@ import cm.graded_block_order
     rw [e,complex.zero_add] at f;exact f
   exact off i hi a
 
-+ cuwa.flag_signature.fixed_tail (n b k : ℕ) (len : n=b+(2*k+1)) (H U : ℕ → ℕ → ℂ)
++ cuwa.flag_signature.fixed_tail (n b k : ℕ) (len : n=b+(2k+1)) (H U : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (unit : cmat.is_unitary n H U)
     (fixed : ∀ i<n, ∀ j, j≤b+k → U i j=cmat.id i j) :
     ∀ i<n, ∀ j<n, ¬(b≤i ∧ i<b+(k+1)) → U i j=cmat.id i j
@@ -80,7 +80,7 @@ import cm.graded_block_order
   have h : U i j=complex.add (complex.sub (U i j) (cmat.id i j)) (cmat.id i j) := by ring
   rw [v,complex.zero_add] at h;exact h
 
-+ cuwa.frame_product.trivial_stabilizer (n b k : ℕ) (len : n=b+(2*k+1)) (H A U : ℕ → ℕ → ℂ)
++ cuwa.frame_product.trivial_stabilizer (n b k : ℕ) (len : n=b+(2k+1)) (H A U : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (herm : cmat.is_hermitian n H)
     (iso : cmat.is_unitary n H A) (nz : cmat.det n A≠complex.zero)
     (unit : cmat.is_unitary n H U) (unip : cuwa.unipotent n (cuwa.string_grade b k) U)

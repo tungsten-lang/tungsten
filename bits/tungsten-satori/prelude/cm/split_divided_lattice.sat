@@ -384,13 +384,13 @@ prop_structure SplitDividedLattice.factors (L : SplitDividedLattice β) :=
 
 + cm_split.stack_det_abs_bounds (a n f : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (place : ℕ → ℂ → ℝ)
     (u v : ℝ) (hu : 0≤u) (hv : 0≤v)
-    (chosen : ∀ i<2*f, cm_split.divided_support piG (place i))
+    (chosen : ∀ i<2f, cm_split.divided_support piG (place i))
     (values : ∀ i<f, place i (complex.conj piG) = u ∧ place (f+i) (complex.conj piG) = v)
-    (hs : ∀ i<2*f, ∀ j<a, ∀ k<n, place i (s (place i) j k) ≤ 1) :
-    (u^n)^f * (v^n)^f ≤ cm_split.det_abs (cm_split.stack_lattice a n piG s) (2*f) place ∧
-      cm_split.det_abs (cm_split.stack_lattice a n piG s) (2*f) place ≤ 1
+    (hs : ∀ i<2f, ∀ j<a, ∀ k<n, place i (s (place i) j k) ≤ 1) :
+    (u^n)^f * (v^n)^f ≤ cm_split.det_abs (cm_split.stack_lattice a n piG s) (2f) place ∧
+      cm_split.det_abs (cm_split.stack_lattice a n piG s) (2f) place ≤ 1
   set F := fun i => place i ((cm_split.stack_lattice a n piG s).det_on (place i)) with hF
-  have bounds : ∀ i<2*f, (place i (complex.conj piG))^n ≤ F i ∧ F i ≤ 1
+  have bounds : ∀ i<2f, (place i (complex.conj piG))^n ≤ F i ∧ F i ≤ 1
     intro i hi; rw [hF]; exact cm_split.stack_det_at a n piG s (place i) (chosen i hi) (hs i hi)
   have low : (u^n)^f ≤ real_prod f F
     rw [← real_prod.const_eq_pow]; apply real_prod.le_of_le
@@ -400,13 +400,13 @@ prop_structure SplitDividedLattice.factors (L : SplitDividedLattice β) :=
     rw [← real_prod.const_eq_pow]; apply real_prod.le_of_le
     · intro i hi; exact pow_nonneg.real v hv n
     · intro i hi; have val := (bounds (f+i) (by omega)).1; rw [(values i hi).2] at val; exact val
-  have nn : ∀ i<2*f, 0≤F i
+  have nn : ∀ i<2f, 0≤F i
     intro i hi; obtain ⟨p,hp,_,_,_⟩ := chosen i hi; rw [hF]; exact cpadic_place.nonneg p (place i) hp _
   unfold cm_split.det_abs; simp only [← hF]
   constructor
-  · have twice : 2*f=f+f := by omega
+  · have twice : 2f=f+f := by omega
     rw [twice,real_prod.split_at f f F]
     have left := pow_nonneg.real (u^n) (pow_nonneg.real u hu n) f
     have right := pow_nonneg.real (v^n) (pow_nonneg.real v hv n) f
     gcongr
-  · rw [← real_prod.ones (2*f)]; exact real_prod.le_of_le (2*f) F (fun _ => 1) nn (fun i hi => (bounds i hi).2)
+  · rw [← real_prod.ones (2f)]; exact real_prod.le_of_le (2f) F (fun _ => 1) nn (fun i hi => (bounds i hi).2)

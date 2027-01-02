@@ -3,7 +3,7 @@
 import frames.graded_axis_weight
 
 + cuwa.pair_sum.square (m : ℕ) (x : ℕ → ℝ) :
-    (∑ i<m, ∑ j<m, x i*x j)=(∑ i<m, x i)^2
+    (∑ i<m, ∑ j<m, x i*x j)=(∑ i<m, x i)²
   simp only [sum_const_mul.real,sum_mul_const.real,pow_two.real]
 
 + cuwa.directed_weight.sum (n : ℕ) (s : ℕ → ℝ) (p : ℝ) (w : ℕ → ℕ → ℝ)
@@ -24,21 +24,21 @@ import frames.graded_axis_weight
   simp only [sum_const_mul.real] at a; exact a
 
 + cuwa.directed_weight.price (B T C x w : ℝ) (r : ℕ) (b : 0<B) (t : 0<T) (c : 0≤C)
-    (room : 4*B^30*4^r≤T) (h : x≤C/T^3*w) (mass : w≤2*T^2) :
-    4^r*x≤1/B^30*C
+    (room : 4B³⁰*4^r≤T) (h : x≤C/T³*w) (mass : w≤2T²) :
+    4^r*x≤1/B³⁰*C
   have p := pow_pos.real T 3 t
   have f := pow_pos.real 4 r (by linarith)
   have q := pow_pos.real B 30 b
-  have cap := mul_le_mul_of_nonneg_left.real _ _ (C/T^3) mass (div_nonneg.real _ _ c (by linarith))
-  have eq : C/T^3*(2*T^2)=2*C/T := by field_simp
+  have cap := mul_le_mul_of_nonneg_left.real _ _ (C/T³) mass (div_nonneg.real _ _ c (by linarith))
+  have eq : C/T³*(2T²)=2C/T := by field_simp
   rw [eq] at cap
-  have v := (le_div_iff.real x (2*C) T t).mp (le_trans.real _ _ _ h cap)
+  have v := (le_div_iff.real x (2C) T t).mp (le_trans.real _ _ _ h cap)
   have hi := mul_le_mul_of_nonneg_left.real _ _ C room c
-  have bound : B^30*4^r*(x*T)≤B^30*4^r*(2*C) := mul_le_mul_of_nonneg_left.real _ _ _ v (by nlinarith)
+  have bound : B³⁰*4^r*(x*T)≤B³⁰*4^r*(2C) := mul_le_mul_of_nonneg_left.real _ _ _ v (by nlinarith)
   rw [mul_comm.real _ C,←mul_div_assoc.real,mul_one.real]
   apply (le_div_iff.real _ _ _ q).mpr
   by_contra bad
-  have gt := mul_lt_mul_of_pos_right.real C (4^r*x*B^30) T (by linarith) t
+  have gt := mul_lt_mul_of_pos_right.real C (4^r*x*B³⁰) T (by linarith) t
   have nn := mul_nonneg.real C T c (by linarith)
   linarith
 

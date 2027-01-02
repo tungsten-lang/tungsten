@@ -28,13 +28,13 @@ import recurrence
 + nat_weighted (n : ℕ) : weighted.nat n+2^n = 1+n*2^n
   auto
 
-+ nat_shift1 (f : ℕ → ℕ) (r A : ℕ) (n : ℕ) (base : f 0 = A*r^1) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+1)
++ nat_shift1 (f : ℕ → ℕ) (r A : ℕ) (n : ℕ) (base : f 0 = A*r¹) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+1)
   auto
 
-+ nat_shift2 (f : ℕ → ℕ) (r A : ℕ) (n : ℕ) (base : f 0 = A*r^2) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+2)
++ nat_shift2 (f : ℕ → ℕ) (r A : ℕ) (n : ℕ) (base : f 0 = A*r²) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+2)
   auto
 
-+ nat_shift3 (f : ℕ → ℕ) (r A : ℕ) (n : ℕ) (base : f 0 = A*r^3) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+3)
++ nat_shift3 (f : ℕ → ℕ) (r A : ℕ) (n : ℕ) (base : f 0 = A*r³) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+3)
   auto
 
 -> butterfly.int : ℕ → ℤ
@@ -65,13 +65,13 @@ import recurrence
 + int_weighted (n : ℕ) : weighted.int n+2^n = 1+(n : ℤ)*2^n
   auto
 
-+ int_shift1 (f : ℕ → ℤ) (r A : ℤ) (n : ℕ) (base : f 0 = A*r^1) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+1)
++ int_shift1 (f : ℕ → ℤ) (r A : ℤ) (n : ℕ) (base : f 0 = A*r¹) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+1)
   auto
 
-+ int_shift2 (f : ℕ → ℤ) (r A : ℤ) (n : ℕ) (base : f 0 = A*r^2) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+2)
++ int_shift2 (f : ℕ → ℤ) (r A : ℤ) (n : ℕ) (base : f 0 = A*r²) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+2)
   auto
 
-+ int_shift3 (f : ℕ → ℤ) (r A : ℤ) (n : ℕ) (base : f 0 = A*r^3) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+3)
++ int_shift3 (f : ℕ → ℤ) (r A : ℤ) (n : ℕ) (base : f 0 = A*r³) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+3)
   auto
 
 -> butterfly.rat : ℕ → ℚ
@@ -102,13 +102,13 @@ import recurrence
 + rat_weighted (n : ℕ) : weighted.rat n+2^n = 1+(n : ℚ)*2^n
   auto
 
-+ rat_shift1 (f : ℕ → ℚ) (r A : ℚ) (n : ℕ) (base : f 0 = A*r^1) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+1)
++ rat_shift1 (f : ℕ → ℚ) (r A : ℚ) (n : ℕ) (base : f 0 = A*r¹) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+1)
   auto
 
-+ rat_shift2 (f : ℕ → ℚ) (r A : ℚ) (n : ℕ) (base : f 0 = A*r^2) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+2)
++ rat_shift2 (f : ℕ → ℚ) (r A : ℚ) (n : ℕ) (base : f 0 = A*r²) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+2)
   auto
 
-+ rat_shift3 (f : ℕ → ℚ) (r A : ℚ) (n : ℕ) (base : f 0 = A*r^3) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+3)
++ rat_shift3 (f : ℕ → ℚ) (r A : ℚ) (n : ℕ) (base : f 0 = A*r³) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+3)
   auto
 
 -> butterfly.real : ℕ → ℝ
@@ -139,13 +139,13 @@ import recurrence
 + real_weighted (n : ℕ) : weighted.real n+2^n = 1+(n : ℝ)*2^n
   auto
 
-+ real_shift1 (f : ℕ → ℝ) (r A : ℝ) (n : ℕ) (base : f 0 = A*r^1) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+1)
++ real_shift1 (f : ℕ → ℝ) (r A : ℝ) (n : ℕ) (base : f 0 = A*r¹) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+1)
   auto
 
-+ real_shift2 (f : ℕ → ℝ) (r A : ℝ) (n : ℕ) (base : f 0 = A*r^2) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+2)
++ real_shift2 (f : ℕ → ℝ) (r A : ℝ) (n : ℕ) (base : f 0 = A*r²) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+2)
   auto
 
-+ real_shift3 (f : ℕ → ℝ) (r A : ℝ) (n : ℕ) (base : f 0 = A*r^3) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+3)
++ real_shift3 (f : ℕ → ℝ) (r A : ℝ) (n : ℕ) (base : f 0 = A*r³) (step : ∀ i, f (i+1) = r*f i) : f n = A*r^(n+3)
   auto
 -> chacon : ℕ → ℕ
   | 0 => 1

@@ -36,7 +36,7 @@ import cm.graded_link_rigid
     (a : cuwa.lift_column n b k A U j v) (i : ℕ) (hi : i<b) : v i=cmat.id i j
   rw [a.1.1 i hi]; unfold cuwa.link_in cuwa.turn cmat.col; rw [if_pos hi]
 
-+ cuwa.lift_column.solve (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
++ cuwa.lift_column.solve (n b k p : ℕ) (len : n=b+(2k+1)) (le : p≤k)
     (H A U : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (c : ℂ)
     (row : ∀ j<n, H (b+k) j=complex.mul c (cmat.id (b+k) j))
     (nz : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero)

@@ -8,13 +8,13 @@ import rh.cutoff_refund
     (depth : z-log Q≤(r+1)*log Q+ladder.offset q d ((n:ℝ)+(m:ℝ)))
     (room : 192*log t*((n:ℝ)+(m:ℝ))≤z)
     (index : B/d+log Q*((r-(n:ℝ))*ladder.length q 1 n+(r-(m:ℝ))*ladder.length q x m)≤
-      z*ladder.length q 1 n+U+2*sqrt d*(t^3*z^2*ladder.radius (z/(n:ℝ)))+
-      (z*ladder.length q x m+V+2*sqrt d*(t^3*z^2*ladder.radius (z/(m:ℝ))))) :
-    B≤ladder.degree q x (n:ℝ) (m:ℝ)+d*(U+V+ladder.charge q d Q*((n:ℝ)^2+x*(m:ℝ)^2))
+      z*ladder.length q 1 n+U+2*sqrt d*(t³*z²*ladder.radius (z/(n:ℝ)))+
+      (z*ladder.length q x m+V+2*sqrt d*(t³*z²*ladder.radius (z/(m:ℝ))))) :
+    B≤ladder.degree q x (n:ℝ) (m:ℝ)+d*(U+V+ladder.charge q d Q*((n:ℝ)²+x*(m:ℝ)²))
   have a := ladder.one_cost q d Q z r t ((n:ℝ)+(m:ℝ)) 1 n p pd pq pt (by linarith) pn (by linarith [cast_nonneg.real m]) pz depth room
   have b := ladder.one_cost q d Q z r t ((n:ℝ)+(m:ℝ)) x m p pd pq pt px pm (by linarith [cast_nonneg.real n]) pz depth room
   have sub : B/d≤ladder.offset q d ((n:ℝ)+(m:ℝ))*(n:ℝ)*(ladder.area q*1)+
       ladder.offset q d ((n:ℝ)+(m:ℝ))*(m:ℝ)*(ladder.area q*x)+
-      (U+V+ladder.charge q d Q*((n:ℝ)^2+x*(m:ℝ)^2)) := by linarith
+      (U+V+ladder.charge q d Q*((n:ℝ)²+x*(m:ℝ)²)) := by linarith
   have v := (div_le_iff.real _ _ d (by linarith)).mp sub
   linarith [ladder.degree.exact q d x (n:ℝ) (m:ℝ) (by linarith)]

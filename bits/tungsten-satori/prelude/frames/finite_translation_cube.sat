@@ -27,13 +27,13 @@ import power_tangent
   rw [e,hua.encode.read (q+1) d _ (folner.step.bound q d j v pos) i hi] at a
   unfold folner.step at a; omega
 
-+ folner.volume (q d : ℕ) (wide : 2*d≤q) : (((q+1)^d:ℕ):ℝ)≤2*((q^d:ℕ):ℝ)
++ folner.volume (q d : ℕ) (wide : 2d≤q) : (((q+1)^d:ℕ):ℝ)≤2*((q^d:ℕ):ℝ)
   have nn := cast_nonneg.real q
   have a := power.bernoulli_scaled.real ((q:ℝ)+1) (-1) d (by linarith) (by linarith)
   have h : (q:ℝ)+1+ -1=(q:ℝ) := by ring
   rw [h,pow_succ.real] at a
   have w : 2*(d:ℝ)≤(q:ℝ) := by
-    have c := (cast_le.real (2*d) q).mpr wide
+    have c := (cast_le.real (2d) q).mpr wide
     rw [cast_mul.real] at c; norm_num at c; exact c
   have b := mul_le_mul_of_nonneg_right.real _ _ (((q:ℝ)+1)^d) w (pow_nonneg.real _ _ (by linarith))
   rw [cast_pow.real,cast_pow.real,cast_succ.real]

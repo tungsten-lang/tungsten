@@ -95,7 +95,7 @@ import sum_support
 -- (product d)^2 q^q ≤ E^q, E = sum of squares of the matrix entries.
 + atg.volume (q E : ℕ) (d : ℕ → ℕ) (hq : 0 < q) (hE : 0 < E)
     (hd : ∀ j < q, 0 < d j)
-    (hv : (nat_prod q d) ^ 2 * q ^ q ≤ E ^ q) :
+    (hv : (nat_prod q d)²q ^ q ≤ E ^ q) :
     2 * (∑ j < q, log (d j : ℝ)) ≤ (q : ℝ) * log ((E : ℝ) / (q : ℝ))
   have h := (cast_le.real _ _).mpr hv
   rw [cast_mul.real, cast_pow.real, cast_pow.real, cast_pow.real] at h
@@ -126,7 +126,7 @@ import sum_support
     (hq : 0 < q) (hE : 0 < E) (hs : 0 ≤ s) (hd : ∀ j < q, 0 < d j)
     (hp : ∀ i < k, is_prime_full (p i))
     (hne : ∀ i j, i < k → j < k → i ≠ j → p i ≠ p j)
-    (hv : (nat_prod q d) ^ 2 * q ^ q ≤ E ^ q) :
+    (hv : (nat_prod q d)²q ^ q ≤ E ^ q) :
     2 * (∑ i < k, atg.loss q d (p i) s) ≤ s * log ((E : ℝ) / (q : ℝ))
   exact atg.height_bound q k d p s (E : ℝ) hq hs hd hp hne (atg.volume q E d hq hE hd hv)
 
@@ -180,7 +180,7 @@ import sum_support
     (hq : 0 < q) (hE : 0 < E) (hd : ∀ j < q, 0 < d j)
     (hp : ∀ i < k, is_prime_full (p i))
     (hne : ∀ i j, i < k → j < k → i ≠ j → p i ≠ p j)
-    (hv : (nat_prod q d) ^ 2 * q ^ q ≤ E ^ q) :
+    (hv : (nat_prod q d)²q ^ q ≤ E ^ q) :
     (atg.ratio q k d p s) ^ 2 ≤ ((E : ℝ) / (q : ℝ)) ^ s
   have qp := (cast_pos.real q).mpr hq
   have ep := div_pos.real _ _ ((cast_pos.real E).mpr hE) qp
@@ -249,23 +249,23 @@ import sum_support
 
 -- For Y = Z + G + L, let M = 2^(b+q). A scaled residual r = 2^b L
 -- with -M ≤ 2r ≤ M minimizes the squared error over all choices of G.
-+ atg.centered (M r k : ℤ) (hm : 0 < M) (lo : 0 - M ≤ 2*r) (hi : 2*r ≤ M) :
-    r^2 ≤ (r + k*M)^2
++ atg.centered (M r k : ℤ) (hm : 0 < M) (lo : 0 - M ≤ 2r) (hi : 2r ≤ M) :
+    r^2 ≤ (r + k*M)²
   by_cases hz : k = 0
   · rw [hz]; simp
   by_cases hk : 0 < k
   · have h1 : 1 ≤ k := by omega
     have h2 : M ≤ k*M := by nlinarith
-    have h3 : 0 ≤ k*M * (2*r + k*M) := mul_nonneg.int _ _ (by linarith) (by linarith)
+    have h3 : 0 ≤ k*M * (2r + k*M) := mul_nonneg.int _ _ (by linarith) (by linarith)
     nlinarith
   · have h1 : k ≤ 0-1 := by omega
     have h2 : k*M ≤ 0-M := by nlinarith
-    have h3 : 0 ≤ (0 - k*M) * (0 - (2*r + k*M)) := mul_nonneg.int _ _ (by linarith) (by linarith)
+    have h3 : 0 ≤ (0 - k*M) * (0 - (2r + k*M)) := mul_nonneg.int _ _ (by linarith) (by linarith)
     nlinarith
 
 + atg.least_energy (n : ℕ) (M : ℤ) (r k : ℕ → ℤ) (hm : 0 < M)
     (hr : ∀ i < n, 0-M ≤ 2*r i ∧ 2*r i ≤ M) :
-    (∑ i < n, (r i)^2) ≤ (∑ i < n, (r i + k i * M)^2)
+    (∑ i < n, (r i)²) ≤ (∑ i < n, (r i + k i * M)²)
   apply sum_le.int
   intro i hi
   exact atg.centered M (r i) (k i) hm (hr i hi).1 (hr i hi).2

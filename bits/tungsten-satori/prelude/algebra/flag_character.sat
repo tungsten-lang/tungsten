@@ -44,7 +44,7 @@ import algebra.brauer_induction
     fmat.simple_roots add n k X<q
   unfold fmat.simple_roots
   apply scr.sum_mem (fun z => z<q) 0 1 add neg mul (FinField.to_sub_comm_ring q add neg mul inv F)
-  intro i hi; by_cases ok : 0<i ∧ i≤2*k
+  intro i hi; by_cases ok : 0<i ∧ i≤2k
   · rw [if_pos ok]; exact U _ (by omega) i hi
   rw [if_neg ok]; exact FinField.zero_lt q add neg mul inv F
 
@@ -57,13 +57,13 @@ import algebra.brauer_induction
   have R := FinField.to_sub_comm_ring q add neg mul inv F
   have pos := FinField.zero_lt q add neg mul inv F
   have good : ∀ T : ℕ → ℕ → ℕ, fmat.valid q n T → ∀ i<n, (if 0<i ∧ i≤2*k then T (i-1) i else 0)<q
-    intro T v i hi; by_cases ok : 0<i ∧ i≤2*k
+    intro T v i hi; by_cases ok : 0<i ∧ i≤2k
     · rw [if_pos ok]; exact v _ (by omega) i hi
     rw [if_neg ok]; exact pos
   unfold fmat.simple_roots
   rw [←scr.sum_add (fun z => z<q) 0 1 add neg mul R n _ _ (good X U) (good Y V)]
   apply scr.sum_congr; intro i hi
-  by_cases ok : 0<i ∧ i≤2*k
+  by_cases ok : 0<i ∧ i≤2k
   · have a0 := fmat.grade.chain k (i-1) (by omega)
     have a1 := fmat.grade.chain k i ok.2
     have low : fmat.grade k i≤fmat.grade k (i-1)+1 := by omega

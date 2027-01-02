@@ -49,14 +49,14 @@ import number_theory.quadratic_reciprocity
 -- the three parity facts that d ≡ 7 mod 8 is used for
 + cmrr.mod8 (d : ℕ) (hd8 : d % 8 = 7) :
     d % 2 = 1 ∧ ((d - 1) / 2) % 2 = 1 ∧ ((d * d - 1) / 8) % 2 = 0
-  have hex : ∃ k : ℕ, d = 8 * k + 7 := ⟨d / 8, by omega⟩
+  have hex : ∃ k : ℕ, d = 8k + 7 := ⟨d / 8, by omega⟩
   obtain ⟨k, hk⟩ := hex
-  have h1 : d % 2 = 1 := (div_mod_unique.nat d 2 (4 * k + 3) 1 (by omega) (by decide)).2.symm
-  have h2a : (d - 1) / 2 = 4 * k + 3 := (div_mod_unique.nat (d - 1) 2 (4 * k + 3) 0 (by omega) (by decide)).1.symm
-  have h2b : (4 * k + 3) % 2 = 1 := (div_mod_unique.nat (4 * k + 3) 2 (2 * k + 1) 1 (by omega) (by decide)).2.symm
-  have hsq : d * d = 8 * (8 * k * k + 14 * k + 6) + 1 := by rw [hk]; ring
-  have h3a : (d * d - 1) / 8 = 8 * k * k + 14 * k + 6 := (div_mod_unique.nat (d * d - 1) 8 (8 * k * k + 14 * k + 6) 0 (by omega) (by decide)).1.symm
-  have h3b : (8 * k * k + 14 * k + 6) % 2 = 0 := (div_mod_unique.nat (8 * k * k + 14 * k + 6) 2 (4 * k * k + 7 * k + 3) 0 (by ring) (by decide)).2.symm
+  have h1 : d % 2 = 1 := (div_mod_unique.nat d 2 (4k + 3) 1 (by omega) (by decide)).2.symm
+  have h2a : (d - 1) / 2 = 4k + 3 := (div_mod_unique.nat (d - 1) 2 (4k + 3) 0 (by omega) (by decide)).1.symm
+  have h2b : (4k + 3) % 2 = 1 := (div_mod_unique.nat (4k + 3) 2 (2k + 1) 1 (by omega) (by decide)).2.symm
+  have hsq : d * d = 8 * (8k * k + 14k + 6) + 1 := by rw [hk]; ring
+  have h3a : (d * d - 1) / 8 = 8k * k + 14k + 6 := (div_mod_unique.nat (d * d - 1) 8 (8k * k + 14k + 6) 0 (by omega) (by decide)).1.symm
+  have h3b : (8k * k + 14k + 6) % 2 = 0 := (div_mod_unique.nat (8k * k + 14k + 6) 2 (4k * k + 7k + 3) 0 (by ring) (by decide)).2.symm
   rw [h2a, h3a]
   exact ⟨h1, h2b, h3b⟩
 

@@ -9,7 +9,7 @@ import frames.graded_frame_congruence
 
 + cuwa.separating_rows.bound (N0 d s n k p l q g r : ℕ) (par : cm_params N0 d)
     (one : 1≤n) (len : p≤n) (le : l≤p) (pq : 1≤q) (pg : 1≤g)
-    (B : ℝ) (big : 2≤B) (a : (q:ℝ)≤B^11) (b : (g:ℝ)≤B^22)
+    (B : ℝ) (big : 2≤B) (a : (q:ℝ)≤B¹¹) (b : (g:ℝ)≤B²²)
     (Z : ℕ → ℕ → ℂ) (box : csbe.bounded_matrix d (cm_N1 N0 s) p (cuwa.product_radius B n) Z)
     (ne : cmat.det l Z≠complex.zero) (rows : k≤n)
     (sep : cuwa.separating_rows (cm_field d (cm_N1 N0 s)) k p r (cuwa.product_modulus n q g (cmat.det l Z))) :

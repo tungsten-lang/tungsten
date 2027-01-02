@@ -25,7 +25,7 @@ import frames.fock_compact_rows
   CoordinateField.mk (n*r) (fun v => v) (fun v => if H.active n r a (v/r) (v%r) then complex.one else complex.zero)
 
 + FockFlagAxis.euler_move (H : FockFlagAxis) (n r a : ℕ) (x : ℕ → ℂ) (z : ℂ) (i b : ℕ) (bb : b<r) :
-    (H.euler_field n r a).move x z (i*r+b)=(if H.active n r a i b then complex.mul (complex.add complex.one z) (x (i*r+b)) else x (i*r+b))
+    (H.euler_field n r a).move x z (ir+b)=(if H.active n r a i b then complex.mul (complex.add complex.one z) (x (ir+b)) else x (ir+b))
   set F := H.euler_field n r a with hF
   have part := div_mod_unique.nat (i*r+b) r i b (by ring) bb
   have src : F.source (i*r+b)=i*r+b := by rw [hF]; rfl

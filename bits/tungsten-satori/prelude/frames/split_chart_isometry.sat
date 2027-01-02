@@ -11,7 +11,7 @@ import frames.weighted_pair_orthogonality
   rw [eq,←complex.of_real_mul,r,←complex.of_real_mul,mul_inv_cancel.real N (by linarith)]
   apply complex.ext <;> simp <;> ring
 
-+ cuwa.split_chart.metric (n b k : ℕ) (len : n=b+(2*k+1)) (pos : 0<b)
++ cuwa.split_chart.metric (n b k : ℕ) (len : n=b+(2k+1)) (pos : 0<b)
     (H : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (rows : cuwa.split_rows n b k H)
     (N : ℝ) (p : 0<N)
     (center : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
@@ -26,14 +26,14 @@ import frames.weighted_pair_orthogonality
     rw [cuwa.pull_one n i j i i hi hi H (cuwa.split_chart b k N R) 1 complex.one col row,cuwa.split_chart.head n b k len N R i j h hj]
     rw [complex.of_real_one,complex.one_mul,complex.one_mul]
     unfold cmat.id cmat.diag_real; rw [cuwa.pair_sign.head b i pos h,complex.of_real_one]
-  by_cases m : i=b+2*k
+  by_cases m : i=b+2k
   · rw [m]
-    have col : ∀ t<n, cuwa.split_chart b k N R t (b+2*k)=complex.mul (complex.of_real (sqrt (1/N))) (cmat.id (b+k) t)
+    have col : ∀ t<n, cuwa.split_chart b k N R t (b+2k)=complex.mul (complex.of_real (sqrt (1/N))) (cmat.id (b+k) t)
       intro t ht; unfold cuwa.split_chart; rw [if_neg (by omega)]; trivial
-    rw [cuwa.pull_one n (b+2*k) j (b+k) (b+k) (by omega) (by omega) H (cuwa.split_chart b k N R) (sqrt (1/N)) (complex.neg (complex.of_real N)) col center]
+    rw [cuwa.pull_one n (b+2k) j (b+k) (b+k) (by omega) (by omega) H (cuwa.split_chart b k N R) (sqrt (1/N)) (complex.neg (complex.of_real N)) col center]
     rw [cuwa.split_chart.center n b k len N R j hj]
     unfold cmat.diag_real; rw [cuwa.pair_sign.minus b k pos]
-    by_cases eq : j=b+2*k
+    by_cases eq : j=b+2k
     · rw [if_pos eq,if_pos eq.symm]; exact cuwa.split_chart.middle_norm N p
     rw [if_neg eq,if_neg (by omega)]; ring
   exact cuwa.split_chart.pair n b k len pos H rows N R rat i j (by omega) (by omega) hj

@@ -73,17 +73,17 @@ s.no_cache = true
 rhs = (1030*1030 + 3*1030 + 7) % 1000003
 s.run_source("+ last : ∃ x < 1031, (x * x + 3 * x + 7) % 1000003 = " + rhs.to_s + " := by decide\n")
 s.run_source("+ inclusive : ∃ x ≤ 1025, 1025 = x % 65537 := by decide\n")
-s.run_source("+ composite : ∃ x < 2048, (6*x + 1) % 2048 = 1905 := by decide\n")
-s.run_source("+ quadratic : ∃ x < 1024, (13*x*x + 7*x + 11) % 1031 = 452 := by decide\n")
-s.run_source("+ odd_prime : ∃ x < 1024, (11 + 7*x + 13*x^2) % 65537 = 24612 := by decide\n")
-s.run_source("+ cancelled : ∃ x < 1024, (65537*x^8 + 2*x + 1) % 65537 = 167 := by decide\n")
-s.run_source("+ expanded : ∃ x < 1024, (2147483646*x + 2147483646)^8 % 2147483647 = 141728982 := by decide\n")
-s.run_source("+ even_mod : ∃ x < 1024, (x*x + 3*x + 1) % 2048 = 995 := by decide\n")
-s.run_source("+ composite_fallback : ∃ x < 1024, (x*x + 7*x + 11) % 1027 = 292 := by decide\n")
-s.run_source("+ nonunit : ∃ x < 1024, (3*x*x + 7*x + 11) % 4095 = 784 := by decide\n")
-s.run_source("+ period : ∃ x < 8000, (x^3 + 2*x) % 1031 = 3 := by decide\n")
+s.run_source("+ composite : ∃ x < 2048, (6x + 1) % 2048 = 1905 := by decide\n")
+s.run_source("+ quadratic : ∃ x < 1024, (13x*x + 7x + 11) % 1031 = 452 := by decide\n")
+s.run_source("+ odd_prime : ∃ x < 1024, (11 + 7x + 13x²) % 65537 = 24612 := by decide\n")
+s.run_source("+ cancelled : ∃ x < 1024, (65537x⁸ + 2x + 1) % 65537 = 167 := by decide\n")
+s.run_source("+ expanded : ∃ x < 1024, (2147483646x + 2147483646)⁸ % 2147483647 = 141728982 := by decide\n")
+s.run_source("+ even_mod : ∃ x < 1024, (x*x + 3x + 1) % 2048 = 995 := by decide\n")
+s.run_source("+ composite_fallback : ∃ x < 1024, (x*x + 7x + 11) % 1027 = 292 := by decide\n")
+s.run_source("+ nonunit : ∃ x < 1024, (3x*x + 7x + 11) % 4095 = 784 := by decide\n")
+s.run_source("+ period : ∃ x < 8000, (x³ + 2x) % 1031 = 3 := by decide\n")
 s.run_source("+ unsupported : ∃ x < 4096, (x - 2) % 1031 = 0 := by decide\n")
-s.run_source("+ high_power : ∃ x < 4096, (x^3)^3 % 1031 = 1 := by decide\n")
+s.run_source("+ high_power : ∃ x < 4096, (x³)³ % 1031 = 1 := by decide\n")
 if s.failures != 0
   raise "bounded existential proof failed"
 cases = {"last" => 1030, "inclusive" => 1025, "period" => 1, "composite" => 1000,

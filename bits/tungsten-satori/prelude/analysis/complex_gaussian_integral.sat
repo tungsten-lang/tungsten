@@ -26,7 +26,7 @@ import analysis.poisson_jacobi_theta
   let a := complex.re z in
   let s := complex.im z in
   let u := sqrt ((sqrt (a * a + s * s) + a) / 2) in
-  complex.mk u (s / (2 * u))
+  complex.mk u (s / (2u))
 
 private theorem cgi_r_pos_ge (a s : ℝ) (ha : 0 < a) :
     0 < sqrt (a * a + s * s) ∧ a ≤ sqrt (a * a + s * s) ∧
@@ -57,19 +57,19 @@ theorem cgi.csqrt_sq (z : ℂ) (hz : 0 < complex.re z) :
   rw [← r_def] at hr
   have hu_pos : 0 < u := by rw [u_def]; exact sqrt_pos ((r + a) / 2) (by linarith [hr.1])
   have hu_sq : u * u = (r + a) / 2 := by rw [u_def]; exact (sqrt_spec ((r + a) / 2) (by linarith [hr.1])).2
-  have hdiv : s / (2 * u) * (2 * u) = s := mul_div_cancel.real s (2 * u) (by linarith)
+  have hdiv : s / (2u) * (2u) = s := mul_div_cancel.real s (2u) (by linarith)
   have hre_cs : complex.re (cgi.csqrt z) = u := by
     unfold cgi.csqrt; rw [← a_def, ← s_def, ← r_def, ← u_def]; rfl
-  have him_cs : complex.im (cgi.csqrt z) = s / (2 * u) := by
+  have him_cs : complex.im (cgi.csqrt z) = s / (2u) := by
     unfold cgi.csqrt; rw [← a_def, ← s_def, ← r_def, ← u_def]; rfl
   apply complex.ext
   · rw [complex.mul_re, hre_cs, him_cs]
     have h4u2 : 4 * (u * u) > 0 := by nlinarith
-    have hsq_div : (s / (2 * u)) * (s / (2 * u)) * (4 * (u * u)) = s * s := by
-      have hre : (s / (2 * u)) * (s / (2 * u)) * (4 * (u * u)) = (s / (2 * u) * (2 * u)) * (s / (2 * u) * (2 * u)) := by ring
+    have hsq_div : (s / (2u)) * (s / (2u)) * (4 * (u * u)) = s * s := by
+      have hre : (s / (2u)) * (s / (2u)) * (4 * (u * u)) = (s / (2u) * (2u)) * (s / (2u) * (2u)) := by ring
       rw [hre, hdiv]
-    have hmul_eq : (u * u - s / (2 * u) * (s / (2 * u))) * (4 * (u * u)) = a * (4 * (u * u)) := by
-      have h1 : (u * u - s / (2 * u) * (s / (2 * u))) * (4 * (u * u)) = 4 * (u * u) * (u * u) - (s / (2 * u) * (s / (2 * u)) * (4 * (u * u))) := by ring
+    have hmul_eq : (u * u - s / (2u) * (s / (2u))) * (4 * (u * u)) = a * (4 * (u * u)) := by
+      have h1 : (u * u - s / (2u) * (s / (2u))) * (4 * (u * u)) = 4 * (u * u) * (u * u) - (s / (2u) * (s / (2u)) * (4 * (u * u))) := by ring
       rw [h1, hsq_div, hu_sq]
       nlinarith [hr.2.2]
     rw [← a_def]
@@ -149,7 +149,7 @@ private theorem cgi_has_deriv_sqrt_pos (S : set ℝ) (x : ℝ) (hx : 0 < x) (hS 
   intro e he
   have hsx_pos : 0 < sqrt x := sqrt_pos x hx
   have hsx_sq : sqrt x * sqrt x = x := (sqrt_spec x (by linarith)).2
-  let d : ℝ := e * (2 * x * sqrt x)
+  let d : ℝ := e * (2x * sqrt x)
   have hd_pos : 0 < d := by rw [d_def]; nlinarith
   refine ⟨d, hd_pos, ?_⟩
   intro y hyS hy_near
@@ -179,14 +179,14 @@ private theorem cgi_has_deriv_sqrt_pos (S : set ℝ) (x : ℝ) (hx : 0 < x) (hS 
     have h2 : x ≤ (sqrt y + sqrt x) * (sqrt y + sqrt x) := by nlinarith
     have h3 : (y - x) * (y - x) = |y - x| * |y - x| := (sq_abs.real (y - x)).symm
     nlinarith
-  have hmul_bound : |sqrt y - sqrt x - 1 / (2 * sqrt x) * (y - x)| * (2 * x * sqrt x) ≤ |y - x| * |y - x| := by
-    have hre : |sqrt y - sqrt x - 1 / (2 * sqrt x) * (y - x)| * (2 * x * sqrt x)
+  have hmul_bound : |sqrt y - sqrt x - 1 / (2 * sqrt x) * (y - x)| * (2x * sqrt x) ≤ |y - x| * |y - x| := by
+    have hre : |sqrt y - sqrt x - 1 / (2 * sqrt x) * (y - x)| * (2x * sqrt x)
         = (|sqrt y - sqrt x - 1 / (2 * sqrt x) * (y - x)| * (2 * sqrt x)) * x := by ring
     rw [hre, habs_lhs]
     exact hsq_le
   have hnn : 0 ≤ |y - x| := abs_nonneg.real (y - x)
   have hprod_le : |y - x| * |y - x| ≤ d * |y - x| := by nlinarith
-  have hden_pos : 0 < 2 * x * sqrt x := by nlinarith
+  have hden_pos : 0 < 2x * sqrt x := by nlinarith
   rw [d_def] at hprod_le
   nlinarith
 
@@ -197,9 +197,9 @@ private theorem cgi_has_deriv_sqrt_pos (S : set ℝ) (x : ℝ) (hx : 0 < x) (hS 
 theorem cgi.csqrt_deriv_im (a : ℝ) (ha : 0 < a) (S : set ℝ) (s : ℝ) :
     let w := cgi.csqrt (complex.mk a s) in
     let r := sqrt (a * a + s * s) in
-    has_deriv_within (fun t => complex.re (cgi.csqrt (complex.mk a t))) S s (complex.im w / (2 * r)) ∧
-    has_deriv_within (fun t => complex.im (cgi.csqrt (complex.mk a t))) S s (complex.re w / (2 * r)) ∧
-    complex.mul (complex.of_real 2) (complex.mul w (complex.mk (complex.im w / (2 * r)) (complex.re w / (2 * r)))) = complex.I := by
+    has_deriv_within (fun t => complex.re (cgi.csqrt (complex.mk a t))) S s (complex.im w / (2r)) ∧
+    has_deriv_within (fun t => complex.im (cgi.csqrt (complex.mk a t))) S s (complex.re w / (2r)) ∧
+    complex.mul (complex.of_real 2) (complex.mul w (complex.mk (complex.im w / (2r)) (complex.re w / (2r)))) = complex.I := by
   let r : ℝ := sqrt (a * a + s * s)
   let u : ℝ := sqrt ((r + a) / 2)
   have hr := cgi_r_pos_ge a s ha
@@ -208,78 +208,78 @@ theorem cgi.csqrt_deriv_im (a : ℝ) (ha : 0 < a) (S : set ℝ) (s : ℝ) :
   have hu_sq : u * u = (r + a) / 2 := by rw [u_def]; exact (sqrt_spec ((r + a) / 2) (by linarith [hr.1])).2
   have hw_re : complex.re (cgi.csqrt (complex.mk a s)) = u := by
     unfold cgi.csqrt; simp; rw [← r_def, ← u_def]
-  have hw_im : complex.im (cgi.csqrt (complex.mk a s)) = s / (2 * u) := by
+  have hw_im : complex.im (cgi.csqrt (complex.mk a s)) = s / (2u) := by
     unfold cgi.csqrt; simp; rw [← r_def, ← u_def]
   -- Step 1: d/dt (a^2 + t^2) = 2 * s
-  have hd_sq : has_deriv_within (fun t => a * a + t * t) S s (2 * s) := by
+  have hd_sq : has_deriv_within (fun t => a * a + t * t) S s (2s) := by
     have h1 := has_deriv_within.const (a * a) S s
     have h2 := has_deriv_within.mul (fun t => t) (fun t => t) S s 1 1 (has_deriv_within.id S s) (has_deriv_within.id S s)
     have h3 := has_deriv_within.add (fun _ => a * a) (fun t => t * t) S s 0 (1 * s + s * 1) h1 h2
-    have hv : 0 + (1 * s + s * 1) = 2 * s := by ring
+    have hv : 0 + (1 * s + s * 1) = 2s := by ring
     rw [hv] at h3; exact h3
   -- Step 2: d/dt sqrt(a^2 + t^2) = s / r
   have hd_r : has_deriv_within (fun t => sqrt (a * a + t * t)) S s (s / r) := by
-    have hcomp := has_deriv_within.comp sqrt (fun t => a * a + t * t) S (fun y => 0 < y) s (1 / (2 * r)) (2 * s)
+    have hcomp := has_deriv_within.comp sqrt (fun t => a * a + t * t) S (fun y => 0 < y) s (1 / (2r)) (2s)
       (by rw [r_def]; exact cgi_has_deriv_sqrt_pos (fun y => 0 < y) (a * a + s * s) (by nlinarith) (fun y hy => hy))
       hd_sq
       (by intro t _; nlinarith)
-    have hv : 1 / (2 * r) * (2 * s) = s / r := by
-      have hm1 := mul_div_cancel.real 1 (2 * r) (by linarith [hr.1])
+    have hv : 1 / (2r) * (2s) = s / r := by
+      have hm1 := mul_div_cancel.real 1 (2r) (by linarith [hr.1])
       have hm2 := mul_div_cancel.real s r (by linarith [hr.1])
-      have h1 : (1 / (2 * r) * (2 * s)) * (2 * r) = (1 / (2 * r) * (2 * r)) * (2 * s) := by ring
+      have h1 : (1 / (2r) * (2s)) * (2r) = (1 / (2r) * (2r)) * (2s) := by ring
       rw [hm1] at h1
-      have h2 : s / r * (2 * r) = 2 * (s / r * r) := by ring
+      have h2 : s / r * (2r) = 2 * (s / r * r) := by ring
       rw [hm2] at h2
       nlinarith [hr.1]
     rw [hv] at hcomp; exact hcomp
   -- Step 3: d/dt ((sqrt(a^2 + t^2) + a) / 2) = s / (2 * r)
-  have hd_half : has_deriv_within (fun t => (sqrt (a * a + t * t) + a) / 2) S s (s / (2 * r)) := by
+  have hd_half : has_deriv_within (fun t => (sqrt (a * a + t * t) + a) / 2) S s (s / (2r)) := by
     have h1 := has_deriv_within.add (fun t => sqrt (a * a + t * t)) (fun _ => a) S s (s / r) 0 hd_r (has_deriv_within.const a S s)
     have h2 := has_deriv_within.scale (1 / 2) (fun t => sqrt (a * a + t * t) + a) S s (s / r + 0) h1
     have hf : (fun t => (1 / 2 : ℝ) * (sqrt (a * a + t * t) + a)) = (fun t => (sqrt (a * a + t * t) + a) / 2) := by
       funext t; ring
-    have hv : (1 / 2 : ℝ) * (s / r + 0) = s / (2 * r) := by
+    have hv : (1 / 2 : ℝ) * (s / r + 0) = s / (2r) := by
       have hm1 := mul_div_cancel.real s r (by linarith [hr.1])
-      have hm2 := mul_div_cancel.real s (2 * r) (by linarith [hr.1])
+      have hm2 := mul_div_cancel.real s (2r) (by linarith [hr.1])
       nlinarith [hr.1]
     rw [hf, hv] at h2; exact h2
   -- Step 4: d/dt u(t) = (s / (2 * u)) / (2 * r) = (Im w) / (2 * r)
-  have hd_u : has_deriv_within (fun t => sqrt ((sqrt (a * a + t * t) + a) / 2)) S s ((s / (2 * u)) / (2 * r)) := by
-    have hcomp := has_deriv_within.comp sqrt (fun t => (sqrt (a * a + t * t) + a) / 2) S (fun y => 0 < y) s (1 / (2 * u)) (s / (2 * r))
+  have hd_u : has_deriv_within (fun t => sqrt ((sqrt (a * a + t * t) + a) / 2)) S s ((s / (2u)) / (2r)) := by
+    have hcomp := has_deriv_within.comp sqrt (fun t => (sqrt (a * a + t * t) + a) / 2) S (fun y => 0 < y) s (1 / (2u)) (s / (2r))
       (by rw [u_def, r_def]; exact cgi_has_deriv_sqrt_pos (fun y => 0 < y) ((sqrt (a * a + s * s) + a) / 2) (by rw [← r_def]; linarith [hr.1]) (fun y hy => hy))
       hd_half
       (by intro t _; have ht := cgi_r_pos_ge a t ha; linarith [ht.1])
-    have hv : 1 / (2 * u) * (s / (2 * r)) = (s / (2 * u)) / (2 * r) := by
-      have hm1 := mul_div_cancel.real 1 (2 * u) (by linarith)
-      have hm2 := mul_div_cancel.real s (2 * r) (by linarith [hr.1])
-      have hm3 := mul_div_cancel.real s (2 * u) (by linarith)
-      have hm4 := mul_div_cancel.real (s / (2 * u)) (2 * r) (by linarith [hr.1])
-      have hL : (1 / (2 * u) * (s / (2 * r))) * ((2 * u) * (2 * r)) = (1 / (2 * u) * (2 * u)) * (s / (2 * r) * (2 * r)) := by ring
+    have hv : 1 / (2u) * (s / (2r)) = (s / (2u)) / (2r) := by
+      have hm1 := mul_div_cancel.real 1 (2u) (by linarith)
+      have hm2 := mul_div_cancel.real s (2r) (by linarith [hr.1])
+      have hm3 := mul_div_cancel.real s (2u) (by linarith)
+      have hm4 := mul_div_cancel.real (s / (2u)) (2r) (by linarith [hr.1])
+      have hL : (1 / (2u) * (s / (2r))) * ((2u) * (2r)) = (1 / (2u) * (2u)) * (s / (2r) * (2r)) := by ring
       rw [hm1, hm2] at hL
-      have hR : ((s / (2 * u)) / (2 * r)) * ((2 * u) * (2 * r)) = (((s / (2 * u)) / (2 * r)) * (2 * r)) * (2 * u) := by ring
+      have hR : ((s / (2u)) / (2r)) * ((2u) * (2r)) = (((s / (2u)) / (2r)) * (2r)) * (2u) := by ring
       rw [hm4, hm3] at hR
-      have hpos : 0 < (2 * u) * (2 * r) := by nlinarith [hr.1]
+      have hpos : 0 < (2u) * (2r) := by nlinarith [hr.1]
       nlinarith
     rw [hv] at hcomp; exact hcomp
   -- Step 5: d/dt (1 / u(t)) = -u'(s) / u^2, and d/dt (t / (2 * u(t))) = u / (2 * r)
-  have hd_inv_u : has_deriv_within (fun t => 1 / sqrt ((sqrt (a * a + t * t) + a) / 2)) S s (-(((s / (2 * u)) / (2 * r)) / (u * u))) := by
-    have hcomp := has_deriv_within.comp (fun y => 1 / y) (fun t => sqrt ((sqrt (a * a + t * t) + a) / 2)) S (fun y => 0 < y) s (-1 / (u * u)) ((s / (2 * u)) / (2 * r))
+  have hd_inv_u : has_deriv_within (fun t => 1 / sqrt ((sqrt (a * a + t * t) + a) / 2)) S s (-(((s / (2u)) / (2r)) / (u * u))) := by
+    have hcomp := has_deriv_within.comp (fun y => 1 / y) (fun t => sqrt ((sqrt (a * a + t * t) + a) / 2)) S (fun y => 0 < y) s (-1 / (u * u)) ((s / (2u)) / (2r))
       (by rw [u_def, r_def]; exact has_deriv_within.inv_pos (fun y => 0 < y) (sqrt ((sqrt (a * a + s * s) + a) / 2)) (by rw [← r_def, ← u_def]; exact hu_pos) (fun y hy => hy))
       hd_u
       (by intro t _; have ht := cgi_r_pos_ge a t ha; exact sqrt_pos ((sqrt (a * a + t * t) + a) / 2) (by linarith [ht.1]))
-    have hv : (-1 / (u * u)) * ((s / (2 * u)) / (2 * r)) = -(((s / (2 * u)) / (2 * r)) / (u * u)) := by
+    have hv : (-1 / (u * u)) * ((s / (2u)) / (2r)) = -(((s / (2u)) / (2r)) / (u * u)) := by
       have hm1 := mul_div_cancel.real (-1) (u * u) (by nlinarith)
-      have hm2 := mul_div_cancel.real ((s / (2 * u)) / (2 * r)) (u * u) (by nlinarith)
-      have h1 : ((-1 / (u * u)) * ((s / (2 * u)) / (2 * r))) * (u * u) = ((-1 / (u * u)) * (u * u)) * ((s / (2 * u)) / (2 * r)) := by ring
+      have hm2 := mul_div_cancel.real ((s / (2u)) / (2r)) (u * u) (by nlinarith)
+      have h1 : ((-1 / (u * u)) * ((s / (2u)) / (2r))) * (u * u) = ((-1 / (u * u)) * (u * u)) * ((s / (2u)) / (2r)) := by ring
       rw [hm1] at h1
-      have h2 : (-(((s / (2 * u)) / (2 * r)) / (u * u))) * (u * u) = -(((s / (2 * u)) / (2 * r)) / (u * u) * (u * u)) := by ring
+      have h2 : (-(((s / (2u)) / (2r)) / (u * u))) * (u * u) = -(((s / (2u)) / (2r)) / (u * u) * (u * u)) := by ring
       rw [hm2] at h2
       have hu2_pos : 0 < u * u := by nlinarith
       nlinarith
     rw [hv] at hcomp; exact hcomp
-  have hd_v : has_deriv_within (fun t => t / (2 * sqrt ((sqrt (a * a + t * t) + a) / 2))) S s (u / (2 * r)) := by
-    have hmul := has_deriv_within.mul (fun t => t) (fun t => 1 / sqrt ((sqrt (a * a + t * t) + a) / 2)) S s 1 (-(((s / (2 * u)) / (2 * r)) / (u * u))) (has_deriv_within.id S s) hd_inv_u
-    have hsc := has_deriv_within.scale (1 / 2) (fun t => t * (1 / sqrt ((sqrt (a * a + t * t) + a) / 2))) S s (1 * (1 / u) + s * (-(((s / (2 * u)) / (2 * r)) / (u * u)))) (by rw [u_def, r_def] at hmul ⊢; exact hmul)
+  have hd_v : has_deriv_within (fun t => t / (2 * sqrt ((sqrt (a * a + t * t) + a) / 2))) S s (u / (2r)) := by
+    have hmul := has_deriv_within.mul (fun t => t) (fun t => 1 / sqrt ((sqrt (a * a + t * t) + a) / 2)) S s 1 (-(((s / (2u)) / (2r)) / (u * u))) (has_deriv_within.id S s) hd_inv_u
+    have hsc := has_deriv_within.scale (1 / 2) (fun t => t * (1 / sqrt ((sqrt (a * a + t * t) + a) / 2))) S s (1 * (1 / u) + s * (-(((s / (2u)) / (2r)) / (u * u)))) (by rw [u_def, r_def] at hmul ⊢; exact hmul)
     have hf : (fun t => (1 / 2 : ℝ) * (t * (1 / sqrt ((sqrt (a * a + t * t) + a) / 2))))
         = (fun t => t / (2 * sqrt ((sqrt (a * a + t * t) + a) / 2))) := by
       funext t
@@ -291,28 +291,28 @@ theorem cgi.csqrt_deriv_im (a : ℝ) (ha : 0 < a) (S : set ℝ) (s : ℝ) :
           = t * (1 / sqrt ((sqrt (a * a + t * t) + a) / 2) * sqrt ((sqrt (a * a + t * t) + a) / 2)) := by ring
       rw [hm1] at hL
       nlinarith
-    have hv : (1 / 2 : ℝ) * (1 * (1 / u) + s * (-(((s / (2 * u)) / (2 * r)) / (u * u)))) = u / (2 * r) := by
+    have hv : (1 / 2 : ℝ) * (1 * (1 / u) + s * (-(((s / (2u)) / (2r)) / (u * u)))) = u / (2r) := by
       have hm1 := mul_div_cancel.real 1 u (by linarith)
-      have hm2 := mul_div_cancel.real s (2 * u) (by linarith)
-      have hm3 := mul_div_cancel.real (s / (2 * u)) (2 * r) (by linarith [hr.1])
-      have hm4 := mul_div_cancel.real ((s / (2 * u)) / (2 * r)) (u * u) (by nlinarith)
-      have hm5 := mul_div_cancel.real u (2 * r) (by linarith [hr.1])
+      have hm2 := mul_div_cancel.real s (2u) (by linarith)
+      have hm3 := mul_div_cancel.real (s / (2u)) (2r) (by linarith [hr.1])
+      have hm4 := mul_div_cancel.real ((s / (2u)) / (2r)) (u * u) (by nlinarith)
+      have hm5 := mul_div_cancel.real u (2r) (by linarith [hr.1])
       have hu2 : 0 < u * u := by nlinarith
-      have h2ur : 0 < (2 * u) * (2 * r) := by nlinarith [hr.1]
-      have hden_pos : 0 < (u * u) * (2 * u) * (2 * r) := by
-        have hre : (u * u) * (2 * u) * (2 * r) = (u * u) * ((2 * u) * (2 * r)) := by ring
+      have h2ur : 0 < (2u) * (2r) := by nlinarith [hr.1]
+      have hden_pos : 0 < (u * u) * (2u) * (2r) := by
+        have hre : (u * u) * (2u) * (2r) = (u * u) * ((2u) * (2r)) := by ring
         rw [hre]; nlinarith
-      have hA : (1 / 2 : ℝ) * (1 * (1 / u)) * ((u * u) * (2 * u) * (2 * r)) = (1 / u * u) * (u * u * (2 * r)) := by ring
+      have hA : (1 / 2 : ℝ) * (1 * (1 / u)) * ((u * u) * (2u) * (2r)) = (1 / u * u) * (u * u * (2r)) := by ring
       rw [hm1] at hA
-      have hB : (1 / 2 : ℝ) * (s * (((s / (2 * u)) / (2 * r)) / (u * u))) * ((u * u) * (2 * u) * (2 * r))
-          = (1 / 2 : ℝ) * s * ((((s / (2 * u)) / (2 * r)) / (u * u) * (u * u)) * (2 * r) * (2 * u)) := by ring
+      have hB : (1 / 2 : ℝ) * (s * (((s / (2u)) / (2r)) / (u * u))) * ((u * u) * (2u) * (2r))
+          = (1 / 2 : ℝ) * s * ((((s / (2u)) / (2r)) / (u * u) * (u * u)) * (2r) * (2u)) := by ring
       rw [hm4] at hB
-      have hB2 : (1 / 2 : ℝ) * s * (((s / (2 * u)) / (2 * r) * (2 * r)) * (2 * u)) = (1 / 2 : ℝ) * s * (s / (2 * u) * (2 * u)) := by rw [hm3]
+      have hB2 : (1 / 2 : ℝ) * s * (((s / (2u)) / (2r) * (2r)) * (2u)) = (1 / 2 : ℝ) * s * (s / (2u) * (2u)) := by rw [hm3]
       rw [hm2] at hB2
-      have hC : (u / (2 * r)) * ((u * u) * (2 * u) * (2 * r)) = (u / (2 * r) * (2 * r)) * ((u * u) * (2 * u)) := by ring
+      have hC : (u / (2r)) * ((u * u) * (2u) * (2r)) = (u / (2r) * (2r)) * ((u * u) * (2u)) := by ring
       rw [hm5] at hC
-      have hdist : ((1 / 2 : ℝ) * (1 * (1 / u) + s * (-(((s / (2 * u)) / (2 * r)) / (u * u))))) * ((u * u) * (2 * u) * (2 * r))
-          = (1 / 2 : ℝ) * (1 * (1 / u)) * ((u * u) * (2 * u) * (2 * r)) - (1 / 2 : ℝ) * (s * (((s / (2 * u)) / (2 * r)) / (u * u))) * ((u * u) * (2 * u) * (2 * r)) := by ring
+      have hdist : ((1 / 2 : ℝ) * (1 * (1 / u) + s * (-(((s / (2u)) / (2r)) / (u * u))))) * ((u * u) * (2u) * (2r))
+          = (1 / 2 : ℝ) * (1 * (1 / u)) * ((u * u) * (2u) * (2r)) - (1 / 2 : ℝ) * (s * (((s / (2u)) / (2r)) / (u * u))) * ((u * u) * (2u) * (2r)) := by ring
       rw [hA, hB, hB2] at hdist
       have h4u4 : 2 * (u * u) * (u * u) = 2 * (u * u) * r - (1 / 2 : ℝ) * (s * s) := by
         have h1 : 4 * (u * u) * (u * u) = (r + a) * (r + a) := by
@@ -321,8 +321,8 @@ theorem cgi.csqrt_deriv_im (a : ℝ) (ha : 0 < a) (S : set ℝ) (s : ℝ) :
         have h2 : 4 * (u * u) * r = 2 * (r + a) * r := by rw [hu_sq]; ring
         have h3 : (r + a) * (r + a) = 2 * (r + a) * r - (r * r - a * a) := by ring
         nlinarith [hr.2.2]
-      have hmul_eq : (1 / 2 : ℝ) * (1 * (1 / u) + s * (-(((s / (2 * u)) / (2 * r)) / (u * u)))) * ((u * u) * (2 * u) * (2 * r))
-          = (u / (2 * r)) * ((u * u) * (2 * u) * (2 * r)) := by
+      have hmul_eq : (1 / 2 : ℝ) * (1 * (1 / u) + s * (-(((s / (2u)) / (2r)) / (u * u)))) * ((u * u) * (2u) * (2r))
+          = (u / (2r)) * ((u * u) * (2u) * (2r)) := by
         rw [hdist, hC]
         nlinarith [h4u4]
       nlinarith
@@ -337,10 +337,10 @@ theorem cgi.csqrt_deriv_im (a : ℝ) (ha : 0 < a) (S : set ℝ) (s : ℝ) :
   · rw [complex.mul_re, complex.mul_re, hw_re, hw_im]
     unfold complex.of_real complex.I
     simp
-    have hm1 := mul_div_cancel.real u (2 * r) (by linarith [hr.1])
-    have hm2 := mul_div_cancel.real (s / (2 * u)) (2 * r) (by linarith [hr.1])
-    have hmul : (u * ((s / (2 * u)) / (2 * r)) - s / (2 * u) * (u / (2 * r))) * (2 * r)
-        = u * ((s / (2 * u)) / (2 * r) * (2 * r)) - s / (2 * u) * (u / (2 * r) * (2 * r)) := by ring
+    have hm1 := mul_div_cancel.real u (2r) (by linarith [hr.1])
+    have hm2 := mul_div_cancel.real (s / (2u)) (2r) (by linarith [hr.1])
+    have hmul : (u * ((s / (2u)) / (2r)) - s / (2u) * (u / (2r))) * (2r)
+        = u * ((s / (2u)) / (2r) * (2r)) - s / (2u) * (u / (2r) * (2r)) := by ring
     rw [hm1, hm2] at hmul
     nlinarith [hr.1]
   · rw [complex.mul_im, complex.mul_re, complex.mul_im, hw_re, hw_im]
@@ -351,10 +351,10 @@ theorem cgi.csqrt_deriv_im (a : ℝ) (ha : 0 < a) (S : set ℝ) (s : ℝ) :
     rw [hw_re, hw_im] at hns
     simp at hns
     rw [← r_def] at hns
-    have hm1 := mul_div_cancel.real u (2 * r) (by linarith [hr.1])
-    have hm2 := mul_div_cancel.real (s / (2 * u)) (2 * r) (by linarith [hr.1])
-    have hsum : (u * (u / (2 * r)) + s / (2 * u) * ((s / (2 * u)) / (2 * r))) * (2 * r)
-        = u * (u / (2 * r) * (2 * r)) + s / (2 * u) * ((s / (2 * u)) / (2 * r) * (2 * r)) := by ring
+    have hm1 := mul_div_cancel.real u (2r) (by linarith [hr.1])
+    have hm2 := mul_div_cancel.real (s / (2u)) (2r) (by linarith [hr.1])
+    have hsum : (u * (u / (2r)) + s / (2u) * ((s / (2u)) / (2r))) * (2r)
+        = u * (u / (2r) * (2r)) + s / (2u) * ((s / (2u)) / (2r) * (2r)) := by ring
     rw [hm1, hm2] at hsum
     nlinarith [hr.1, hns]
 
@@ -681,7 +681,7 @@ private theorem cgi_sq_gauss_ibp (a s R : ℝ) (ha : 0 < a) (hR : 0 ≤ R) :
     let Jp := complex.mk (rint (fun x => (pi * x * x) * complex.im (cgi.sq_gauss a s x)) (-R) R)
                          (rint (fun x => -(pi * x * x) * complex.re (cgi.sq_gauss a s x)) (-R) R) in
     complex.add (complex.mul (complex.of_real 2) (complex.mul (complex.mk a s) Jp)) (complex.mul complex.I J)
-      = complex.mul (complex.mk 0 (2 * R)) (cgi.sq_gauss a s R) := by
+      = complex.mul (complex.mk 0 (2R)) (cgi.sq_gauss a s R) := by
   have hpi_pos : 0 < pi := by linarith [pi_bounds.1]
   have hI := cgi_sq_gauss_has_cint a s R hR
   have hpd := cgi_sq_gauss_param_deriv a R ha hR (fun _ => True) s trivial
@@ -693,19 +693,19 @@ private theorem cgi_sq_gauss_ibp (a s R : ℝ) (ha : 0 < a) (hR : 0 ≤ R) :
         ((-2 * pi * a * t) * complex.im (cgi.sq_gauss a s t) - (2 * pi * s * t) * complex.re (cgi.sq_gauss a s t)) := by
     intro t _ _
     let U : set ℝ := fun z => -R ≤ z ∧ z ≤ R
-    have hsq : has_deriv_within (fun x => x * x) U t (2 * t) := by
+    have hsq : has_deriv_within (fun x => x * x) U t (2t) := by
       have h := has_deriv_within.mul (fun x => x) (fun x => x) U t 1 1 (has_deriv_within.id U t) (has_deriv_within.id U t)
-      have hv : 1 * t + t * 1 = 2 * t := by ring
+      have hv : 1 * t + t * 1 = 2t := by ring
       rw [hv] at h; exact h
     have hda : has_deriv_within (fun x => -pi * a * x * x) U t (-2 * pi * a * t) := by
-      have h := has_deriv_within.scale (-pi * a) (fun x => x * x) U t (2 * t) hsq
+      have h := has_deriv_within.scale (-pi * a) (fun x => x * x) U t (2t) hsq
       have hf : (fun x => (-pi * a) * (x * x)) = (fun x => -pi * a * x * x) := by funext x; ring
-      have hv : (-pi * a) * (2 * t) = -2 * pi * a * t := by ring
+      have hv : (-pi * a) * (2t) = -2 * pi * a * t := by ring
       rw [hf, hv] at h; exact h
     have hds : has_deriv_within (fun x => -pi * s * x * x) U t (-2 * pi * s * t) := by
-      have h := has_deriv_within.scale (-pi * s) (fun x => x * x) U t (2 * t) hsq
+      have h := has_deriv_within.scale (-pi * s) (fun x => x * x) U t (2t) hsq
       have hf : (fun x => (-pi * s) * (x * x)) = (fun x => -pi * s * x * x) := by funext x; ring
-      have hv : (-pi * s) * (2 * t) = -2 * pi * s * t := by ring
+      have hv : (-pi * s) * (2t) = -2 * pi * s * t := by ring
       rw [hf, hv] at h; exact h
     have hexp_d := has_deriv_within.exp_comp (fun x => -pi * a * x * x) U t (-2 * pi * a * t) hda
     have hcos_d := has_deriv_within.comp cos (fun x => -pi * s * x * x) U (fun _ => True) t
@@ -738,19 +738,19 @@ private theorem cgi_sq_gauss_ibp (a s R : ℝ) (ha : 0 < a) (hR : 0 ≤ R) :
     rw [Dr_def]; exact hpd.2.2.1
   have hDi_int : darboux.has_integral (fun x => -(pi * x * x) * complex.re (cgi.sq_gauss a s x)) (-R) R Di := by
     rw [Di_def]; exact hpd.2.2.2
-  have hmix1 : darboux.has_integral (fun x => x * ((-2 * pi * a * x) * complex.re (cgi.sq_gauss a s x) + (2 * pi * s * x) * complex.im (cgi.sq_gauss a s x))) (-R) R (2 * a * Di + 2 * s * Dr) := by
-    have h1 := darboux.scale _ (-R) R Di (2 * a) hDi_int
-    have h2 := darboux.scale _ (-R) R Dr (2 * s) hDr_int
+  have hmix1 : darboux.has_integral (fun x => x * ((-2 * pi * a * x) * complex.re (cgi.sq_gauss a s x) + (2 * pi * s * x) * complex.im (cgi.sq_gauss a s x))) (-R) R (2a * Di + 2s * Dr) := by
+    have h1 := darboux.scale _ (-R) R Di (2a) hDi_int
+    have h2 := darboux.scale _ (-R) R Dr (2s) hDr_int
     have hsum := darboux.add _ _ (-R) R _ _ h1 h2
-    have hfe : (fun x => (2 * a) * (-(pi * x * x) * complex.re (cgi.sq_gauss a s x)) + (2 * s) * ((pi * x * x) * complex.im (cgi.sq_gauss a s x)))
+    have hfe : (fun x => (2a) * (-(pi * x * x) * complex.re (cgi.sq_gauss a s x)) + (2s) * ((pi * x * x) * complex.im (cgi.sq_gauss a s x)))
         = (fun x => x * ((-2 * pi * a * x) * complex.re (cgi.sq_gauss a s x) + (2 * pi * s * x) * complex.im (cgi.sq_gauss a s x))) := by
       funext x; ring
     rw [hfe] at hsum; exact hsum
-  have hmix2 : darboux.has_integral (fun x => x * ((-2 * pi * a * x) * complex.im (cgi.sq_gauss a s x) - (2 * pi * s * x) * complex.re (cgi.sq_gauss a s x))) (-R) R (-2 * a * Dr + 2 * s * Di) := by
-    have h1 := darboux.scale _ (-R) R Dr (-2 * a) hDr_int
-    have h2 := darboux.scale _ (-R) R Di (2 * s) hDi_int
+  have hmix2 : darboux.has_integral (fun x => x * ((-2 * pi * a * x) * complex.im (cgi.sq_gauss a s x) - (2 * pi * s * x) * complex.re (cgi.sq_gauss a s x))) (-R) R (-2a * Dr + 2s * Di) := by
+    have h1 := darboux.scale _ (-R) R Dr (-2a) hDr_int
+    have h2 := darboux.scale _ (-R) R Di (2s) hDi_int
     have hsum := darboux.add _ _ (-R) R _ _ h1 h2
-    have hfe : (fun x => (-2 * a) * ((pi * x * x) * complex.im (cgi.sq_gauss a s x)) + (2 * s) * (-(pi * x * x) * complex.re (cgi.sq_gauss a s x)))
+    have hfe : (fun x => (-2a) * ((pi * x * x) * complex.im (cgi.sq_gauss a s x)) + (2s) * (-(pi * x * x) * complex.re (cgi.sq_gauss a s x)))
         = (fun x => x * ((-2 * pi * a * x) * complex.im (cgi.sq_gauss a s x) - (2 * pi * s * x) * complex.re (cgi.sq_gauss a s x))) := by
       funext x; ring
     rw [hfe] at hsum; exact hsum
@@ -764,11 +764,11 @@ private theorem cgi_sq_gauss_ibp (a s R : ℝ) (ha : 0 < a) (hR : 0 ≤ R) :
     rw [h1] at hsc; exact hsc
   have hibp_re := darboux.by_parts (fun x => x) (fun x => complex.re (cgi.sq_gauss a s x)) (fun _ => 1)
     (fun t => (-2 * pi * a * t) * complex.re (cgi.sq_gauss a s t) + (2 * pi * s * t) * complex.im (cgi.sq_gauss a s t))
-    (-R) R (complex.re (cgi.cint (cgi.sq_gauss a s) (-R) R)) (2 * a * Di + 2 * s * Dr)
+    (-R) R (complex.re (cgi.cint (cgi.sq_gauss a s) (-R) R)) (2a * Di + 2s * Dr)
     hI1_re hmix1 (fun t _ _ => has_deriv_within.id _ t) (fun t h1 h2 => (hdx t h1 h2).1)
   have hibp_im := darboux.by_parts (fun x => x) (fun x => complex.im (cgi.sq_gauss a s x)) (fun _ => 1)
     (fun t => (-2 * pi * a * t) * complex.im (cgi.sq_gauss a s t) - (2 * pi * s * t) * complex.re (cgi.sq_gauss a s t))
-    (-R) R (complex.im (cgi.cint (cgi.sq_gauss a s) (-R) R)) (-2 * a * Dr + 2 * s * Di)
+    (-R) R (complex.im (cgi.cint (cgi.sq_gauss a s) (-R) R)) (-2a * Dr + 2s * Di)
     hI1_im hmix2 (fun t _ _ => has_deriv_within.id _ t) (fun t h1 h2 => (hdx t h1 h2).2)
   have heven_re : complex.re (cgi.sq_gauss a s (-R)) = complex.re (cgi.sq_gauss a s R) := by
     unfold cgi.sq_gauss; simp
@@ -870,7 +870,7 @@ theorem cgi.squeezed_gauss_1d_bound (a s R : ℝ) (ha : 0 < a) (hR : 0 ≤ R) :
     have h2wwp : complex.mul (complex.of_real 2) (complex.mul w wp) = complex.I := by
       rw [wp_def, w_def]; exact hwd.2.2
     have h2w_lhs : complex.mul (complex.mul (complex.of_real 2) w) (complex.add (complex.mul wp J) (complex.mul w Jp))
-        = complex.mul (complex.mk 0 (2 * R)) (cgi.sq_gauss a t R) := by
+        = complex.mul (complex.mk 0 (2R)) (cgi.sq_gauss a t R) := by
       have hre : complex.mul (complex.mul (complex.of_real 2) w) (complex.add (complex.mul wp J) (complex.mul w Jp))
           = complex.add (complex.mul (complex.of_real 2) (complex.mul (complex.mul w w) Jp))
                         (complex.mul (complex.mul (complex.of_real 2) (complex.mul w wp)) J) := by ring
@@ -878,13 +878,13 @@ theorem cgi.squeezed_gauss_1d_bound (a s R : ℝ) (ha : 0 < a) (hR : 0 ≤ R) :
       rw [← J_def, ← Jp_def] at hibp
       exact hibp
     have h2w_rhs : complex.mul (complex.mul (complex.of_real 2) w) rhs
-        = complex.mul (complex.mk 0 (2 * R)) (cgi.sq_gauss a t R) := by
+        = complex.mul (complex.mk 0 (2R)) (cgi.sq_gauss a t R) := by
       have hinv := complex.mul_inv_cancel w hw_ne
       rw [rhs_def]
       have hre : complex.mul (complex.mul (complex.of_real 2) w) (complex.mul (complex.mul (complex.mk 0 R) (complex.inv w)) (cgi.sq_gauss a t R))
           = complex.mul (complex.mul w (complex.inv w)) (complex.mul (complex.mul (complex.of_real 2) (complex.mk 0 R)) (cgi.sq_gauss a t R)) := by ring
       rw [hre, hinv, complex.one_mul]
-      have h2R : complex.mul (complex.of_real 2) (complex.mk 0 R) = complex.mk 0 (2 * R) := by
+      have h2R : complex.mul (complex.of_real 2) (complex.mk 0 R) = complex.mk 0 (2R) := by
         apply complex.ext <;> simp [complex.of_real] <;> ring
       rw [h2R]
     have hderiv_eq : complex.add (complex.mul wp J) (complex.mul w Jp) = rhs := by
@@ -1295,7 +1295,7 @@ private theorem cgi_shift_gauss_param_deriv (a s b c R : ℝ) (ha : 0 < a) (hR :
     nlinarith
   let E0 : ℝ := exp (2 * pi * |b| * R)
   have hE0_pos : 0 < E0 := by rw [E0_def]; exact exp_pos _
-  let K : ℝ := 7 * E0 * (M * M)
+  let K : ℝ := 7E0 * (M * M)
   have hK_pos : 0 < K := by
     rw [K_def]
     have hM2 : 0 < M * M := by nlinarith
@@ -1319,7 +1319,7 @@ private theorem cgi_shift_gauss_param_deriv (a s b c R : ℝ) (ha : 0 < a) (hR :
       have hr : pi * a * x * x = (pi * a) * (x * x) := by ring
       rw [hr]; nlinarith
     nlinarith
-  have hpt_bd : ∀ e : ℝ, 0 < e → ∀ u x : ℝ, |u - t| < min (1 / (2 * M)) (e / K) → -R ≤ x → x ≤ R →
+  have hpt_bd : ∀ e : ℝ, 0 < e → ∀ u x : ℝ, |u - t| < min (1 / (2M)) (e / K) → -R ≤ x → x ≤ R →
       |complex.re (cgi.shift_gauss a s b c u x) - complex.re (cgi.shift_gauss a s b c t x) - (u - t) * ((2 * pi * b * x) * complex.re (cgi.shift_gauss a s b c t x) - (2 * pi * c * x) * complex.im (cgi.shift_gauss a s b c t x))| ≤ e * |u - t| ∧
       |complex.im (cgi.shift_gauss a s b c u x) - complex.im (cgi.shift_gauss a s b c t x) - (u - t) * ((2 * pi * b * x) * complex.im (cgi.shift_gauss a s b c t x) + (2 * pi * c * x) * complex.re (cgi.shift_gauss a s b c t x))| ≤ e * |u - t| := by
     intro e he u x hnear hx1 hx2
@@ -1354,18 +1354,18 @@ private theorem cgi_shift_gauss_param_deriv (a s b c R : ℝ) (ha : 0 < a) (hR :
       rw [q_def]
       have hr : 2 * pi * (u - t) * c * x = (2 * pi * c * x) * (u - t) := by ring
       rw [hr, abs_mul.real]
-    have hd1 : min (1 / (2 * M)) (e / K) ≤ 1 / (2 * M) := min_le_left.real _ _
-    have hd2 : min (1 / (2 * M)) (e / K) ≤ e / K := min_le_right.real _ _
-    have hm1 := mul_div_cancel.real 1 (2 * M) (by linarith)
+    have hd1 : min (1 / (2M)) (e / K) ≤ 1 / (2M) := min_le_left.real _ _
+    have hd2 : min (1 / (2M)) (e / K) ≤ e / K := min_le_right.real _ _
+    have hm1 := mul_div_cancel.real 1 (2M) (by linarith)
     have hm2 := mul_div_cancel.real e K (by linarith)
     have hut_nn : 0 ≤ |u - t| := abs_nonneg.real (u - t)
     have hp_leM : |p| ≤ M * |u - t| := by rw [hp_eq]; nlinarith
     have hq_leM : |q| ≤ M * |u - t| := by rw [hq_eq]; nlinarith
     have hp_le : |p| ≤ 1 / 2 := by
-      have h1 : |u - t| ≤ 1 / (2 * M) := by linarith
+      have h1 : |u - t| ≤ 1 / (2M) := by linarith
       nlinarith
     have hq_le : |q| ≤ 1 := by
-      have h1 : |u - t| ≤ 1 / (2 * M) := by linarith
+      have h1 : |u - t| ≤ 1 / (2M) := by linarith
       nlinarith
     have hrem := cgi_exp_trig_rem (-pi * a * x * x + 2 * pi * t * b * x) (-pi * s * x * x + 2 * pi * t * c * x) p q hp_le hq_le
     have hA_eq : -pi * a * x * x + 2 * pi * t * b * x + p = -pi * a * x * x + 2 * pi * u * b * x := by rw [p_def]; ring
@@ -1413,14 +1413,14 @@ private theorem cgi_shift_gauss_param_deriv (a s b c R : ℝ) (ha : 0 < a) (hR :
     apply darboux.parameter_deriv (fun u x => complex.re (cgi.shift_gauss a s b c u x)) (fun x => (2 * pi * b * x) * complex.re (cgi.shift_gauss a s b c t x) - (2 * pi * c * x) * complex.im (cgi.shift_gauss a s b c t x)) (fun u => complex.re (cgi.cint (cgi.shift_gauss a s b c u) (-R) R)) U (-R) R t (rint (fun x => (2 * pi * b * x) * complex.re (cgi.shift_gauss a s b c t x) - (2 * pi * c * x) * complex.im (cgi.shift_gauss a s b c t x)) (-R) R) htU (fun u _ => (cgi_shift_gauss_has_cint a s b c u R hR).1) hdr_int
     unfold uniform_deriv_within
     intro e he
-    refine ⟨min (1 / (2 * M)) (e / K), lt_min.real (1 / (2 * M)) (e / K) 0 (one_div_pos.real (2 * M) (by linarith)) (div_pos.real e K he hK_pos), ?_⟩
+    refine ⟨min (1 / (2M)) (e / K), lt_min.real (1 / (2M)) (e / K) 0 (one_div_pos.real (2M) (by linarith)) (div_pos.real e K he hK_pos), ?_⟩
     intro u _ hnear x hx
     exact (hpt_bd e he u x hnear hx.1 hx.2).1
   have hd_im : has_deriv_within (fun u => complex.im (cgi.cint (cgi.shift_gauss a s b c u) (-R) R)) U t (rint (fun x => (2 * pi * b * x) * complex.im (cgi.shift_gauss a s b c t x) + (2 * pi * c * x) * complex.re (cgi.shift_gauss a s b c t x)) (-R) R) := by
     apply darboux.parameter_deriv (fun u x => complex.im (cgi.shift_gauss a s b c u x)) (fun x => (2 * pi * b * x) * complex.im (cgi.shift_gauss a s b c t x) + (2 * pi * c * x) * complex.re (cgi.shift_gauss a s b c t x)) (fun u => complex.im (cgi.cint (cgi.shift_gauss a s b c u) (-R) R)) U (-R) R t (rint (fun x => (2 * pi * b * x) * complex.im (cgi.shift_gauss a s b c t x) + (2 * pi * c * x) * complex.re (cgi.shift_gauss a s b c t x)) (-R) R) htU (fun u _ => (cgi_shift_gauss_has_cint a s b c u R hR).2) hdi_int
     unfold uniform_deriv_within
     intro e he
-    refine ⟨min (1 / (2 * M)) (e / K), lt_min.real (1 / (2 * M)) (e / K) 0 (one_div_pos.real (2 * M) (by linarith)) (div_pos.real e K he hK_pos), ?_⟩
+    refine ⟨min (1 / (2M)) (e / K), lt_min.real (1 / (2M)) (e / K) 0 (one_div_pos.real (2M) (by linarith)) (div_pos.real e K he hK_pos), ?_⟩
     intro u _ hnear x hx
     exact (hpt_bd e he u x hnear hx.1 hx.2).2
   rw [U_def] at hd_re hd_im
@@ -1434,7 +1434,7 @@ private theorem cgi_shift_gauss_ftc (a s b c t R : ℝ) (ha : 0 < a) (hR : 0 ≤
                          (rint (fun x => (2 * pi * b * x) * complex.im (cgi.shift_gauss a s b c t x) + (2 * pi * c * x) * complex.re (cgi.shift_gauss a s b c t x)) (-R) R) in
     let α := complex.mk a s in
     let β := complex.mk b c in
-    complex.sub (complex.mul α Jp) (complex.mul (complex.mul (complex.of_real (2 * t * pi)) (complex.mul β β)) J)
+    complex.sub (complex.mul α Jp) (complex.mul (complex.mul (complex.of_real (2t * pi)) (complex.mul β β)) J)
       = complex.neg (complex.mul β (complex.sub (cgi.shift_gauss a s b c t R) (cgi.shift_gauss a s b c t (-R)))) := by
   have hI := cgi_shift_gauss_has_cint a s b c t R hR
   -- Integrals of x * Re(shift_gauss) and x * Im(shift_gauss):
@@ -1480,23 +1480,23 @@ private theorem cgi_shift_gauss_ftc (a s b c t R : ℝ) (ha : 0 < a) (hR : 0 ≤
         ((-2 * pi * a * u + 2 * pi * t * b) * complex.im (cgi.shift_gauss a s b c t u) + (-2 * pi * s * u + 2 * pi * t * c) * complex.re (cgi.shift_gauss a s b c t u)) := by
     intro u _ _
     let U : set ℝ := fun z => -R ≤ z ∧ z ≤ R
-    have hsq : has_deriv_within (fun x => x * x) U u (2 * u) := by
+    have hsq : has_deriv_within (fun x => x * x) U u (2u) := by
       have h := has_deriv_within.mul (fun x => x) (fun x => x) U u 1 1 (has_deriv_within.id U u) (has_deriv_within.id U u)
-      have hv : 1 * u + u * 1 = 2 * u := by ring
+      have hv : 1 * u + u * 1 = 2u := by ring
       rw [hv] at h; exact h
     have hdA : has_deriv_within (fun x => -pi * a * x * x + 2 * pi * t * b * x) U u (-2 * pi * a * u + 2 * pi * t * b) := by
-      have h1 := has_deriv_within.scale (-pi * a) (fun x => x * x) U u (2 * u) hsq
+      have h1 := has_deriv_within.scale (-pi * a) (fun x => x * x) U u (2u) hsq
       have h2 := has_deriv_within.scale (2 * pi * t * b) (fun x => x) U u 1 (has_deriv_within.id U u)
       have hsum := has_deriv_within.add _ _ U u _ _ h1 h2
       have hf : (fun x => (-pi * a) * (x * x) + (2 * pi * t * b) * x) = (fun x => -pi * a * x * x + 2 * pi * t * b * x) := by funext x; ring
-      have hv : (-pi * a) * (2 * u) + (2 * pi * t * b) * 1 = -2 * pi * a * u + 2 * pi * t * b := by ring
+      have hv : (-pi * a) * (2u) + (2 * pi * t * b) * 1 = -2 * pi * a * u + 2 * pi * t * b := by ring
       rw [hf, hv] at hsum; exact hsum
     have hdB : has_deriv_within (fun x => -pi * s * x * x + 2 * pi * t * c * x) U u (-2 * pi * s * u + 2 * pi * t * c) := by
-      have h1 := has_deriv_within.scale (-pi * s) (fun x => x * x) U u (2 * u) hsq
+      have h1 := has_deriv_within.scale (-pi * s) (fun x => x * x) U u (2u) hsq
       have h2 := has_deriv_within.scale (2 * pi * t * c) (fun x => x) U u 1 (has_deriv_within.id U u)
       have hsum := has_deriv_within.add _ _ U u _ _ h1 h2
       have hf : (fun x => (-pi * s) * (x * x) + (2 * pi * t * c) * x) = (fun x => -pi * s * x * x + 2 * pi * t * c * x) := by funext x; ring
-      have hv : (-pi * s) * (2 * u) + (2 * pi * t * c) * 1 = -2 * pi * s * u + 2 * pi * t * c := by ring
+      have hv : (-pi * s) * (2u) + (2 * pi * t * c) * 1 = -2 * pi * s * u + 2 * pi * t * c := by ring
       rw [hf, hv] at hsum; exact hsum
     have hexp_d := has_deriv_within.exp_comp (fun x => -pi * a * x * x + 2 * pi * t * b * x) U u (-2 * pi * a * u + 2 * pi * t * b) hdA
     have hcos_d := has_deriv_within.comp cos (fun x => -pi * s * x * x + 2 * pi * t * c * x) U (fun _ => True) u
@@ -1612,29 +1612,29 @@ theorem cgi.complex_gauss_1d (a s b c : ℝ) (ha : 0 < a) :
       have hpd := cgi_shift_gauss_param_deriv a s b c R ha hR t ht0 ht1
       have hftc := cgi_shift_gauss_ftc a s b c t R ha hR ht0 ht1
       -- Derivative of Efn(t) = exp(-t^2 * γ): Efn'(t) = (-2 * t * γ) * Efn(t)
-      have hsq : has_deriv_within (fun u => u * u) U t (2 * t) := by
+      have hsq : has_deriv_within (fun u => u * u) U t (2t) := by
         have h := has_deriv_within.mul (fun u => u) (fun u => u) U t 1 1 (has_deriv_within.id U t) (has_deriv_within.id U t)
-        have hv : 1 * t + t * 1 = 2 * t := by ring
+        have hv : 1 * t + t * 1 = 2t := by ring
         rw [hv] at h; exact h
-      have hdr : has_deriv_within (fun u => -u * u * g_r) U t (-2 * t * g_r) := by
-        have h := has_deriv_within.scale (-g_r) (fun u => u * u) U t (2 * t) hsq
+      have hdr : has_deriv_within (fun u => -u * u * g_r) U t (-2t * g_r) := by
+        have h := has_deriv_within.scale (-g_r) (fun u => u * u) U t (2t) hsq
         have hf : (fun u => (-g_r) * (u * u)) = (fun u => -u * u * g_r) := by funext u; ring
-        have hv : (-g_r) * (2 * t) = -2 * t * g_r := by ring
+        have hv : (-g_r) * (2t) = -2t * g_r := by ring
         rw [hf, hv] at h; exact h
-      have hdi : has_deriv_within (fun u => -u * u * g_i) U t (-2 * t * g_i) := by
-        have h := has_deriv_within.scale (-g_i) (fun u => u * u) U t (2 * t) hsq
+      have hdi : has_deriv_within (fun u => -u * u * g_i) U t (-2t * g_i) := by
+        have h := has_deriv_within.scale (-g_i) (fun u => u * u) U t (2t) hsq
         have hf : (fun u => (-g_i) * (u * u)) = (fun u => -u * u * g_i) := by funext u; ring
-        have hv : (-g_i) * (2 * t) = -2 * t * g_i := by ring
+        have hv : (-g_i) * (2t) = -2t * g_i := by ring
         rw [hf, hv] at h; exact h
-      have hexp_d := has_deriv_within.exp_comp (fun u => -u * u * g_r) U t (-2 * t * g_r) hdr
-      have hcos_d := has_deriv_within.comp cos (fun u => -u * u * g_i) U (fun _ => True) t (-sin (-t * t * g_i)) (-2 * t * g_i) (has_deriv_within.cos (fun _ => True) (-t * t * g_i)) hdi (fun _ _ => trivial)
-      have hsin_d := has_deriv_within.comp sin (fun u => -u * u * g_i) U (fun _ => True) t (cos (-t * t * g_i)) (-2 * t * g_i) (has_deriv_within.sin (fun _ => True) (-t * t * g_i)) hdi (fun _ _ => trivial)
-      let Ep : ℂ := complex.mul (complex.mul (complex.of_real (-2 * t)) γ) (Efn t)
+      have hexp_d := has_deriv_within.exp_comp (fun u => -u * u * g_r) U t (-2t * g_r) hdr
+      have hcos_d := has_deriv_within.comp cos (fun u => -u * u * g_i) U (fun _ => True) t (-sin (-t * t * g_i)) (-2t * g_i) (has_deriv_within.cos (fun _ => True) (-t * t * g_i)) hdi (fun _ _ => trivial)
+      have hsin_d := has_deriv_within.comp sin (fun u => -u * u * g_i) U (fun _ => True) t (cos (-t * t * g_i)) (-2t * g_i) (has_deriv_within.sin (fun _ => True) (-t * t * g_i)) hdi (fun _ _ => trivial)
+      let Ep : ℂ := complex.mul (complex.mul (complex.of_real (-2t)) γ) (Efn t)
       have hE_re_d : has_deriv_within (fun u => complex.re (Efn u)) U t (complex.re Ep) := by
         have hm := has_deriv_within.mul (fun u => exp (-u * u * g_r)) (fun u => cos (-u * u * g_i)) U t _ _ hexp_d hcos_d
         have hf : (fun u => exp (-u * u * g_r) * cos (-u * u * g_i)) = (fun u => complex.re (Efn u)) := by
           funext u; rw [Efn_def]; unfold complex.exp; rfl
-        have hv : exp (-t * t * g_r) * (-2 * t * g_r) * cos (-t * t * g_i) + exp (-t * t * g_r) * (-sin (-t * t * g_i) * (-2 * t * g_i)) = complex.re Ep := by
+        have hv : exp (-t * t * g_r) * (-2t * g_r) * cos (-t * t * g_i) + exp (-t * t * g_r) * (-sin (-t * t * g_i) * (-2t * g_i)) = complex.re Ep := by
           rw [Ep_def, Efn_def, complex.mul_re, complex.mul_re, complex.mul_im]
           unfold complex.of_real complex.exp; simp
           rw [← g_r_def, ← g_i_def]; ring
@@ -1643,7 +1643,7 @@ theorem cgi.complex_gauss_1d (a s b c : ℝ) (ha : 0 < a) :
         have hm := has_deriv_within.mul (fun u => exp (-u * u * g_r)) (fun u => sin (-u * u * g_i)) U t _ _ hexp_d hsin_d
         have hf : (fun u => exp (-u * u * g_r) * sin (-u * u * g_i)) = (fun u => complex.im (Efn u)) := by
           funext u; rw [Efn_def]; unfold complex.exp; rfl
-        have hv : exp (-t * t * g_r) * (-2 * t * g_r) * sin (-t * t * g_i) + exp (-t * t * g_r) * (cos (-t * t * g_i) * (-2 * t * g_i)) = complex.im Ep := by
+        have hv : exp (-t * t * g_r) * (-2t * g_r) * sin (-t * t * g_i) + exp (-t * t * g_r) * (cos (-t * t * g_i) * (-2t * g_i)) = complex.im Ep := by
           rw [Ep_def, Efn_def, complex.mul_im, complex.mul_re, complex.mul_im]
           unfold complex.of_real complex.exp; simp
           rw [← g_r_def, ← g_i_def]; ring
@@ -1684,16 +1684,16 @@ theorem cgi.complex_gauss_1d (a s b c : ℝ) (ha : 0 < a) :
           have hr : complex.mul α (complex.mul (complex.mul (complex.of_real pi) (complex.mul β β)) (complex.inv α))
               = complex.mul (complex.mul α (complex.inv α)) (complex.mul (complex.of_real pi) (complex.mul β β)) := by ring
           rw [hr, hα_inv]; ring
-        have h2t_pi : complex.mul (complex.of_real (-2 * t)) (complex.of_real pi) = complex.neg (complex.of_real (2 * t * pi)) := by
+        have h2t_pi : complex.mul (complex.of_real (-2t)) (complex.of_real pi) = complex.neg (complex.of_real (2t * pi)) := by
           apply complex.ext <;> simp [complex.of_real] <;> ring
         have hα_lhs : complex.mul α (complex.add (complex.mul Ep J) (complex.mul (Efn t) Jp))
-            = complex.mul (Efn t) (complex.sub (complex.mul α Jp) (complex.mul (complex.mul (complex.of_real (2 * t * pi)) (complex.mul β β)) J)) := by
+            = complex.mul (Efn t) (complex.sub (complex.mul α Jp) (complex.mul (complex.mul (complex.of_real (2t * pi)) (complex.mul β β)) J)) := by
           rw [Ep_def]
-          have hr : complex.mul α (complex.add (complex.mul (complex.mul (complex.mul (complex.of_real (-2 * t)) γ) (Efn t)) J) (complex.mul (Efn t) Jp))
-              = complex.mul (Efn t) (complex.add (complex.mul α Jp) (complex.mul (complex.mul (complex.of_real (-2 * t)) (complex.mul α γ)) J)) := by ring
+          have hr : complex.mul α (complex.add (complex.mul (complex.mul (complex.mul (complex.of_real (-2t)) γ) (Efn t)) J) (complex.mul (Efn t) Jp))
+              = complex.mul (Efn t) (complex.add (complex.mul α Jp) (complex.mul (complex.mul (complex.of_real (-2t)) (complex.mul α γ)) J)) := by ring
           rw [hr, hα_γ]
-          have hr2 : complex.mul (complex.of_real (-2 * t)) (complex.mul (complex.of_real pi) (complex.mul β β))
-              = complex.mul (complex.mul (complex.of_real (-2 * t)) (complex.of_real pi)) (complex.mul β β) := by ring
+          have hr2 : complex.mul (complex.of_real (-2t)) (complex.mul (complex.of_real pi) (complex.mul β β))
+              = complex.mul (complex.mul (complex.of_real (-2t)) (complex.of_real pi)) (complex.mul β β) := by ring
           rw [hr2, h2t_pi]; ring
         rw [← α_def, ← β_def, ← J_def, ← Jp_def] at hftc
         rw [hftc] at hα_lhs
@@ -1837,12 +1837,12 @@ theorem cgi.complex_gauss_1d (a s b c : ℝ) (ha : 0 < a) :
   -- Tail convergence: C0 * exp(-pi * a * N^2 + 2 * pi * |b| * N) -> 0 as N -> infty
   have htail : ∀ e : ℝ, 0 < e → ∃ N2 : ℕ, ∀ N : ℕ, N2 ≤ N → C0 * exp (-pi * a * (N : ℝ) * (N : ℝ) + 2 * pi * |b| * (N : ℝ)) < e := by
     intro e he
-    obtain ⟨N2, hN2⟩ := exists_nat_gt.real (4 * |b| / a + 2 * C0 / (pi * a * e) + 2)
+    obtain ⟨N2, hN2⟩ := exists_nat_gt.real (4 * |b| / a + 2C0 / (pi * a * e) + 2)
     refine ⟨N2, ?_⟩
     intro N hN
     have hN_ge : (N2 : ℝ) ≤ (N : ℝ) := (cast_le.real N2 N).mpr hN
     have h1_nn : 0 ≤ 4 * |b| / a := div_nonneg.real (4 * |b|) a (by linarith [abs_nonneg.real b]) (by linarith)
-    have h2_nn : 0 ≤ 2 * C0 / (pi * a * e) := div_nonneg.real (2 * C0) (pi * a * e) (by linarith) (by nlinarith)
+    have h2_nn : 0 ≤ 2C0 / (pi * a * e) := div_nonneg.real (2C0) (pi * a * e) (by linarith) (by nlinarith)
     have hN_gt1 : 2 < (N : ℝ) := by linarith
     have h4b : 4 * |b| < a * (N : ℝ) := by
       have hm := mul_div_cancel.real (4 * |b|) a (by linarith)
@@ -1880,8 +1880,8 @@ theorem cgi.complex_gauss_1d (a s b c : ℝ) (ha : 0 < a) :
     have hC0_lt : C0 < e * ((pi * a / 2) * (N : ℝ)) := by
       have hpia : 0 < pi * a := by nlinarith
       have hpiae : 0 < pi * a * e := by nlinarith
-      have hm := mul_div_cancel.real (2 * C0) (pi * a * e) (by linarith)
-      have hgt : 2 * C0 / (pi * a * e) < (N : ℝ) := by linarith
+      have hm := mul_div_cancel.real (2C0) (pi * a * e) (by linarith)
+      have hgt : 2C0 / (pi * a * e) < (N : ℝ) := by linarith
       have hre : 2 * (e * ((pi * a / 2) * (N : ℝ))) = (N : ℝ) * (pi * a * e) := by ring
       nlinarith
     nlinarith

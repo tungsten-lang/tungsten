@@ -4,7 +4,7 @@ import frames.finite_link_energy
 
 + l2.block_size.partial (m i j k : ℕ) (F : ℕ → ℕ → ℕ → ℂ) (B : ℝ)
     (mass : (∑ a<k, l2.block_size m i j (F a))≤B) :
-    l2.energy (m*m) (l2.total k (fun a => l2.block m i j (F a)))≤B^2
+    l2.energy (m*m) (l2.total k (fun a => l2.block m i j (F a)))≤B²
   have nn : 0≤∑ a<k, l2.block_size m i j (F a)
     apply sum_nonneg.real; intro a ha; unfold l2.block_size; exact sqrt_nonneg _
   have e : (∑ a<k, ∑ b<k, l2.block_size m i j (F a)*l2.block_size m i j (F b))=
@@ -23,5 +23,5 @@ import frames.finite_link_energy
     have p : 0<m := by by_contra no; have e : m=0 := by omega; rw [e,mul_zero.nat] at ht; omega
     obtain ⟨x,y⟩ := galg.flat_range m m t ht p
     unfold l2.block; exact sum (t/m) x (t%m) y
-  apply l2.energy.of_finite P (fun a => l2.block m i j (F a)) (l2.block m i j A) (m*m) h (B^2)
+  apply l2.energy.of_finite P (fun a => l2.block m i j (F a)) (l2.block m i j A) (m*m) h (B²)
   intro k u hu; exact l2.block_size.partial m i j k (fun a => F (u a)) B (mass k u hu)

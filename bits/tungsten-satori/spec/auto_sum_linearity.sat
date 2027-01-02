@@ -4,7 +4,7 @@ import arith
 
 + nat_scale_larger (f g : ℕ → ℕ) (c : ℕ) (n : ℕ) (m : ℕ) (h : ∀ i < m, f i = c * g i) (hn : n ≤ m) : (∑ i < n, f i) = c * (∑ i < n, g i) := by auto
 
-+ nat_scale_algebra (f g : ℕ → ℕ) (c : ℕ) (n : ℕ) (h : ∀ i < n, f i = g i) : (∑ i < n, c * (f i + f i)) = (2 * c) * (∑ i < n, g i) := by auto
++ nat_scale_algebra (f g : ℕ → ℕ) (c : ℕ) (n : ℕ) (h : ∀ i < n, f i = g i) : (∑ i < n, c * (f i + f i)) = (2c) * (∑ i < n, g i) := by auto
 
 + nat_scale_reverse (f g : ℕ → ℕ) (c : ℕ) (n : ℕ) (h : ∀ i < n, f i = c * g i) : c * (∑ i < n, g i) = (∑ i < n, f i) := by auto
 
@@ -22,7 +22,7 @@ import arith
 
 + int_scale_larger (f g : ℕ → ℤ) (c : ℤ) (n : ℕ) (m : ℕ) (h : ∀ i < m, f i = c * g i) (hn : n ≤ m) : (∑ i < n, f i) = c * (∑ i < n, g i) := by auto
 
-+ int_scale_algebra (f g : ℕ → ℤ) (c : ℤ) (n : ℕ) (h : ∀ i < n, f i = g i) : (∑ i < n, c * (f i + f i)) = (2 * c) * (∑ i < n, g i) := by auto
++ int_scale_algebra (f g : ℕ → ℤ) (c : ℤ) (n : ℕ) (h : ∀ i < n, f i = g i) : (∑ i < n, c * (f i + f i)) = (2c) * (∑ i < n, g i) := by auto
 
 + int_scale_reverse (f g : ℕ → ℤ) (c : ℤ) (n : ℕ) (h : ∀ i < n, f i = c * g i) : c * (∑ i < n, g i) = (∑ i < n, f i) := by auto
 
@@ -40,7 +40,7 @@ import arith
 
 + rat_scale_larger (f g : ℕ → ℚ) (c : ℚ) (n : ℕ) (m : ℕ) (h : ∀ i < m, f i = c * g i) (hn : n ≤ m) : (∑ i < n, f i) = c * (∑ i < n, g i) := by auto
 
-+ rat_scale_algebra (f g : ℕ → ℚ) (c : ℚ) (n : ℕ) (h : ∀ i < n, f i = g i) : (∑ i < n, c * (f i + f i)) = (2 * c) * (∑ i < n, g i) := by auto
++ rat_scale_algebra (f g : ℕ → ℚ) (c : ℚ) (n : ℕ) (h : ∀ i < n, f i = g i) : (∑ i < n, c * (f i + f i)) = (2c) * (∑ i < n, g i) := by auto
 
 + rat_scale_reverse (f g : ℕ → ℚ) (c : ℚ) (n : ℕ) (h : ∀ i < n, f i = c * g i) : c * (∑ i < n, g i) = (∑ i < n, f i) := by auto
 
@@ -58,7 +58,7 @@ import arith
 
 + real_scale_larger (f g : ℕ → ℝ) (c : ℝ) (n : ℕ) (m : ℕ) (h : ∀ i < m, f i = c * g i) (hn : n ≤ m) : (∑ i < n, f i) = c * (∑ i < n, g i) := by auto
 
-+ real_scale_algebra (f g : ℕ → ℝ) (c : ℝ) (n : ℕ) (h : ∀ i < n, f i = g i) : (∑ i < n, c * (f i + f i)) = (2 * c) * (∑ i < n, g i) := by auto
++ real_scale_algebra (f g : ℕ → ℝ) (c : ℝ) (n : ℕ) (h : ∀ i < n, f i = g i) : (∑ i < n, c * (f i + f i)) = (2c) * (∑ i < n, g i) := by auto
 
 + real_scale_reverse (f g : ℕ → ℝ) (c : ℝ) (n : ℕ) (h : ∀ i < n, f i = c * g i) : c * (∑ i < n, g i) = (∑ i < n, f i) := by auto
 

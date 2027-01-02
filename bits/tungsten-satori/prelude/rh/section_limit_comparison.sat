@@ -8,8 +8,8 @@ import rh.section_test_coordinates
 + jz.dual (F : (ℕ → Prop) → Prop) (h : jz.tail F) (p : ℕ) (hp : 2≤p)
     (x y z : ℕ → ℝ) (a b d e : ℝ) (u : 0<e)
     (f : jz.tends F p x a) (g : jz.tends F p y b)
-    (l : F (fun k => z k≤(jz.scale p k)^2*(d+e)))
-    (N : ℕ) (v : ∀ k, N≤k → x k-z k≤y k) : a-d≤b+3*e
+    (l : F (fun k => z k≤(jz.scale p k)²*(d+e)))
+    (N : ℕ) (v : ∀ k, N≤k → x k-z k≤y k) : a-d≤b+3e
   have t := tx.both F h.1 _ _ (h.2 N) (tx.both F h.1 _ _ l (tx.both F h.1 _ _ (f e u) (g e u)))
   obtain ⟨k,o,m,q,r⟩ := h.1.2.2.2 _ t
   apply cz.cancel _ _ _ (jz.positive p hp k)
@@ -25,22 +25,22 @@ import rh.section_test_coordinates
 
 + jz.identity (F : (ℕ → Prop) → Prop) (h : jz.tail F) (p : ℕ) (hp : 2≤p)
     (x : ℕ → ℝ) (a b c : ℝ) (f : jz.tends F p x a) (N : ℕ)
-    (v : ∀ k, N≤k → c^2*x k=(jz.scale p k)^2*b) : c^2*a=b
-  have t : ∀ e : ℝ, 0<e → c^2*(a-e)≤b ∧ b≤c^2*(a+e)
+    (v : ∀ k, N≤k → c²*x k=(jz.scale p k)²b) : c²*a=b
+  have t : ∀ e : ℝ, 0<e → c²*(a-e)≤b ∧ b≤c²*(a+e)
     intro e u
     obtain ⟨k,l,q,r⟩ := h.1.2.2.2 _ (tx.both F h.1 _ _ (h.2 N) (f e u))
-    have d : 0≤c^2 := by nlinarith
+    have d : 0≤c² := by nlinarith
     constructor
     · apply cz.cancel _ _ _ (jz.positive p hp k)
       nlinarith [v k l]
     apply cz.cancel _ _ _ (jz.positive p hp k)
     nlinarith [v k l]
-  have d : 0<c^2+1 := by nlinarith
-  by_cases l : c^2*a≤b
+  have d : 0<c²+1 := by nlinarith
+  by_cases l : c²*a≤b
   · by_contra bad
-    have w : 0<b-c^2*a := by linarith
-    have e := t ((b-c^2*a)/(c^2+1)) (div_pos.real _ _ (by linarith) d)
-    linarith [bz.rescale (c^2+1) (b-c^2*a) d,e.2,div_pos.real _ _ w d]
-  have w : 0<c^2*a-b := by linarith
+    have w : 0<b-c²*a := by linarith
+    have e := t ((b-c²*a)/(c²+1)) (div_pos.real _ _ (by linarith) d)
+    linarith [bz.rescale (c²+1) (b-c²*a) d,e.2,div_pos.real _ _ w d]
+  have w : 0<c²*a-b := by linarith
   have e := t _ (div_pos.real _ _ w d)
-  linarith [bz.rescale (c^2+1) (c^2*a-b) d,e.1,div_pos.real _ _ w d]
+  linarith [bz.rescale (c²+1) (c²*a-b) d,e.1,div_pos.real _ _ w d]

@@ -24,7 +24,7 @@ import cm.ambient_bessel_matrices
   rw [cmat.radius.unitary Q.m _ c,g.action S u,g.rank]
 + bframe.ambient.decay (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2k+2))
     (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y)
     (S : ℕ → ℕ → ℂ) (u : bframe.member d k N S) :
     complex.abs (K (cmat.mul n S Y))*((Q.both (chsp.trunc n)).size S)^(8*Q.N+1)≤
@@ -43,7 +43,7 @@ import cm.ambient_bessel_matrices
   exact dsnear.coefficient.translated n Q.m Q.sign Q.w Q.gap Q.psi coeff dim signs _ _ _ r z e Q.N pos (bframe.model.gap n d k a N p l K Q h)
 + bframe.ambient.power_bound (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2k+2))
     (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y) :
     Q.power_bound (bframe.member d k N) (chsp.trunc n) (fun S => K (cmat.mul n S Y))
   set M := (2*sqrt (n : ℝ))^(18*Q.N)*(cmat.radius n (bframe.matrix n W Y)+sqrt (Q.m : ℝ))^(8*Q.N+1) with e

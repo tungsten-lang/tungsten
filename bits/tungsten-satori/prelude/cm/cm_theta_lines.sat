@@ -183,7 +183,7 @@ import analysis.taylor_series
     have C00 : 0 ≤ C0 := by linarith
     rw [hb]; have p := mul_nonneg.real _ _ X0 C00; exact mul_nonneg.real _ _ hc p
   have weight : ∀ s : ℕ, ∀ j < gaussian.box_cut Fr.dim (s+1) - gaussian.box_cut Fr.dim s,
-      cthl.weight X A Fn f gam c (gaussian.box_cut Fr.dim s + j) ≤ (M * exp (b + b*b/a)) * (1+(s : ℝ))^0 * exp (-(a/2)*(s : ℝ)*(s : ℝ))
+      cthl.weight X A Fn f gam c (gaussian.box_cut Fr.dim s + j) ≤ (M * exp (b + b*b/a)) * (1+(s : ℝ))⁰ * exp (-(a/2)*(s : ℝ)*(s : ℝ))
     intro s j hj
     have s0 := cast_nonneg.real s
     have inside := ch.shells.inside s j hj

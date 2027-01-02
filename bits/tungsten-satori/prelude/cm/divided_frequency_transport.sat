@@ -25,9 +25,9 @@ import cm.divided_input_approximation
 
 -- The residue of a dot product of integral vectors, in the orientation used by square_point_entry.
 + cpadic_place.square_dot_residue (p n : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (A X : Vec n) (a b : ℕ → ℕ)
-    (int : ∀ l<n, w (X l)≤1) (nearA : ∀ l<n, w (complex.sub (A l) (cmat.nat_entry (a l)))≤(1/(p : ℝ))^2)
-    (nearX : ∀ l<n, w (complex.sub (X l) (cmat.nat_entry (b l)))≤(1/(p : ℝ))^2) :
-    let t := ∑ l<n, b l*a l in w (complex.sub (cmat.nat_entry (t%(p*p))) (csum n (fun l => complex.mul (A l) (X l))))≤(1/(p : ℝ))^2
+    (int : ∀ l<n, w (X l)≤1) (nearA : ∀ l<n, w (complex.sub (A l) (cmat.nat_entry (a l)))≤(1/(p : ℝ))²)
+    (nearX : ∀ l<n, w (complex.sub (X l) (cmat.nat_entry (b l)))≤(1/(p : ℝ))²) :
+    let t := ∑ l<n, b l*a l in w (complex.sub (cmat.nat_entry (t%(p*p))) (csum n (fun l => complex.mul (A l) (X l))))≤(1/(p : ℝ))²
   set q := (1/(p : ℝ))^2 with hq; set t := ∑ l<n, b l*a l with ht; set v := csum n (fun l => complex.mul (A l) (X l)) with hv
   have nonneg : 0≤q := by rw [hq]; nlinarith
   have cast : cmat.nat_entry t=csum n (fun l => complex.mul (cmat.nat_entry (a l)) (cmat.nat_entry (b l)))
@@ -51,7 +51,7 @@ import cm.divided_input_approximation
     (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG)
     (G X Y : ℕ → ℕ → ℕ → ℂ) (A : ℕ → ℕ → ℕ → ℕ) :
     let n := B.large+B.small in let r := B.columns in let E := cm_field d N in
-    (∀ k<V.count, ∀ i<n, ∀ l<n, E (G k i l) ∧ V.place k (G k i l)≤1 ∧ V.place k (complex.sub (G k i l) (cmat.nat_entry (A k i l)))≤(1/(V.prime k : ℝ))^2) →
+    (∀ k<V.count, ∀ i<n, ∀ l<n, E (G k i l) ∧ V.place k (G k i l)≤1 ∧ V.place k (complex.sub (G k i l) (cmat.nat_entry (A k i l)))≤(1/(V.prime k : ℝ))²) →
     (∀ k<V.count, ∀ i<n, ∀ j<r, E (X k i j) ∧ V.place k (X k i j)≤1) →
     (∀ k<V.count, ∀ i<n, ∀ j<r, Y k i j=cmat.mul n (G k) (X k) i j) →
     (∀ k<V.count, ∀ i<n, ∀ j<r, E (Y k i j) ∧ V.place k (Y k i j)≤1) ∧ V.square_point n r Y=V.refined_left B A (V.square_point n r X)
@@ -91,7 +91,7 @@ import cm.divided_input_approximation
     (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (ep : cm_field d N (complex.conj piG))
     (entries : ∀ k<V.count, ∀ u<e, ∀ l<B.large, cm_field d N (s (V.place k) u l)) (integer : ∀ k<V.count, ∀ u<e, ∀ l<B.large, V.place k (s (V.place k) u l)≤1) :
     let n := B.large+B.small in let A := V.gamma_digits B e piG s in let G := fun k => (B.lattice e piG s).gamma (V.place k) in
-    ∀ k<V.count, ∀ i<n, ∀ l<n, cm_field d N (G k i l) ∧ V.place k (G k i l)≤1 ∧ V.place k (complex.sub (G k i l) (cmat.nat_entry (A k i l)))≤(1/(V.prime k : ℝ))^2
+    ∀ k<V.count, ∀ i<n, ∀ l<n, cm_field d N (G k i l) ∧ V.place k (G k i l)≤1 ∧ V.place k (complex.sub (G k i l) (cmat.nat_entry (A k i l)))≤(1/(V.prime k : ℝ))²
   set n := B.large+B.small with hn; set G := fun k => (B.lattice e piG s).gamma (V.place k) with hG; set A := V.gamma_digits B e piG s with hA
   have field := cm_field.subfield d N dp d4 np nd
   have mem : ∀ k<V.count, ∀ i<n, ∀ l<n, cm_field d N (G k i l) := by intro k kk; rw [hG,hn]; exact DividedBlock.chosen_gamma_mem B _ field e piG ep s (V.place k) (split.chosen k kk) (entries k kk)
@@ -130,7 +130,7 @@ import cm.divided_input_approximation
   have matrix := SplitPrincipalPlaces.conjugate_divided_source V B d N e piG s g U; simp only [←hn,←hr,←hL,←hZ,←hM,←hX,←hY] at matrix
   have law := SplitPrincipalPlaces.refined_left_residue V B d N piG dp d4 np nd split (fun k i l => G k l i) X Y (fun k i l => A k l i)
   simp only [←hn,←hr,←hE] at law
-  have gamma : ∀ k<V.count, ∀ i<n, ∀ l<n, E (G k l i) ∧ V.place k (G k l i)≤1 ∧ V.place k (complex.sub (G k l i) (cmat.nat_entry (A k l i)))≤(1/(V.prime k : ℝ))^2
+  have gamma : ∀ k<V.count, ∀ i<n, ∀ l<n, E (G k l i) ∧ V.place k (G k l i)≤1 ∧ V.place k (complex.sub (G k l i) (cmat.nat_entry (A k l i)))≤(1/(V.prime k : ℝ))²
     intro k kk i ii l ll; rw [hG]; exact coeff k kk l ll i ii
   have out := law gamma input (by intro k kk i ii j jj; rw [hG]; exact matrix k i ii j)
   constructor
@@ -172,7 +172,7 @@ import cm.divided_input_approximation
 
 + SplitPrincipalPlaces.square_box_digits (V : SplitPrincipalPlaces) (n r N0 d t h : ℕ) (piG : ℂ) (par : cm_params N0 d) (X : (ℂ → ℝ) → Mat n r) :
     let N := cm_N1 N0 t in let E := cm_field d N in let x := cm_adelic.flatten r X in V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) →
-    (∀ i<n*r, cm_finite_phase.represented E (fun w => x w i)) → (V.pair_box d N (n*r) h x ↔ ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (X (V.place k) i j)≤1 ∧ V.place k (complex.sub (V.conjugate_matrix d N X k i j) (cmat.nat_entry (V.square_digit n r h k i j)))≤(1/(V.prime k : ℝ))^2)
+    (∀ i<n*r, cm_finite_phase.represented E (fun w => x w i)) → (V.pair_box d N (n*r) h x ↔ ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (X (V.place k) i j)≤1 ∧ V.place k (complex.sub (V.conjugate_matrix d N X k i j) (cmat.nat_entry (V.square_digit n r h k i j)))≤(1/(V.prime k : ℝ))²)
   set B := DividedBlock.mk n 0 r (fun i => i) (fun i => i) with hB
   have rows : B.large+B.small=n := by rw [hB]; simp
   have col : B.columns=r := by rw [hB]; rfl

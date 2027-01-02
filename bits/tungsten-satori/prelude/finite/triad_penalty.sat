@@ -7,17 +7,17 @@ import finite.joint_penalty
     (a : ℝ) (e : a*a = 1)
     (cut : fjn.cut d c (fbi.map k U) (fbi.map k V) a (fvc.avg d (fbi.map k U) (fbi.map k V) a))
     (b : fvc.width d m (fbi.map k U) (fbi.map k V) a) (B L Z : ℝ)
-    (pc : 0 < (c:ℝ)) (pb : 0 < B) (pl : 0 ≤ L) (eq : (B+(c:ℝ))*(Z-2*B) ≤ B*L^2)
+    (pc : 0 < (c:ℝ)) (pb : 0 < B) (pl : 0 ≤ L) (eq : (B+(c:ℝ))*(Z-2B) ≤ B*L²)
     (room : L+2*((c+m:ℕ):ℝ)+2 ≤ (d:ℝ)) (cap : smq.tr d P ≤ (c:ℝ)+2) :
-    Z ≤ B*smq.inner d P Q+(fjn.trace k d U V X)^2
+    Z ≤ B*smq.inner d P Q+(fjn.trace k d U V X)²
   let S := fvc.avg d (fbi.map k U) (fbi.map k V) a
   have o : fvc.onto d S := by rw [S_def]; exact fjn.signed k d U V a
   obtain ⟨R,r,u,v⟩ := fjn.proj d S o
   rw [←S_def] at cut
   have t := fjn.width d c m _ _ a S S_def o cut b R r u
   have y := fjp.dimension k d U V P Q p q h a e S S_def R r u v l X g
-  have z : (a*fjn.trace k d U V X)^2 = (fjn.trace k d U V X)^2
-    linear_combination ((fjn.trace k d U V X)^2)*e
+  have z : (a*fjn.trace k d U V X)² = (fjn.trace k d U V X)²
+    linear_combination ((fjn.trace k d U V X)²)*e
   rw [←z]
   apply fjr.weight _ (2*smq.tr d R-(d:ℝ)+2-a*fjn.trace k d U V X) (c:ℝ) B L _ 2 Z pc pb pl eq
   · linarith
@@ -31,17 +31,17 @@ import finite.joint_penalty
     (a : ℝ) (e : a*a = 1)
     (cut : fjn.cut d c (fbi.map k U) (fbi.map k V) a (fvc.avg d (fbi.map k U) (fbi.map k V) a))
     (b : fvc.width d m (fbi.map k U) (fbi.map k V) a) (B L Z : ℝ)
-    (pc : 0 < (c:ℝ)) (pb : 0 < B) (pl : 0 ≤ L) (eq : (B+(c:ℝ))*(Z-3*B) ≤ B*L^2)
+    (pc : 0 < (c:ℝ)) (pb : 0 < B) (pl : 0 ≤ L) (eq : (B+(c:ℝ))*(Z-3B) ≤ B*L²)
     (room : L+2*((c+m:ℕ):ℝ)+3 ≤ (d:ℝ)) (cap : smq.tr d P ≤ (c:ℝ)+3) :
-    Z ≤ B*smq.inner d P Q+(fjn.trace k d U V X)^2
+    Z ≤ B*smq.inner d P Q+(fjn.trace k d U V X)²
   let S := fvc.avg d (fbi.map k U) (fbi.map k V) a
   have o : fvc.onto d S := by rw [S_def]; exact fjn.signed k d U V a
   obtain ⟨R,r,u,v⟩ := fjn.proj d S o
   rw [←S_def] at cut
   have t := fjn.width d c m _ _ a S S_def o cut b R r u
   have y := fjr.dimension k d U V P Q p q h a e S S_def R r u v l X g
-  have z : (a*fjn.trace k d U V X)^2 = (fjn.trace k d U V X)^2
-    linear_combination ((fjn.trace k d U V X)^2)*e
+  have z : (a*fjn.trace k d U V X)² = (fjn.trace k d U V X)²
+    linear_combination ((fjn.trace k d U V X)²)*e
   rw [←z]
   apply fjr.weight _ (2*smq.tr d R-(d:ℝ)+3-a*fjn.trace k d U V X) (c:ℝ) B L _ 3 Z pc pb pl eq
   · linarith

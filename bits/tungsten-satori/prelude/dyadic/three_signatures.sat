@@ -12,7 +12,7 @@ import cut_quartet_sums
   exact q ((e b hb).mpr ((e a ha).mp p))
 
 + dmix.perimeter (V : ℕ → Prop) (h : dmix.proper 1 V) (u : ℝ) :
-    dmix.delta V u 0 1+dmix.delta V u 0 2+dmix.delta V u 1 2 = 2*u
+    dmix.delta V u 0 1+dmix.delta V u 0 2+dmix.delta V u 1 2 = 2u
   have e := dmix.color V h; unfold dmix.delta
   by_cases a : V 0 <;> by_cases b : V 1 <;> by_cases c : V 2 <;> simp [a,b,c] at e ⊢ <;> ring
 

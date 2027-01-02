@@ -14,22 +14,22 @@ import rh.parabolic_choose_mean
     (v : 0<V.size) (hq : 0<q) (eq : W=bx.sample V q) (pa : 0<a)
     (near : nf.nearest H J (Z.point V b) (L.value V b))
     (sign : ix.centered D Z K A O H J V (Z.point V b) (L.value V b))
-    (M η : ℝ) (hm : 0≤M) (mass : M^2=rd.mass (p*n)+rd.mass n) (he : 0≤η)
+    (M η : ℝ) (hm : 0≤M) (mass : M²=rd.mass (p*n)+rd.mass n) (he : 0≤η)
     (T : GaussInt → γ) (P : ℕ → α) (lift : hn.lifts H J T P)
     (tr : hn.trace D B X H J T (hn.extend D M (hn.ray D Z H J T W p q n a M η)) (bx.fee (p:ℝ) a))
     (obs : hn.observes H J A O T (H.join (L.value V b) (J (bx.f Z W q))) (L.value (bx.bottom W) c) (rd.mass (p*n)) (rd.mass n) e)
-    (m : ℕ) (t E : ℝ) (pm : 0<m) (pt : 0<t) (node : (t*M)^2+2*a^2*η≤2*a*E)
+    (m : ℕ) (t E : ℝ) (pm : 0<m) (pt : 0<t) (node : (t*M)²+2a²*η≤2a*E)
     (nn : 0≤pl.allowance p q a η M)
-    (cost : hn.budget p m t E (pl.allowance p q a η M) (pl.radius p q a) (bx.fee (p:ℝ) a) (bx.fee (p:ℝ) a+a*e^2)) :
+    (cost : hn.budget p m t E (pl.allowance p q a η M) (pl.radius p q a) (bx.fee (p:ℝ) a) (bx.fee (p:ℝ) a+ae²)) :
     ix.pencil D Z K A O H J L V W p q n a e c b
   have d := fr.1.2.1;have i := fr.1.2.2.2.1
   obtain ⟨S,sup⟩ := hn.score D B X H J T _ _ tr d i j P lift bundle (hn.exists D Z H J T W p q n a M η pa)
   have ctl := hn.total D B X H J T _ _ tr d i j P lift S sup
-  have short : ∀ u, (H.len (T u))^2≤M^2 := by intro u;rw [mass];exact (obs.1 u).1
+  have short : ∀ u, (H.len (T u))²≤M² := by intro u;rw [mass];exact (obs.1 u).1
   obtain ⟨r,g,grad,meet⟩ := hn.choose D Z B X H J T P W p q n a M η pa d i h j sc bundle lift short S sup ctl m t E e pm pt node nn cost
   obtain ⟨G,cmp,f,bounds⟩ := hn.reduce D B X K R Y F A p bundle fib red i d m r (fun l => P (r l-1)) t g pm pt grad S
   have centre := hn.centre D Z p K A O H J fr h j sc V q v hq W eq _ _ near sign
   have mean := hn.read D K A O H J G m t (fun l => P (r l-1)) pm pt d fr.2.2.1.1 fr.2.2.1.2.2.1 h j f bounds T (fun l => gi.nat (r l-1)) (by intro l hl;exact lift _) _ _ _ _ _ _ centre obs
-  refine ⟨hn.lift X S (hn.mean B m t g),G,η,M,bx.fee (p:ℝ) a+a*e^2,he,hm,by linarith,?_,?_,meet,cmp,f,mean⟩
+  refine ⟨hn.lift X S (hn.mean B m t g),G,η,M,bx.fee (p:ℝ) a+a*e²,he,hm,by linarith,?_,?_,meet,cmp,f,mean⟩
   · exact hn.regular D Z X M _ S _ hm d fr.1.1 sup
   exact hn.absorbs D Z H J T W p q n a M η X S _ d sup

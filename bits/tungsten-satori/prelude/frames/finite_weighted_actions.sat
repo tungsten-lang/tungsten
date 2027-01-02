@@ -51,7 +51,7 @@ import cm.finite_oscillator_functional
   exact cwct.blocks.ok d _ (b*a) (c*b) (ctf.field_ok_of_params N0 d s par) _ _ (chwp.pt_ok N0 d s b a par g h go ho) (chwp.pt_ok N0 d s c b par h k ho ko)
 
 + cwct.columns.times_rows (a b : ℕ) (ap : 0<a) (g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) :
-    cmat.eq_on (b*a) (frame_ring.prod (b*a) (cwct.columns a (ccpa.ginv g)) (cwct.rows a (ccpa.ginv h)) w) (chwp.pt a g h w)
+    cmat.eq_on (ba) (frame_ring.prod (ba) (cwct.columns a (ccpa.ginv g)) (cwct.rows a (ccpa.ginv h)) w) (chwp.pt a g h w)
   have r : cwct.rows a (ccpa.ginv h)=chwp.pt a (fun _ => cmat.id) h := cwct.rows.action a (ccpa.ginv h)
   have m := chwp.pt_mul b a ap (fun _ => cmat.id) g h (fun _ => cmat.id)
   have e := chwp.pt_congr b a (fun w => cmat.mul a cmat.id (g w)) g (fun w => cmat.mul b (h w) cmat.id) h (by intro v i hi j hj; exact cmat.mul_id_left a _ i j hi) (by intro v i hi j hj; exact cmat.mul_id_right b _ i j hj) w
@@ -59,8 +59,8 @@ import cm.finite_oscillator_functional
   rw [←m] at e; exact e
 
 + chwp.arrows.start (a b c : ℕ) (ap : 0<a) (g h : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) :
-    cmat.eq_on (b*a+c*b)
-      (frame_ring.prod (b*a+c*b) (cwct.source a b (ccpa.ginv g)) (cwct.middle a b (ccpa.ginv h)) w)
+    cmat.eq_on (ba+c*b)
+      (frame_ring.prod (ba+c*b) (cwct.source a b (ccpa.ginv g)) (cwct.middle a b (ccpa.ginv h)) w)
       (chwp.arrows a b g h (fun _ => cmat.id) w)
   unfold cwct.source cwct.middle chwp.arrows
   apply cwct.blocks.product (b*a) (c*b)
@@ -68,7 +68,7 @@ import cm.finite_oscillator_functional
   · rw [cwct.columns.action]; intro i hi j hj; exact cmat.mul_id_left (c*b) _ i j hi
 
 + chwp.arrows.finish (a b c : ℕ) (bp : 0<b) (g h k : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) :
-    cmat.eq_on (b*a+c*b)
+    cmat.eq_on (ba+c*b)
       (frame_ring.prod (b*a+c*b) (chwp.arrows a b g h (fun _ => cmat.id)) (cwct.target a b (ccpa.ginv k)) w)
       (chwp.arrows a b g h k w)
   unfold chwp.arrows cwct.target

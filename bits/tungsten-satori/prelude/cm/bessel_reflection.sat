@@ -13,7 +13,7 @@ import cm.bessel_extended_basis
     rw [r,e]; ring
   rw [if_neg h]; exact complex.one_ne_zero
 
-+ bframe.form.column (k : ℕ) (N : ℂ) (i j : ℕ) (hi : i<2*k+2) (hj : j<2*k+2) :
++ bframe.form.column (k : ℕ) (N : ℂ) (i j : ℕ) (hi : i<2k+2) (hj : j<2k+2) :
     bframe.form k N i j=if i=bframe.reverse k j then bframe.factor k N j else complex.zero
   rw [bframe.form.row k N i j hi hj]
   obtain ⟨u,e,t⟩ := bframe.reverse.spec k i hi
@@ -27,11 +27,11 @@ import cm.bessel_extended_basis
     intro d; apply a; rw [d,(bframe.reverse.spec k j hj).2.1]
   rw [if_neg a,if_neg b]
 
-+ bframe.form.right (k : ℕ) (N : ℂ) (V : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j<2*k+2) :
-    cmat.mul (2*k+2) V (bframe.form k N) i j=
++ bframe.form.right (k : ℕ) (N : ℂ) (V : ℕ → ℕ → ℂ) (i j : ℕ) (hj : j<2k+2) :
+    cmat.mul (2k+2) V (bframe.form k N) i j=
     complex.mul (V i (bframe.reverse k j)) (bframe.factor k N j)
   have h := (bframe.reverse.spec k j hj).1
-  have e := csum.single (2*k+2) (bframe.reverse k j) (fun r => complex.mul (V i r) (bframe.factor k N j)) h
+  have e := csum.single (2k+2) (bframe.reverse k j) (fun r => complex.mul (V i r) (bframe.factor k N j)) h
   unfold cmat.mul; rw [←e]; apply csum.congr
   intro r hr; rw [bframe.form.column k N r j hr hj]
   by_cases p : r=bframe.reverse k j
@@ -39,10 +39,10 @@ import cm.bessel_extended_basis
   rw [if_neg p,if_neg p]; ring
 
 -> bframe.adjoint (k : ℕ) (N : ℂ) (A B : ℕ → ℕ → ℂ) : Prop :=
-  cmat.eq_on (2*k+2) (cmat.mul (2*k+2) (bframe.form k N) A) (cmat.mul (2*k+2) (cmat.adj B) (bframe.form k N))
+  cmat.eq_on (2k+2) (cmat.mul (2k+2) (bframe.form k N) A) (cmat.mul (2k+2) (cmat.adj B) (bframe.form k N))
 
 + bframe.adjoint.entry (k : ℕ) (N : ℂ) (A B : ℕ → ℕ → ℂ) (h : bframe.adjoint k N A B)
-    (i j : ℕ) (hi : i<2*k+2) (hj : j<2*k+2) :
+    (i j : ℕ) (hi : i<2k+2) (hj : j<2k+2) :
     complex.mul (bframe.factor k N i) (A i j)=
       complex.mul (complex.conj (B (bframe.reverse k j) (bframe.reverse k i))) (bframe.factor k N j)
   obtain ⟨u,e,t⟩ := bframe.reverse.spec k i hi
@@ -56,7 +56,7 @@ import cm.bessel_extended_basis
 
 + bframe.adjoint.product (k : ℕ) (N : ℂ) (D A B : ℕ → ℕ → ℂ) (nz : N≠complex.zero)
     (d : bframe.adjoint k N D D) (h : bframe.adjoint k N A B)
-    (i j : ℕ) (hi : i<2*k+2) (hj : j<2*k+2) :
+    (i j : ℕ) (hi : i<2k+2) (hj : j<2k+2) :
     complex.mul (D j i) (A i j)=
       complex.conj (complex.mul (D (bframe.reverse k i) (bframe.reverse k j)) (B (bframe.reverse k j) (bframe.reverse k i)))
   have e := bframe.adjoint.entry k N _ _ d j i hj hi

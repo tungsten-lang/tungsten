@@ -7,12 +7,12 @@ import analysis.classical_landau_osc
 + word_box.card (d n : ℕ) (v : ℕ → ℕ → ℝ) (L : ℝ) (pos : 0≤L)
     (bound : ∀ a<n, ∀ i<d, |v a i|≤L)
     (apart : ∀ a<n, ∀ b<n, a≠b → ¬(∀ i<d, |v a i-v b i|<1)) :
-    (n : ℝ)≤(2*L+1)^d
-  set Q := nat_floor (2*L)+1 with hQ
+    (n : ℝ)≤(2L+1)^d
+  set Q := nat_floor (2L)+1 with hQ
   have qp : 1≤Q := by rw [hQ]; omega
-  have lo : 2*L<(Q : ℝ) := by rw [hQ]; exact (nat_floor.spec (2*L) (by linarith)).2
-  have up : (Q : ℝ)≤2*L+1
-    rw [hQ,cast_succ.real]; linarith [(nat_floor.spec (2*L) (by linarith)).1]
+  have lo : 2L<(Q : ℝ) := by rw [hQ]; exact (nat_floor.spec (2L) (by linarith)).2
+  have up : (Q : ℝ)≤2L+1
+    rw [hQ,cast_succ.real]; linarith [(nat_floor.spec (2L) (by linarith)).1]
   set z := fun a i => nat_floor (v a i+L) with hz
   have cell : ∀ a<n, ∀ i<d, (z a i : ℝ)≤v a i+L ∧ v a i+L<(z a i : ℝ)+1
     intro a ha i hi
@@ -32,7 +32,7 @@ import analysis.classical_landau_osc
     rw [abs_lt.real]; constructor <;> linarith [ra.1,ra.2,rb.1,rb.2]
   have le := (cast_le.real _ _).mpr size
   rw [cast_pow.real] at le
-  exact le_trans.real _ _ _ le (pow_le_pow_left.real (Q : ℝ) (2*L+1) d (by linarith) up)
+  exact le_trans.real _ _ _ le (pow_le_pow_left.real (Q : ℝ) (2L+1) d (by linarith) up)
 
 + word_box.rate (x y C : ℝ) (hy : 0<y) (bound : ∀ t : ℕ, x^t≤C*y^t) : x≤y
   by_contra no

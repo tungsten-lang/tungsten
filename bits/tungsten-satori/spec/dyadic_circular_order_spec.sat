@@ -3,7 +3,7 @@ import dyadic.circular_order
 -- On the four-cycle the opposite rim pair costs at most the two
 -- crossing diagonals on the face. The alternating cut reverses
 -- this comparison globally if the payment is removed.
--> dcst.a (i : ℕ) : ℕ → Prop := dj.ends (2*i) (2*i+1)
+-> dcst.a (i : ℕ) : ℕ → Prop := dj.ends (2i) (2i+1)
 -> dcst.b (i : ℕ) : ℕ → Prop := dj.ends i (i+2)
 -> dcst.one (i : ℕ) : ℕ := 1
 

@@ -9,7 +9,7 @@ import arith
 + bis.bracket (P : ℕ → Prop) (n : ℕ) : ∀ l, P l → ¬P (l+2^n) →
     P (bis.last P n l) ∧ ¬P (bis.last P n l+1)
   induction n with l a b n ih l a b
-  · have e : (2:ℕ)^0 = 1 := by decide
+  · have e : (2:ℕ)⁰ = 1 := by decide
     rw [e] at b; exact ⟨a,b⟩
   · rw [succ_eq_add_one.nat] at b
     have e : l+2^(n+1) = l+2^n+2^n := by rw [pow_succ_left.nat]; omega

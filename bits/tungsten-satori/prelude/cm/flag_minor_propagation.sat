@@ -2,7 +2,7 @@
 -- remaining coordinate a common flag vector propagates the zero.
 import cm.flag_pairing
 
-+ cuwa.flag_span.radical (n b k d : ℕ) (len : n=b+(2*k+1)) (early : d≤k)
++ cuwa.flag_span.radical (n b k d : ℕ) (len : n=b+(2k+1)) (early : d≤k)
     (H : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (y : ℕ → ℂ) (supp : cuwa.flag_span n b d y) :
     ∀ i, b≤i → i≤b+k → cmat.apply n H y i=complex.zero
   intro i lo up
@@ -10,7 +10,7 @@ import cm.flag_pairing
   apply supp _ (by omega)
   intro h; have l := h.2; omega
 
-+ cuwa.common_flag.propagate (n b k d : ℕ) (len : n=b+(2*k+1))
++ cuwa.common_flag.propagate (n b k d : ℕ) (len : n=b+(2k+1))
     (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (u : cmat.is_unitary n H A)
     (y : ℕ → ℂ) (supp : cuwa.flag_span n b d y)
     (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
@@ -27,7 +27,7 @@ import cm.flag_pairing
   rw [←unitary.preserves_pairing n H A v y u] at ortho
   exact cuwa.flag_column.detect n b (cmat.apply n A v) (cmat.apply n H (cmat.apply n A y)) t (by omega) z unit lead earlier ortho
 
-+ cuwa.frame_product.orthogonal (n b k d : ℕ) (len : n=b+(2*k+1)) (dim : d≤k+1)
++ cuwa.frame_product.orthogonal (n b k d : ℕ) (len : n=b+(2k+1)) (dim : d≤k+1)
     (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (u : cmat.is_unitary n H A)
     (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
     (common : ∀ j, b+d≤j → j≤b+k → cuwa.common_flag n b A z j)

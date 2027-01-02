@@ -7,7 +7,7 @@ import cm.graded_link_basis
     (x y : ℕ → ℂ) : Prop :=
   (∀ i<b+1, E (y i)) ∧ (∀ i<b, x i=cmat.apply b U y i) ∧ x b=complex.mul z (y b)
 
-+ cuwa.common_flag.graph (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.common_flag.graph (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ) (len : n=b+(2k+1))
     (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (hg : cmat.det n H≠complex.zero)
     (iso : fgl.isometry E n H A)
     (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one) (top : cuwa.common_flag n b A z (b+k)) :

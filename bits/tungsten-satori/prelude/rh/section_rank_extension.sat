@@ -9,7 +9,7 @@ import rh.section_rank_completion
 + hz.exact (E : SectionFamily τ η) (m : hz.modular E) (R : τ → ℕ → τ)
     (h : hz.family E R) (x y : τ) (a : hz.approaches E R x y) :
     E.rank y=E.rank x
-  have w : ∀ e : ℝ, 0<e → E.rank y-2*e≤E.rank x ∧ E.rank x-3*e≤E.rank y
+  have w : ∀ e : ℝ, 0<e → E.rank y-2e≤E.rank x ∧ E.rank x-3e≤E.rank y
     intro e p;obtain ⟨t,l,u⟩ := a e p
     obtain ⟨b,d⟩ := hz.approx_rank E m R h x t e l
     constructor <;> linarith [u.1,u.2,hz.lower E m y t,hz.lower E m t y]

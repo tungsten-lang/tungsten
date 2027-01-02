@@ -13,7 +13,7 @@ import simple.pairing_basis
     intro i hi j hj; exact p i (by omega) j (by omega)
   intro h; obtain ⟨A,p⟩ := h
   let a := sqrt ((k:ℝ)+2)
-  have z : a^2 = (k:ℝ)+2 := by rw [a_def,pow_two.real,(sqrt_spec _ (by linarith [cast_nonneg.real k])).2]
+  have z : a² = (k:ℝ)+2 := by rw [a_def,pow_two.real,(sqrt_spec _ (by linarith [cast_nonneg.real k])).2]
   have b : 0 < a
     have t : 0 ≤ a := by rw [a_def]; exact (sqrt_spec _ (by linarith [cast_nonneg.real k])).1
     nlinarith [cast_nonneg.real k]
@@ -32,7 +32,7 @@ import simple.pairing_basis
   rw [spn.sample_iff k (n+d) m l y S D p,fhn.short k n d l y q]
 
 + fhn.basis (k n : ℕ) (l : 5 ≤ k) (y : 2*(n+(k+1)) = k*(k+1))
-    (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2) :
+    (a : ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2) :
     sqf.exists_at k ↔ ∃ A, fqr.prefix k n a A
   constructor
   · intro h; obtain ⟨A,u,v⟩ := (fqr.basis k (n+1) (by omega) (by omega) a p z).mp h
@@ -44,7 +44,7 @@ import simple.pairing_basis
   exact ⟨B,g.2.2.2.2⟩
 
 + spn.sample_one_more (k n m : ℕ) (l : 5 ≤ k) (y : 2*(n+(k+1)) = k*(k+1))
-    (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (a : ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2)
     (S : ℕ → ℕ) (D : ℕ → ℝ) (b : sws.listing m (n+(k+1)) S) :
     spn.sample k (n+(k+1)) m S D ↔ (∃ A, fqr.prefix k n a A) ∧ spn.pattern k m D
   rw [spn.sample_iff k (n+(k+1)) m (by omega) y S D b,fhn.basis k n l y a p z]

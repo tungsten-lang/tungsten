@@ -59,9 +59,9 @@ import nat
 -- The subtracted square is a uniform, explicit remainder for the
 -- interpolation bracket in the diluted spin glass problem.
 + power.even_gap (x y : ℝ) (n : ℕ) :
-    ((n : ℝ)+1)*(y^2)^n*(x-y)^2 ≤
-    x^2*(x^2)^n - 2*((n : ℝ)+1)*x*y*(y^2)^n + (2*(n : ℝ)+1)*y^2*(y^2)^n
-  have h := power.tangent (x^2) (y^2) (sq_nonneg.real x) (sq_nonneg.real y) n
+    ((n : ℝ)+1)*(y²)^n*(x-y)² ≤
+    x^2*(x²)^n - 2*((n : ℝ)+1)*x*y*(y²)^n + (2*(n : ℝ)+1)*y²*(y²)^n
+  have h := power.tangent (x²) (y²) (sq_nonneg.real x) (sq_nonneg.real y) n
   linarith
 
 + cubic.norm (x y z : ℤ) (h : x+y+z = 0) : x*z-y*y = -(x*x+x*y+y*y)
@@ -70,12 +70,12 @@ import nat
   ring
 
 + cubic.lift (x t : ℤ) :
-    (x+t)^3 + (x+t)^2 - 2*(x+t) - 1 =
-    x^3+x^2-2*x-1 + t*(3*x^2+2*x-2) + t^2*(3*x+1+t)
+    (x+t)^3 + (x+t)² - 2*(x+t) - 1 =
+    x^3+x^2-2x-1 + t*(3x²+2x-2) + t²*(3x+1+t)
   ring
 
 + frobenius.mass (e t c d : ℕ) (h : d = t*c*e) :
-    c*(t*e) = d
+    c*(te) = d
   rw [h]
   ring
 
@@ -119,15 +119,15 @@ import nat
 
 -- The first log digit at 13 forces rank two even if higher digits vary.
 + cubic.det13 (x y z : ℤ) :
-    (11+13*x)*(3+13*z) - (12+13*y)^2 =
-    6 + 13*(-9 + 3*x + 11*z - 24*y + 13*x*z - 13*y^2)
+    (11+13x)*(3+13z) - (12+13y)² =
+    6 + 13*(-9 + 3x + 11z - 24y + 13x*z - 13y²)
   ring
 
 -- At 5419 the leading determinant vanishes, but the second digit is 99.
 + cubic.det5419 (x y z : ℤ) :
-    (10141571+5419^2*x)*(5768251+5419^2*z) - (13455739+5419^2*y)^2 =
-    99*5419 + 5419^2*(-4173521 + 5768251*x + 10141571*z - 26911478*y +
-      5419^2*(x*z-y^2))
+    (10141571+5419²*x)*(5768251+5419²*z) - (13455739+5419²*y)² =
+    99*5419 + 5419²*(-4173521 + 5768251x + 10141571z - 26911478y +
+      5419^2*(x*z-y²))
   ring
 
 -- Keep the signed term until after the two sums have been combined.
@@ -149,16 +149,16 @@ import nat
 -- Combine two conditional covariance totals. The correction is the
 -- covariance of their means, with the common denominator cleared.
 + weight.merge (a b x y u v r s : ℚ) :
-    (a+b)*(a*r+b*s) - (a*x+b*u)*(a*y+b*v) =
+    (a+b)*(ar+b*s) - (a*x+bu)*(ay+b*v) =
     (a+b)*(a*(r-x*y)+b*(s-u*v)) + a*b*(x-u)*(y-v)
   ring
 
 -- Nonnegativity of the quantitative lower bound, also at y = 0.
 + power.even_sign (x y : ℝ) (n : ℕ) :
-    0 ≤ x^2*(x^2)^n - 2*((n : ℝ)+1)*x*y*(y^2)^n + (2*(n : ℝ)+1)*y^2*(y^2)^n
+    0 ≤ x²*(x²)^n - 2*((n : ℝ)+1)*x*y*(y²)^n + (2*(n : ℝ)+1)*y²*(y²)^n
   have hn := (cast_le.real 0 n).mpr (by omega)
   rw [cast_zero.real] at hn
-  have a := mul_nonneg.real ((n : ℝ)+1) ((y^2)^n) (by linarith) (pow_nonneg.real (y^2) n (sq_nonneg.real y))
+  have a := mul_nonneg.real ((n : ℝ)+1) ((y²)^n) (by linarith) (pow_nonneg.real (y²) n (sq_nonneg.real y))
   have b := mul_nonneg.real _ _ a (sq_nonneg.real (x-y))
   linarith [power.even_gap x y n]
 

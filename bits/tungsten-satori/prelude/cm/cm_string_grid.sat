@@ -6,15 +6,15 @@ import cm.graded_cayley_radius
 
 + ctp.round.double (p N M : ℕ) (ok : ctp.field_ok p N) (pos : 1≤M) (y : ℕ → ℂ) :
     ∃ z, cuwa.multiple (cm_field p N) M z ∧ ∀ s<euler_totient N,
-      complex.abs (complex.sub (y s) (complex.add (ctp.emb p N s z) (ctp.emb p N s z)))≤((2*M : ℕ) : ℝ)*ctp.round_radius p N
+      complex.abs (complex.sub (y s) (complex.add (ctp.emb p N s z) (ctp.emb p N s z)))≤((2M : ℕ) : ℝ)*ctp.round_radius p N
   have f := cm_field.subfield p N ok.prime ok.d4 ok.N1_pos ok.not_dvd
-  obtain ⟨u,h,b⟩ := ctp.round.natural p N ok y (2*M) (by omega)
+  obtain ⟨u,h,b⟩ := ctp.round.natural p N ok y (2M) (by omega)
   have m : cuwa.multiple (cm_field p N) M (complex.mul (ccm_box.den M) u) := ⟨u,h,by rfl⟩
   refine ⟨complex.mul (ccm_box.den M) u,m,?_⟩
   intro s hs
   have a := ctp.emb_aut p N s ok hs
-  have e : complex.of_real ((2*M : ℕ) : ℝ)=complex.add (ccm_box.den M) (ccm_box.den M)
-    have t : 2*M=M+M := by omega
+  have e : complex.of_real ((2M : ℕ) : ℝ)=complex.add (ccm_box.den M) (ccm_box.den M)
+    have t : 2M=M+M := by omega
     rw [t,cast_add.real];unfold ccm_box.den;ring
   have dbl : ∀ a z, complex.mul (complex.add a a) z=complex.add (complex.mul a z) (complex.mul a z) := by intro a z;ring
   have r := b s hs

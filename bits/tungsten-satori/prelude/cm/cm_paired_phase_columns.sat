@@ -27,8 +27,8 @@ import algebra.twisted_hecke_volume
     intro z; apply nz; have eq := paired t tt j jj; rw [hl] at z; rw [z,complex.add_zero] at eq; exact eq
   have tl : r≤cmat.nonzero_entries B.large r W := by by_contra low; obtain ⟨j,jj,z⟩ := cmat.missing_column_of_sparse B.large r W (by omega); obtain ⟨i,ii,nz⟩ := top j jj; exact nz (z i ii)
   have bl : r≤cmat.nonzero_entries B.small r lower := by by_contra low; obtain ⟨j,jj,z⟩ := cmat.missing_column_of_sparse B.small r lower (by omega); obtain ⟨i,ii,nz⟩ := bot j jj; exact nz (z i ii)
-  have base : 2*cm_trace.matrix_grade d N n r W≤euler_totient N*(2*r) := by have eq : euler_totient N*(2*r)=2*(euler_totient N*r) := by ring; rw [eq]; omega
-  have law := cm_trace.phase_entries_of_minimal_grade (d := d) (N := N) (n := n) (r := r) (k := 2*r) (Y := W) (field := field) (four := four) (five := five) (six := six) (ints := ints) (occupied := by omega) (edge := base)
+  have base : 2*cm_trace.matrix_grade d N n r W≤euler_totient N*(2r) := by have eq : euler_totient N*(2r)=2*(euler_totient N*r) := by ring; rw [eq]; omega
+  have law := cm_trace.phase_entries_of_minimal_grade (d := d) (N := N) (n := n) (r := r) (k := 2r) (Y := W) (field := field) (four := four) (five := five) (six := six) (ints := ints) (occupied := by omega) (edge := base)
   have size := law.1; refine ⟨size,?_⟩; intro j jj
   obtain ⟨t,tt,nz⟩ := fixed j jj; have aa := emb.fixed_bound t (by rw [←hr]; exact tt); have bb := emb.marked_bound t (by rw [←hr]; exact tt); have opp := opposite t tt j jj
   have bn : lower (B.marked t) j≠complex.zero := by intro z; rw [hl] at z; have eq := paired t tt j jj; rw [z,complex.add_zero] at eq; exact nz eq

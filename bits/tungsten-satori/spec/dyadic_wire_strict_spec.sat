@@ -7,8 +7,8 @@ import dyadic.wire_limit
   sc_sum (ic.copies (sc_product strict_test.x strict_test.x) 18) (ic.integer 32)
 
 + strict_test.gap (q : ℝ) :
-    db.poly strict_test.b q - db.poly strict_test.a q = 2*(3*q-4)*(3*q-4)+1
-  change db.poly (ic.copies (sc_product strict_test.x strict_test.x) 18) q + ic.at (ic.integer 32) q - db.poly (ic.copies strict_test.x 48) q = 2*(3*q-4)*(3*q-4)+1
+    db.poly strict_test.b q - db.poly strict_test.a q = 2*(3q-4)*(3q-4)+1
+  change db.poly (ic.copies (sc_product strict_test.x strict_test.x) 18) q + ic.at (ic.integer 32) q - db.poly (ic.copies strict_test.x 48) q = 2*(3q-4)*(3q-4)+1
   rw [db.copies_eval _ 18 (by decide),db.copies_eval _ 48 (by decide),ic.integer_eval]
   simp only [db.poly,strict_test.x,sc.eval]; ring
 

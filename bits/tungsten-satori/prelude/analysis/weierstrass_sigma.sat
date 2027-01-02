@@ -423,7 +423,7 @@ import analysis.holomorphic_analytic
   have hb0 := complex.abs_nonneg (wsg.g v)
   have hb1 : complex.abs (wsg.g v) ≤ 5 / 4 * complex.abs v := by nlinarith
   have hb3 := pow_le_pow_left.real (complex.abs (wsg.g v)) (5 / 4 * complex.abs v) 3 hb0 hb1
-  have e3 : (5 / 4 * complex.abs v) ^ 3 = 125 / 64 * (complex.abs v * (complex.abs v * complex.abs v)) := by ring
+  have e3 : (5 / 4 * complex.abs v)³ = 125 / 64 * (complex.abs v * (complex.abs v * complex.abs v)) := by ring
   rw [e3] at hb3
   have hx1 := cfp.exp_sub_one_le (complex.abs (wsg.g v) / 2) (by linarith) (by linarith)
   have hx2 : exp (complex.abs (wsg.g v)) = exp (complex.abs (wsg.g v) / 2) * exp (complex.abs (wsg.g v) / 2)
@@ -479,7 +479,7 @@ import analysis.holomorphic_analytic
 
 -- Item 1 (the estimate): `|u(z, w)| ≤ 3 R³ |w|^(-3)` for `|z| ≤ R` and `|w| ≥ 2R`.
 + cwsg_u.bound (z w : ℂ) (R : ℝ) (hz : complex.abs z ≤ R) (hw0 : w ≠ complex.zero)
-    (hR : 2 * R ≤ complex.abs w) :
+    (hR : 2R ≤ complex.abs w) :
     complex.abs (cwsg_u z w) ≤ 3 * (R * (R * R)) * (1 / complex.abs w ^ 3)
   have hW := wp.abs_pos w hw0
   have hWne : complex.abs w ≠ 0
@@ -497,8 +497,8 @@ import analysis.holomorphic_analytic
   have hza : 0 ≤ complex.abs z * (1 / complex.abs w) := by nlinarith
   have hp := pow_le_pow_left.real (complex.abs z * (1 / complex.abs w)) (R * (1 / complex.abs w)) 3 hza h1
   have e1 : complex.abs z * (1 / complex.abs w) * (complex.abs z * (1 / complex.abs w)
-      * (complex.abs z * (1 / complex.abs w))) = (complex.abs z * (1 / complex.abs w)) ^ 3 := by ring
-  have e2 : (R * (1 / complex.abs w)) ^ 3 = R * (R * R) * (1 / complex.abs w ^ 3) := by field_simp
+      * (complex.abs z * (1 / complex.abs w))) = (complex.abs z * (1 / complex.abs w))³ := by ring
+  have e2 : (R * (1 / complex.abs w))³ = R * (R * R) * (1 / complex.abs w ^ 3) := by field_simp
   rw [e1] at hb
   rw [e2] at hp
   linarith
@@ -552,7 +552,7 @@ import analysis.holomorphic_analytic
   have hB := mul_nonneg.real (8 * (R * (R * R)) * wsg.M0 (R / clattice_c w1 w2)) (1 / complex.abs w ^ 3) hA
       (by linarith)
   have hC := mul_nonneg.real (3 * (R * (R * R))) (1 / complex.abs w ^ 3) (by linarith) (by linarith)
-  by_cases hfar : 2 * R ≤ complex.abs w
+  by_cases hfar : 2R ≤ complex.abs w
   · have h := cwsg_u.bound z w R hz hw0 hfar
     linarith
   · have hv : complex.abs (complex.mul z (complex.inv w)) = complex.abs z * (1 / complex.abs w)
@@ -568,9 +568,9 @@ import analysis.holomorphic_analytic
         = (1 + R / clattice_c w1 w2) * exp (R / clattice_c w1 w2 + R / clattice_c w1 w2 * (R / clattice_c w1 w2)) + 1 := by
       rfl
     rw [← eM] at hb
-    have hle : complex.abs w ≤ 2 * R := by linarith
-    have hp := pow_le_pow_left.real (complex.abs w) (2 * R) 3 (by linarith) hle
-    have e4 : (2 * R) ^ 3 = 8 * (R * (R * R)) := by ring
+    have hle : complex.abs w ≤ 2R := by linarith
+    have hp := pow_le_pow_left.real (complex.abs w) (2R) 3 (by linarith) hle
+    have e4 : (2R)³ = 8 * (R * (R * R)) := by ring
     rw [e4] at hp
     have hone : complex.abs w ^ 3 * (1 / complex.abs w ^ 3) = 1 := by field_simp
     have k := mul_le_mul_of_nonneg_right.real (complex.abs w ^ 3) (8 * (R * (R * R))) (1 / complex.abs w ^ 3) hp
@@ -1467,8 +1467,8 @@ import analysis.holomorphic_analytic
 -- The size of `Q′` near 0: `|Q′(y)| ≤ B |z|⁵` for `|y| ≤ |z|`, from `ζ(y) - y^(-1) + G_4 y³ = O(y⁵)`.
 + wsg.Qd_bound (Qy F G6 ky : ℂ) (x z k0 : ℝ) (hx0 : 0 ≤ x) (hxz : x ≤ z) (hz1 : z ≤ 1)
     (hQ : complex.abs Qy ≤ 2) (hk : complex.abs ky ≤ k0 + 1) (hk0 : 0 ≤ k0)
-    (hF : complex.abs F ≤ complex.abs G6 * x ^ 5 + x ^ 7 * complex.abs ky) :
-    complex.abs (complex.mul Qy F) ≤ 2 * (complex.abs G6 + k0 + 1) * z ^ 5
+    (hF : complex.abs F ≤ complex.abs G6 * x⁵ + x⁷ * complex.abs ky) :
+    complex.abs (complex.mul Qy F) ≤ 2 * (complex.abs G6 + k0 + 1) * z⁵
   rw [complex.abs_mul]
   have hG := complex.abs_nonneg G6
   have hky := complex.abs_nonneg ky
@@ -1478,18 +1478,18 @@ import analysis.holomorphic_analytic
   have hx1 : x ≤ 1 := by linarith
   have h2 := pow_le_one.real x 2 hx0 hx1
   have h20 := pow_nonneg.real x 2 hx0
-  have e7 : x ^ 7 = x ^ 5 * x ^ 2 := by ring
-  have h7 : x ^ 7 * complex.abs ky ≤ x ^ 5 * (k0 + 1)
+  have e7 : x⁷ = x⁵ * x² := by ring
+  have h7 : x⁷ * complex.abs ky ≤ x⁵ * (k0 + 1)
     rw [e7]
-    have m1 := mul_le_mul_of_nonneg_left.real (x ^ 2) 1 (x ^ 5) h2 h5
-    have m2 := mul_le_mul.real (x ^ 5 * x ^ 2) (x ^ 5 * 1) (complex.abs ky) (k0 + 1) m1 hk hky (by linarith)
+    have m1 := mul_le_mul_of_nonneg_left.real (x²) 1 (x⁵) h2 h5
+    have m2 := mul_le_mul.real (x⁵ * x²) (x⁵ * 1) (complex.abs ky) (k0 + 1) m1 hk hky (by linarith)
     linarith
   have hz5 := pow_le_pow_left.real x z 5 hx0 hxz
-  have hF2 : complex.abs F ≤ x ^ 5 * (complex.abs G6 + k0 + 1) := by linarith
-  have hF3 := mul_le_mul_of_nonneg_right.real (x ^ 5) (z ^ 5) (complex.abs G6 + k0 + 1) hz5 (by linarith)
-  have m3 := mul_le_mul.real (complex.abs Qy) 2 (complex.abs F) (z ^ 5 * (complex.abs G6 + k0 + 1)) hQ
+  have hF2 : complex.abs F ≤ x⁵ * (complex.abs G6 + k0 + 1) := by linarith
+  have hF3 := mul_le_mul_of_nonneg_right.real (x⁵) (z⁵) (complex.abs G6 + k0 + 1) hz5 (by linarith)
+  have m3 := mul_le_mul.real (complex.abs Qy) 2 (complex.abs F) (z⁵ * (complex.abs G6 + k0 + 1)) hQ
       (by linarith) hF0 (by norm_num)
-  have e : 2 * (z ^ 5 * (complex.abs G6 + k0 + 1)) = 2 * (complex.abs G6 + k0 + 1) * z ^ 5 := by ring
+  have e : 2 * (z⁵ * (complex.abs G6 + k0 + 1)) = 2 * (complex.abs G6 + k0 + 1) * z⁵ := by ring
   linarith
 
 + wsg.lau_alg2 (iy A B C : ℂ) :

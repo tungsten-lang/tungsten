@@ -16,7 +16,7 @@ import cm.bessel_signed_moments
 + bframe.power.inner (k : ℕ) (t : ℕ → ℤ) (c : ℕ → ℝ) (a b : ℕ) :
     bframe.inner k (bframe.columns t c) (bframe.columns t c) a b=
     complex.of_real (((if a=0 then c 0 else 1)*(if b=0 then c 0 else 1))*
-      (∑ i<2*k+2, bframe.weight_at c i*(t i : ℝ)^(a+b)))
+      (∑ i<2k+2, bframe.weight_at c i*(t i : ℝ)^(a+b)))
   have z : bframe.columns t c=(fun r j => complex.of_real (bframe.power t c r j))
     funext r; funext j; unfold bframe.columns; trivial
   unfold bframe.inner

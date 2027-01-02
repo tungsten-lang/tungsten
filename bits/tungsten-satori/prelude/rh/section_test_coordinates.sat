@@ -22,6 +22,6 @@ import rh.section_observer_energy
   unfold cz.read cz.deg cz.degree cz.contact
   rw [sum_sub.real];ring
 
-+ cz.cancel (a b t : ℝ) (p : 0<t) (h : t^2*a≤t^2*b) : a≤b
-  have q : 0<t^2 := by nlinarith
++ cz.cancel (a b t : ℝ) (p : 0<t) (h : t²*a≤t²*b) : a≤b
+  have q : 0<t² := by nlinarith
   nlinarith

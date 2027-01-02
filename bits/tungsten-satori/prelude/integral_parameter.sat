@@ -217,11 +217,11 @@ import interval_integral
 -- The time derivative of F² with its spatial and joint continuity certificates.
 + has_continuous_time_deriv.sq (F v : ℝ → ℝ → ℝ) (T X : set ℝ)
     (regular : ∀ t ∈ T, ∀ x ∈ X, continuous_within_box F T X t x ∧ continuous_within_box v T X t x ∧ has_deriv_within (fun s => F s x) T t (v t x)) :
-    has_continuous_time_deriv (fun t x => (F t x)^2) (fun t x => 2*(F t x*v t x)) T X
+    has_continuous_time_deriv (fun t x => (F t x)²) (fun t x => 2*(F t x*v t x)) T X
   unfold has_continuous_time_deriv; intro t ht x hx
   obtain ⟨uc,vc,ut⟩ := regular t ht x hx
   have dt := has_deriv_within.sq (fun s => F s x) T t (v t x) ut
   have assoc : 2*F t x*v t x = 2*(F t x*v t x) := by ring
   rw [assoc] at dt
-  exact ⟨continuous_at.comp_within (fun z => z^2) (F t) X x (by auto) (continuous_within_box.slice F T X t x ht uc),
+  exact ⟨continuous_at.comp_within (fun z => z²) (F t) X x (by auto) (continuous_within_box.slice F T X t x ht uc),
     continuous_within_box.scale 2 (fun s y => F s y*v s y) T X t x (continuous_within_box.mul F v T X t x uc vc),dt⟩

@@ -54,7 +54,7 @@ import cm.cm_joint_level_denominator
     ∃ m : ℕ, 1≤m ∧ cmat.right_denominator places_at r m g
   intro rep regular; set E := cm_field d N with hE
   have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
-  obtain ⟨c,prime,w,places,cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) (cm_field.norm_data d N ok.prime ok.d4 ok.N1_pos ok.not_dvd) b
+  obtain ⟨c,prime,w,places,cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) (cm_field.norm_data d N ok.prime ok.d4 ok.N1_pos ok.not_dvd) b
   rw [←hE] at nf cover
   set A := fun k i j => if cmat.det r (g (w k))≠complex.zero then cmat.inv r (g (w k)) i j else complex.zero with hA
   have at_sites : ∀ k<c, ∀ i<r, ∀ j<r, E (A k i j)

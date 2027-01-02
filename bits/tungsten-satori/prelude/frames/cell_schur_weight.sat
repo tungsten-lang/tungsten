@@ -2,12 +2,12 @@
 import frames.orbit_schur_comparison
 
 + amp.schur_weight.scalar (x y a b : ℝ) (pa : 0<a) (pb : 0<b) :
-    2*(x*y)≤x^2*(a/b)+y^2*(b/a)
-  have e : (x^2*(a/b)+y^2*(b/a))*(a*b)=x^2*a*a+y^2*b*b
-    have t : (x^2*(a/b)+y^2*(b/a))*(a*b)=x^2*a*(a/b*b)+y^2*b*(b/a*a) := by ring
+    2*(x*y)≤x²*(a/b)+y²*(b/a)
+  have e : (x²*(a/b)+y²*(b/a))*(a*b)=x²*a*a+y²*b*b
+    have t : (x²*(a/b)+y²*(b/a))*(a*b)=x²*a*(a/b*b)+y²*b*(b/a*a) := by ring
     rw [t,mul_div_cancel.real a b (by linarith),mul_div_cancel.real b a (by linarith)]
   by_contra no
-  have h := mul_lt_mul_of_pos_right.real (x^2*(a/b)+y^2*(b/a)) (2*(x*y)) (a*b) (by linarith) (mul_pos.real _ _ pa pb)
+  have h := mul_lt_mul_of_pos_right.real (x²*(a/b)+y²*(b/a)) (2*(x*y)) (a*b) (by linarith) (mul_pos.real _ _ pa pb)
   rw [e] at h;nlinarith [sq_nonneg.real (x*a-y*b)]
 
 -> amp.schur_weight (X Y V : β → ℝ) (x y : β) : ℝ :=

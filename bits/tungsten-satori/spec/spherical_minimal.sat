@@ -124,11 +124,11 @@ import spherical_minimal
 
 -- 6. Cubic Bernoulli & all-n step-2 Clifford volume monotonicity (concrete witness n = 4, m = 3 and d = 5)
 + spec_cubic_bernoulli_le :
-    (12 : ℝ) ^ 4 * spherical_minimal.cubic_bernoulli_poly 4 12 2 ≤ 6 * 12 * 12 * 12 * (12 - 2) ^ 4
+    (12 : ℝ) ^ 4 * spherical_minimal.cubic_bernoulli_poly 4 12 2 ≤ 6 * 12 * 12 * 12 * (12 - 2)⁴
   exact spherical_minimal.cubic_bernoulli_le 4 12 2 (by linarith) (by linarith)
 
 + spec_clifford_step2_ratio_m3 :
-    (((3 : ℕ) : ℝ) + 3) ^ (3 + 5) * (((3 : ℕ) : ℝ) + 2) ^ 3 <
+    (((3 : ℕ) : ℝ) + 3) ^ (3 + 5) * (((3 : ℕ) : ℝ) + 2)³ <
     (((3 : ℕ) : ℝ) + 4) ^ (3 + 4) * (((3 : ℕ) : ℝ) + 1) ^ (3 + 1)
   exact spherical_minimal.clifford_step2_ratio_gt 3
 
@@ -184,7 +184,7 @@ import spherical_minimal
 
 -- Sharp vs Newton–Maclaurin domination witnesses (m = 3, 4, 5, 6, plus all-m at n = 7 -> m = 9, all-even at k = 4 -> m = 10):
 + spec_sharp_vs_maclaurin_m3 :
-    (1 - (1 / 2 : ℝ)) ^ 4 * ((1 + 2 * (1 / 2)) * (1 + 2 * (1 / 2))) ≤ (1 - (1 / 2) * (1 / 2)) ^ 3
+    (1 - (1 / 2 : ℝ)) ^ 4 * ((1 + 2 * (1 / 2)) * (1 + 2 * (1 / 2))) ≤ (1 - (1 / 2) * (1 / 2))³
   exact spherical_minimal.sharp_vs_maclaurin_m3 (1 / 2) (by linarith) (by linarith)
 
 + spec_sharp_vs_maclaurin_m4 :
@@ -192,11 +192,11 @@ import spherical_minimal
   exact spherical_minimal.sharp_vs_maclaurin_m4 (1 / 2)
 
 + spec_sharp_vs_maclaurin_m5 :
-    (1 - (1 / 2 : ℝ)) ^ 8 * ((1 + 4 * (1 / 2)) * (1 + 4 * (1 / 2))) ≤ (1 - (1 / 2) * (1 / 2)) ^ 5
+    (1 - (1 / 2 : ℝ)) ^ 8 * ((1 + 4 * (1 / 2)) * (1 + 4 * (1 / 2))) ≤ (1 - (1 / 2) * (1 / 2))⁵
   exact spherical_minimal.sharp_vs_maclaurin_m5 (1 / 2) (by linarith) (by linarith)
 
 + spec_sharp_vs_maclaurin_m6 :
-    (1 - (1 / 2 : ℝ)) ^ 5 * (1 + 5 * (1 / 2)) ≤ (1 - (1 / 2) * (1 / 2)) ^ 3
+    (1 - (1 / 2 : ℝ)) ^ 5 * (1 + 5 * (1 / 2)) ≤ (1 - (1 / 2) * (1 / 2))³
   exact spherical_minimal.sharp_vs_maclaurin_m6 (1 / 2) (by linarith) (by linarith)
 
 + spec_sharp_vs_maclaurin_all_m_9 :
@@ -264,27 +264,27 @@ import spherical_minimal
 + spec_trunc_cube_2O_circ_edge (s2 ce cc : ℝ)
     (hs2_pos : 0 < s2) (hs2 : s2 * s2 = 2)
     (hce_pos : 0 < ce) (hcc_pos : 0 < cc)
-    (hcc : 4 * cc = 2 + s2) (hce : (7 - 4 * s2) * (ce * ce) = 1) :
+    (hcc : 4 * cc = 2 + s2) (hce : (7 - 4s2) * (ce * ce) = 1) :
     (8 * cc * cc - 8 * cc + 1 = 0) ∧
-    (cc * cc * (24 - 16 * s2) = 1) ∧
-    (17 * (ce * ce) = 7 + 4 * s2) ∧
-    (136 * (ce * ce - cc * cc) = 5 - 2 * s2) ∧
+    (cc * cc * (24 - 16s2) = 1) ∧
+    (17 * (ce * ce) = 7 + 4s2) ∧
+    (136 * (ce * ce - cc * cc) = 5 - 2s2) ∧
     (cc < ce)
   exact spherical_minimal.trunc_cube_2O_circ_edge s2 ce cc hs2_pos hs2 hce_pos hcc_pos hcc hce
 
 + spec_dodeca_2I_edge_circ (s5 ce cc : ℝ)
     (hs5_pos : 0 < s5) (hs5 : s5 * s5 = 5)
     (hce_pos : 0 < ce) (hcc_pos : 0 < cc)
-    (hce : 6 * ce * ce = 3 + s5) (hcc : 16 * cc * cc = 7 + 3 * s5) :
+    (hce : 6 * ce * ce = 3 + s5) (hcc : 16 * cc * cc = 7 + 3s5) :
     48 * (ce * ce - cc * cc) = 3 - s5 ∧ cc < ce
   exact spherical_minimal.dodeca_2I_edge_circ s5 ce cc hs5_pos hs5 hce_pos hcc_pos hce hcc
 
-+ spec_cap_adjacent_AB_2O (a : ℝ) (ha : a * a + 2 * a - 1 = 0) :
-    3 * a * a + 1 - 2 * a = 4 * a * a
++ spec_cap_adjacent_AB_2O (a : ℝ) (ha : a * a + 2a - 1 = 0) :
+    3a * a + 1 - 2a = 4a * a
   exact spherical_minimal.cap_adjacent_AB_2O a ha
 
 + spec_dirichlet_cap_disjoint_2O (s2 : ℝ) (hs2_pos : 0 < s2) (hs2 : s2 * s2 = 2) :
-    2 * (6 - 4 * s2) < 1 ∧ 2 * (23 - 16 * s2) < 1
+    2 * (6 - 4s2) < 1 ∧ 2 * (23 - 16s2) < 1
   exact spherical_minimal.dirichlet_cap_disjoint_2O s2 hs2_pos hs2
 
 + spec_hk_spectral_minimax_core :
@@ -340,9 +340,9 @@ import spherical_minimal
   exact spherical_minimal.bv_disk_h1_margin_core (12 / 17) 3 (23 / 17) 4 (1 / 10) 1 1 3 (by linarith) (by linarith) (by ring) (by ring) hsM (by linarith) hJ (by linarith)
 
 + spec_convex_band_35_45_margin (s2 : ℝ) (hs2_pos : 0 < s2) (hs2 : s2 * s2 = 2) :
-    (57 + 40 * s2) * (89 - 60 * s2) = 7 * (39 + 20 * s2) ∧
-    147 - 2 * (39 + 20 * s2) = 69 - 40 * s2 ∧
-    0 < 69 - 40 * s2
+    (57 + 40s2) * (89 - 60s2) = 7 * (39 + 20s2) ∧
+    147 - 2 * (39 + 20s2) = 69 - 40s2 ∧
+    0 < 69 - 40s2
   exact spherical_minimal.convex_band_35_45_margin s2 hs2_pos hs2
 
 + spec_bent_exit_cubic_cancel :

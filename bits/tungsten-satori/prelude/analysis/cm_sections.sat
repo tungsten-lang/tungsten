@@ -246,20 +246,20 @@ import analysis.theta_space
 -- ITEM 2a: off t + Λ the monomial is θ^(a+2b+3c) ξ^b φ^c.
 + cm_mono.eq (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (a b c : ℕ) :
     ∀ z : ℂ, ¬ clattice w1 w2 (complex.add z t) →
-      cm_mono w1 w2 t a1 a b c z = complex.mul (complex.mul (cpow_nat (cm_theta w1 w2 t z) (a + 2 * b + 3 * c))
+      cm_mono w1 w2 t a1 a b c z = complex.mul (complex.mul (cpow_nat (cm_theta w1 w2 t z) (a + 2b + 3c))
         (cpow_nat (cm_xi w1 w2 t z) b)) (cpow_nat (cm_phi w1 w2 t a1 z) c)
   intro z hz
   rw [cms.mono_def, cm_theta.sq_xi w1 w2 t a1 hC z hz, cm_G.eq w1 w2 t a1 hC z hz]
   rw [cpow_nat.mul_dist (cpow_nat (cm_theta w1 w2 t z) 2) (cm_xi w1 w2 t z) b,
     cpow_nat.mul_dist (cm_phi w1 w2 t a1 z) (cpow_nat (cm_theta w1 w2 t z) 3) c,
-    cpow_nat.add (cm_theta w1 w2 t z) (a + 2 * b) (3 * c), cpow_nat.add (cm_theta w1 w2 t z) a (2 * b),
+    cpow_nat.add (cm_theta w1 w2 t z) (a + 2b) (3c), cpow_nat.add (cm_theta w1 w2 t z) a (2b),
     cpow_nat.mul (cm_theta w1 w2 t z) 2 b, cpow_nat.mul (cm_theta w1 w2 t z) 3 c]
   ring
 
 -- ITEM 2b: the monomial is a section of degree a + 2b + 3c.
 + cm_mono.mem (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (a b c : ℕ) :
-    cm_sections w1 w2 t (a + 2 * b + 3 * c) (cm_mono w1 w2 t a1 a b c)
-  show cth_space w1 w2 (a + 2 * b + 3 * c) (fun l => cpow_nat (cm_mult w1 w2 t l) (a + 2 * b + 3 * c)) (cm_mono w1 w2 t a1 a b c)
+    cm_sections w1 w2 t (a + 2b + 3c) (cm_mono w1 w2 t a1 a b c)
+  show cth_space w1 w2 (a + 2b + 3c) (fun l => cpow_nat (cm_mult w1 w2 t l) (a + 2b + 3c)) (cm_mono w1 w2 t a1 a b c)
   apply cms.space_of_off w1 w2 (cm_lat0.ok w1 w2 t a1 hC) t
   · exact cms.mono_an w1 w2 t a1 hC a b c
   · intro l hl z hz
@@ -272,8 +272,8 @@ import analysis.theta_space
       exact k
     rw [cm_mono.eq w1 w2 t a1 hC a b c (complex.add z l) hz', cm_mono.eq w1 w2 t a1 hC a b c z hz,
       cms.theta_tr w1 w2 t a1 hC l hl z, cm_xi.periodic w1 w2 t a1 hC l hl z, cm_phi.periodic w1 w2 t a1 hC l hl z]
-    rw [cpow_nat.mul_dist (complex.mul (cm_mult w1 w2 t l) (cth_factor w1 w2 1 l z)) (cm_theta w1 w2 t z) (a + 2 * b + 3 * c),
-      cpow_nat.mul_dist (cm_mult w1 w2 t l) (cth_factor w1 w2 1 l z) (a + 2 * b + 3 * c), cms.factor_pow]
+    rw [cpow_nat.mul_dist (complex.mul (cm_mult w1 w2 t l) (cth_factor w1 w2 1 l z)) (cm_theta w1 w2 t z) (a + 2b + 3c),
+      cpow_nat.mul_dist (cm_mult w1 w2 t l) (cth_factor w1 w2 1 l z) (a + 2b + 3c), cms.factor_pow]
     ring
 
 -- G is a section of degree 3.
@@ -562,10 +562,10 @@ import analysis.theta_space
 -- The parity statement on integers: ω case.
 + cms.par_om (a b c e p q m n : ℤ) (htr : a + e = 1) (hdet : (a * e - b * c) % 2 = 0)
     (h0 : ¬ (p % 2 = 0 ∧ q % 2 = 0))
-    (h1 : ¬ ((p * a + q * c) % 2 = 0 ∧ (p * b + q * e) % 2 = 0))
-    (h2 : ¬ ((p - (p * a + q * c)) % 2 = 0 ∧ (q - (p * b + q * e)) % 2 = 0))
-    (hl : ¬ ((m * a + n * c) % 2 = 0 ∧ (m * b + n * e) % 2 = 0)) :
-    ((m * a + n * c) * q - (m * b + n * e) * p) % 2 = 1
+    (h1 : ¬ ((p * a + q * c) % 2 = 0 ∧ (p * b + qe) % 2 = 0))
+    (h2 : ¬ ((p - (p * a + q * c)) % 2 = 0 ∧ (q - (p * b + qe)) % 2 = 0))
+    (hl : ¬ ((m * a + n * c) % 2 = 0 ∧ (mb + n * e) % 2 = 0)) :
+    ((m * a + n * c) * q - (mb + n * e) * p) % 2 = 1
   have two : (0 : ℤ) < 2 := by decide
   have P1 : (a % 2 + e % 2) % 2 = 1
     rw [← add_mod.int a e 2 two, htr]
@@ -586,10 +586,10 @@ import analysis.theta_space
 -- The parity statement on integers: ω̄ case.
 + cms.par_cj (a b c e p q m n : ℤ) (htr : a + e = 1) (hdet : (a * e - b * c) % 2 = 0)
     (h0 : ¬ (p % 2 = 0 ∧ q % 2 = 0))
-    (h1 : ¬ ((p * a + q * c) % 2 = 0 ∧ (p * b + q * e) % 2 = 0))
-    (h2 : ¬ ((p - (p * a + q * c)) % 2 = 0 ∧ (q - (p * b + q * e)) % 2 = 0))
-    (hl : ¬ ((m - (m * a + n * c)) % 2 = 0 ∧ (n - (m * b + n * e)) % 2 = 0)) :
-    ((m - (m * a + n * c)) * q - (n - (m * b + n * e)) * p) % 2 = 1
+    (h1 : ¬ ((p * a + q * c) % 2 = 0 ∧ (p * b + qe) % 2 = 0))
+    (h2 : ¬ ((p - (p * a + q * c)) % 2 = 0 ∧ (q - (p * b + qe)) % 2 = 0))
+    (hl : ¬ ((m - (m * a + n * c)) % 2 = 0 ∧ (n - (mb + n * e)) % 2 = 0)) :
+    ((m - (m * a + n * c)) * q - (n - (mb + n * e)) * p) % 2 = 1
   have two : (0 : ℤ) < 2 := by decide
   have P1 : (a % 2 + e % 2) % 2 = 1
     rw [← add_mod.int a e 2 two, htr]
@@ -621,8 +621,8 @@ import analysis.theta_space
   constructor
   · intro h
     obtain ⟨p, q, hp, hq⟩ := h
-    have ep : p + p = 0 + 2 * p := by ring
-    have eq2 : q + q = 0 + 2 * q := by ring
+    have ep : p + p = 0 + 2p := by ring
+    have eq2 : q + q = 0 + 2q := by ring
     constructor
     · rw [hp, ep, add_mul_mod.int 0 p 2 (by decide)]
       decide
@@ -657,9 +657,9 @@ import analysis.theta_space
     field_simp
   rw [e]
 
-+ cms.exp_pi_two (j : ℤ) : complex.exp (complex.mk 0 (pi * ((2 * j : ℤ) : ℝ))) = complex.one
++ cms.exp_pi_two (j : ℤ) : complex.exp (complex.mk 0 (pi * ((2j : ℤ) : ℝ))) = complex.one
   have h := pfr.cos_sin_int j
-  have e : pi * ((2 * j : ℤ) : ℝ) = (j : ℝ) * (2 * pi)
+  have e : pi * ((2j : ℤ) : ℝ) = (j : ℝ) * (2 * pi)
     rw [int_cast_mul.real]
     have e2 : ((2 : ℤ) : ℝ) = 2 := by norm_num
     rw [e2]
@@ -669,9 +669,9 @@ import analysis.theta_space
   · simp [exp_zero, h.1]
   · simp [exp_zero, h.2]
 
-+ cms.exp_pi_two_one (j : ℤ) : complex.exp (complex.mk 0 (pi * ((2 * j + 1 : ℤ) : ℝ))) = complex.neg complex.one
++ cms.exp_pi_two_one (j : ℤ) : complex.exp (complex.mk 0 (pi * ((2j + 1 : ℤ) : ℝ))) = complex.neg complex.one
   have h := pfr.cos_sin_int j
-  have e : pi * ((2 * j + 1 : ℤ) : ℝ) = (j : ℝ) * (2 * pi) + pi
+  have e : pi * ((2j + 1 : ℤ) : ℝ) = (j : ℝ) * (2 * pi) + pi
     rw [int_cast_add.real, int_cast_mul.real, int_cast_one.real]
     have e2 : ((2 : ℤ) : ℝ) = 2 := by norm_num
     rw [e2]
@@ -682,13 +682,13 @@ import analysis.theta_space
   · simp [exp_zero, sin_add, h.1, h.2, cos_pi, sin_pi]
 
 + cms.exp_pi_even (k : ℤ) (hk : k % 2 = 0) : complex.exp (complex.mk 0 (pi * (k : ℝ))) = complex.one
-  have hj : ∃ j : ℤ, k = 2 * j := ⟨k / 2, by linarith [div_add_mod.int k 2]⟩
+  have hj : ∃ j : ℤ, k = 2j := ⟨k / 2, by linarith [div_add_mod.int k 2]⟩
   obtain ⟨j, ej⟩ := hj
   rw [ej]
   exact cms.exp_pi_two j
 
 + cms.exp_pi_odd (k : ℤ) (hk : k % 2 = 1) : complex.exp (complex.mk 0 (pi * (k : ℝ))) = complex.neg complex.one
-  have hj : ∃ j : ℤ, k = 2 * j + 1 := ⟨k / 2, by linarith [div_add_mod.int k 2]⟩
+  have hj : ∃ j : ℤ, k = 2j + 1 := ⟨k / 2, by linarith [div_add_mod.int k 2]⟩
   obtain ⟨j, ej⟩ := hj
   rw [ej]
   exact cms.exp_pi_two_one j
@@ -715,7 +715,7 @@ import analysis.theta_space
     (ea : complex.mul O w1 = complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2))
     (ec : complex.mul O w2 = complex.add (complex.mul (c_of_int c) w1) (complex.mul (c_of_int e) w2)) :
     complex.mul O (complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2))
-      = complex.add (complex.mul (c_of_int (m * a + n * c)) w1) (complex.mul (c_of_int (m * b + n * e)) w2)
+      = complex.add (complex.mul (c_of_int (m * a + n * c)) w1) (complex.mul (c_of_int (mb + n * e)) w2)
   have e1 : complex.mul O (complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2))
       = complex.add (complex.mul (c_of_int m) (complex.mul O w1)) (complex.mul (c_of_int n) (complex.mul O w2)) := by ring
   rw [e1, ea, ec, c_of_int.add, c_of_int.add, c_of_int.mul, c_of_int.mul, c_of_int.mul, c_of_int.mul]
@@ -725,7 +725,7 @@ import analysis.theta_space
     (ea : complex.mul O w1 = complex.add (complex.mul (c_of_int a) w1) (complex.mul (c_of_int b) w2))
     (ec : complex.mul O w2 = complex.add (complex.mul (c_of_int c) w1) (complex.mul (c_of_int e) w2)) :
     complex.mul (complex.sub complex.one O) (complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2))
-      = complex.add (complex.mul (c_of_int (m - (m * a + n * c))) w1) (complex.mul (c_of_int (n - (m * b + n * e))) w2)
+      = complex.add (complex.mul (c_of_int (m - (m * a + n * c))) w1) (complex.mul (c_of_int (n - (mb + n * e))) w2)
   have e1 : complex.mul (complex.sub complex.one O) (complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2))
       = complex.sub (complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2))
         (complex.mul O (complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2))) := by ring

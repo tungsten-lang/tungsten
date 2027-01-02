@@ -179,7 +179,7 @@ prop_structure paired.On (m : ℝ → ℝ → β → β → β) (o : β) (E F H 
     (b : ℕ) (y : β) (Y : string.Head.real m o c E F H b y) (ny : y ≠ o)
     (p : ℕ) (type : (p = 0 ∧ ∀ u v, K u v = K v u) ∨ (p = 1 ∧ ∀ u v, K u v = -K v u)) : carrier.pair r a b p
   unfold carrier.pair
-  by_cases good : ∃ u : ℕ, a = 2*u+p
+  by_cases good : ∃ u : ℕ, a = 2u+p
   · left
     exact good
   right
@@ -359,8 +359,8 @@ prop_structure paired.On (m : ℝ → ℝ → β → β → β) (o : β) (E F H 
     (∀ x, x ≠ o → ∃ y, K y x ≠ 0) ∧
     (∀ u x y, K (R u x) y = -K x (R u y)) ∧
     (∀ x y, K (J x) y = K x (J y)) ∧
-    ((((r*r = 2*n+r) ∨ (r = 7 ∧ n = 14)) ∧ ∀ x y, K x y = K y x) ∨
-     (r*r+r = 2*n ∧ ∀ x y, K x y = -K y x))
+    ((((r*r = 2n+r) ∨ (r = 7 ∧ n = 14)) ∧ ∀ x y, K x y = K y x) ∨
+     (r*r+r = 2n ∧ ∀ x y, K x y = -K y x))
 
 + paired.matrix (br : α → α → α) (z : α) (scale : ℕ → α → α)
     (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (R : α → β → β)

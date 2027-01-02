@@ -4,17 +4,17 @@ import frames.graded_short_frame_sum
 import frames.graded_box_vector_count
 
 + cuwa.head_allowance.halves (H : ℝ) (b f m : ℕ) :
-    ((H^5000)^(f*m))^(b+1)*((H^5000)^(f*(b+1)))^m=cuwa.head_allowance (H^10000) b f m
+    ((H⁵⁰⁰⁰)^(f*m))^(b+1)*((H⁵⁰⁰⁰)^(f*(b+1)))^m=cuwa.head_allowance (H^10000) b f m
   unfold cuwa.head_allowance
   have e : f*m*(b+1)=f*(b+1)*m := by ring
-  have a : (H^5000)^(f*m*(b+1))=(H^5000)^(f*(b+1)*m) := by rw [e]
-  rw [←pow_mul.real (H^5000) (f*m) (b+1),a,←pow_mul.real (H^5000) (f*(b+1)) m,←mul_pow.real,←pow_add.real]
+  have a : (H⁵⁰⁰⁰)^(f*m*(b+1))=(H⁵⁰⁰⁰)^(f*(b+1)*m) := by rw [e]
+  rw [←pow_mul.real (H⁵⁰⁰⁰) (f*m) (b+1),a,←pow_mul.real (H⁵⁰⁰⁰) (f*(b+1)) m,←mul_pow.real,←pow_add.real]
   rfl
 
 + cuwa.head_mass.of_short (N0 d s b m : ℕ) (par : cm_params N0 d)
     (H : ℝ) (big : 10000≤H) (dim : (b:ℝ)≤H)
     (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d (cm_N1 N0 s) b X)
-    (short : cuwa.siegel d (cm_N1 N0 s) b m X ((H^5000)^(euler_totient (cm_N1 N0 s)*m))) :
+    (short : cuwa.siegel d (cm_N1 N0 s) b m X ((H⁵⁰⁰⁰)^(euler_totient (cm_N1 N0 s)*m))) :
     cuwa.head_mass d (cm_N1 N0 s) b m X (cuwa.head_allowance (H^10000) b (euler_totient (cm_N1 N0 s)) m)
   rw [←cuwa.head_allowance.halves]
   have F := ctf.field_ok_of_params N0 d s par

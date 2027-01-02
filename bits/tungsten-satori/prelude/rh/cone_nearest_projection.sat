@@ -4,11 +4,11 @@
 import rh.cone_projection_minimum
 
 -> kz.foot (H : ResidueCone γ) (J : α → γ) (v : γ) : α :=
-  choice (fun x => kz.floor H J v ((H.dist v (J x))^2))
+  choice (fun x => kz.floor H J v ((H.dist v (J x))²))
 
 + kz.optimum (K : ResidueCone α) (H : ResidueCone γ) (J : α → γ)
     (k : tx.space K) (h : tx.space H) (j : kz.embedding K H J) (c : kz.complete K)
-    (u : α) (v : γ) : kz.floor H J v ((H.dist v (J (kz.foot H J v)))^2)
+    (u : α) (v : γ) : kz.floor H J v ((H.dist v (J (kz.foot H J v)))²)
   unfold kz.foot;exact choice.spec _ (kz.minimum K H J k h j c u v)
 
 + kz.near (K : ResidueCone α) (H : ResidueCone γ) (J : α → γ)

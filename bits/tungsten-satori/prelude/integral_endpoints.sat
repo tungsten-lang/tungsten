@@ -28,16 +28,16 @@ import integral_calculus
       · by_cases right : x=b
         · rw [right]; linarith [neg_le_abs.real (f b),abs_nonneg.real (f a)]
         · linarith [zero x (by linarith) (by linarith),abs_nonneg.real (f a),abs_nonneg.real (f b)]
-    obtain ⟨pos,small⟩ := affine_step_radius.real (2*K) (-z) (by linarith)
-    set h := min ((b-a)/3) ((-z)/(|2*K|+1)) with width
-    have hp : 0 < h := by rw [width]; exact lt_min.real ((b-a)/3) ((-z)/(|2*K|+1)) 0 (by linarith) pos
-    have length : h ≤ (b-a)/3 := by rw [width]; exact min_le_left.real ((b-a)/3) ((-z)/(|2*K|+1))
-    have err := small h hp (by rw [width]; exact min_le_right.real ((b-a)/3) ((-z)/(|2*K|+1)))
+    obtain ⟨pos,small⟩ := affine_step_radius.real (2K) (-z) (by linarith)
+    set h := min ((b-a)/3) ((-z)/(|2K|+1)) with width
+    have hp : 0 < h := by rw [width]; exact lt_min.real ((b-a)/3) ((-z)/(|2K|+1)) 0 (by linarith) pos
+    have length : h ≤ (b-a)/3 := by rw [width]; exact min_le_left.real ((b-a)/3) ((-z)/(|2K|+1))
+    have err := small h hp (by rw [width]; exact min_le_right.real ((b-a)/3) ((-z)/(|2K|+1)))
     have last := darboux.prepend f (b-h) b b (-K) 0 (by linarith) (by linarith) (by intro x lo hi; exact floor x (by linarith) hi) (darboux.empty f b)
     have middle := darboux.prepend f (a+h) (b-h) b 0 ((-K)*(b-(b-h))+0) (by linarith) (by linarith) (by intro x lo hi; linarith [zero x (by linarith) (by linarith)]) last
     have first := darboux.prepend f a (a+h) b (-K) (0*(b-h-(a+h))+((-K)*(b-(b-h))+0)) (by linarith) (by linarith) (by intro x lo hi; exact floor x lo (by linarith)) middle
-    have area : (-K)*(a+h-a)+(0*(b-h-(a+h))+((-K)*(b-(b-h))+0)) = -(2*K*h) := by ring
-    rw [area] at first; unfold upper_bound at upper; linarith [upper (-(2*K*h)) first]
+    have area : (-K)*(a+h-a)+(0*(b-h-(a+h))+((-K)*(b-(b-h))+0)) = -(2K*h) := by ring
+    rw [area] at first; unfold upper_bound at upper; linarith [upper (-(2K*h)) first]
 
 + darboux.zero_interior (f : ℝ → ℝ) (a b : ℝ) (ab : a ≤ b) (zero : ∀ x, a < x → x < b → f x=0) :
     darboux.has_integral f a b 0

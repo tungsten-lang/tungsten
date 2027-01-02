@@ -8,18 +8,18 @@ import dyadic.cubic_solver
 -> cube.c : sc.Expr := ic.copies cube.t2 5
 -> cube.d : sc.Expr := sc_sum cube.t3 (sc_sum (ic.copies cube.t 3) (ic.integer 8))
 
-+ cube.gap (x y : ℝ) : bi.at cube.b x y - bi.at cube.a x y = (x*y-2)*(x*y-3)^2
++ cube.gap (x y : ℝ) : bi.at cube.b x y - bi.at cube.a x y = (x*y-2)*(x*y-3)²
   change x*y*(x*y)*(x*y)+bi.at (ic.copies cube.t 21) x y -
-    (bi.at (ic.copies cube.t2 8) x y+bi.at (ic.integer 17) x y) = (x*y-2)*(x*y-3)^2
+    (bi.at (ic.copies cube.t2 8) x y+bi.at (ic.integer 17) x y) = (x*y-2)*(x*y-3)²
   rw [bi.copies cube.t 21 (by decide),bi.copies cube.t2 8 (by decide),bi.integer]
-  change x*y*(x*y)*(x*y)+21*(x*y)-(8*(x*y*(x*y))+18) = (x*y-2)*(x*y-3)^2
+  change x*y*(x*y)*(x*y)+21*(x*y)-(8*(x*y*(x*y))+18) = (x*y-2)*(x*y-3)²
   ring
 
-+ cube.regular_gap (x y : ℝ) : bi.at cube.d x y - bi.at cube.c x y = (x*y+1)*(x*y-3)^2
++ cube.regular_gap (x y : ℝ) : bi.at cube.d x y - bi.at cube.c x y = (x*y+1)*(x*y-3)²
   change x*y*(x*y)*(x*y)+(bi.at (ic.copies cube.t 3) x y+bi.at (ic.integer 8) x y) -
-    bi.at (ic.copies cube.t2 5) x y = (x*y+1)*(x*y-3)^2
+    bi.at (ic.copies cube.t2 5) x y = (x*y+1)*(x*y-3)²
   rw [bi.copies cube.t 3 (by decide),bi.copies cube.t2 5 (by decide),bi.integer]
-  change x*y*(x*y)*(x*y)+(3*(x*y)+9)-5*(x*y*(x*y)) = (x*y+1)*(x*y-3)^2
+  change x*y*(x*y)*(x*y)+(3*(x*y)+9)-5*(x*y*(x*y)) = (x*y+1)*(x*y-3)²
   ring
 
 + cube.degree : bc.applies cube.a cube.b ∧ ¬bq.applies cube.a cube.b

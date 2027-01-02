@@ -54,9 +54,9 @@ import number_theory.nf_residue
     · rw [ht0] at hq
       have hz : (a * 0) * b = 0 := by ring
       omega
-    · have h2 : 2 * t ≤ a * t := mul_le_mul_right.nat t 2 a ha2
+    · have h2 : 2t ≤ a * t := mul_le_mul_right.nat t 2 a ha2
       have h3 : 2 ≤ a * t := by omega
-      have h4 : 2 * b ≤ (a * t) * b := mul_le_mul_right.nat b 2 (a * t) h3
+      have h4 : 2b ≤ (a * t) * b := mul_le_mul_right.nat b 2 (a * t) h3
       omega
 
 -- A p-adic absolute value lies above only one prime.
@@ -141,7 +141,7 @@ prop_structure checke_pair (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi 
   z_pos : 1 ≤ z
   z_le : z ≤ t
   le_c : ∀ j < r, J j → z ≤ c j
-  c_le : ∀ j < r, J j → c j ≤ 4 * b
+  c_le : ∀ j < r, J j → c j ≤ 4b
 
 -- The ratio `|L(z, (ν ϑ)⁻¹)| / |L(z, ν⁻¹)|`: Euler factors are removed at the places of `chosen`
 -- (and their conjugates) in both, and at `Q` in the numerator.  `nu` are the local components

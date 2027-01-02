@@ -5,15 +5,15 @@ import rh.cone_finite_averages
 import rh.period_stack_geometry
 
 + rc.contact (K : ResidueCone β) (k : rc.metric K) (c : rc.cone K) (x y z : β)
-    (tight : (K.dist x y)^2≤0) : K.inner x z≤K.inner y z
+    (tight : (K.dist x y)²≤0) : K.inner x z≤K.inner y z
   by_contra bad
   set d := K.inner x z-K.inner y z with ed
   have pos : 0<d := by rw [ed];linarith
-  have l : 0<(K.len z)^2+1 := by nlinarith
-  set t := d/((K.len z)^2+1) with et
+  have l : 0<(K.len z)²+1 := by nlinarith
+  set t := d/((K.len z)²+1) with et
   have p : 0<t := by rw [et];exact div_pos.real _ _ pos l
-  have u : t*((K.len z)^2+1)=d := by rw [et];field_simp <;> linarith
-  have v : t*(t*((K.len z)^2+1))=t*d := by rw [u]
+  have u : t*((K.len z)²+1)=d := by rw [et];field_simp <;> linarith
+  have v : t*(t*((K.len z)²+1))=t*d := by rw [u]
   have q := rc.young K k c x y (K.scale t z)
   have h : 0≤t := by linarith
   rw [k.2.1 t h x,k.2.1 t h y,rc.norm_scaled K k c z t h] at q

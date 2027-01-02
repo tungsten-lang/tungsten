@@ -21,7 +21,7 @@ import cm.cm_integer_cell_count
     ∃ r, ∃ x : ℕ → ℂ, (∀ i<r, cnf_int (cm_field d N) (x i)) ∧
       (∀ i<r, ∀ t<r, x i=x t → i=t) ∧
       (∀ i<r, ∀ t<r, ∀ j<N, zmod.is_unit N j → complex.abs (cm_gal_aut d N j (complex.sub (x i) (x t)))≤c j) ∧
-      nfmk.jprod N (zmod.is_unit N) (fun j => c j*c j)≤(r:ℝ)*(5*B)^(2*euler_totient N)
+      nfmk.jprod N (zmod.is_unit N) (fun j => c j*c j)≤(r:ℝ)*(5B)^(2*euler_totient N)
   have L := cm_field.ccm_lattice_basis d N F.prime F.d4 F.N1_pos F.not_dvd
   obtain ⟨K,pk,le⟩ := nfmk.exists_K N (zmod.is_unit N) c
   have hc : ∀ j<N, zmod.is_unit N j → 0<c j ∧ c j≤B*(K:ℝ)

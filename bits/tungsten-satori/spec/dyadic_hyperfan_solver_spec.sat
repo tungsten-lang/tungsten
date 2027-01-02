@@ -92,5 +92,5 @@ import sum_support
   rw [db.hyperfan_monotone 3 B e 4 thub.a thub.one 0 thub.zero thub.zero 3 3 thub.chain thub.c (by decide)]
   decide
 
-+ thub.zero_width : (∃ t < 0^0, ∀ i < 0, dwf.digit 0 0 t i = 7) ∧ ¬(∃ t < 0^2, True)
++ thub.zero_width : (∃ t < 0⁰, ∀ i < 0, dwf.digit 0 0 t i = 7) ∧ ¬(∃ t < 0², True)
   decide

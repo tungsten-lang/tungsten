@@ -4,11 +4,11 @@ import convex_real
 
 + real_concave_affine (lo hi a b : ℝ) : concave_interval.real lo hi (fun x => a*x+b) := concave_interval.affine.real lo hi a b
 
-+ real_square (lo hi : ℝ) : convex_interval.real lo hi (fun x => x^2) := convex_interval.square.real lo hi
++ real_square (lo hi : ℝ) : convex_interval.real lo hi (fun x => x²) := convex_interval.square.real lo hi
 
 + real_negative_slope (lo hi : ℝ) : convex_interval.real lo hi (fun x => (-7)*x+3) := convex_interval.affine.real lo hi (-7) 3
 
-+ real_weighted_square (x y z a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : 0 < a+b) (mean : (a+b)*z = a*x+b*y) : (a+b)*z^2 ≤ a*x^2+b*y^2
++ real_weighted_square (x y z a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : 0 < a+b) (mean : (a+b)*z = a*x+b*y) : (a+b)*z² ≤ a*x²+b*y²
   have form := convex_interval.square.real (min x y) (max x y)
   unfold convex_interval.real at form
   exact form x y z a b (min_le_left.real x y) (le_max_left.real x y) (min_le_right.real x y) (le_max_right.real x y) ha hb hab mean
@@ -17,11 +17,11 @@ import convex_real
 
 + rat_concave_affine (lo hi a b : ℚ) : concave_interval.rat lo hi (fun x => a*x+b) := concave_interval.affine.rat lo hi a b
 
-+ rat_square (lo hi : ℚ) : convex_interval.rat lo hi (fun x => x^2) := convex_interval.square.rat lo hi
++ rat_square (lo hi : ℚ) : convex_interval.rat lo hi (fun x => x²) := convex_interval.square.rat lo hi
 
 + rat_negative_slope (lo hi : ℚ) : convex_interval.rat lo hi (fun x => (-7)*x+3) := convex_interval.affine.rat lo hi (-7) 3
 
-+ rat_weighted_square (x y z a b : ℚ) (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : 0 < a+b) (mean : (a+b)*z = a*x+b*y) : (a+b)*z^2 ≤ a*x^2+b*y^2
++ rat_weighted_square (x y z a b : ℚ) (ha : 0 ≤ a) (hb : 0 ≤ b) (hab : 0 < a+b) (mean : (a+b)*z = a*x+b*y) : (a+b)*z² ≤ a*x²+b*y²
   have form := convex_interval.square.rat (min x y) (max x y)
   unfold convex_interval.rat at form
   exact form x y z a b (min_le_left.rat x y) (le_max_left.rat x y) (min_le_right.rat x y) (le_max_right.rat x y) ha hb hab mean

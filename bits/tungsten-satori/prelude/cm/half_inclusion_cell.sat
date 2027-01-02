@@ -55,11 +55,11 @@ import cm.marked_source_period
 #axioms SplitPrincipalPlaces.prime_test_off_half_mark
 
 + cpadic_place.close_first_digits (p a b : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (x y : ℂ) :
-    let q := 1/(p : ℝ) in w (complex.sub x (cmat.nat_entry a))≤q^2 → w (complex.sub y (cmat.nat_entry b))≤q^2 →
+    let q := 1/(p : ℝ) in w (complex.sub x (cmat.nat_entry a))≤q² → w (complex.sub y (cmat.nat_entry b))≤q² →
     w (complex.sub x y)≤q → a%p=b%p
   intro ax by0 xy; set q := 1/(p : ℝ) with hq
   have pv := cm_prime_ideal.val_p_eq p w pw; have pos := cpadic_place.nonneg p w pw (cmat.nat_entry p); have low := nfres.val_l_lt_one p w pw; rw [←hq] at pv
-  unfold cmat.nat_entry at pos; rw [pv] at pos low; have sq : q^2≤q := by have le := mul_le_mul_of_nonneg_left.real q 1 q (by linarith) pos; nlinarith
+  unfold cmat.nat_entry at pos; rw [pv] at pos low; have sq : q²≤q := by have le := mul_le_mul_of_nonneg_left.real q 1 q (by linarith) pos; nlinarith
   have rd := cpadic_place.reduce_digit p w pw b; have red : w (complex.sub (cmat.nat_entry b) (cmat.nat_entry (b%p)))≤q := by rw [hq]; exact rd
   have uv := cpadic_place.ultrametric p w pw
   have second := (is_ultrametric_norm.same_ball w uv q y (cmat.nat_entry b) (cmat.nat_entry (b%p)) (by linarith)).mpr red

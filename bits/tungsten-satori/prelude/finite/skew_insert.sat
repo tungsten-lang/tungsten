@@ -3,9 +3,9 @@
 import finite.skew_restore
 
 + fjc.insert (k n l : ℕ) (u : 47 ≤ k) (y : 2*(n+(l+1)) = k*(k+1)) (b : fja.room k (l+1))
-    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2)
     (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
-    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)² = 1
   by_cases j : l+1 ≤ 16
   · exact fva.insert k n l (by omega) y (fja.small k (l+1) u j) a A p z h
   have f := fqr.span k n (l+1) (by omega) (by have w := b.1; omega) y a A p z h

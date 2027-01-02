@@ -10,18 +10,18 @@ import modular.epstein_row_defect
 -- ====================================================================================
 
 + sernau.row_int_shift_lim (alpha beta s : ℝ) (hbeta : 0 < beta) (hs : 1 ≤ s) :
-    tends_to (fun M : ℕ => rint (fun u => rpow ((u + alpha) ^ 2 + beta ^ 2) (-s)) (-(M : ℝ)) ((M : ℝ) + 1)) (rpow beta (1 - 2 * s) * sernau.row_int_val s)
+    tends_to (fun M : ℕ => rint (fun u => rpow ((u + alpha)² + beta ^ 2) (-s)) (-(M : ℝ)) ((M : ℝ) + 1)) (rpow beta (1 - 2s) * sernau.row_int_val s)
   have hcont_v : ∀ a b : ℝ, ∀ t, a ≤ t → t ≤ b → continuous_at (fun v => rpow (v * v + beta * beta) (-s)) t
     intro a b t _ _; have hp : 0 < t * t + beta * beta := (by nlinarith)
     have hcl := continuous_at.comp log (fun v => v * v + beta * beta) t (sernau.log_cont_and_deriv _ hp).1 (by continuity)
     unfold rpow; continuity
-  have hsh_eq : ∀ M : ℕ, rint (fun u => rpow ((u + alpha) ^ 2 + beta ^ 2) (-s)) (-(M : ℝ)) ((M : ℝ) + 1) =
+  have hsh_eq : ∀ M : ℕ, rint (fun u => rpow ((u + alpha)² + beta ^ 2) (-s)) (-(M : ℝ)) ((M : ℝ) + 1) =
       rint (fun v => rpow (v * v + beta * beta) (-s)) (-(M : ℝ) + alpha) ((M : ℝ) + 1 + alpha)
     intro M
     have hle : -(M : ℝ) + alpha ≤ (M : ℝ) + 1 + alpha := by linarith [cast_nonneg.real M]
     obtain ⟨I, hI⟩ := darboux.continuous (fun v => rpow (v * v + beta * beta) (-s)) (-(M : ℝ) + alpha) ((M : ℝ) + 1 + alpha) hle (hcont_v _ _)
     have hs1 := darboux.subst_shift (fun v => rpow (v * v + beta * beta) (-s)) alpha (-(M : ℝ)) ((M : ℝ) + 1) I hI
-    have hcg := darboux.congr _ (fun u => rpow ((u + alpha) ^ 2 + beta ^ 2) (-s)) (-(M : ℝ)) ((M : ℝ) + 1) I hs1 (by intro u _ _; have h1 : (u + alpha) * (u + alpha) + beta * beta = (u + alpha) ^ 2 + beta ^ 2 := (by ring); rw [h1])
+    have hcg := darboux.congr _ (fun u => rpow ((u + alpha)² + beta ^ 2) (-s)) (-(M : ℝ)) ((M : ℝ) + 1) I hs1 (by intro u _ _; have h1 : (u + alpha) * (u + alpha) + beta * beta = (u + alpha)² + beta ^ 2 := (by ring); rw [h1])
     rw [rint.eq_of_has_integral _ _ _ I hcg, rint.eq_of_has_integral _ _ _ I hI]
   have hmono_int : ∀ a1 a2 b2 b1 : ℝ, a1 ≤ a2 → a2 ≤ b2 → b2 ≤ b1 →
       rint (fun v => rpow (v * v + beta * beta) (-s)) a2 b2 ≤ rint (fun v => rpow (v * v + beta * beta) (-s)) a1 b1
@@ -51,7 +51,7 @@ import modular.epstein_row_defect
   have hhi := hmono_int (-((M + A0 : ℕ) : ℝ)) (-(M : ℝ) + alpha) ((M : ℝ) + 1 + alpha) ((M + A0 : ℕ) : ℝ) (by linarith [le_abs_self.real alpha, neg_le_abs.real alpha]) (by linarith [cast_nonneg.real M]) (by linarith [le_abs_self.real alpha, neg_le_abs.real alpha])
   have h1 := hN0 (M - A0) (by omega)
   have h2 := hN0 (M + A0) (by omega)
-  exact abs_lt_of.real _ e (by linarith [neg_le_abs.real (rint (fun u => rpow (u * u + beta * beta) (-s)) (-((M - A0 : ℕ) : ℝ)) ((M - A0 : ℕ) : ℝ) - rpow beta (1 - 2 * s) * sernau.row_int_val s)]) (by linarith [le_abs_self.real (rint (fun u => rpow (u * u + beta * beta) (-s)) (-((M + A0 : ℕ) : ℝ)) ((M + A0 : ℕ) : ℝ) - rpow beta (1 - 2 * s) * sernau.row_int_val s)])
+  exact abs_lt_of.real _ e (by linarith [neg_le_abs.real (rint (fun u => rpow (u * u + beta * beta) (-s)) (-((M - A0 : ℕ) : ℝ)) ((M - A0 : ℕ) : ℝ) - rpow beta (1 - 2s) * sernau.row_int_val s)]) (by linarith [le_abs_self.real (rint (fun u => rpow (u * u + beta * beta) (-s)) (-((M + A0 : ℕ) : ℝ)) ((M + A0 : ℕ) : ℝ) - rpow beta (1 - 2s) * sernau.row_int_val s)])
 
 -- ====================================================================================
 -- 2. Exact Evaluation `sernau.row_defect_total tau 1 = -(2 * pi / Im(tau)) * log |eta_prod tau|`
@@ -94,53 +94,53 @@ import modular.epstein_row_defect
     intro n hn
     have hn_r : (1 : ℝ) ≤ (n : ℝ) := (cast_le.real 1 n).mpr hn
     have hny_pos : 0 < (n : ℝ) * y := by nlinarith
-    have hcont_f : ∀ a b : ℝ, ∀ t, a ≤ t → t ≤ b → continuous_at (fun u => rpow ((u + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) (-1)) t
+    have hcont_f : ∀ a b : ℝ, ∀ t, a ≤ t → t ≤ b → continuous_at (fun u => rpow ((u + (n : ℝ) * x)² + ((n : ℝ) * y)²) (-1)) t
       intro a b t _ _
-      have hp : 0 < (t + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2 := by have hs1 : (t + (n : ℝ) * x) ^ 2 = (t + (n : ℝ) * x) * (t + (n : ℝ) * x) := (by ring); have hs2 : ((n : ℝ) * y) ^ 2 = ((n : ℝ) * y) * ((n : ℝ) * y) := (by ring); nlinarith
-      have hcl := continuous_at.comp log (fun u => (u + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) t (sernau.log_cont_and_deriv _ hp).1 (by continuity)
+      have hp : 0 < (t + (n : ℝ) * x)² + ((n : ℝ) * y)² := by have hs1 : (t + (n : ℝ) * x)² = (t + (n : ℝ) * x) * (t + (n : ℝ) * x) := (by ring); have hs2 : ((n : ℝ) * y)² = ((n : ℝ) * y) * ((n : ℝ) * y) := (by ring); nlinarith
+      have hcl := continuous_at.comp log (fun u => (u + (n : ℝ) * x)² + ((n : ℝ) * y)²) t (sernau.log_cont_and_deriv _ hp).1 (by continuity)
       unfold rpow; continuity
     have hterm1 : ∀ m : ℤ, sernau.row_defect_term tau n m 1 =
-        1 / (((m : ℝ) + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) -
-        rint (fun u => rpow ((u + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) (-1)) (m : ℝ) ((m : ℝ) + 1)
+        1 / (((m : ℝ) + (n : ℝ) * x)² + ((n : ℝ) * y)²) -
+        rint (fun u => rpow ((u + (n : ℝ) * x)² + ((n : ℝ) * y)²) (-1)) (m : ℝ) ((m : ℝ) + 1)
       intro m
-      have hAp : 0 < ((m : ℝ) + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2 := by have hs1 : ((m : ℝ) + (n : ℝ) * x) ^ 2 = ((m : ℝ) + (n : ℝ) * x) * ((m : ℝ) + (n : ℝ) * x) := (by ring); have hs2 : ((n : ℝ) * y) ^ 2 = ((n : ℝ) * y) * ((n : ℝ) * y) := (by ring); nlinarith
-      obtain ⟨I2, hI2⟩ := darboux.continuous (fun u => rpow ((u + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) (-1)) (m : ℝ) ((m : ℝ) + 1) (by linarith) (hcont_f _ _)
-      have hsh := darboux.subst_shift (fun u => rpow ((u + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) (-1)) (m : ℝ) 0 1 I2 (by have h0 : (0 : ℝ) + (m : ℝ) = (m : ℝ) := (by ring); have h1 : (1 : ℝ) + (m : ℝ) = (m : ℝ) + 1 := (by ring); rw [h0, h1]; exact hI2)
-      have hc1 := darboux.const 0 1 (1 / (((m : ℝ) + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2)) (by decide)
+      have hAp : 0 < ((m : ℝ) + (n : ℝ) * x)² + ((n : ℝ) * y)² := by have hs1 : ((m : ℝ) + (n : ℝ) * x)² = ((m : ℝ) + (n : ℝ) * x) * ((m : ℝ) + (n : ℝ) * x) := (by ring); have hs2 : ((n : ℝ) * y)² = ((n : ℝ) * y) * ((n : ℝ) * y) := (by ring); nlinarith
+      obtain ⟨I2, hI2⟩ := darboux.continuous (fun u => rpow ((u + (n : ℝ) * x)² + ((n : ℝ) * y)²) (-1)) (m : ℝ) ((m : ℝ) + 1) (by linarith) (hcont_f _ _)
+      have hsh := darboux.subst_shift (fun u => rpow ((u + (n : ℝ) * x)² + ((n : ℝ) * y)²) (-1)) (m : ℝ) 0 1 I2 (by have h0 : (0 : ℝ) + (m : ℝ) = (m : ℝ) := (by ring); have h1 : (1 : ℝ) + (m : ℝ) = (m : ℝ) + 1 := (by ring); rw [h0, h1]; exact hI2)
+      have hc1 := darboux.const 0 1 (1 / (((m : ℝ) + (n : ℝ) * x)² + ((n : ℝ) * y)²)) (by decide)
       have hsub := darboux.sub _ _ 0 1 _ I2 hc1 hsh
       rw [rint.eq_of_has_integral _ (m : ℝ) ((m : ℝ) + 1) I2 hI2]
-      have hval_c : 1 / (((m : ℝ) + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) * (1 - 0) - I2 = 1 / (((m : ℝ) + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) - I2 := by ring
+      have hval_c : 1 / (((m : ℝ) + (n : ℝ) * x)² + ((n : ℝ) * y)²) * (1 - 0) - I2 = 1 / (((m : ℝ) + (n : ℝ) * x)² + ((n : ℝ) * y)²) - I2 := by ring
       rw [hval_c] at hsub; unfold sernau.row_defect_term; rw [← hx_def, ← hy_def]
       apply rint.eq_of_has_integral
       apply darboux.congr _ _ 0 1 _ hsub
       intro t _ _
-      have hr1 := sernau.rpow_neg_one_eq (((m : ℝ) + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) hAp
+      have hr1 := sernau.rpow_neg_one_eq (((m : ℝ) + (n : ℝ) * x)² + ((n : ℝ) * y)²) hAp
       have hord : t + (m : ℝ) + (n : ℝ) * x = (m : ℝ) + t + (n : ℝ) * x := by ring
       rw [← hr1, hord]; unfold rpow; trivial
-    have hbox_eq : ∀ M : ℕ, (∑ ix < 2 * M + 1, sernau.row_defect_term tau n ((ix : ℤ) - (M : ℤ)) 1) =
-        (∑ ix < 2 * M + 1, 1 / (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ) + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2)) -
-        rint (fun u => rpow ((u + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) (-1)) (-(M : ℝ)) ((M : ℝ) + 1)
+    have hbox_eq : ∀ M : ℕ, (∑ ix < 2M + 1, sernau.row_defect_term tau n ((ix : ℤ) - (M : ℤ)) 1) =
+        (∑ ix < 2M + 1, 1 / (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ) + (n : ℝ) * x)² + ((n : ℝ) * y)²)) -
+        rint (fun u => rpow ((u + (n : ℝ) * x)² + ((n : ℝ) * y)²) (-1)) (-(M : ℝ)) ((M : ℝ) + 1)
       intro M
-      have htel_int : ∀ K : ℕ, (∑ ix < K, rint (fun u => rpow ((u + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) (-1)) ((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ)) (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ)) + 1)) =
-          rint (fun u => rpow ((u + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) (-1)) (-(M : ℝ)) (-(M : ℝ) + (K : ℝ))
+      have htel_int : ∀ K : ℕ, (∑ ix < K, rint (fun u => rpow ((u + (n : ℝ) * x)² + ((n : ℝ) * y)²) (-1)) ((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ)) (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ)) + 1)) =
+          rint (fun u => rpow ((u + (n : ℝ) * x)² + ((n : ℝ) * y)²) (-1)) (-(M : ℝ)) (-(M : ℝ) + (K : ℝ))
         intro K; induction K with u ihu
         · rw [sum_below_zero, cast_zero.real]; have h0 : -(M : ℝ) + 0 = -(M : ℝ) := (by ring); rw [h0]
-          exact (rint.eq_of_has_integral (fun u => rpow ((u + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) (-1)) (-(M : ℝ)) (-(M : ℝ)) 0 (darboux.point (fun u => rpow ((u + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) (-1)) (-(M : ℝ)))).symm
+          exact (rint.eq_of_has_integral (fun u => rpow ((u + (n : ℝ) * x)² + ((n : ℝ) * y)²) (-1)) (-(M : ℝ)) (-(M : ℝ)) 0 (darboux.point (fun u => rpow ((u + (n : ℝ) * x)² + ((n : ℝ) * y)²) (-1)) (-(M : ℝ)))).symm
         · rw [succ_eq_add_one.nat, sum_below_succ u, ihu, cast_add.real, cast_one.real]
           have ha_eq : (((u : ℤ) - (M : ℤ) : ℤ) : ℝ) = -(M : ℝ) + (u : ℝ) := by ring
           have hb_eq : -(M : ℝ) + ((u : ℝ) + 1) = (-(M : ℝ) + (u : ℝ)) + 1 := by ring
           rw [ha_eq, hb_eq]
-          obtain ⟨I1, hI1⟩ := darboux.continuous (fun u0 => rpow ((u0 + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) (-1)) (-(M : ℝ)) (-(M : ℝ) + (u : ℝ)) (by linarith [cast_nonneg.real u]) (hcont_f _ _)
-          obtain ⟨I2, hI2⟩ := darboux.continuous (fun u0 => rpow ((u0 + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) (-1)) (-(M : ℝ) + (u : ℝ)) ((-(M : ℝ) + (u : ℝ)) + 1) (by linarith) (hcont_f _ _)
+          obtain ⟨I1, hI1⟩ := darboux.continuous (fun u0 => rpow ((u0 + (n : ℝ) * x)² + ((n : ℝ) * y)²) (-1)) (-(M : ℝ)) (-(M : ℝ) + (u : ℝ)) (by linarith [cast_nonneg.real u]) (hcont_f _ _)
+          obtain ⟨I2, hI2⟩ := darboux.continuous (fun u0 => rpow ((u0 + (n : ℝ) * x)² + ((n : ℝ) * y)²) (-1)) (-(M : ℝ) + (u : ℝ)) ((-(M : ℝ) + (u : ℝ)) + 1) (by linarith) (hcont_f _ _)
           have hI12 := darboux.adjacent _ (-(M : ℝ)) (-(M : ℝ) + (u : ℝ)) ((-(M : ℝ) + (u : ℝ)) + 1) I1 I2 hI1 hI2
           rw [rint.eq_of_has_integral _ _ _ I1 hI1, rint.eq_of_has_integral _ _ _ I2 hI2, rint.eq_of_has_integral _ _ _ (I1 + I2) hI12]
       have hsplit_sum : ∀ K : ℕ, (∑ ix < K, sernau.row_defect_term tau n ((ix : ℤ) - (M : ℤ)) 1) =
-          (∑ ix < K, 1 / (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ) + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2)) -
-          (∑ ix < K, rint (fun u => rpow ((u + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) (-1)) ((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ)) (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ)) + 1))
+          (∑ ix < K, 1 / (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ) + (n : ℝ) * x)² + ((n : ℝ) * y)²)) -
+          (∑ ix < K, rint (fun u => rpow ((u + (n : ℝ) * x)² + ((n : ℝ) * y)²) (-1)) ((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ)) (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ)) + 1))
         intro K; induction K with u ihu; (rw [sum_below_zero, sum_below_zero, sum_below_zero]; ring)
         rw [succ_eq_add_one.nat, sum_below_succ u, sum_below_succ u, sum_below_succ u, ihu, hterm1 ((u : ℤ) - (M : ℤ))]; ring
-      rw [hsplit_sum (2 * M + 1), htel_int (2 * M + 1)]
-      have htop : -(M : ℝ) + ((2 * M + 1 : ℕ) : ℝ) = (M : ℝ) + 1 := by rw [cast_add.real, cast_mul.real, cast_one.real]; simp; ring
+      rw [hsplit_sum (2M + 1), htel_int (2M + 1)]
+      have htop : -(M : ℝ) + ((2M + 1 : ℕ) : ℝ) = (M : ℝ) + 1 := by rw [cast_add.real, cast_mul.real, cast_one.real]; simp; ring
       rw [htop]
     have hlim_lhs := (hbc.2.1 1 (by decide) (by decide)).1 n hn
     have hlim_sum := sernau.basel_and_poisson_row.2 ((n : ℝ) * x) ((n : ℝ) * y) hny_pos
@@ -150,11 +150,11 @@ import modular.epstein_row_defect
       have hneg1 : (1 : ℝ) - 2 * 1 = -1 := by ring
       rw [hneg1, sernau.rpow_neg_one_eq ((n : ℝ) * y) hny_pos]; field_simp
     rw [hval_int] at hlim_int
-    have hfu_inv : (fun u => rpow ((u + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2) (-1)) = (fun u => 1 / ((u + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2))
-      funext u; exact sernau.rpow_neg_one_eq _ (by have hs1 : (u + (n : ℝ) * x) ^ 2 = (u + (n : ℝ) * x) * (u + (n : ℝ) * x) := (by ring); have hs2 : ((n : ℝ) * y) ^ 2 = ((n : ℝ) * y) * ((n : ℝ) * y) := (by ring); nlinarith)
-    have hlim_int_inv : tends_to (fun M : ℕ => rint (fun u => 1 / ((u + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2)) (-(M : ℝ)) ((M : ℝ) + 1)) (pi / ((n : ℝ) * y))
+    have hfu_inv : (fun u => rpow ((u + (n : ℝ) * x)² + ((n : ℝ) * y)²) (-1)) = (fun u => 1 / ((u + (n : ℝ) * x)² + ((n : ℝ) * y)²))
+      funext u; exact sernau.rpow_neg_one_eq _ (by have hs1 : (u + (n : ℝ) * x)² = (u + (n : ℝ) * x) * (u + (n : ℝ) * x) := (by ring); have hs2 : ((n : ℝ) * y)² = ((n : ℝ) * y) * ((n : ℝ) * y) := (by ring); nlinarith)
+    have hlim_int_inv : tends_to (fun M : ℕ => rint (fun u => 1 / ((u + (n : ℝ) * x)² + ((n : ℝ) * y)²)) (-(M : ℝ)) ((M : ℝ) + 1)) (pi / ((n : ℝ) * y))
       rw [hfu_inv] at hlim_int; exact hlim_int
-    have hlim_lhs2 : tends_to (fun M => ∑ ix < 2 * M + 1, sernau.row_defect_term tau n ((ix : ℤ) - (M : ℤ)) 1) (2 * pi / ((n : ℝ) * y) * rlim (fun R => ∑ r < R, exp (-2 * pi * ((r + 1 : ℕ) : ℝ) * ((n : ℝ) * y)) * cos (2 * pi * ((r + 1 : ℕ) : ℝ) * ((n : ℝ) * x))))
+    have hlim_lhs2 : tends_to (fun M => ∑ ix < 2M + 1, sernau.row_defect_term tau n ((ix : ℤ) - (M : ℤ)) 1) (2 * pi / ((n : ℝ) * y) * rlim (fun R => ∑ r < R, exp (-2 * pi * ((r + 1 : ℕ) : ℝ) * ((n : ℝ) * y)) * cos (2 * pi * ((r + 1 : ℕ) : ℝ) * ((n : ℝ) * x))))
       unfold tends_to at hlim_sum hlim_int_inv ⊢; intro e he
       obtain ⟨M1, hM1⟩ := hlim_sum (e / 2) (by linarith)
       obtain ⟨M2, hM2⟩ := hlim_int_inv (e / 2) (by linarith)
@@ -162,10 +162,10 @@ import modular.epstein_row_defect
       have h1 := hM1 M (by omega)
       have h2 := hM2 M (by omega)
       rw [hbox_eq M, hfu_inv]
-      have h1_lo := neg_le_abs.real ((∑ ix < 2 * M + 1, 1 / (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ) + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2)) - (pi / ((n : ℝ) * y) + 2 * pi / ((n : ℝ) * y) * rlim (fun R => ∑ r < R, exp (-2 * pi * ((r + 1 : ℕ) : ℝ) * ((n : ℝ) * y)) * cos (2 * pi * ((r + 1 : ℕ) : ℝ) * ((n : ℝ) * x)))))
-      have h1_hi := le_abs_self.real ((∑ ix < 2 * M + 1, 1 / (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ) + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2)) - (pi / ((n : ℝ) * y) + 2 * pi / ((n : ℝ) * y) * rlim (fun R => ∑ r < R, exp (-2 * pi * ((r + 1 : ℕ) : ℝ) * ((n : ℝ) * y)) * cos (2 * pi * ((r + 1 : ℕ) : ℝ) * ((n : ℝ) * x)))))
-      have h2_lo := neg_le_abs.real (rint (fun u => 1 / ((u + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2)) (-(M : ℝ)) ((M : ℝ) + 1) - pi / ((n : ℝ) * y))
-      have h2_hi := le_abs_self.real (rint (fun u => 1 / ((u + (n : ℝ) * x) ^ 2 + ((n : ℝ) * y) ^ 2)) (-(M : ℝ)) ((M : ℝ) + 1) - pi / ((n : ℝ) * y))
+      have h1_lo := neg_le_abs.real ((∑ ix < 2M + 1, 1 / (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ) + (n : ℝ) * x)² + ((n : ℝ) * y)²)) - (pi / ((n : ℝ) * y) + 2 * pi / ((n : ℝ) * y) * rlim (fun R => ∑ r < R, exp (-2 * pi * ((r + 1 : ℕ) : ℝ) * ((n : ℝ) * y)) * cos (2 * pi * ((r + 1 : ℕ) : ℝ) * ((n : ℝ) * x)))))
+      have h1_hi := le_abs_self.real ((∑ ix < 2M + 1, 1 / (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ) + (n : ℝ) * x)² + ((n : ℝ) * y)²)) - (pi / ((n : ℝ) * y) + 2 * pi / ((n : ℝ) * y) * rlim (fun R => ∑ r < R, exp (-2 * pi * ((r + 1 : ℕ) : ℝ) * ((n : ℝ) * y)) * cos (2 * pi * ((r + 1 : ℕ) : ℝ) * ((n : ℝ) * x)))))
+      have h2_lo := neg_le_abs.real (rint (fun u => 1 / ((u + (n : ℝ) * x)² + ((n : ℝ) * y)²)) (-(M : ℝ)) ((M : ℝ) + 1) - pi / ((n : ℝ) * y))
+      have h2_hi := le_abs_self.real (rint (fun u => 1 / ((u + (n : ℝ) * x)² + ((n : ℝ) * y)²)) (-(M : ℝ)) ((M : ℝ) + 1) - pi / ((n : ℝ) * y))
       exact abs_lt_of.real _ e (by linarith) (by linarith)
     have hrow_v : sernau.row_defect_row tau n 1 = 2 * pi / ((n : ℝ) * y) * rlim (fun R => ∑ r < R, exp (-2 * pi * ((r + 1 : ℕ) : ℝ) * ((n : ℝ) * y)) * cos (2 * pi * ((r + 1 : ℕ) : ℝ) * ((n : ℝ) * x)))
       have hu1 := rlim.eq_of_tends_to _ _ hlim_lhs; have hu2 := rlim.eq_of_tends_to _ _ hlim_lhs2; linarith

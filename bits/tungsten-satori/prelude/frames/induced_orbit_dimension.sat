@@ -68,7 +68,7 @@ import frames.tight_gram_dimension
     (d : ℕ) (ρ : ℕ → ℕ → ℕ → ℂ) (Q : ℕ → ℕ → ℂ)
     (rep : galg.is_unitary_rep N e m d ρ) (span : galg.orbit_spans N n d ρ Q)
     (coeff : ∀ s<N, ∀ x<n, ∀ y<n, galg.orbit_coeff d ρ Q s x y=cmat.adj (W s) y x) :
-    (d:ℝ)*(∑ s<N, ∑ x<n, ∑ y<n, complex.norm_sq (galg.orbit_coeff d ρ Q s x y))=(N:ℝ)*((n:ℝ)^2)
+    (d:ℝ)*(∑ s<N, ∑ x<n, ∑ y<n, complex.norm_sq (galg.orbit_coeff d ρ Q s x y))=(N:ℝ)*((n:ℝ)²)
   have eq := galg.supported_action.dimension N e m v G n S W h off d ρ Q rep span coeff
   have point : ∀ s<N, (∑ x<n, ∑ y<n, complex.norm_sq (galg.orbit_coeff d ρ Q s x y))=
       (if S s then (1:ℝ) else 0)*(n:ℝ)

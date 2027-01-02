@@ -564,7 +564,7 @@ import analysis.liouville_periodic
   have hv : (b ^ (1 + 1) - a ^ (1 + 1)) / (((1 : ℕ) : ℝ) + 1) = (b * b - a * a) / 2
     rw [cast_one.real]; ring
   rw [hv] at hp
-  apply darboux.congr (fun x => x ^ 1) (fun x => x) a b ((b * b - a * a) / 2) hp
+  apply darboux.congr (fun x => x¹) (fun x => x) a b ((b * b - a * a) / 2) hp
   intro x _ _; ring
 
 + gst.c_int_smul_id (w : ℂ) (x1 x2 : ℝ) (h12 : x1 ≤ x2) :
@@ -975,8 +975,8 @@ structure gst.rc := (x1 : ℝ) (x2 : ℝ) (y1 : ℝ) (y2 : ℝ)
     (hc : gst.rcont f a b c d)
     (hpx1 : a ≤ complex.re p) (hpx2 : complex.re p ≤ b) (hpy1 : c ≤ complex.im p) (hpy2 : complex.im p ≤ d)
     (dp M : ℝ) (hM : 0 ≤ M) (hnear : ∀ z : ℂ, complex.abs (complex.sub z p) < dp → complex.abs (f z) ≤ M)
-    (s : ℝ) (hs : 0 < s) (hsd : 2 * s < dp) :
-    complex.abs (gst.B f a b c d) ≤ 8 * M * s
+    (s : ℝ) (hs : 0 < s) (hsd : 2s < dp) :
+    complex.abs (gst.B f a b c d) ≤ 8M * s
   have ex1 : ∃ X1 : ℝ, X1 = max a (complex.re p - s) := ⟨max a (complex.re p - s), by rfl⟩
   obtain ⟨X1, hX1⟩ := ex1
   have ex2 : ∃ X2 : ℝ, X2 = min b (complex.re p + s) := ⟨min b (complex.re p + s), by rfl⟩
@@ -1049,7 +1049,7 @@ structure gst.rc := (x1 : ℝ) (x2 : ℝ) (y1 : ℝ) (y2 : ℝ)
     have hy : |y - complex.im p| ≤ s := abs_le_of.real (y - complex.im p) s (by linarith) (by linarith)
     linarith
   have hbd := gst.B_abs_le f X1 X2 Y1 Y2 M hM (by linarith) (by linarith) (gst.rcont_sub f a b c d X1 X2 Y1 Y2 hc u1 v1 w1 z1) hpt
-  have hm := mul_le_mul_of_nonneg_left.real (2 * (X2 - X1) + 2 * (Y2 - Y1)) (8 * s) M (by linarith) hM
+  have hm := mul_le_mul_of_nonneg_left.real (2 * (X2 - X1) + 2 * (Y2 - Y1)) (8s) M (by linarith) hM
   rw [hsum]
   linarith
 

@@ -3,7 +3,7 @@
 import cm.cm_theta_vacuum
 
 prop_structure SplitPrincipalPlaces.same_residues (V : SplitPrincipalPlaces) (Q : TamePlaceList) (piG : ℂ) (n r : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ) :=
-  square : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (X (V.place k) i j) (Y (V.place k) i j))≤(V.place k (complex.conj piG))^2
+  square : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (X (V.place k) i j) (Y (V.place k) i j))≤(V.place k (complex.conj piG))²
   residue : ∀ k<Q.count, ∀ i<n, ∀ j<r, nfres.cong (Q.place k) (X (Q.place k) i j) (Y (Q.place k) i j)
 
 + TamePlaceList.integral_residue (Q : TamePlaceList) (n r : ℕ) (X Y : (ℂ → ℝ) → ℕ → ℕ → ℂ)
@@ -34,9 +34,9 @@ prop_structure SplitPrincipalPlaces.same_residues (V : SplitPrincipalPlaces) (Q 
     (ints : ∀ k<V.count, ∀ i<a, ∀ l<B.large, V.place k (s (V.place k) i l)≤1)
     (dx : V.same_residues Q piG B.large B.columns X X') (dy : V.same_residues Q piG B.small B.columns Y Y') :
     V.pulled_test B a piG s (fun k => X (V.place k)) (fun k => Y (V.place k)) ↔ V.pulled_test B a piG s (fun k => X' (V.place k)) (fun k => Y' (V.place k))
-  have eq : ∀ k<V.count, B.affine (complex.conj piG) (V.place k) ((V.place k (complex.conj piG))^2) ((B.lattice a piG s).scaled_inverse (V.place k)) (X (V.place k)) (Y (V.place k)) ↔
-      B.affine (complex.conj piG) (V.place k) ((V.place k (complex.conj piG))^2) ((B.lattice a piG s).scaled_inverse (V.place k)) (X' (V.place k)) (Y' (V.place k))
-    intro k hk; exact DividedBlock.affine_congr B a piG s (V.place k) ((V.place k (complex.conj piG))^2) (X (V.place k)) (X' (V.place k)) (Y (V.place k)) (Y' (V.place k)) (chosen k hk) (by nlinarith) (ints k hk) (dx.square k hk) (dy.square k hk)
+  have eq : ∀ k<V.count, B.affine (complex.conj piG) (V.place k) ((V.place k (complex.conj piG))²) ((B.lattice a piG s).scaled_inverse (V.place k)) (X (V.place k)) (Y (V.place k)) ↔
+      B.affine (complex.conj piG) (V.place k) ((V.place k (complex.conj piG))²) ((B.lattice a piG s).scaled_inverse (V.place k)) (X' (V.place k)) (Y' (V.place k))
+    intro k hk; exact DividedBlock.affine_congr B a piG s (V.place k) ((V.place k (complex.conj piG))²) (X (V.place k)) (X' (V.place k)) (Y (V.place k)) (Y' (V.place k)) (chosen k hk) (by nlinarith) (ints k hk) (dx.square k hk) (dy.square k hk)
   constructor
   · intro h k hk
     have l := DividedBlock.affine_iff_prime_test B a piG s (V.place k) (chosen k hk) (X (V.place k)) (Y (V.place k))
@@ -107,8 +107,8 @@ prop_structure SplitPrincipalPlaces.same_residues (V : SplitPrincipalPlaces) (Q 
   set U := V.translate_matrix d N B.columns y X with hU; set T := V.translate_matrix d N B.columns y Y with hT
   have first := SplitPrincipalPlaces.pullback_iff V B a d N piG s split (fun k => U (V.place k)) (fun k => T (V.place k))
   have second := SplitPrincipalPlaces.pullback_iff V B a d N piG s split (fun k => X (V.place k)) (fun k => Y (V.place k))
-  have each : ∀ k<V.count, B.affine (complex.conj piG) (V.place k) ((1/(V.prime k : ℝ))^2) ((B.lattice a piG s).scaled_inverse (V.place k)) (U (V.place k)) (T (V.place k)) ↔
-      B.affine (complex.conj piG) (V.place k) ((1/(V.prime k : ℝ))^2) ((B.lattice a piG s).scaled_inverse (V.place k)) (X (V.place k)) (Y (V.place k))
+  have each : ∀ k<V.count, B.affine (complex.conj piG) (V.place k) ((1/(V.prime k : ℝ))²) ((B.lattice a piG s).scaled_inverse (V.place k)) (U (V.place k)) (T (V.place k)) ↔
+      B.affine (complex.conj piG) (V.place k) ((1/(V.prime k : ℝ))²) ((B.lattice a piG s).scaled_inverse (V.place k)) (X (V.place k)) (Y (V.place k))
     intro k hk; obtain ⟨p,ok,pos,small,_⟩ := split.chosen k hk
     have near := cmat.digit_matrix_principal (V.prime k) B.columns (V.label B.columns y k) (V.place k) (split.valid k hk)
     rw [←split.uniformizer k hk] at near

@@ -4,8 +4,8 @@ import finite.normal_support
 
 + fva.bound (k n d : ℕ)
     (T : ℕ → ℕ → ℕ → ℝ) (a r b : ℝ) (h : smq.data k (n+d) T r b)
-    (t : ∀ i < n, smq.tr k (T i) = a) (x : a^2 = (k:ℝ)+2) (pa : 0 < a)
-    (pr : 0 < r) (ar : a^2 = r+1)
+    (t : ∀ i < n, smq.tr k (T i) = a) (x : a² = (k:ℝ)+2) (pa : 0 < a)
+    (pr : 0 < r) (ar : a² = r+1)
     (A : ℕ → ℕ → ℝ) (a0 : ∀ i < n, T i = smq.dyad (A i)) (detect : flr.detect k n A)
     (M : ℕ → ℕ → ℕ → ℝ) (m0 : M = fbt.tail n T) (v : ∀ i < d, smq.sym (M i))
     (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = r*fp.unit i j+1)
@@ -18,7 +18,7 @@ import finite.normal_support
     (N : ℕ → ℕ → ℕ → ℝ) (c l : ℝ)
     (pj : ∀ i < n, fov.normal k d (U i) (N i) ∧ smq.tr d (N i) = c)
     (low : ∀ i < n, ∀ j < n, l ≤ smq.inner d (N i) (N j)) (s u : ℝ) :
-    r*(2*s*u*c+u*u*(l-c)) ≤ s*s*(d:ℝ)*((d:ℝ)-1)
+    r*(2s*u*c+u*u*(l-c)) ≤ s*s*(d:ℝ)*((d:ℝ)-1)
   have support : ∀ i < d, ∀ j < k, fov.fix k P (M i j)
     apply fsv.support k n d A detect M v P
     intro i hi

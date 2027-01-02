@@ -2725,8 +2725,8 @@ private + pchar.mul_add_inj (d t1 p1 t2 p2 : ℕ) (hp1 : p1 < d) (hp2 : p2 < d)
     · have ht : t1 = t2 := by omega
       rw [ht] at heq; exact ⟨ht, by omega⟩
 
-private + pchar.mul_add_lt (m d t p : ℕ) (ht : t < m) (hp : p < d) : t * d + p < m * d
-  have hstep : (t + 1) * d ≤ m * d := pchar.mul_mono_left d m (t + 1) (by omega)
+private + pchar.mul_add_lt (m d t p : ℕ) (ht : t < m) (hp : p < d) : t * d + p < md
+  have hstep : (t + 1) * d ≤ md := pchar.mul_mono_left d m (t + 1) (by omega)
   have hmul : (t + 1) * d = t * d + d := by ring
   omega
 

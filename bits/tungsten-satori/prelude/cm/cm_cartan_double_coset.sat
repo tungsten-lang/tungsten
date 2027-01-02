@@ -1254,7 +1254,7 @@ prop_structure ccdc.hecke_pt (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) �
       ckg.diag_weight (euler_totient (cm_N1 N0 s)) N κ ea v (ckgn.nbr_ud d (cm_N1 N0 s) p mk v) i' * rpow (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ wc (schur.weyl_filling N κ i') : ℝ) -
         (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N +
           gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) -
-          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ)))) ≤ B)
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ)))) ≤ B)
     (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, ctd.inv_lattice d (cm_N1 N0 s) (N * n) (ccm_box.den 2) (y j)) (kp : ℕ → ℂ)
     (hD : ∀ j < M, csd.int_datum N0 d s (N * n) (ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) (kp j))
     (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) (N * n) p v M (fun j => ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) kp complex.one f)
@@ -1294,7 +1294,7 @@ prop_structure ccdc.hecke_pt (E : ℂ → Prop) (N p : ℕ) (Q : (ℂ → ℝ) �
       ckg.diag_weight (euler_totient (cm_N1 N0 s)) N κ ea v (ckgn.nbr_ud d (cm_N1 N0 s) p mk v) i' * rpow (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ wc (schur.weyl_filling N κ i') : ℝ) -
         (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N +
           gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) -
-          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ)))) ≤ B)
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ)))) ≤ B)
     (M : ℕ) (y : ℕ → ℕ → ℂ) (hy : ∀ j < M, ctd.inv_lattice d (cm_N1 N0 s) (N * n) (ccm_box.den 2) (y j)) (kp : ℕ → ℂ)
     (hD : ∀ j < M, csd.int_datum N0 d s (N * n) (ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) (kp j))
     (f : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (hf : csdr.std_data d (cm_N1 N0 s) (N * n) p v M (fun j => ctn.star_test d (cm_N1 N0 s) (N * n) (y j)) kp complex.one f)

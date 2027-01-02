@@ -39,7 +39,7 @@ import divmod
 
 + zmod.mul_comm (n a b : ℕ) : zmod.mul n a b = zmod.mul n b a
   unfold zmod.mul
-  have h : a * b = b * a := by ring
+  have h : a * b = ba := by ring
   rw [h]
 
 + zmod.mul_assoc (n a b c : ℕ) :

@@ -51,7 +51,7 @@ import frames.fixed_column_support
   · rw [hp.2,eta]; exact hp.1
   rw [hp.2,eta]
 
-+ amp.slice.fibers (n m x y : ℕ) (hy : y<n*m) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop) (s : ℕ)
++ amp.slice.fibers (n m x y : ℕ) (hy : y<nm) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop) (s : ℕ)
     (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
     (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (b : α → ℕ) (t j : ℕ)
     (V : β → ℂ)

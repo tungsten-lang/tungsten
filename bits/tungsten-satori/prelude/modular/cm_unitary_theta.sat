@@ -121,7 +121,7 @@ import modular.gamma0_hecke
     (∑ g < l, if phi g then (1 : ℕ) else 0) = (l - 1) / 2 ∧
     (∑ g < l, if cm_zmod.counts l phi g then (1 : ℕ) else 0) = (l - 3) / 2
   set m := (l - 1) / 2 with hm_def
-  have h2m : 2 * m = l - 1 := by rw [hm_def]; exact (odd_prime_ge_three l (by omega) hodd).2
+  have h2m : 2m = l - 1 := by rw [hm_def]; exact (odd_prime_ge_three l (by omega) hodd).2
   have hl3_div : (l - 3) / 2 = m - 1 :=
     (div_mod_unique.nat (l - 3) 2 (m - 1) 0 (by omega) (by decide)).1.symm
   -- Pair g with l - g for 1 <= g <= m: exactly one of {g, l - g} lies in Phi!

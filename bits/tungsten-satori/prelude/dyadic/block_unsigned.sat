@@ -68,7 +68,7 @@ import finite.slice_support
   · intro x hx y hy; rw [dlx.spokes_coeff,(dlx.fan_zero q y).1,(dlx.fan_zero q x).1,dlx.fan_value q x y hx,r]; ring
 
 + dlx.unsigned_minimum (q r : ℕ) (p : 0 < q) :
-    (∃ B : dlx.Block, dlx.Valid B ∧ dlx.unsigned B ∧ B.q = q ∧ B.r ≤ r) ↔ 3*q ≤ r
+    (∃ B : dlx.Block, dlx.Valid B ∧ dlx.unsigned B ∧ B.q = q ∧ B.r ≤ r) ↔ 3q ≤ r
   constructor
   · intro h; obtain ⟨B,v,u,a,b⟩ := h; have l := dlx.unsigned_bound B v u; rw [a] at l; omega
   · intro h; refine ⟨dlx.spokes q,dlx.spokes_valid q p,dlx.spokes_nonneg q,rfl,?_⟩

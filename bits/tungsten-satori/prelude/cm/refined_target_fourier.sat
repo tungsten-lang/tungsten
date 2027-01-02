@@ -68,7 +68,7 @@ import cm.refined_source_fourier
     (dp : is_prime_nat d) (d4 : d%4=3) (np : 1≤N) (nd : ¬(d∣N)) (split : V.at_split d N piG) (ep : cm_field d N (complex.conj piG))
     (entries : ∀ k<V.count, ∀ i<e, ∀ j<B.large, cm_field d N (s (V.place k) i j)) (integer : ∀ k<V.count, ∀ i<e, ∀ j<B.large, V.place k (s (V.place k) i j)≤1) (b : ℕ) :
     let move := V.refined_left B (V.gamma_digits B e piG s) in ∀ k<V.count, ∀ i<B.large+B.small, ∀ j<B.columns,
-    V.place k (complex.sub (V.refined_matrix B (move b) k i j) (V.refined_image B e piG s b k i j))≤(1/(V.prime k : ℝ))^2
+    V.place k (complex.sub (V.refined_matrix B (move b) k i j) (V.refined_image B e piG s b k i j))≤(1/(V.prime k : ℝ))²
   set n := B.large+B.small with hn; set r := B.columns with hr; set G := fun k => (B.lattice e piG s).gamma (V.place k) with hG
   set A := V.gamma_digits B e piG s with hA; set t := V.matrix_code n n G with ht
   have field := cm_field.subfield d N dp d4 np nd
@@ -116,7 +116,7 @@ import cm.refined_source_fourier
   have src := SplitPrincipalPlaces.refined_image_codes V B d N e piG s dp d4 np nd split ep entries integer b
   rw [←hX,←hr,←ti,←bi] at src
   have near := SplitPrincipalPlaces.refined_left_image V B d N e piG s dp d4 np nd split ep entries integer b; rw [←hn,←hr,←hY,←hX] at near
-  have close : ∀ k<V.count, ∀ i<n, ∀ j<r, ∀ t : ℂ, V.place k (complex.sub (X k i j) t)≤(1/(V.prime k : ℝ))^2 → V.place k (complex.sub (Y k i j) t)≤(1/(V.prime k : ℝ))^2 :=
+  have close : ∀ k<V.count, ∀ i<n, ∀ j<r, ∀ t : ℂ, V.place k (complex.sub (X k i j) t)≤(1/(V.prime k : ℝ))² → V.place k (complex.sub (Y k i j) t)≤(1/(V.prime k : ℝ))² :=
     by intro k kk i ii j jj t bd; exact (is_ultrametric_norm.same_ball (V.place k) (cpadic_place.ultrametric _ _ (split.valid k kk)) _ _ _ t (near k kk i ii j jj)).mpr bd
   have big : V.represents B.large r Y top := by intro k kk i ii j jj; exact close k kk i (by rw [hn]; omega) j jj _ (src.1.2 k kk i ii j jj)
   have small : V.represents B.small r (fun k i => Y k (B.large+i)) bot := by intro k kk i ii j jj; exact close k kk _ (by rw [hn]; omega) j jj _ (src.2.2 k kk i ii j jj)

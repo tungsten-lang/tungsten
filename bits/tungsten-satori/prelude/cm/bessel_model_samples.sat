@@ -23,7 +23,7 @@ import cm.fixed_compact_averages
 
 -> bframe.move (n : ℕ) (X Y : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ := cmat.mul n Y (cmat.inv n X)
 
-+ bframe.move.member (n d k : ℕ) (N : ℝ) (size : n=d+(2*k+2))
++ bframe.move.member (n d k : ℕ) (N : ℝ) (size : n=d+(2k+2))
     (X Y : ℕ → ℕ → ℂ) (x : bframe.member d k N X) (y : bframe.member d k N Y) :
     bframe.member d k N (bframe.move n X Y)
   unfold bframe.move; rw [size]
@@ -50,7 +50,7 @@ import cm.fixed_compact_averages
   exact ⟨g.1,by linarith [s.big],factors,g.2⟩
 + bframe.model.separated (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (size : n=d+(2*k+2)) (t : ℕ) :
+    (size : n=d+(2k+2)) (t : ℕ) :
     Q.separated (bframe.member d k N) (chsp.trunc n) (bframe.move n) t (bframe.samples n d k N Q t)
   obtain ⟨pos,b,f,g⟩ := bframe.model.geometry n d k a N p l K Q h
   have u := bframe.member.one d k N
@@ -60,7 +60,7 @@ import cm.fixed_compact_averages
 
 + bframe.model.mass (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (size : n=d+(2*k+2)) (G : BesselGraphSum) (samples : G.sample=bframe.samples n d k N Q) :
+    (size : n=d+(2k+2)) (G : BesselGraphSum) (samples : G.sample=bframe.samples n d k N Q) :
     Q.bounds ∧ 1≤Q.N ∧ 16≤Q.beta ∧ (∀ t, (G.sample t).positive (bframe.member d k N)) ∧ G.mass Q (chsp.trunc n)
   obtain ⟨pos,b,f,g⟩ := bframe.model.geometry n d k a N p l K Q h
   have r : ∀ t, Q.separated (bframe.member d k N) (chsp.trunc n) (bframe.move n) t (G.sample t)

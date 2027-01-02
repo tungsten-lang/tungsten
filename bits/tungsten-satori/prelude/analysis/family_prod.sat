@@ -100,7 +100,7 @@ import analysis.cauchy_circle
   unfold cfam_prod_list
   exact cfp.prod_abs_le K (fun j => u (x j))
 
-+ cfp.exp_sub_one_le (t : ℝ) (h0 : 0 ≤ t) (h1 : t ≤ 1 / 2) : exp t - 1 ≤ 2 * t
++ cfp.exp_sub_one_le (t : ℝ) (h0 : 0 ≤ t) (h1 : t ≤ 1 / 2) : exp t - 1 ≤ 2t
   have k1 := exp_ge_one_add (-t)
   have k2 := exp_neg_mul' t
   have k3 := exp_pos t
@@ -342,7 +342,7 @@ import analysis.cauchy_circle
     ∃ (K0 : ℕ) (x0 : ℕ → α), cfam_list P K0 x0 ∧ ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x →
       (∀ i < K0, ∃ j < K, x j = x0 i) →
       complex.abs (complex.sub (cfam_prod_list K x u) (cfam_prod_list K0 x0 u))
-        ≤ complex.abs (cfam_prod_list K0 x0 u) * (2 * d)
+        ≤ complex.abs (cfam_prod_list K0 x0 u) * (2d)
   obtain ⟨K0, x0, hx0, ht⟩ := cfs.tail P u B h d hd
   refine ⟨K0, x0, hx0, ?_⟩
   intro K x hx hsub
@@ -357,9 +357,9 @@ import analysis.cauchy_circle
     apply sum_nonneg.real; intro i hi; exact complex.abs_nonneg (u (x1 i))
   have k3 := cfp.exp_sub_one_le (∑ j < K1, complex.abs (u (x1 j))) k0 (by linarith)
   have k4 := complex.abs_nonneg (cfam_prod_list K0 x0 u)
-  have k5 : complex.abs (complex.sub (cfam_prod_list K1 x1 u) complex.one) ≤ 2 * d := by linarith
+  have k5 : complex.abs (complex.sub (cfam_prod_list K1 x1 u) complex.one) ≤ 2d := by linarith
   exact mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub (cfam_prod_list K1 x1 u) complex.one))
-      (2 * d) (complex.abs (cfam_prod_list K0 x0 u)) k5 k4
+      (2d) (complex.abs (cfam_prod_list K0 x0 u)) k5 k4
 
 + cfp.cauchy (P : α → Prop) (u : α → ℂ) (B : ℝ) (h : cfam_abs P u B) (eps : ℝ) (heps : 0 < eps) :
     ∃ (K0 : ℕ) (x0 : ℕ → α), cfam_list P K0 x0 ∧ ∀ (K : ℕ) (x : ℕ → α), cfam_list P K x →
@@ -1293,7 +1293,7 @@ import analysis.cauchy_circle
   obtain ⟨e2, he2, hq2⟩ := cfp.pos_frac e (4 * (exp Bm * exp Bm)) he (by nlinarith)
   obtain ⟨e4, he4, hq4⟩ := cfp.pos_frac e (4 * exp Bm) he (by linarith)
   have hcoef : exp Bm * (exp Bm * (1 / (r / 2)) * d1) + exp Bm * exp Bm * e2 +
-      exp Bm * Bg * (exp Bm * (1 / (r / 2)) * d1) + exp Bm * e4 ≤ 3 * e / 4 := by nlinarith
+      exp Bm * Bg * (exp Bm * (1 / (r / 2)) * d1) + exp Bm * e4 ≤ 3e / 4 := by nlinarith
   obtain ⟨Kt, xt, hxt, ht⟩ := cfs.tail P (fun a => complex.of_real (m a)) Bm hm d1 hd1
   obtain ⟨Ks, xs, hxs, gs⟩ := hS e2 he2
   obtain ⟨K0, x0, hx0, c0t, c0s⟩ := cfs.merge P Kt xt hxt Ks xs hxs
@@ -1447,8 +1447,8 @@ import analysis.cauchy_circle
       da' db' hsp hh1
   have hcH := mul_le_mul_of_nonneg_right.real (exp Bm * (exp Bm * (1 / (r / 2)) * d1) +
       exp Bm * exp Bm * e2 + exp Bm * Bg * (exp Bm * (1 / (r / 2)) * d1) + exp Bm * e4)
-      (3 * e / 4) (complex.abs (complex.sub z z0)) hcoef hH
-  have hfin : 3 * e / 4 * complex.abs (complex.sub z z0) ≤ e * complex.abs (complex.sub z z0) := by nlinarith
+      (3e / 4) (complex.abs (complex.sub z z0)) hcoef hH
+  have hfin : 3e / 4 * complex.abs (complex.sub z z0) ≤ e * complex.abs (complex.sub z z0) := by nlinarith
   linarith
 
 -- Outside a finite part whose complement has `∑ |f| < d`, every single term has `|f a| < d`.

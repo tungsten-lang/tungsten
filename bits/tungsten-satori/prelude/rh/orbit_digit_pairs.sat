@@ -14,8 +14,8 @@ import rh.residue_exchange_descent
   (∀ i, X 0 i=D.zero) ∧
   (∀ n, n≤N → ∀ i, S n i (X n i) ∧ S n i (oc.total D X Y n i)) ∧
   (∀ n, n<N → ∀ i, S (n+1) i (oc.half D X Y n i)) ∧
-  (∀ n, n≤N → ∀ i j, (bp.len D (X n i))^2=(bp.len D (X n j))^2) ∧
-  (∀ n, n<N → ∀ i, D.inner (X n i) (X (n+1) i)=(bp.len D (X n i))^2) ∧
+  (∀ n, n≤N → ∀ i j, (bp.len D (X n i))²=(bp.len D (X n j))²) ∧
+  (∀ n, n<N → ∀ i, D.inner (X n i) (X (n+1) i)=(bp.len D (X n i))²) ∧
   ∀ n m, n≤N → m≤N → ∀ i, D.inner (X n i) (Y m i)=0
 
 -> oc.room (D : GaussianDigits α) (N : ℕ) (S : ℕ → ℕ → α → Prop) : Prop :=

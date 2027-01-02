@@ -1,7 +1,7 @@
 import finite.twisted_form
 
 -> flr.cost (k d m : ℕ) : Prop :=
-  d ≤ k ∧ 2*m+2*d*(k-d)+2*d = k*(k+1)
+  d ≤ k ∧ 2m+2d*(k-d)+2d = k*(k+1)
 
 + flr.tests (k n d h : ℕ) (P : (ℕ → ℝ) → ℕ → ℝ) (T C : ℕ → ℕ → ℝ)
     (f : flr.split k d h (flr.diff P) T C)
@@ -25,7 +25,7 @@ import finite.twisted_form
     · intro x hx y hy le; obtain ⟨q,hq,m1,m2⟩ := s.2.1 x hx y hy le
       have D := e q hq; rw [B_def,m1,m2] at D; rw [w]; exact D
 
-+ flr.gap (k r d m : ℕ) (l : 4 < k) (y : 2*r = k*(k+1))
++ flr.gap (k r d m : ℕ) (l : 4 < k) (y : 2r = k*(k+1))
     (f : flr.cost k d m) (g : k*k ≤ r+1+m) : d ≤ 1 ∨ d = k
   obtain ⟨a,b⟩ := f
   by_cases t : d ≤ 1

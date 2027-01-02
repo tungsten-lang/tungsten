@@ -59,15 +59,15 @@ import dyadic.cycle_projection
   apply sum_below.congr; intro c hc; apply sum_below.congr; intro e he
   rw [da.all]; unfold dc4.hit; unfold dc4.fits; unfold dc4.row; trivial
 
-+ dc4.on_face (d K m : ℕ) (big : 4*K ≤ m) (x : ℕ → ℕ) (h : dc4.balance d x) :
++ dc4.on_face (d K m : ℕ) (big : 4K ≤ m) (x : ℕ → ℕ) (h : dc4.balance d x) :
     dc4.out d K x ↔ dc4.survives d K m x
   constructor
   · intro f; obtain ⟨u,hu,v,hv,t⟩ := f
-    exact ⟨u,by omega,u+v,by omega,u+2*v,by omega,u+3*v,by omega,dc4.realize d K x u v hu hv t⟩
+    exact ⟨u,by omega,u+v,by omega,u+2v,by omega,u+3v,by omega,dc4.realize d K x u v hu hv t⟩
   · intro f; obtain ⟨a,ha,b,hb,c,hc,e,he,p⟩ := f
     exact dc4.recover d K x a b c e p h
 
-+ dc4.face (d K m : ℕ) (big : 4*K ≤ m) :
++ dc4.face (d K m : ℕ) (big : 4K ≤ m) :
     dface.map (d+2) (d+1) 1 d 0 (K*K) dc4.weight (dc4.target d K) (dc4.source d m) (dc4.W d K)
   intro x; rw [dc4.action,dc4.value]
   refine ⟨?_,?_,?_⟩
@@ -93,6 +93,6 @@ import dyadic.cycle_projection
   have v := da.finite_product _ _ (dj.finite m (dj.ends d 1)) (dj.finite m (dj.ends d 0))
   exact da.finite_product _ _ u v
 
-+ dc4.order (d K m : ℕ) (big : 4*K ≤ m) :
++ dc4.order (d K m : ℕ) (big : 4K ≤ m) :
     da.Order (d+2) (dc4.target d K) (dc4.source d m)
   exact dface.order (d+2) (d+1) 1 d 0 (by omega) (by omega) (by omega) (by omega) (K*K) 0 dc4.weight _ _ (dc4.target_finite d K) (dc4.source_finite d m) (dc4.W d K) (by intro s i j; exact db.bit_height _ _) (dc4.face d K m big)

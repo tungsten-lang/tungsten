@@ -331,8 +331,8 @@ private + dr_has_deriv_unique_univ (f : ℝ → ℝ) (t v1 v2 : ℝ)
     linarith
   have hFu_pos : 0 < F u := hafter u (by rw [hu_def]; linarith) (by rw [hu_def]; linarith)
   rw [hF_def] at hFu_pos
-  have hdiff_lt : (complex.abs (f' s) - g' s + 2 * η) * h < 0
-    have hneg : complex.abs (f' s) - g' s + 2 * η < 0 := by rw [hη_def]; linarith
+  have hdiff_lt : (complex.abs (f' s) - g' s + 2η) * h < 0
+    have hneg : complex.abs (f' s) - g' s + 2η < 0 := by rw [hη_def]; linarith
     nlinarith [hneg, hh_pos]
   linarith
 
@@ -1259,7 +1259,7 @@ private + dr_prod_vsum_snd (vzero : α) (vadd : α → α → α) (dzero : γ) (
     (hρ : GlMod n vzero vadd vsmul E)
     (vzero_x : β) (vadd_x : β → β → β) (vsmul_x : ℂ → β → β) (hCx : CMod vzero_x vadd_x vsmul_x)
     (B : β → β → ℂ) (ε l : ℕ → ℤ) (h_gap : ℕ)
-    (hε : orb.is_signs n ε) (hgap_ge : 500 * n * n * n ≤ h_gap) (hg : orb.has_gap n ε l h_gap)
+    (hε : orb.is_signs n ε) (hgap_ge : 500n * n * n ≤ h_gap) (hg : orb.has_gap n ε l h_gap)
     (expU : (ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ)) (hexpU : dsrig.is_exp_map n ε expU)
     (π : (ℕ → ℕ → ℂ) → β → β) (ι : α → β)
     (hι : dsrig.is_linear_map vadd vsmul vadd_x vsmul_x ι)

@@ -11,10 +11,10 @@ import frames.split_chart_isometry
     unfold cuwa.frame_weights; rw [if_neg (by omega),if_pos (by omega),m]
     rw [complex.abs_of_real,abs_of_nonneg.real _ (sqrt_nonneg (R t))]
     exact le_refl.real _
-  by_cases v : r=b+2*k-t
-  · have u : cuwa.chart_pair b k t (R t) s (b+2*k-t)=complex.of_real (cuwa.chart_late (R t) s) := by rw [cuwa.chart_pair.late b k t t ht ht]; trivial
+  by_cases v : r=b+2k-t
+  · have u : cuwa.chart_pair b k t (R t) s (b+2k-t)=complex.of_real (cuwa.chart_late (R t) s) := by rw [cuwa.chart_pair.late b k t t ht ht]; trivial
     rw [v,u]
-    have m : 2*(b+k)-(b+2*k-t)-b=t := by omega
+    have m : 2*(b+k)-(b+2k-t)-b=t := by omega
     unfold cuwa.frame_weights; rw [if_neg (by omega),if_neg (by omega),if_neg (by omega),m]
     rw [complex.abs_of_real]
     unfold cuwa.chart_late
@@ -24,7 +24,7 @@ import frames.split_chart_isometry
     unfold cuwa.chart_pair cmat.id; rw [if_neg (by omega),if_neg (by omega)]; ring
   rw [z,complex.abs_zero]; exact sqrt_nonneg _
 
-+ cuwa.split_chart.bound (n b k : ℕ) (len : n=b+(2*k+1)) (pos : 0<b)
++ cuwa.split_chart.bound (n b k : ℕ) (len : n=b+(2k+1)) (pos : 0<b)
     (N : ℝ) (R : ℕ → ℝ) (r i : ℕ) (hr : r<n) (hi : i<n) :
     complex.abs (cuwa.split_chart b k N R r i)≤sqrt (cuwa.frame_weights b k N R r)
   unfold cuwa.split_chart
@@ -35,7 +35,7 @@ import frames.split_chart_isometry
       unfold cuwa.frame_weights; rw [if_pos (by omega),sqrt_one]; linarith
     rw [if_neg f,complex.abs_zero]; exact sqrt_nonneg _
   rw [if_neg h]
-  by_cases c : i=b+2*k
+  by_cases c : i=b+2k
   · rw [if_pos c]; unfold cmat.id
     by_cases f : b+k=r
     · rw [if_pos f,complex.mul_one,complex.abs_of_real,abs_of_nonneg.real _ (sqrt_nonneg (1/N))]

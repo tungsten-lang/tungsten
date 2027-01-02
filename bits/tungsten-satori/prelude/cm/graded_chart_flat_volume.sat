@@ -15,7 +15,7 @@ import cm.finite_frame_discriminant
 + cuwa.flat_cols.volume (d N L b h : ℕ) (f : csubfield (cm_field d N)) (U B : ℕ → ℕ → ℂ)
     (u : fgl.isometry (cm_field d N) (b+1) (cuwa.middle_metric b (complex.of_real (L:ℝ))) U) (v : ℝ) :
     cuwa.link_disc_sq N (zmod.is_unit N) (cm_gal_aut d N) L b h U (cuwa.flat_cols b B) v=
-      fher.gram_norm d N b h B*v^2
+      fher.gram_norm d N b h B*v²
   unfold cuwa.link_disc_sq fher.gram_norm
   rw [cuwa.chart_gram.eq _ f b _ U _ _ u,cuwa.flat_cols.gram]
 

@@ -1762,7 +1762,7 @@ def gwd.mpoly_homog_comp (r0 : α) (n d : ℕ) (f : (ℕ → ℕ) → α) : (ℕ
 + gwd.mpoly_is_homog_pow (R : α → Prop) (r0 r1 : α) (radd : α → α → α) (rneg : α → α) (rmul : α → α → α)
     (n d k : ℕ) (f : (ℕ → ℕ) → α) (hR : SubCommRing R r0 r1 radd rneg rmul)
     (hfv : mpoly.valid R r0 n f) (hf : gwd.mpoly_is_homog r0 n d f) :
-    gwd.mpoly_is_homog r0 n (k * d) (scr.pow (mpoly.one r0 r1 n) (mpoly.mul r0 radd rmul n) f k)
+    gwd.mpoly_is_homog r0 n (kd) (scr.pow (mpoly.one r0 r1 n) (mpoly.mul r0 radd rmul n) f k)
   have hRm := mpoly.sub_comm_ring R r0 r1 radd rneg rmul hR n
   apply nat.induct (fun k => gwd.mpoly_is_homog r0 n (k * d) (scr.pow (mpoly.one r0 r1 n) (mpoly.mul r0 radd rmul n) f k))
   · intro e he hne; rw [scr.pow_zero]; unfold mpoly.one mpoly.monomial
@@ -7056,7 +7056,7 @@ def gwd.upoly_mpoly_wdeg_le (r0 : α) (n D : ℕ) (p : ℕ → (ℕ → ℕ) →
       unfold gwd.kappa_tail; have hsub : N - (j + 1) = 0 := by omega
       rw [hsub, gwd.nsum_zero]
     rw [hy0]
-    have hpow2 : B * (0 + 1) = (N + 1) ^ 2
+    have hpow2 : B * (0 + 1) = (N + 1)²
       have h2 : (2 : ℕ) = (0 + 1) + 1 := by omega
       rw [hB_def, h2, pow_succ.nat, pow_succ.nat, pow_zero.nat]; ring
     rw [hpow2]
@@ -7067,14 +7067,14 @@ def gwd.upoly_mpoly_wdeg_le (r0 : α) (n D : ℕ) (p : ℕ → (ℕ → ℕ) →
     set m : ℕ := N - (j + 1) with hm_def
     have hm_pos : 1 ≤ m := by omega
     have hm_le : m ≤ N - 1 := by omega
-    set P : ℕ := (N + 1) ^ (4 * m) with hP_def
-    have hP_pos : 1 ≤ P := by rw [hP_def]; exact gwd.nat_pow_pos (N + 1) (4 * m) (by omega)
+    set P : ℕ := (N + 1) ^ (4m) with hP_def
+    have hP_pos : 1 ≤ P := by rw [hP_def]; exact gwd.nat_pow_pos (N + 1) (4m) (by omega)
     have hterm_le : ∀ t < m, gwd.kappa N d (j + 1 + t) + 1 ≤ (N + 1) * P
       intro t ht; unfold gwd.kappa
       have hne1 : j + 1 + t ≠ 1 := by omega
       rw [if_neg hne1]
-      have hsub_le : 4 * (N - (j + 1 + t)) ≤ 4 * m := by omega
-      have hpow_le : (N + 1) ^ (4 * (N - (j + 1 + t))) ≤ P := by rw [hP_def]; exact gwd.nat_pow_mono (N + 1) _ (4 * m) (by omega) hsub_le
+      have hsub_le : 4 * (N - (j + 1 + t)) ≤ 4m := by omega
+      have hpow_le : (N + 1) ^ (4 * (N - (j + 1 + t))) ≤ P := by rw [hP_def]; exact gwd.nat_pow_mono (N + 1) _ (4m) (by omega) hsub_le
       nlinarith
     have hy_le : gwd.kappa_tail N d j ≤ m * ((N + 1) * P)
       unfold gwd.kappa_tail; rw [← hm_def]
@@ -7085,12 +7085,12 @@ def gwd.upoly_mpoly_wdeg_le (r0 : α) (n D : ℕ) (p : ℕ → (ℕ → ℕ) →
       have hm1 : m + 1 ≤ N + 1 := by omega
       nlinarith
     have hmul_le : B * (gwd.kappa_tail N d j + 1) ≤ (N + 1) ^ (4 * (N - j))
-      have heq_exp : 4 * (N - j) = 4 * m + 4 := by omega
+      have heq_exp : 4 * (N - j) = 4m + 4 := by omega
       have hpow4 : (N + 1) ^ (4 * (N - j)) = B * ((N + 1) * ((N + 1) * P))
         rw [heq_exp, hB_def, hP_def]
-        have hs1 : 4 * m + 4 = (4 * m + 3) + 1 := by omega
-        have hs2 : 4 * m + 3 = (4 * m + 2) + 1 := by omega
-        have hs3 : 4 * m + 2 = (4 * m + 1) + 1 := by omega
+        have hs1 : 4m + 4 = (4m + 3) + 1 := by omega
+        have hs2 : 4m + 3 = (4m + 2) + 1 := by omega
+        have hs3 : 4m + 2 = (4m + 1) + 1 := by omega
         rw [hs1, pow_succ.nat, hs2, pow_succ.nat, hs3, pow_succ.nat, pow_succ.nat]; ring
       rw [hpow4]; nlinarith
     omega

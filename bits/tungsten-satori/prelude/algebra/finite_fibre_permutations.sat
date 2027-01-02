@@ -10,7 +10,7 @@ import arith
 -> fibre_perm.act (m : ℕ) (p : ℕ → ℕ) (q : ℕ → ℕ → ℕ) (k : ℕ) : ℕ :=
   p (k/m)*m+q (k/m) (k%m)
 
-+ fibre_perm.indices (n m k : ℕ) (h : k<n*m) : k/m<n ∧ k%m<m
++ fibre_perm.indices (n m k : ℕ) (h : k<nm) : k/m<n ∧ k%m<m
   have pos : 0<m := by nlinarith
   exact ⟨by nlinarith [div_mul_le.nat k m],mod_lt.nat k m pos⟩
 

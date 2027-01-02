@@ -19,7 +19,7 @@ import cm.matrix_free_columns
   rw [cuwa.free_lift.read n b k p room]
   exact cmat.free_cols.annihilate k p le (cmat.adj (cuwa.frame_product n b H A)) Q i j hj (rows i hi (p+j) (by omega))
 
-+ cuwa.free_lift.identity (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
++ cuwa.free_lift.identity (n b k p : ℕ) (len : n=b+(2k+1)) (le : p≤k)
     (H A Q : ℕ → ℕ → ℂ) (c : ℂ)
     (rows : let Z := cmat.adj (cuwa.frame_product n b H A) in
       ∀ i<k+1, ∀ j<k, Z i j=cmat.mul p Z Q i j)
@@ -58,11 +58,11 @@ import cm.matrix_free_columns
       unfold cmat.mul; apply csum.congr; intro t ht
       unfold cuwa.lift cuwa.lift_map; rw [if_neg hd,if_neg mid,if_pos mv]
     rw [e]; exact cuwa.free_lift.paired n b k p (by omega) le H A Q rows _ j (by omega) hj
-  have eq : ∀ t<n, cuwa.lift n b k p H A c i t=cmat.id (b+2*k-(i-(k-p+b+1+p))) t
+  have eq : ∀ t<n, cuwa.lift n b k p H A c i t=cmat.id (b+2k-(i-(k-p+b+1+p))) t
     intro t ht; unfold cuwa.lift cuwa.lift_map; rw [if_neg hd,if_neg mid,if_neg mv]
-  rw [point (b+2*k-(i-(k-p+b+1+p))) (by omega) eq]
+  rw [point (b+2k-(i-(k-p+b+1+p))) (by omega) eq]
   unfold cuwa.free_lift cuwa.flag_embedding; rw [if_neg (by intro a; have l := a.2; omega)]
-+ cuwa.free_lift.first (E : ℂ → Prop) (f : csubfield E) (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
++ cuwa.free_lift.first (E : ℂ → Prop) (f : csubfield E) (n b k p : ℕ) (len : n=b+(2k+1)) (le : p≤k)
     (H A Q : ℕ → ℕ → ℂ) (c : ℂ) (reg : cmat.gl_over E n (cuwa.lift n b k p H A c))
     (rows : let Z := cmat.adj (cuwa.frame_product n b H A) in
       ∀ i<k+1, ∀ j<k, Z i j=cmat.mul p Z Q i j)

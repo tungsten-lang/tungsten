@@ -9,7 +9,7 @@ import finite.crossing_moments
   apply sum_below.congr; intro j hj; rw [stq.mix,smq.dyad]; ring
 
 + fpl.partial (k d : ℕ) (U : ℕ → ℕ → ℝ) (o : 0 < smq.tr k (sqf.form d U))
-    (h : ((d:ℝ)-3)*smq.inner k (sqf.form d U) (sqf.form d U) < (smq.tr k (sqf.form d U))^2) :
+    (h : ((d:ℝ)-3)*smq.inner k (sqf.form d U) (sqf.form d U) < (smq.tr k (sqf.form d U))²) :
     fpl.fill d (fbi.map k U)
   have t : smq.tr d (fhn.gram k U) = smq.tr k (sqf.form d U)
     unfold smq.tr; unfold sqf.form; rw [sum_below.swap.real]
@@ -37,7 +37,7 @@ import finite.crossing_moments
     (t : ∀ i < d, smq.tr k (M i) = a)
     (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = (a^2-1)*fp.unit i j+1)
     (x : ℕ → ℝ) (p : ∀ i < d, fbt.B k M x x i = 1)
-    (u : 0 < d) (b : 0 < a) (l : ((d:ℝ)-3)*((d:ℝ)-1) < 3*a^2) :
+    (u : 0 < d) (b : 0 < a) (l : ((d:ℝ)-3)*((d:ℝ)-1) < 3a²) :
     fpl.fill d (fbt.B k M x)
   obtain ⟨r,e⟩ := fbt.moments k d M a _ t g (sqf.form d (fbt.rows k M x))
     (by intro i hi j hj; exact fbt.sum k d M s h x p i j hi hj)
@@ -45,5 +45,5 @@ import finite.crossing_moments
   apply fpl.partial k d (fbt.rows k M x)
   · rw [r]; exact mul_pos.real _ _ v b
   rw [r,e]
-  have y := mul_pos.real (d:ℝ) (3*a^2-((d:ℝ)-3)*((d:ℝ)-1)) v (by linarith)
+  have y := mul_pos.real (d:ℝ) (3a^2-((d:ℝ)-3)*((d:ℝ)-1)) v (by linarith)
   linarith

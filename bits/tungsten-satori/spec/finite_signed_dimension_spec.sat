@@ -27,9 +27,9 @@ import finite.signed_dimension
     finite_l2.dot 2 v v
   exact fjp.iso 2 jpx.axis jpx.axis_proj v v
 
-+ jpx.sharp : 3*60 = 60*((33:ℝ)/16)+(-15/2)^2
++ jpx.sharp : 3*60 = 60*((33:ℝ)/16)+(-15/2)²
   decide
 
-+ jpx.cost (x y o : ℝ) (p : x+y ≤ -8) (t : y^2 ≤ 4*(o-2)) :
-    3*60 ≤ 60*o+x^2
++ jpx.cost (x y o : ℝ) (p : x+y ≤ -8) (t : y² ≤ 4*(o-2)) :
+    3*60 ≤ 60o+x²
   exact fjp.weight x y 4 60 8 o (by decide) (by decide) (by decide) (by decide) p t

@@ -3,25 +3,25 @@ import frames.signed_triangular_diagonal
 
 + bframe.moments.dual_bound (k : ℕ) (V : ℕ → ℕ → ℂ) (z : ℕ → ℂ)
     (g : bframe.moments k V) (nz : ∀ i<k+2, z i≠complex.zero)
-    (B : ℝ) (b : 2≤B) (n : ((2*k+2 : ℕ) : ℝ)≤B)
-    (v : cmat.entry_bound (2*k+2) (2*k+2) V B)
-    (u : cmat.entry_bound (2*k+2) (k+2) (bframe.scaled V z) B)
+    (B : ℝ) (b : 2≤B) (n : ((2k+2 : ℕ) : ℝ)≤B)
+    (v : cmat.entry_bound (2k+2) (2k+2) V B)
+    (u : cmat.entry_bound (2k+2) (k+2) (bframe.scaled V z) B)
     (low : ∀ i<k+2, complex.abs (complex.inv (z i))≤B) :
-    ∃ W, bframe.dual k (bframe.scaled V z) W ∧ cmat.entry_bound (2*k+2) (k+2) W (B^(10+40*(k+2)))
+    ∃ W, bframe.dual k (bframe.scaled V z) W ∧ cmat.entry_bound (2k+2) (k+2) W (B^(10+40*(k+2)))
   have tri := bframe.moments.triangular k V z g
   have diag := bframe.moments.diagonal k V z g nz
   have rad := bframe.moments.radical k V z g
-  have h := cmat.diag_real.hermitian (2*k+2) bframe.sign
+  have h := cmat.diag_real.hermitian (2k+2) bframe.sign
   have m : ((k+2 : ℕ) : ℝ)≤B
-    exact le_trans.real _ _ _ ((cast_le.real (k+2) (2*k+2)).mpr (by omega)) n
-  have hh := cmat.entry_bound.weaken _ _ _ 1 B (bframe.sign.bound (2*k+2)) (by linarith)
-  have y : cmat.entry_bound (2*k+2) (k+2) (bframe.opposite k V) B
+    exact le_trans.real _ _ _ ((cast_le.real (k+2) (2k+2)).mpr (by omega)) n
+  have hh := cmat.entry_bound.weaken _ _ _ 1 B (bframe.sign.bound (2k+2)) (by linarith)
+  have y : cmat.entry_bound (2k+2) (k+2) (bframe.opposite k V) B
     intro i hi j hj; unfold bframe.opposite; by_cases p : j=0
     · rw [if_pos p]; exact v i hi 0 (by omega)
     rw [if_neg p]; exact v i hi _ (by omega)
   have l : ∀ i<k+2, complex.abs (complex.inv (bframe.inner k (bframe.scaled V z) (bframe.opposite k V) i i))≤B
     intro i hi; rw [bframe.moments.diag_inv k V z g nz i hi]; exact low i hi
   unfold bframe.inner at tri diag rad l
-  obtain ⟨W,c,r,q⟩ := cmat.cross_gram.bounded_dual (2*k+2) (k+2) _ (bframe.scaled V z) (bframe.opposite k V) (bframe.inside k) B b n m hh u y l h tri diag rad
-  have left := cmat.cross_gram.reverse (2*k+2) (k+2) _ _ _ h r
+  obtain ⟨W,c,r,q⟩ := cmat.cross_gram.bounded_dual (2k+2) (k+2) _ (bframe.scaled V z) (bframe.opposite k V) (bframe.inside k) B b n m hh u y l h tri diag rad
+  have left := cmat.cross_gram.reverse (2k+2) (k+2) _ _ _ h r
   exact ⟨W,⟨r,left,q⟩,c⟩

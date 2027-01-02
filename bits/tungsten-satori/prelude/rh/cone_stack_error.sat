@@ -12,7 +12,7 @@ import rh.period_bounded_defects
     (b a : ℕ → ℝ → ℝ) : ℝ := R (F a) (F b)-D.inner (F b) (F a)
 
 + bp.kernel.young (D : GaussianDigits α) (R : α → α → ℝ) (k : bp.kernel D R) (x y : α) :
-    2*R x y≤(bp.len D x)^2+(bp.len D y)^2
+    2*R x y≤(bp.len D x)²+(bp.len D y)²
   have t := k.2.2 y x y x
   rw [k.1 y x] at t
   linarith [k.2.2 x x x x,k.2.2 y y y y]
@@ -21,7 +21,7 @@ import rh.period_bounded_defects
     (red : bp.reduction D p R) (F : (ℕ → ℝ → ℝ) → α) (f : sx.frame D F)
     (b : ℕ → ℝ → ℝ) (v : pw.good b)
     (a : ℕ → ℝ → ℝ) (h : pw.good a) (l : ∀ k u, a k u≤1) :
-    sx.error D R F b a≤(bp.len D (F pw.one))^2+(bp.len D (F b))^2
+    sx.error D R F b a≤(bp.len D (F pw.one))²+(bp.len D (F b))²
   have e : sx.add a (pw.sub pw.one a)=pw.one
     funext k;funext u;unfold sx.add pw.sub pw.one;rw [if_pos (l k u)];ring
   have g := pw.cut _ _ pw.one.good h

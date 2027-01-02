@@ -4,17 +4,17 @@
 import analysis.classical_landau_osc
 
 + compact.theta_bound (s : ℂ) (l : 0≤complex.re s) (r : complex.re s≤1) (u : ℝ) (h : 1≤u) :
-    complex.abs (riemann_theta_integrand s u)≤4*exp (-2*u)
+    complex.abs (riemann_theta_integrand s u)≤4*exp (-2u)
   have j := jacobi_psi.spec_and_bounds u (by linarith)
   have small : exp (-pi*u)≤1/2
     have add : -pi*u+pi*u=0 := by ring
     have e : exp (-pi*u)*exp (pi*u)=1 := by rw [←exp_add,add,exp_zero]
     have p : 2≤exp (pi*u) := by nlinarith [exp_ge_one_add (pi*u),pi_bounds.1]
     nlinarith [exp_pos (-pi*u)]
-  have b : jacobi_psi u≤2*exp (-2*u)
+  have b : jacobi_psi u≤2*exp (-2u)
     have v : exp (-pi*u)/(1-exp (-pi*u))≤2*exp (-pi*u)
       apply (div_le_iff.real _ _ _ (by linarith)).mpr;nlinarith [exp_pos (-pi*u)]
-    have w : exp (-pi*u)≤exp (-2*u) := (exp_le_exp _ _).mpr (by nlinarith [pi_bounds.1])
+    have w : exp (-pi*u)≤exp (-2u) := (exp_le_exp _ _).mpr (by nlinarith [pi_bounds.1])
     linarith [j.2.2]
   have pw : ∀ z, complex.re z≤0 → complex.abs (cpow_real u z)≤1
     intro z hz;rw [cpow_real.abs_eq];exact rpow.neg_le_one _ _ h hz

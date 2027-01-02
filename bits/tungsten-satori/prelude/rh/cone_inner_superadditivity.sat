@@ -5,18 +5,18 @@ import rh.cone_distance_identities
 
 + bp.double_bound (D : GaussianDigits α) (v : D.space.valid) (m : bp.radial D)
     (c : bp.cone D) (info : gi.information D) (x y z : α) (t : ℝ) (ht : 0≤t) :
-    (D.space.dist (D.space.join x y) (D.scale (2*t) z))^2≤
-      2*((D.space.dist x (D.scale t z))^2+(D.space.dist y (D.scale t z))^2)
+    (D.space.dist (D.space.join x y) (D.scale (2t) z))^2≤
+      2*((D.space.dist x (D.scale t z))²+(D.space.dist y (D.scale t z))²)
   rw [←bp.dist_congr D v m _ _ _ (bp.twice D m c info z t ht)]
   set a := D.scale t z with ea
   have h := v.2.2 x y a a
   have q := pow_le_pow_left.real _ _ 2 (m.1 (D.space.join x y) (D.space.join a a)) h
-  have u : 0≤(D.space.dist x a-D.space.dist y a)^2 := by nlinarith
+  have u : 0≤(D.space.dist x a-D.space.dist y a)² := by nlinarith
   linarith
 
 + bp.scaled_distance (D : GaussianDigits α) (m : bp.radial D) (info : gi.information D)
     (x z : α) (t : ℝ) (ht : 0≤t) :
-    (D.space.dist x (D.scale t z))^2=(bp.len D x)^2+(t*bp.len D z)^2-2*(t*D.inner x z)
+    (D.space.dist x (D.scale t z))^2=(bp.len D x)²+(t*bp.len D z)^2-2*(t*D.inner x z)
   have e : bp.len D (D.scale t z)=t*bp.len D z := (info.1 t z ht).1
   rw [m.2.2.2.2.2,e,(info.1 t z ht).2]
 
@@ -26,7 +26,7 @@ import rh.cone_distance_identities
     apply quadscale.le _ _ _ (by linarith) (m.1 x y)
     intro t ht
     have h := bp.double_bound D v m c info x y z t ht
-    rw [bp.scaled_distance D m info _ z (2*t) (by linarith),
+    rw [bp.scaled_distance D m info _ z (2t) (by linarith),
       bp.scaled_distance D m info x z t ht,bp.scaled_distance D m info y z t ht] at h
     linarith [(c x y).2.2,m.2.2.2.2.2 x y]
   linarith

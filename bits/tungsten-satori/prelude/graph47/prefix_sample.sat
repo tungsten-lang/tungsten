@@ -27,7 +27,7 @@ import graph47.sparse_table
   have z := g47.validate 960 B g47.band h
   have w : ∀ i < 912, ∀ j < 165, 4/5-2*B i j = finite_l2.dot 44 (g47.vectors X B i) (X j)
     intro i hi j hj; rw [g47.vectors,finite_l2.dot_comm,g47.incidence _ X t _ (z.1 i (by omega)).2 j hj]
-  obtain ⟨d,R,S,b,g,a⟩ := fcx.sample 44 912 165 B (g47.vectors X B) X (fun x => 4/5-2*x) w
+  obtain ⟨d,R,S,b,g,a⟩ := fcx.sample 44 912 165 B (g47.vectors X B) X (fun x => 4/5-2x) w
   let Y := fcx.mask d R S B
   let D := fun i => if i < 912 then g47.unpack d R S Y i else B i
   have u : g47.table 960 D g47.band

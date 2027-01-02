@@ -18,7 +18,7 @@ import finite.signed_extraction
     (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ j < d, smq.sym (M j)) (a : ℝ)
     (t : ∀ j < d, smq.tr k (M j) = a) (p : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1)
     (i : ℕ) (hi : i < n) (f : fvc.signs d n A (fbt.B k M) (A i)) :
-    ∃ v, finite_l2.dot k v v = a ∧ ∀ l < n, (finite_l2.dot k (A l) v)^2 = 1
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ l < n, (finite_l2.dot k (A l) v)² = 1
   obtain ⟨w,q,g⟩ := f
   have h := fbt.rank_one k d n M s A r (A i) w q g
   refine ⟨fbt.vec k d M w (A i),?_,?_⟩

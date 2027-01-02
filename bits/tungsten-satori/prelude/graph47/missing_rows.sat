@@ -16,7 +16,7 @@ import finite.frame_rigidity
 
 + g47.angles (m : ℕ) (F X B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
     (p : g47.model F X) (u : g47.family m F B C) (c : ℕ) (b : ℕ → ℝ) (t : g47.fits m F B C c b) :
-    ∀ i < 168+m, (finite_l2.dot 47 (g47.layout X B C i) (g47.point X c b))^2 = 1
+    ∀ i < 168+m, (finite_l2.dot 47 (g47.layout X B C i) (g47.point X c b))² = 1
   let D := fbi.more m B b
   let E := fun j => if j = m then c else C j
   have a : g47.family (m+1) F D E := by rw [D_def,E_def]; exact g47.add_row m F B C u c b t

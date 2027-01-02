@@ -14,7 +14,7 @@ structure DigitLimit γ :=
 
 -> nf.noise (H : ResidueCone γ) (L : DigitLimit γ) (r s : ℕ) : Prop :=
   ∀ C : ℝ, 0≤C → ∃ n u P R B, nf.proj H P ∧ nf.short H R ∧ nf.short H B ∧
-    (H.len n)^2=C^2*(H.len (L.U (pw.flat r 1) (pw.flat s 1)))^2 ∧
+    (H.len n)^2=C²*(H.len (L.U (pw.flat r 1) (pw.flat s 1)))² ∧
     B (H.join n u)=H.scale C (L.E (pw.flat r 1) (pw.flat s 1)) ∧
     (H.len (B (H.join (P n) u)))^2=0 ∧
     ∀ a b, pw.ok r a → pw.ok s b → pw.le a (pw.flat r C) → pw.le b (pw.flat s C) →

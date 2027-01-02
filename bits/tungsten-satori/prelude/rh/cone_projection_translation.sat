@@ -25,7 +25,7 @@ import rh.cone_projection_energy
 
 + hn.short (H : ResidueCone γ) (J : α → γ) (h : nf.space H)
     (x y : α) (u v : γ) (a : nf.nearest H J x u) (b : nf.nearest H J y v) :
-    (H.dist (J x) (J y))^2≤(H.dist u v)^2
+    (H.dist (J x) (J y))^2≤(H.dist u v)²
   have z := h.1.2.2.2 v u (J x) (J y)
   rw [a.1,b.1] at z
   have r := h.1.2.2.1 (J x) (J y)

@@ -7,11 +7,11 @@ import rh.busemann_pairing_bounds
 -> bp.cone (D : GaussianDigits α) : Prop :=
   ∀ x z, D.space.dist x (D.space.join x z)=bp.len D z ∧
     D.space.dist z (D.space.join x z)=bp.len D x ∧
-    (bp.len D (D.space.join x z))^2=(bp.len D x)^2+(bp.len D z)^2+2*D.inner x z
+    (bp.len D (D.space.join x z))^2=(bp.len D x)²+(bp.len D z)²+2*D.inner x z
 
 + bp.inner_join (D : GaussianDigits α) (m : bp.radial D) (c : bp.cone D) (x z : α) :
-    D.inner z (D.space.join x z)=D.inner z x+(bp.len D z)^2 ∧
-    D.inner (D.space.join x z) x+D.inner (D.space.join x z) z=(bp.len D (D.space.join x z))^2
+    D.inner z (D.space.join x z)=D.inner z x+(bp.len D z)² ∧
+    D.inner (D.space.join x z) x+D.inner (D.space.join x z) z=(bp.len D (D.space.join x z))²
   obtain ⟨l,r,n⟩ := c x z
   have h := m.2.2.2.2.2 x (D.space.join x z)
   have v := m.2.2.2.2.2 z (D.space.join x z)
@@ -24,7 +24,7 @@ import rh.busemann_pairing_bounds
     (f : bp.four D p) (info : gi.information D) (x z y : α) (tight : D.pair p x z≤D.inner z x) :
     D.pair p x y+D.inner y z≤D.pair p (D.space.join x z) y
   set b := D.space.join x z with eb
-  have gain : (bp.len D z)^2≤D.pair p b z-D.pair p x z
+  have gain : (bp.len D z)²≤D.pair p b z-D.pair p x z
     rw [eb];linarith [f.1 (D.space.join x z) z,(bp.inner_join D m c x z).1]
   have dist : D.space.dist x b=bp.len D z := by rw [eb];exact (c x z).1
   have cos := m.2.2.2.2.2 x b

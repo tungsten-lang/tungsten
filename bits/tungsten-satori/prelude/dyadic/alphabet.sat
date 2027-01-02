@@ -43,7 +43,7 @@ import dyadic.grid_product
 
 + dal.entry (d k : ℕ) (P : ℕ → Prop) (x : ℕ → ℕ) :
     dm.entry d (dal.array d k P) x = ∑ i < k, db.bit (dj.at d P i x)
-  change (dsym.raw d (dal.array d k P) x : ℝ)/2^0 = ∑ i < k, db.bit (dj.at d P i x)
+  change (dsym.raw d (dal.array d k P) x : ℝ)/2⁰ = ∑ i < k, db.bit (dj.at d P i x)
   rw [dal.address,dal.cast,pow_zero.real]; ring
 
 + dal.eval (d k : ℕ) (P : ℕ → Prop) (F : (ℕ → ℕ) → ℝ) (i : ℕ) (hi : i < k) :

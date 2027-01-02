@@ -2159,16 +2159,16 @@ private + mpe.cs_real (n : ℕ) (a b : ℕ → ℝ) :
   set A : ℝ := ∑ k < n, a k * a k with hA_def
   set B : ℝ := ∑ k < n, b k * b k with hB_def
   set C : ℝ := ∑ k < n, a k * b k with hC_def
-  have hquad : ∀ t : ℝ, 0 ≤ A * (t * t) + 2 * C * t + B
+  have hquad : ∀ t : ℝ, 0 ≤ A * (t * t) + 2C * t + B
     intro t
-    have h1 : A * (t * t) + 2 * C * t + B = ∑ k < n, (a k * t + b k) * (a k * t + b k)
+    have h1 : A * (t * t) + 2C * t + B = ∑ k < n, (a k * t + b k) * (a k * t + b k)
       rw [hA_def, hB_def, hC_def]
       have hL : (∑ k < n, a k * a k) * (t * t) + 2 * (∑ k < n, a k * b k) * t + ∑ k < n, b k * b k =
           (∑ k < n, a k * a k * (t * t)) + (∑ k < n, 2 * (a k * b k) * t) + ∑ k < n, b k * b k
         have hs1 : (∑ k < n, a k * a k) * (t * t) = ∑ k < n, a k * a k * (t * t)
           rw [mul_comm.real, ← sum_const_mul.real]; apply sum_below.congr; intro k _; ring
         have hs2 : 2 * (∑ k < n, a k * b k) * t = ∑ k < n, 2 * (a k * b k) * t
-          have h2t : 2 * (∑ k < n, a k * b k) * t = (2 * t) * (∑ k < n, a k * b k) := by ring
+          have h2t : 2 * (∑ k < n, a k * b k) * t = (2t) * (∑ k < n, a k * b k) := by ring
           rw [h2t, ← sum_const_mul.real]; apply sum_below.congr; intro k _; ring
         rw [hs1, hs2]
       rw [hL, ← sum_add.real, ← sum_add.real]
@@ -2179,9 +2179,9 @@ private + mpe.cs_real (n : ℕ) (a b : ℕ → ℝ) :
   by_cases hA0 : A = 0
   · have hC0 : C = 0
       by_contra hne
-      have h1 := hquad (-(B + 1) / (2 * C))
+      have h1 := hquad (-(B + 1) / (2C))
       rw [hA0] at h1
-      have h2 : 2 * C * (-(B + 1) / (2 * C)) = -(B + 1) := by field_simp
+      have h2 : 2C * (-(B + 1) / (2C)) = -(B + 1) := by field_simp
       nlinarith
     rw [hA0, hC0]; linarith
   · have hA_nn : 0 ≤ A
@@ -2190,9 +2190,9 @@ private + mpe.cs_real (n : ℕ) (a b : ℕ → ℝ) :
       rw [sum_const.real, mul_zero.real] at hle; exact hle
     have hA_pos : 0 < A := by by_contra hle; apply hA0; linarith
     have hq := hquad (-C / A)
-    have hm : A * (A * ((-C / A) * (-C / A)) + 2 * C * (-C / A) + B) = A * B - C * C
+    have hm : A * (A * ((-C / A) * (-C / A)) + 2C * (-C / A) + B) = A * B - C * C
       field_simp; ring
-    have hnn : 0 ≤ A * (A * ((-C / A) * (-C / A)) + 2 * C * (-C / A) + B) := mul_nonneg.real _ _ hA_nn hq
+    have hnn : 0 ≤ A * (A * ((-C / A) * (-C / A)) + 2C * (-C / A) + B) := mul_nonneg.real _ _ hA_nn hq
     linarith
 
 private + mpe.cs_complex (n : ℕ) (u v : ℕ → ℂ) :

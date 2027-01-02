@@ -9,7 +9,7 @@ import algebra.twisted_hecke_volume
 -> cuwa.lift_col (b k p i : ℕ) : ℕ :=
   let a := k-p+b in
   if i<k-p then b+p+i else if i<a then i-(k-p) else
-  if i<a+k then b+2*k-(i-a) else if i<a+k+p then b+(i-(a+k)) else b+k
+  if i<a+k then b+2k-(i-a) else if i<a+k+p then b+(i-(a+k)) else b+k
 
 + cuwa.lift_row.perm (n a k p : ℕ) (len : n=a+k+(p+1)) : rperm.is_perm n (cuwa.lift_row a k p)
   set g := (fun y => if y<a then y else if y=a then a+k+p else if y<a+1+p then a+k+(y-(a+1)) else a+(y-(a+1+p))) with hg
@@ -28,9 +28,9 @@ import algebra.twisted_hecke_volume
   intro i hi j hj eq
   have h := (inv i hi).2; rw [eq,(inv j hj).2] at h; exact h.symm
 
-+ cuwa.lift_col.perm (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k) :
++ cuwa.lift_col.perm (n b k p : ℕ) (len : n=b+(2k+1)) (le : p≤k) :
     rperm.is_perm n (cuwa.lift_col b k p)
-  set g := (fun y => if y<b then k-p+y else if y<b+p then k-p+b+k+(y-b) else if y<b+k then y-(b+p) else if y=b+k then n-1 else k-p+b+(b+2*k-y)) with hg
+  set g := (fun y => if y<b then k-p+y else if y<b+p then k-p+b+k+(y-b) else if y<b+k then y-(b+p) else if y=b+k then n-1 else k-p+b+(b+2k-y)) with hg
   have inv : ∀ i<n, cuwa.lift_col b k p i<n ∧ g (cuwa.lift_col b k p i)=i
     intro i hi; rw [hg]; unfold cuwa.lift_col
     by_cases v : i<k-p

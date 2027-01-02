@@ -24,7 +24,7 @@ import rh.section_jet_sum
 
 + dz.loss (R : ℕ) (I P F O : ℕ → ℕ → ℝ) (k : ℕ) (d : ℝ)
     (a : d=I 0 k-F 0 k)
-    (s : dz.delay (2*R) k (dz.missing I F k) (dz.missing P O k) d) :
+    (s : dz.delay (2R) k (dz.missing I F k) (dz.missing P O k) d) :
     -((R:ℝ)*d)≤dz.weight R I P k-dz.weight R F O k ∧
     dz.weight R I P k-dz.weight R F O k≤(R:ℝ)*d
   obtain ⟨u,l⟩ := dz.window _ _ _ _ _ s

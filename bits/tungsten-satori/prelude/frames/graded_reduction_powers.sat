@@ -7,7 +7,7 @@ import cm.short_lattice_radius_bound
     (small : (n : ℝ)≤b) (f : F≤b^n) :
     cuwa.initial_cost n F (b^a)≤b^((a+4)*n)
   have q : 1≤b := by linarith
-  have h : (n : ℝ)≤b^1 := by rw [pow_one.real];exact small
+  have h : (n : ℝ)≤b¹ := by rw [pow_one.real];exact small
   have z := cmbs.bound_mul b (n : ℝ) (b^a) 1 a p h (by linarith) (pow_nonneg.real b a (by linarith))
   have nn := mul_nonneg.real (n : ℝ) (b^a) (cast_nonneg.real n) (pow_nonneg.real b a (by linarith))
   have t := pow_le_pow_left.real _ _ (n-1) nn z
@@ -27,7 +27,7 @@ import cm.short_lattice_radius_bound
     1≤cuwa.recovered_radius n (b^a) ∧ cuwa.recovered_radius n (b^a)≤b^(1+(a+4)*n)
   have q : 1≤b := by linarith
   have lo := (cast_le.real _ _).mpr pos;rw [cast_one.real] at lo
-  have h : (n : ℝ)≤b^1 := by rw [pow_one.real];exact small
+  have h : (n : ℝ)≤b¹ := by rw [pow_one.real];exact small
   have x := one_le_pow.real b a q
   have y : 0≤(n : ℝ)*(b^a+b^a) := by nlinarith
   have z : 1≤(n : ℝ)*(1+(n : ℝ)*(b^a+b^a)) := by nlinarith
@@ -44,14 +44,14 @@ import cm.short_lattice_radius_bound
   rw [eq] at bound;exact bound
 
 + cuwa.reduction.exponents (n m : ℕ) (pos : 1≤n) (big : 10000≤m) :
-    (m^2+70*m+4)*n≤m^3*n ∧ 1+(m^3*n+4)*n+20001*n+13≤m^7*(n*n)
-  have h : 10000*m≤m^2 := by nlinarith
-  have y := mul_le_mul_of_nonneg_right.nat 10000 m (m^2) big (by omega)
-  have u : m^2+70*m+4≤m^3 := by nlinarith
-  have t : 20019≤m^3 := by nlinarith
-  have v := mul_le_mul_of_nonneg_right.nat 10000 m (m^3) big (by omega)
+    (m²+70m+4)*n≤m³*n ∧ 1+(m³*n+4)*n+20001n+13≤m⁷*(n*n)
+  have h : 10000m≤m² := by nlinarith
+  have y := mul_le_mul_of_nonneg_right.nat 10000 m (m²) big (by omega)
+  have u : m²+70m+4≤m³ := by nlinarith
+  have t : 20019≤m³ := by nlinarith
+  have v := mul_le_mul_of_nonneg_right.nat 10000 m (m³) big (by omega)
   have w := pow_le_pow_right.nat m 4 7 (by omega) (by omega)
-  have z : m^3+20019≤m^7 := by nlinarith
+  have z : m³+20019≤m⁷ := by nlinarith
   have a := mul_le_mul_of_nonneg_right.nat _ _ (n*n) z (by omega)
   constructor
   · exact mul_le_mul_of_nonneg_right.nat _ _ n u (by omega)

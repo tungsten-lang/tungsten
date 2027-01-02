@@ -28,12 +28,12 @@ import frames.extended_basis_size
 
 + bframe.basis.tests (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
     (h : bframe.basis k w a N p U) (nz : p≠complex.zero)
-    (pos : 1≤N) (m : ℕ) (size : 2*k+2=m) (B : ℝ) (b : 1≤B) (step : complex.abs (complex.inv p)≤B^23)
-    (node : ∀ r<m, |((w r-a : ℤ) : ℝ)|≤B^4)
-    (col : ∀ j<k+1, ∀ r<m, complex.abs (U r (j+1))≤B^(m^2+27*m))
+    (pos : 1≤N) (m : ℕ) (size : 2k+2=m) (B : ℝ) (b : 1≤B) (step : complex.abs (complex.inv p)≤B²³)
+    (node : ∀ r<m, |((w r-a : ℤ) : ℝ)|≤B⁴)
+    (col : ∀ j<k+1, ∀ r<m, complex.abs (U r (j+1))≤B^(m²+27m))
     (n d c q : ℕ) (dim : n=d+m) (head : c=d+1) (len : q=k+1) :
-    cuwa.frame_tests n c q (cmat.block_diag d cmat.id U) (B^(m^2+27*m)) (B^(m^2+54*m))
-  have u : cmat.entry_bound m m (bframe.test_rows k w a N p U) (B^(m^2+54*m))
+    cuwa.frame_tests n c q (cmat.block_diag d cmat.id U) (B^(m²+27m)) (B^(m²+54m))
+  have u : cmat.entry_bound m m (bframe.test_rows k w a N p U) (B^(m²+54m))
     intro i hi r hr
     exact bframe.test_rows.bound k w a N p U pos m size B b step r (col k (by omega) r hr) (node r hr) i
   have t : ∀ i<k+1, ∀ j<k+1, j≤i → cmat.mul m (bframe.test_rows k w a N p U) U (i+1) (j+1)=cmat.id i j
@@ -41,4 +41,4 @@ import frames.extended_basis_size
     have z := bframe.test_rows.pair k w a N p U h nz pos i j hi le
     rw [size] at z;exact z
   rw [dim,head,len]
-  exact cuwa.frame_tests.block d m (k+1) (by omega) U _ (B^(m^2+27*m)) (B^(m^2+54*m)) (pow_nonneg.real B _ (by linarith)) (one_le_pow.real B _ b) col u t
+  exact cuwa.frame_tests.block d m (k+1) (by omega) U _ (B^(m²+27m)) (B^(m²+54m)) (pow_nonneg.real B _ (by linarith)) (one_le_pow.real B _ b) col u t

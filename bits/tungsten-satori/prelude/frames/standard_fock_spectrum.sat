@@ -54,8 +54,8 @@ import frames.standard_fock_pair
 
 + StandardFockPair.matches_of_spectrum (T : StandardFockPair) (target source : ℕ → ℤ)
     (rank : T.positive≤T.columns) (wide : T.columns≤T.rows)
-    (gt : hc.has_gap T.rows (fun _ => (1 : ℤ)) target (500*((T.rows : ℤ)+(T.columns : ℤ))^3))
-    (gs : hc.has_gap T.columns (schur.source_sign T.positive) source (500*((T.columns : ℤ)+(T.rows : ℤ))^3))
+    (gt : hc.has_gap T.rows (fun _ => (1 : ℤ)) target (500*((T.rows : ℤ)+(T.columns : ℤ))³))
+    (gs : hc.has_gap T.columns (schur.source_sign T.positive) source (500*((T.columns : ℤ)+(T.rows : ℤ))³))
     (outer : ∀ c<T.columns, T.target_center target (T.insert_column c)= -T.source_center source c)
     (middle : ∀ i<T.rows, T.positive≤i → i<T.positive+(T.rows-T.columns) →
       T.target_center target i=(T.rows : ℤ)-(T.columns : ℤ)-1-2*((i : ℤ)-(T.positive : ℤ)))

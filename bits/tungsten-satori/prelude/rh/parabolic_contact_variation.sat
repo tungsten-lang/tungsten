@@ -21,7 +21,7 @@ import rh.parabolic_normalized_mean
 + hn.growth (D : GaussianDigits α) (B : ResidueCone δ) (X : ParabolicBundle α δ)
     (b : hn.bundle D B X) (n : ℕ) (s : ℕ → ℕ) (x : ℕ → α) (y : α) (g w : δ)
     (F : δ → ℝ) (grad : hn.gradient B X F g) (fin : X.finite w)
-    (att : (B.len w)^2≤F w+hn.load X n s x y w) :
-    (B.len w)^2≤(B.len g)^2+2*hn.load X n s x y g+(hn.size D n x y)^2
+    (att : (B.len w)²≤F w+hn.load X n s x y w) :
+    (B.len w)^2≤(B.len g)²+2*hn.load X n s x y g+(hn.size D n x y)²
   linarith [grad.2.2 w fin,b.1.1.1 g w,b.1.1.2.2.1 w g,
     hn.variation D B X b n s x y g w,sq_nonneg.real (hn.size D n x y-B.dist w g)]

@@ -373,7 +373,7 @@ import number_theory.hecke_selfsim_defs
       ⟨∑ j' < r, (if J j' then log (complex.abs (phi j' x)) else (0 : ℝ)), by rfl⟩
     obtain ⟨S, hSdef⟩ := hSex
     obtain ⟨hNpos, hlogN⟩ := hsl.log_norm E r J phi hcm x hx
-    have hS : log (ccm_norm r J phi x) = 2 * S
+    have hS : log (ccm_norm r J phi x) = 2S
       rw [hlogN, hsl.jsum_mul r J 2 (fun j' => log (complex.abs (phi j' x))), hSdef]
     have hsum0 : (∑ j' < r, (if J j' then log (complex.abs (phi j' x)) - S / (g : ℝ) else (0 : ℝ))) = 0
       rw [hsl.jsum_sub r J (fun j' => log (complex.abs (phi j' x))) (fun j' => S / (g : ℝ)),
@@ -416,7 +416,7 @@ import number_theory.hecke_selfsim_defs
       linarith
     have hb2 := hsl.single_le_sum (fun j' => ∑ i < g - 1, |log (complex.abs (phi j' (eps i)))|) r j hj
         (by intro j' hj'; apply sum_nonneg.real; intro i hi; exact abs_nonneg.real (log (complex.abs (phi j' (eps i)))))
-    have e : (1 / (2 * (g : ℝ))) * (2 * S) = S / (g : ℝ) := by field_simp
+    have e : (1 / (2 * (g : ℝ))) * (2S) = S / (g : ℝ) := by field_simp
     rw [hS, e, hy]
     linarith
 
@@ -1547,13 +1547,13 @@ import number_theory.hecke_selfsim_defs
   obtain ⟨hN, hlog⟩ := hsl.log_norm E r J phi hcm y hy
   rw [hlog]
   have hjc1 := hsl.jsum_const r J (2 * mu)
-  have hjc2 := hsl.jsum_const r J (2 * U)
+  have hjc2 := hsl.jsum_const r J (2U)
   rw [← hcount] at hjc1 hjc2
   constructor
   · have k := hsl.jsum_le r J (fun j => 2 * mu) (fun j => 2 * log (complex.abs (phi j y)))
         (by intro j hj hJ; linarith [(h j hj hJ).1])
     rw [hjc1] at k; linarith
-  · have k := hsl.jsum_le r J (fun j => 2 * log (complex.abs (phi j y))) (fun j => 2 * U)
+  · have k := hsl.jsum_le r J (fun j => 2 * log (complex.abs (phi j y))) (fun j => 2U)
         (by intro j hj hJ; linarith [(h j hj hJ).2])
     rw [hjc2] at k; linarith
 
@@ -1610,8 +1610,8 @@ import number_theory.hecke_selfsim_defs
           (complex.sub (cselfsim_F r J phi g lam k s (complex.add x δ)) (cselfsim_F r J phi g lam k s x))
           (complex.sub (cselfsim_F r J phi g lam k s' (complex.add x δ)) (cselfsim_F r J phi g lam k s' x)))
         ≤ |s - s'| * (Dd * (1 / m0)) * exp (-(2 * (g : ℝ) * log m0)) *
-          ((Kc + Lc) * (2 * (g : ℝ) * log (2 * S)) +
-            (2 * (g : ℝ)) * exp (2 * (2 * (g : ℝ))) * (2 * (2 * (g : ℝ) * log (2 * S)) + 1))
+          ((Kc + Lc) * (2 * (g : ℝ) * log (2S)) +
+            (2 * (g : ℝ)) * exp (2 * (2 * (g : ℝ))) * (2 * (2 * (g : ℝ) * log (2S)) + 1))
   have hS1' : (c * (g : ℝ) + 1) * Dd ≤ c * ccm_size r J phi x / 2 := by rw [← hSd, ← hm0]; exact hS1
   have hS2' : Dd ≤ ccm_size r J phi x := by rw [← hSd]; exact hS2
   have hgeo := hsl.geo E r J phi g hcm hcount lam c Dd hc hDd hsupp x δ hx hxd hδ hw hS1' hS2'
@@ -1649,17 +1649,17 @@ import number_theory.hecke_selfsim_defs
     have k5 := mul_le_mul_of_nonneg_right.real (|complex.abs (phi j (complex.add x δ)) - complex.abs (phi j x)|) Dd
         (1 / m0) k4 (by linarith [one_div_pos.real m0 hm0p])
     linarith
-  have hlb : ∀ y : ℂ, y ≠ complex.zero → (∀ j < r, J j → m0 ≤ complex.abs (phi j y) ∧ complex.abs (phi j y) ≤ 2 * S) →
-      ∀ j < r, J j → log m0 ≤ log (complex.abs (phi j y)) ∧ log (complex.abs (phi j y)) ≤ log (2 * S)
+  have hlb : ∀ y : ℂ, y ≠ complex.zero → (∀ j < r, J j → m0 ≤ complex.abs (phi j y) ∧ complex.abs (phi j y) ≤ 2S) →
+      ∀ j < r, J j → log m0 ≤ log (complex.abs (phi j y)) ∧ log (complex.abs (phi j y)) ≤ log (2S)
     intro y hy hyb j hj hJ
     obtain ⟨b1, b2⟩ := hyb j hj hJ
     have hp := hsl.phi_abs_pos E r J phi hcm j hj hJ y hy
     constructor
     · exact (log_le_log m0 (complex.abs (phi j y)) hm0p hp).mpr b1
-    · exact (log_le_log (complex.abs (phi j y)) (2 * S) hp (by linarith)).mpr b2
-  have hXb := hsl.logN_bounds E r J phi g hcm hcount x hx (log m0) (log (2 * S))
+    · exact (log_le_log (complex.abs (phi j y)) (2S) hp (by linarith)).mpr b2
+  have hXb := hsl.logN_bounds E r J phi g hcm hcount x hx (log m0) (log (2S))
       (hlb x hx (by intro j hj hJ; exact ⟨(hgeo j hj hJ).1, (hgeo j hj hJ).2.2.1⟩))
-  have hXb' := hsl.logN_bounds E r J phi g hcm hcount (complex.add x δ) hxd (log m0) (log (2 * S))
+  have hXb' := hsl.logN_bounds E r J phi g hcm hcount (complex.add x δ) hxd (log m0) (log (2S))
       (hlb (complex.add x δ) hxd (by intro j hj hJ; exact ⟨(hgeo j hj hJ).2.1, (hgeo j hj hJ).2.2.2.1⟩))
   have hu := hsl.logN_diff E r J phi g hcm hcount x (complex.add x δ) hx hxd (Dd * (1 / m0)) hlogd
   have hwd := hsl.weight_diff r J phi g lam x (complex.add x δ) (Dd * (1 / m0)) hlogd
@@ -1703,7 +1703,7 @@ import number_theory.hecke_selfsim_defs
   · exact hsl.core_b (complex.mul (cang r J phi k x) (complex.of_real (cfd_weight r J phi g lam x)))
         (complex.mul (cang r J phi k (complex.add x δ)) (complex.of_real (cfd_weight r J phi g lam (complex.add x δ))))
         (log (ccm_norm r J phi x)) (log (ccm_norm r J phi (complex.add x δ))) (2 * (g : ℝ) * log m0)
-        (2 * (g : ℝ) * log (2 * S)) (Dd * (1 / m0)) (Kc + Lc) (2 * (g : ℝ)) s s' hA hAA hrho0 hrho1
+        (2 * (g : ℝ) * log (2S)) (Dd * (1 / m0)) (Kc + Lc) (2 * (g : ℝ)) s s' hA hAA hrho0 hrho1
         (by linarith) (by linarith) hT0 hXb.1 hXb'.1 hXb.2 hXb'.2 hu hs1 hs2 hs1' hs2'
 
 -- ====================================================================================
@@ -1720,32 +1720,32 @@ import number_theory.hecke_selfsim_defs
 -- `Dd · e^(-μ) · e^(-s · 2Gμ) ≤ Dd · e^((4G+1)|κ|) · e^((-2Gs-1) λ)` when `μ = κ + λ`.
 + hsl.conv_a (G s Dd mu kap lam : ℝ) (hmu : mu = kap + lam) (hG : 0 ≤ G) (hs0 : 0 ≤ s) (hs2 : s ≤ 2)
     (hDd : 0 ≤ Dd) :
-    Dd * exp (-mu) * exp ((-s) * (2 * G * mu)) ≤ Dd * exp ((4 * G + 1) * |kap|) * exp ((-(2 * G) * s - 1) * lam)
-  have eL : Dd * exp (-mu) * exp ((-s) * (2 * G * mu)) = Dd * exp (-mu + (-s) * (2 * G * mu))
+    Dd * exp (-mu) * exp ((-s) * (2G * mu)) ≤ Dd * exp ((4G + 1) * |kap|) * exp ((-(2G) * s - 1) * lam)
+  have eL : Dd * exp (-mu) * exp ((-s) * (2G * mu)) = Dd * exp (-mu + (-s) * (2G * mu))
     rw [exp_add]; ring
-  have eR : Dd * exp ((4 * G + 1) * |kap|) * exp ((-(2 * G) * s - 1) * lam)
-      = Dd * exp ((4 * G + 1) * |kap| + (-(2 * G) * s - 1) * lam)
+  have eR : Dd * exp ((4G + 1) * |kap|) * exp ((-(2G) * s - 1) * lam)
+      = Dd * exp ((4G + 1) * |kap| + (-(2G) * s - 1) * lam)
     rw [exp_add]; ring
   rw [eL, eR]
   apply mul_le_mul_of_nonneg_left.real
-  · apply (exp_le_exp (-mu + (-s) * (2 * G * mu)) ((4 * G + 1) * |kap| + (-(2 * G) * s - 1) * lam)).mpr
+  · apply (exp_le_exp (-mu + (-s) * (2G * mu)) ((4G + 1) * |kap| + (-(2G) * s - 1) * lam)).mpr
     rw [hmu]
     obtain ⟨k1, k2⟩ := hsl.le_abs kap
     have hk0 := abs_nonneg.real kap
     have hGs : 0 ≤ G * s := mul_nonneg.real G s hG hs0
-    have hGs2 : G * s ≤ 2 * G := by nlinarith
-    have a1 : (2 * G * s + 1) * (-kap) ≤ (2 * G * s + 1) * |kap| :=
-      mul_le_mul_of_nonneg_left.real (-kap) (|kap|) (2 * G * s + 1) k2 (by linarith)
-    have a2 : (2 * G * s + 1) * |kap| ≤ (4 * G + 1) * |kap| :=
-      mul_le_mul_of_nonneg_right.real (2 * G * s + 1) (4 * G + 1) (|kap|) (by linarith) hk0
+    have hGs2 : G * s ≤ 2G := by nlinarith
+    have a1 : (2G * s + 1) * (-kap) ≤ (2G * s + 1) * |kap| :=
+      mul_le_mul_of_nonneg_left.real (-kap) (|kap|) (2G * s + 1) k2 (by linarith)
+    have a2 : (2G * s + 1) * |kap| ≤ (4G + 1) * |kap| :=
+      mul_le_mul_of_nonneg_right.real (2G * s + 1) (4G + 1) (|kap|) (by linarith) hk0
     nlinarith
   · exact hDd
 
 + hsl.conv_b (G Dd mu kap lam : ℝ) (hmu : mu = kap + lam) (hG : 0 ≤ G) (hDd : 0 ≤ Dd) :
-    Dd * exp (-mu) * exp (-(2 * G * mu)) ≤ Dd * exp ((4 * G + 1) * |kap|) * exp ((-(2 * G) - 1) * lam)
+    Dd * exp (-mu) * exp (-(2G * mu)) ≤ Dd * exp ((4G + 1) * |kap|) * exp ((-(2G) - 1) * lam)
   have h := hsl.conv_a G 1 Dd mu kap lam hmu hG (by linarith) (by linarith) hDd
-  have e1 : (-(1 : ℝ)) * (2 * G * mu) = -(2 * G * mu) := by ring
-  have e2 : (-(2 * G) * 1 - 1) = (-(2 * G) - 1) := by ring
+  have e1 : (-(1 : ℝ)) * (2G * mu) = -(2G * mu) := by ring
+  have e2 : (-(2G) * 1 - 1) = (-(2G) - 1) := by ring
   rw [e1, e2] at h
   exact h
 
@@ -1896,35 +1896,35 @@ import number_theory.hecke_selfsim_defs
             (2 * (g : ℝ)) * exp (2 * (2 * (g : ℝ))) * (4 * (g : ℝ) + 1))) (exp ((-(2 * (g : ℝ)) * s - 1) * log S))
             hCb0 (by linarith)
         linarith
-      · have hQex : ∃ Q : ℝ, Q = (Kc + Lc) * (2 * (g : ℝ) * log (2 * S)) +
-            (2 * (g : ℝ)) * exp (2 * (2 * (g : ℝ))) * (2 * (2 * (g : ℝ) * log (2 * S)) + 1) :=
-          ⟨(Kc + Lc) * (2 * (g : ℝ) * log (2 * S)) +
-            (2 * (g : ℝ)) * exp (2 * (2 * (g : ℝ))) * (2 * (2 * (g : ℝ) * log (2 * S)) + 1), by rfl⟩
+      · have hQex : ∃ Q : ℝ, Q = (Kc + Lc) * (2 * (g : ℝ) * log (2S)) +
+            (2 * (g : ℝ)) * exp (2 * (2 * (g : ℝ))) * (2 * (2 * (g : ℝ) * log (2S)) + 1) :=
+          ⟨(Kc + Lc) * (2 * (g : ℝ) * log (2S)) +
+            (2 * (g : ℝ)) * exp (2 * (2 * (g : ℝ))) * (2 * (2 * (g : ℝ) * log (2S)) + 1), by rfl⟩
         obtain ⟨Q, hQd⟩ := hQex
         rw [← hQd] at hb
-        have hl2 : log (2 * S) = log 2 + log S := log_mul 2 S (by linarith) hSpos
+        have hl2 : log (2S) = log 2 + log S := log_mul 2 S (by linarith) hSpos
         have hlog2 : log 2 ≤ 1
           have h := log_le_sub_one 2 (by linarith)
           linarith
-        have hl2b : log (2 * S) ≤ 1 + log S := by linarith
-        have hl20 : 0 ≤ log (2 * S) := log_nonneg (2 * S) (by linarith)
+        have hl2b : log (2S) ≤ 1 + log S := by linarith
+        have hl20 : 0 ≤ log (2S) := log_nonneg (2S) (by linarith)
         have hQ0 : 0 ≤ Q
           rw [hQd]
-          have a1 : 0 ≤ 2 * (g : ℝ) * log (2 * S) := mul_nonneg.real (2 * (g : ℝ)) (log (2 * S)) (by linarith) hl20
-          have a2 : 0 ≤ (Kc + Lc) * (2 * (g : ℝ) * log (2 * S)) := mul_nonneg.real (Kc + Lc) (2 * (g : ℝ) * log (2 * S)) (by linarith) a1
+          have a1 : 0 ≤ 2 * (g : ℝ) * log (2S) := mul_nonneg.real (2 * (g : ℝ)) (log (2S)) (by linarith) hl20
+          have a2 : 0 ≤ (Kc + Lc) * (2 * (g : ℝ) * log (2S)) := mul_nonneg.real (Kc + Lc) (2 * (g : ℝ) * log (2S)) (by linarith) a1
           have a3 : 0 ≤ (2 * (g : ℝ)) * exp (2 * (2 * (g : ℝ))) :=
             mul_nonneg.real (2 * (g : ℝ)) (exp (2 * (2 * (g : ℝ)))) (by linarith) (by linarith)
-          have a4 := mul_nonneg.real ((2 * (g : ℝ)) * exp (2 * (2 * (g : ℝ)))) (2 * (2 * (g : ℝ) * log (2 * S)) + 1) a3 (by linarith)
+          have a4 := mul_nonneg.real ((2 * (g : ℝ)) * exp (2 * (2 * (g : ℝ)))) (2 * (2 * (g : ℝ) * log (2S)) + 1) a3 (by linarith)
           linarith
         have hQle : Q ≤ (1 + log S) * (2 * (g : ℝ) * (Kc + Lc) + (2 * (g : ℝ)) * exp (2 * (2 * (g : ℝ))) * (4 * (g : ℝ) + 1))
           rw [hQd]
-          have a1 := mul_le_mul_of_nonneg_left.real (log (2 * S)) (1 + log S) ((Kc + Lc) * (2 * (g : ℝ)))
+          have a1 := mul_le_mul_of_nonneg_left.real (log (2S)) (1 + log S) ((Kc + Lc) * (2 * (g : ℝ)))
               hl2b (mul_nonneg.real (Kc + Lc) (2 * (g : ℝ)) (by linarith) (by linarith))
-          have a2 := mul_le_mul_of_nonneg_left.real (log (2 * S)) (1 + log S) (4 * (g : ℝ)) hl2b (by linarith)
-          have a3 : 2 * (2 * (g : ℝ) * log (2 * S)) + 1 ≤ (4 * (g : ℝ) + 1) * (1 + log S) := by linarith
+          have a2 := mul_le_mul_of_nonneg_left.real (log (2S)) (1 + log S) (4 * (g : ℝ)) hl2b (by linarith)
+          have a3 : 2 * (2 * (g : ℝ) * log (2S)) + 1 ≤ (4 * (g : ℝ) + 1) * (1 + log S) := by linarith
           have a4 : 0 ≤ (2 * (g : ℝ)) * exp (2 * (2 * (g : ℝ))) :=
             mul_nonneg.real (2 * (g : ℝ)) (exp (2 * (2 * (g : ℝ)))) (by linarith) (by linarith)
-          have a5 := mul_le_mul_of_nonneg_left.real (2 * (2 * (g : ℝ) * log (2 * S)) + 1) ((4 * (g : ℝ) + 1) * (1 + log S))
+          have a5 := mul_le_mul_of_nonneg_left.real (2 * (2 * (g : ℝ) * log (2S)) + 1) ((4 * (g : ℝ) + 1) * (1 + log S))
               ((2 * (g : ℝ)) * exp (2 * (2 * (g : ℝ)))) a3 a4
           linarith
         have hP0 : 0 ≤ Dd * exp (-(log m0)) * exp (-(2 * (g : ℝ) * log m0)) :=

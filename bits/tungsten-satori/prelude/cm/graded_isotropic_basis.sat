@@ -68,7 +68,7 @@ import cm.graded_isotropic_coordinates
   (∀ i<n, ∀ j<k+k, S i j=cmat.mul (p+k) F Q i j)
 
 + cuwa.isotropic_pair.coordinates (E : ℂ → Prop) (f : csubfield E) (star : ∀ x, E x → E (complex.conj x))
-    (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k) (H A : ℕ → ℕ → ℂ)
+    (n b k p : ℕ) (len : n=b+(2k+1)) (le : p≤k) (H A : ℕ → ℕ → ℂ)
     (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j))
     (pair : cuwa.paired_flag n b k H) (z : ℂ) (flags : ∀ r, b+p≤r → r<b+k → cuwa.common_flag n b A z r)
     (nz : cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A))≠complex.zero) :

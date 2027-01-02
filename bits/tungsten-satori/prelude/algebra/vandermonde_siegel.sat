@@ -479,12 +479,12 @@ import algebra.cholesky_hadamard
 + siegel.integer_linear_system (M N H B : ℕ) (A : ℕ → ℕ → ℤ)
     (hB : 1 ≤ B)
     (hA : ∀ i < M, ∀ j < N, |A i j| ≤ (H : ℤ))
-    (hbox : (2 * N * H * B + 1) ^ M < (B + 1) ^ N) :
+    (hbox : (2N * H * B + 1) ^ M < (B + 1) ^ N) :
     ∃ x : ℕ → ℤ,
       (∃ j < N, x j ≠ 0) ∧
       (∀ j < N, |x j| ≤ (B : ℤ)) ∧
       (∀ i < M, (∑ j < N, A i j * x j) = 0)
-  set Q := 2 * N * H * B + 1 with hQ_def
+  set Q := 2N * H * B + 1 with hQ_def
   set S_off : ℤ := ((N * H * B : ℕ) : ℤ) with hS_def
   set y_val : ℕ → ℕ → ℤ := fun u i => ∑ j < N, A i j * ((decode_box B u j : ℕ) : ℤ) with hy_def
   set z_val : ℕ → ℕ → ℕ := fun u i => nat_of_int (y_val u i + S_off) with hz_def
@@ -579,16 +579,16 @@ import algebra.cholesky_hadamard
   rw [hk1]; exact hstep (k - 1)
 
 + siegel.box_of_power_bound (M N H B : ℕ) (hMN : M < N) (hB : 1 ≤ B)
-    (hpow : (2 * N * H + 1) ^ M ≤ B ^ (N - M)) :
-    (2 * N * H * B + 1) ^ M < (B + 1) ^ N
-  have hbase : 2 * N * H * B + 1 ≤ (2 * N * H + 1) * B := by nlinarith
-  have h1 : (2 * N * H * B + 1) ^ M ≤ ((2 * N * H + 1) * B) ^ M := nat_pow_mono_base (2 * N * H * B + 1) ((2 * N * H + 1) * B) M hbase
+    (hpow : (2N * H + 1) ^ M ≤ B ^ (N - M)) :
+    (2N * H * B + 1) ^ M < (B + 1) ^ N
+  have hbase : 2N * H * B + 1 ≤ (2N * H + 1) * B := by nlinarith
+  have h1 : (2N * H * B + 1) ^ M ≤ ((2N * H + 1) * B) ^ M := nat_pow_mono_base (2N * H * B + 1) ((2N * H + 1) * B) M hbase
   have hmul_pow : ∀ x y k : ℕ, (x * y) ^ k = x ^ k * y ^ k
     intro x y k; induction k with r ihr
     · rw [pow_zero.nat, pow_zero.nat, pow_zero.nat]; ring
     · rw [succ_eq_add_one.nat, pow_succ.nat, pow_succ.nat, pow_succ.nat, ihr]; ring
   rw [hmul_pow] at h1
-  have h2 : (2 * N * H + 1) ^ M * B ^ M ≤ B ^ N
+  have h2 : (2N * H + 1) ^ M * B ^ M ≤ B ^ N
     have hBN : B ^ (N - M) * B ^ M = B ^ N
       rw [← pow_add.nat]
       have he : (N - M) + M = N := by omega
@@ -602,11 +602,11 @@ import algebra.cholesky_hadamard
     (hMN : M < N) (hA : ∀ i < M, ∀ j < N, |A i j| ≤ (H : ℤ)) :
     ∃ x : ℕ → ℤ,
       (∃ j < N, x j ≠ 0) ∧
-      (∀ j < N, |x j| ≤ (((2 * N * H + 1) ^ M : ℕ) : ℤ)) ∧
+      (∀ j < N, |x j| ≤ (((2N * H + 1) ^ M : ℕ) : ℤ)) ∧
       (∀ i < M, (∑ j < N, A i j * x j) = 0)
-  set B := (2 * N * H + 1) ^ M with hB_def
+  set B := (2N * H + 1) ^ M with hB_def
   have hB1 : 1 ≤ B
-    rw [hB_def]; have hp := pow_pos.nat (2 * N * H + 1) M (by omega); omega
+    rw [hB_def]; have hp := pow_pos.nat (2N * H + 1) M (by omega); omega
   have hB_le : B ≤ B ^ (N - M)
     have hnm : 1 ≤ N - M := by omega
     have hgen : ∀ k : ℕ, 1 ≤ k → B ≤ B ^ k

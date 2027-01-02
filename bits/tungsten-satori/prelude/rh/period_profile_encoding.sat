@@ -23,7 +23,7 @@ import rh.physical_strip_profiles
 
 + fm.decode (p τ : ℕ) (a : ℝ) (hp : 1<p) (f : ℕ → ℝ → ℝ)
     (j k : ℕ) (u : ℝ) (l : 1<u) (r : u≤(p:ℝ)) :
-    fm.encode p τ a f j k (lm.read p u)=(if k=τ then f j (a*u) else 0)
+    fm.encode p τ a f j k (lm.read p u)=(if k=τ then f j (au) else 0)
   have v := lm.range p hp u l r
   unfold fm.encode;rw [lm.inverse p hp];simp [v.1,v.2]
 

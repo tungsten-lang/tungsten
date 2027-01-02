@@ -916,7 +916,7 @@ import cm.cm_tight_frames
         have e : j = (j - 1) + 1 := by omega
         rw [e, pow_succ.nat]; have e2 : j - 1 + 1 - 1 = j - 1 := by omega
         rw [e2]
-      have two : 2 * n' ≤ q * n' := mul_le_mul.nat 2 q n' n' q2 (by omega) (by omega) (by omega)
+      have two : 2n' ≤ q * n' := mul_le_mul.nat 2 q n' n' q2 (by omega) (by omega) (by omega)
       have hle' : n' ≤ 2 ^ (j - 1) := by omega
       have hp' : ∀ p : ℕ, is_prime_nat p → p ∣ n' → p ∣ m
         intro p pp pd
@@ -1517,23 +1517,23 @@ import cm.cm_tight_frames
 -- ====================================================================================
 
 -- Lean `ceilLogQ₁_le`: ⌈log₂ q₁⌉ ≤ q₀ + 3 s + 10.
-+ csv.clog_N1_le (N0 d s : ℕ) (hP : cm_params N0 d) : csv.clog (cm_N1 N0 s) ≤ N0 + 3 * s + 10
++ csv.clog_N1_le (N0 d s : ℕ) (hP : cm_params N0 d) : csv.clog (cm_N1 N0 s) ≤ N0 + 3s + 10
   apply csv.clog_le
   unfold cm_N1 cm_tower_deg
   have h1 : N0 ≤ 2 ^ N0 := by have h := lt_two_pow.nat N0; omega
   have h2 : 3 ^ (cm_log3 s + 5) ≤ 4 ^ (cm_log3 s + 5) := pow_le_pow_left.nat 3 4 (cm_log3 s + 5) (by omega) (by omega)
   have l3 := cm_log3.le_self s
   have h3 : 4 ^ (cm_log3 s + 5) ≤ 4 ^ (s + 5) := pow_le_pow_right.nat 4 (cm_log3 s + 5) (s + 5) (by omega) (by omega)
-  have h4 : 4 ^ (s + 5) = 2 ^ (2 * s + 10)
-    have e4 : (4 : ℕ) = 2 ^ 2 := by decide
+  have h4 : 4 ^ (s + 5) = 2 ^ (2s + 10)
+    have e4 : (4 : ℕ) = 2² := by decide
     rw [e4, ← pow_mul.nat]
-    have e : 2 * (s + 5) = 2 * s + 10 := by ring
+    have e : 2 * (s + 5) = 2s + 10 := by ring
     rw [e]
-  have h5 : 2 ^ (N0 + 3 * s + 10) = 2 ^ N0 * (2 ^ (2 * s + 10) * 2 ^ s)
-    have e : N0 + 3 * s + 10 = N0 + ((2 * s + 10) + s) := by omega
+  have h5 : 2 ^ (N0 + 3s + 10) = 2 ^ N0 * (2 ^ (2s + 10) * 2 ^ s)
+    have e : N0 + 3s + 10 = N0 + ((2s + 10) + s) := by omega
     rw [e, pow_add.nat, pow_add.nat]
   rw [h5]
-  have m1 : 3 ^ (cm_log3 s + 5) * 2 ^ s ≤ 2 ^ (2 * s + 10) * 2 ^ s := mul_le_mul_right.nat (2 ^ s) _ _ (by omega)
+  have m1 : 3 ^ (cm_log3 s + 5) * 2 ^ s ≤ 2 ^ (2s + 10) * 2 ^ s := mul_le_mul_right.nat (2 ^ s) _ _ (by omega)
   exact mul_le_mul.nat _ _ _ _ h1 m1 (by omega) (by omega)
 
 #axioms csv.clog_N1_le
@@ -1728,13 +1728,13 @@ import cm.cm_tight_frames
 -- ====================================================================================
 
 -- Lean `hasLogUpper_pow_ceilLogQ₁`: if (q₀ + 3 s + 10) d ≤ L then d^j ≤ exp L.
-+ csv.pow_clog_le_exp (N0 d s : ℕ) (hP : cm_params N0 d) (L : ℝ) (hL : ((N0 + 3 * s + 10 : ℕ) : ℝ) * (d : ℝ) ≤ L) :
++ csv.pow_clog_le_exp (N0 d s : ℕ) (hP : cm_params N0 d) (L : ℝ) (hL : ((N0 + 3s + 10 : ℕ) : ℝ) * (d : ℝ) ≤ L) :
     (d : ℝ) ^ (csv.clog (cm_N1 N0 s)) ≤ exp L
   have d0 : (0 : ℝ) ≤ (d : ℝ) := cast_nonneg.real d
   have de : (d : ℝ) ≤ exp (d : ℝ) := by have h := exp_ge_one_add (d : ℝ); linarith
   have p1 := pow_le_pow_left.real (d : ℝ) (exp (d : ℝ)) (csv.clog (cm_N1 N0 s)) d0 de
   rw [← exp_nat_mul] at p1
-  have jl : ((csv.clog (cm_N1 N0 s) : ℕ) : ℝ) ≤ ((N0 + 3 * s + 10 : ℕ) : ℝ) := (cast_le.real _ _).mpr (csv.clog_N1_le N0 d s hP)
+  have jl : ((csv.clog (cm_N1 N0 s) : ℕ) : ℝ) ≤ ((N0 + 3s + 10 : ℕ) : ℝ) := (cast_le.real _ _).mpr (csv.clog_N1_le N0 d s hP)
   have m : ((csv.clog (cm_N1 N0 s) : ℕ) : ℝ) * (d : ℝ) ≤ L := by nlinarith
   have e2 := (exp_le_exp _ _).mpr m
   linarith
@@ -1744,7 +1744,7 @@ import cm.cm_tight_frames
 -- Lean `le_b_of_eq_dualResolutionFactor`: a natural number h equal to `csv.dual_resolution_factor` is at most b.
 + csv.le_b_of_eq_dual_resolution_factor (N0 d s : ℕ) (hP : cm_params N0 d) (b : ℝ)
     (hdiff : ∀ a < euler_totient (cm_N1 N0 s), 1 ≤ complex.abs (ctp.emb d (cm_N1 N0 s) a (cm_rel_different_gen (cm_N1 N0 s))))
-    (hb : (cm_N1 N0 s : ℝ) * (1 + (cm_N1 N0 s : ℝ) * ((euler_totient (cm_N1 N0 s) : ℝ) * ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) * ((cm_N1 N0 s : ℝ) * (2 : ℝ) ^ N0)) ^ 2)) + ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) + (d : ℝ) ^ (csv.clog (cm_N1 N0 s))) ≤ b)
+    (hb : (cm_N1 N0 s : ℝ) * (1 + (cm_N1 N0 s : ℝ) * ((euler_totient (cm_N1 N0 s) : ℝ) * ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) * ((cm_N1 N0 s : ℝ) * (2 : ℝ) ^ N0))²)) + ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) + (d : ℝ) ^ (csv.clog (cm_N1 N0 s))) ≤ b)
     (h : ℕ) (hlen : complex.of_real (h : ℝ) = csv.dual_resolution_factor N0 d s) : (h : ℝ) ≤ b
   have hd4 := cm_params.d_mod4 N0 d hP
   set K := (d : ℝ) ^ (csv.clog (cm_N1 N0 s)) * ((cm_N1 N0 s : ℝ) * (2 : ℝ) ^ N0) with hK
@@ -1775,7 +1775,7 @@ import cm.cm_tight_frames
   rw [complex.abs_mul, complex.abs_of_real_nonneg _ N0r, complex.abs_of_real_nonneg _ (by linarith)] at t1
   rw [complex.abs_cpow_nat, complex.abs_cpow_nat, complex.abs_conj] at t2
   have pj := pow_le_pow_left.real (complex.abs (quad_c0 d)) (d : ℝ) (csv.clog (cm_N1 N0 s)) (complex.abs_nonneg _) (csv.abs_c0_le d hd4)
-  have sqK : K ^ 2 = K * K := by ring
+  have sqK : K² = K * K := by ring
   rw [sqK] at hb
   have m1 : (cm_N1 N0 s : ℝ) * (1 + ∑ i < euler_totient (cm_N1 N0 s), ∑ a < euler_totient (cm_N1 N0 s), complex.norm_sq (ctp.emb d (cm_N1 N0 s) a (csv.dual_vector N0 d s i))) ≤ (cm_N1 N0 s : ℝ) * (1 + (cm_N1 N0 s : ℝ) * ((euler_totient (cm_N1 N0 s) : ℝ) * (K * K))) := by nlinarith
   linarith
@@ -1787,7 +1787,7 @@ import cm.cm_tight_frames
 -- the members of the frame has a unit linear form.
 + csv.exists_short_is_tight_frame_coprime (N0 d s : ℕ) (hP : cm_params N0 d) (b : ℝ)
     (hdiff : ∀ a < euler_totient (cm_N1 N0 s), 1 ≤ complex.abs (ctp.emb d (cm_N1 N0 s) a (cm_rel_different_gen (cm_N1 N0 s))))
-    (hb : (cm_N1 N0 s : ℝ) * (1 + (cm_N1 N0 s : ℝ) * ((euler_totient (cm_N1 N0 s) : ℝ) * ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) * ((cm_N1 N0 s : ℝ) * (2 : ℝ) ^ N0)) ^ 2)) + ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) + (d : ℝ) ^ (csv.clog (cm_N1 N0 s))) ≤ b) :
+    (hb : (cm_N1 N0 s : ℝ) * (1 + (cm_N1 N0 s : ℝ) * ((euler_totient (cm_N1 N0 s) : ℝ) * ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) * ((cm_N1 N0 s : ℝ) * (2 : ℝ) ^ N0))²)) + ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) + (d : ℝ) ^ (csv.clog (cm_N1 N0 s))) ≤ b) :
     ∃ h J : ℕ, ∃ v : ℕ → ℂ, zmod.is_unit (cm_N1 N0 s) h ∧ 1 ≤ h ∧ (h : ℝ) ≤ b ∧ ctf.is_tight_frame d (cm_N1 N0 s) J v (fun _ => 1) h ∧
       ∀ (l : ℕ) (w : ℂ → ℝ) (u : ℂ), cpadic_place l w → w u = 1 → (∀ a < euler_totient (cm_N1 N0 s), w (ctf.vacuum_root N0 d s) = 1 / ctf.alpha_norm d (cm_N1 N0 s) a w) →
         ∃ y : ℂ, ((∃ i < cm_N1 N0 s, cpow_nat (zeta_q (cm_N1 N0 s)) i = y) ∨ (∃ i < J, v i = y)) ∧ csv.has_unit_linear_form N0 d s w u y
@@ -1815,7 +1815,7 @@ import cm.cm_tight_frames
 -- member with a unit linear form (Lean: M = D.M = p₀ p₁, R = ⌈6 f b⌉; here any M, R with q₁ b + R (q₁ + b) ≤ M).
 + csv.exists_is_tight_frame (N0 d s : ℕ) (hP : cm_params N0 d) (b : ℝ)
     (hdiff : ∀ a < euler_totient (cm_N1 N0 s), 1 ≤ complex.abs (ctp.emb d (cm_N1 N0 s) a (cm_rel_different_gen (cm_N1 N0 s))))
-    (hb : (cm_N1 N0 s : ℝ) * (1 + (cm_N1 N0 s : ℝ) * ((euler_totient (cm_N1 N0 s) : ℝ) * ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) * ((cm_N1 N0 s : ℝ) * (2 : ℝ) ^ N0)) ^ 2)) + ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) + (d : ℝ) ^ (csv.clog (cm_N1 N0 s))) ≤ b)
+    (hb : (cm_N1 N0 s : ℝ) * (1 + (cm_N1 N0 s : ℝ) * ((euler_totient (cm_N1 N0 s) : ℝ) * ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) * ((cm_N1 N0 s : ℝ) * (2 : ℝ) ^ N0))²)) + ((d : ℝ) ^ (csv.clog (cm_N1 N0 s)) + (d : ℝ) ^ (csv.clog (cm_N1 N0 s))) ≤ b)
     (M R : ℕ) (hM : (cm_N1 N0 s : ℝ) * b + (R : ℝ) * ((cm_N1 N0 s : ℝ) + b) ≤ (M : ℝ)) :
     ∃ J : ℕ, ∃ v : ℕ → ℂ, ∃ c : ℕ → ℕ, ctf.is_tight_frame d (cm_N1 N0 s) J v c M ∧ (∀ i < J, R ≤ c i) ∧
       ∀ (l : ℕ) (w : ℂ → ℝ) (u : ℂ), cpadic_place l w → w u = 1 → (∀ a < euler_totient (cm_N1 N0 s), w (ctf.vacuum_root N0 d s) = 1 / ctf.alpha_norm d (cm_N1 N0 s) a w) →

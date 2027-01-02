@@ -11,14 +11,14 @@ import finite.dyadic_separation
     induction l with p z l ih p z
     · refine ⟨p,?_⟩; rw [pow_zero.real] at z; linarith
     · rw [succ_eq_add_one.nat,pow_succ.real] at z
-      apply ih (2^l*(1+2*n)-m*p)
+      apply ih (2^l*(1+2n)-m*p)
       have b : ((2:ℤ):ℝ) = 2 := by decide
       rw [int_cast_sub.real,int_cast_mul.real,int_cast_mul.real,fwt.power,
         int_cast_add.real,int_cast_one.real,int_cast_mul.real,b]
       linear_combination ((2:ℝ)^l)*t-(m:ℝ)*z
   obtain ⟨l,p,e⟩ := h; exact a l p e
 
-+ fpar.outside (x : ℝ) (u : fpar.unit x) (h : fpar.dyadic x) : 1 ≤ x^2
++ fpar.outside (x : ℝ) (u : fpar.unit x) (h : fpar.dyadic x) : 1 ≤ x²
   obtain ⟨p,b⟩ := fpar.integer x u h
   have o : p ≠ 0
     intro t; rw [t,int_cast_zero.real] at b; rw [b] at u

@@ -18,7 +18,7 @@ import interval_sweep_size
       constructor <;> constructor <;> intro z <;> nlinarith
 
 + sweep.mult (r x y : ℝ) (i : 0 < x) (j : 0 < y) :
-    sweep.same (r*x) (r*y)
+    sweep.same (r*x) (ry)
   rw [mul_comm.real r x,mul_comm.real r y]
   have a := sweep.scale x i r; have b := sweep.scale y j r
   unfold sweep.same at a b ⊢; tauto

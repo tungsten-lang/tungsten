@@ -17,12 +17,12 @@ if s.failures != 0
 
 # When z is smallest we need its supplied sign. The dependency must
 # survive permutation and case discharge.
-s.run_source("axiom sign_hint (z : ℚ) : 0 ≤ z\n+ supplied (x y z : ℚ) (hx : 0 ≤ x) (hy : 0 ≤ y) : 3*x*y*z ≤ x^3+y^3+z^3 := by nlinarith \[sign_hint z]\n")
+s.run_source("axiom sign_hint (z : ℚ) : 0 ≤ z\n+ supplied (x y z : ℚ) (hx : 0 ≤ x) (hy : 0 ≤ y) : 3x*y*z ≤ x³+y³+z³ := by nlinarith \[sign_hint z]\n")
 th = s.theorems["supplied"]
 if th == nil || !th.hyps.empty?() || th.tags != ["axiom:sign_hint", "oracle:arith"]
   raise "lost the supplied sign"
 
-s.run_source("axiom bound_hint (x : ℚ) : x^4 ≤ 0\n+ keep_hint (x y : ℚ) : x^4 ≤ y^2 := by nlinarith \[bound_hint x]\n")
+s.run_source("axiom bound_hint (x : ℚ) : x⁴ ≤ 0\n+ keep_hint (x y : ℚ) : x⁴ ≤ y² := by nlinarith \[bound_hint x]\n")
 th = s.theorems["keep_hint"]
 if th == nil || !th.hyps.empty?() || th.tags != ["axiom:bound_hint", "oracle:arith"]
   raise "pruned a point excluded by an arithmetic hint"

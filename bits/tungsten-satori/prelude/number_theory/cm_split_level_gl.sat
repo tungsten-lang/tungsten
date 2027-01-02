@@ -2030,7 +2030,7 @@ private + cslg_conj_zero : complex.conj complex.zero = complex.zero
           (clpt.comp (cllw.Bs L (clrs.BeS N X nP))
             (clpt.iterv (cllw.Fs π u0 (clrs.nYS N X nP) (clrs.cS N X nP ψN)
               (clrs.kS (zmod.add N) (zmod.mul N) (fp.finv N) N X nP ccdc.one
-                (fun j => cslg.lift_gl (cm_field d N1) N nP wP (X j + 1))) 0) p φ) (2 * p))
+                (fun j => cslg.lift_gl (cm_field d N1) N nP wP (X j + 1))) 0) p φ) (2p))
   obtain ⟨hsc, hInt1, hone, hlift, hsr, hxr, hxu, hxw, hxi⟩ :=
     cslg.split_level_residue_facts d N1 N nP F wP hL X ν_of xi xw hν_ok hν_xi hν_xw
   exact clrs.pairs_eq_smul N (zmod.add N) (zmod.neg N) (zmod.mul N) (fp.finv N) (FinField.fp N hL.N_prime) nP X π ccdc.one (cslg.stage_int d N1 X) (cslg.red_pt N nP wP) L u0 γ ψN (fun j => cslg.lift_gl (cm_field d N1) N nP wP (X j + 1)) (fun j x => cslg.scalar_fin (X j + 1) (ν_of x)) xi xw (fun x => cslg.nu_red N nP wP (ν_of x)) reps laws hsc hInt1 hone hlift hsr hxr hxu hxw hxi dq φ hφ

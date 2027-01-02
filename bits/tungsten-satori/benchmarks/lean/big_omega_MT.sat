@@ -3,30 +3,30 @@
 -- memcpy_extracted_2. The nonzero and ordering hypotheses make both
 -- subtractions exact. Reduce additions and products at the word boundary.
 + big_omega_MT_8 (six0 s0x0 s0x1 s0x2 six1 six2 addr n : ℕ)
-    (b0 : six0 < 2^64) (b1 : six1 < 2^64) (b2 : six2 < 2^64)
-    (s0 : s0x0 < 2^64) (s1 : s0x1 < 2^64) (s2 : s0x2 < 2^64) (ba : addr < 2^64)
+    (b0 : six0 < 2⁶⁴) (b1 : six1 < 2⁶⁴) (b2 : six2 < 2⁶⁴)
+    (s0 : s0x0 < 2⁶⁴) (s1 : s0x1 < 2⁶⁴) (s2 : s0x2 < 2⁶⁴) (ba : addr < 2⁶⁴)
     (nonzero : six0 ≠ 0)
-    (step1 : (s0x1 + 16*(s0x0 - six0) + 16) % 2^64 = (s0x1 + 16*(s0x0 - (six0 - 1))) % 2^64)
-    (step2 : (s0x2 + 16*(s0x0 - six0) + 16) % 2^64 = (s0x2 + 16*(s0x0 - (six0 - 1))) % 2^64)
+    (step1 : (s0x1 + 16*(s0x0 - six0) + 16) % 2⁶⁴ = (s0x1 + 16*(s0x0 - (six0 - 1))) % 2⁶⁴)
+    (step2 : (s0x2 + 16*(s0x0 - six0) + 16) % 2⁶⁴ = (s0x2 + 16*(s0x0 - (six0 - 1))) % 2⁶⁴)
     (ordered : six0 ≤ s0x0)
-    (start1 : six1 = (s0x1 + 16*(s0x0 - six0)) % 2^64)
-    (start2 : six2 = (s0x2 + 16*(s0x0 - six0)) % 2^64)
+    (start1 : six1 = (s0x1 + 16*(s0x0 - six0)) % 2⁶⁴)
+    (start2 : six2 = (s0x2 + 16*(s0x0 - six0)) % 2⁶⁴)
     (le : s0x0 - (six0 - 1) ≤ s0x0)
-    (bound : addr + n ≤ 2^64) (bound2 : s0x2 + s0x0 * 16 ≤ 2^64)
-    (bound3 : s0x2 + 16*(s0x0 - (six0 - 1)) % 2^64 ≤ 2^64)
-    (width : 16*(s0x0 - (six0 - 1)) < 2^64)
-    (sep : s0x1 + s0x0 * 16 ≤ 2^64 ∧ s0x2 + s0x0 * 16 ≤ 2^64 ∧
+    (bound : addr + n ≤ 2⁶⁴) (bound2 : s0x2 + s0x0 * 16 ≤ 2⁶⁴)
+    (bound3 : s0x2 + 16*(s0x0 - (six0 - 1)) % 2⁶⁴ ≤ 2⁶⁴)
+    (width : 16*(s0x0 - (six0 - 1)) < 2⁶⁴)
+    (sep : s0x1 + s0x0 * 16 ≤ 2⁶⁴ ∧ s0x2 + s0x0 * 16 ≤ 2⁶⁴ ∧
       (s0x1 + s0x0 * 16 ≤ s0x2 ∨ s0x1 ≥ s0x2 + s0x0 * 16))
-    (legal1 : s0x1 + s0x0 * 16 ≤ 2^64) (legal2 : s0x2 + s0x0 * 16 ≤ 2^64)
-    (sep2 : s0x2 + 16*(s0x0 - (six0 - 1)) % 2^64 ≤ 2^64 ∧ addr + n ≤ 2^64 ∧
-      (s0x2 + 16*(s0x0 - (six0 - 1)) % 2^64 ≤ addr ∨ s0x2 ≥ addr + n))
-    (legal3 : s0x2 + 16*(s0x0 - (six0 - 1)) % 2^64 ≤ 2^64)
-    (legal4 : addr + n ≤ 2^64) :
-    s0x2 + 16*(s0x0 - six0) % 2^64 ≤ 2^64 ∧ addr + n ≤ 2^64 ∧
-      (s0x2 + 16*(s0x0 - six0) % 2^64 ≤ addr ∨ s0x2 ≥ addr + n)
+    (legal1 : s0x1 + s0x0 * 16 ≤ 2⁶⁴) (legal2 : s0x2 + s0x0 * 16 ≤ 2⁶⁴)
+    (sep2 : s0x2 + 16*(s0x0 - (six0 - 1)) % 2⁶⁴ ≤ 2⁶⁴ ∧ addr + n ≤ 2⁶⁴ ∧
+      (s0x2 + 16*(s0x0 - (six0 - 1)) % 2⁶⁴ ≤ addr ∨ s0x2 ≥ addr + n))
+    (legal3 : s0x2 + 16*(s0x0 - (six0 - 1)) % 2⁶⁴ ≤ 2⁶⁴)
+    (legal4 : addr + n ≤ 2⁶⁴) :
+    s0x2 + 16*(s0x0 - six0) % 2⁶⁴ ≤ 2⁶⁴ ∧ addr + n ≤ 2⁶⁴ ∧
+      (s0x2 + 16*(s0x0 - six0) % 2⁶⁴ ≤ addr ∨ s0x2 ≥ addr + n)
   have smaller : s0x0 - six0 ≤ s0x0 - (six0 - 1) := by omega
-  have no_wrap := (div_mod_of_lt.nat (16*(s0x0 - (six0 - 1))) (2^64) width).2
-  have before := (div_mod_of_lt.nat (16*(s0x0 - six0)) (2^64) (by linarith)).2
+  have no_wrap := (div_mod_of_lt.nat (16*(s0x0 - (six0 - 1))) (2⁶⁴) width).2
+  have before := (div_mod_of_lt.nat (16*(s0x0 - six0)) (2⁶⁴) (by linarith)).2
   rw [before]
   rw [no_wrap] at sep2
   constructor

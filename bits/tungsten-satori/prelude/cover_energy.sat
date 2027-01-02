@@ -3,34 +3,34 @@
 import order
 
 + cover.loss (a b : ℝ) :
-    (a+b)^3-(12*a^2*b-4*a^3) = (b-a)^2*(b+5*a)
+    (a+b)^3-(12a²*b-4a³) = (b-a)²*(b+5a)
   ring
 
 @[auto] + cover.pair (a b E : ℝ) (pos : 0 ≤ a) (le : a ≤ b)
-    (energy : 12*E ≤ 12*a^2*b-4*a^3) : 12*E ≤ (a+b)^3
-  have gap := mul_nonneg.real ((b-a)^2) (b+5*a) (sq_nonneg.real (b-a)) (by linarith)
+    (energy : 12E ≤ 12a²*b-4a³) : 12E ≤ (a+b)³
+  have gap := mul_nonneg.real ((b-a)²) (b+5a) (sq_nonneg.real (b-a)) (by linarith)
   linarith [cover.loss a b]
 
 + cover.equal_pair (a b E : ℝ) (pos : 0 ≤ a) (le : a ≤ b)
-    (energy : 12*E ≤ 12*a^2*b-4*a^3) (full : (a+b)^3 ≤ 12*E) : a = b
+    (energy : 12E ≤ 12a²*b-4a³) (full : (a+b)³ ≤ 12E) : a = b
   by_contra no
   have lt := lt_of_le_of_ne.real a b le no
   have sq := mul_pos.real (b-a) (b-a) (by linarith) (by linarith)
-  have e : (b-a)^2 = (b-a)*(b-a) := by ring
-  have gap := mul_pos.real ((b-a)^2) (b+5*a) (by linarith) (by linarith)
+  have e : (b-a)² = (b-a)*(b-a) := by ring
+  have gap := mul_pos.real ((b-a)²) (b+5a) (by linarith) (by linarith)
   linarith [cover.loss a b]
 
 + cover.split (u v : ℝ) (hu : 0 ≤ u) (hv : 0 ≤ v) (budget : u+v ≤ 1) :
-    4*u*v ≤ 1
+    4u*v ≤ 1
   have a := mul_nonneg.real (1-u-v) (1+u+v) (by linarith) (by linarith)
   have b := sq_nonneg.real (u-v)
-  have e : 1-4*u*v = (1-u-v)*(1+u+v)+(u-v)^2 := by ring
+  have e : 1-4u*v = (1-u-v)*(1+u+v)+(u-v)² := by ring
   linarith
 
-+ cover.cube (x : ℝ) (hx : 0 ≤ x) (ub : x ≤ 1) : x^3 ≤ 1
++ cover.cube (x : ℝ) (hx : 0 ≤ x) (ub : x ≤ 1) : x³ ≤ 1
   have a := sq_nonneg.real x
-  have b := mul_nonneg.real (1-x) (1+x+x^2) (by linarith) (by linarith)
-  have e : 1-x^3 = (1-x)*(1+x+x^2) := by ring
+  have b := mul_nonneg.real (1-x) (1+x+x²) (by linarith) (by linarith)
+  have e : 1-x³ = (1-x)*(1+x+x²) := by ring
   linarith
 
 + cover.product (a b A B : ℝ) (p : 0 ≤ a) (q : 0 ≤ b)
@@ -42,22 +42,22 @@ import order
 
 @[auto] + cover.four (u v E F z : ℝ) (hu : 0 ≤ u) (hv : 0 ≤ v)
     (budget : u+v ≤ 1) (p : 0 ≤ E) (q : 0 ≤ F)
-    (a : 12*E ≤ u^3) (b : 12*F ≤ v^3) (cs : z^2 ≤ E*F) :
-    96*z ≤ 1
+    (a : 12E ≤ u³) (b : 12F ≤ v³) (cs : z² ≤ E*F) :
+    96z ≤ 1
   have cap := cover.split u v hu hv budget
   have uv := mul_nonneg.real u v hu hv
-  have eq : 4*u*v = 4*(u*v) := by ring
-  have cube := cover.cube (4*u*v) (by linarith) cap
-  have prod := cover.product (12*E) (12*F) (u^3) (v^3) (by linarith) (by linarith) a b
-  have e : (4*u*v)^3 = 64*(u^3*v^3) := by ring
-  have f : (12*E)*(12*F) = 144*(E*F) := by ring
+  have eq : 4u*v = 4*(u*v) := by ring
+  have cube := cover.cube (4u*v) (by linarith) cap
+  have prod := cover.product (12E) (12F) (u³) (v³) (by linarith) (by linarith) a b
+  have e : (4u*v)³ = 64*(u³*v³) := by ring
+  have f : (12E)*(12F) = 144*(E*F) := by ring
   by_contra no
-  have gap := mul_pos.real (96*z-1) (96*z+1) (by linarith) (by linarith)
-  have g : (96*z-1)*(96*z+1) = 9216*z^2-1 := by ring
+  have gap := mul_pos.real (96z-1) (96z+1) (by linarith) (by linarith)
+  have g : (96z-1)*(96z+1) = 9216z^2-1 := by ring
   linarith
 
 -- The marginal of a centered box has a positive midpoint defect
 -- on every open arc wholly inside the active interval.
 + cover.defect (a x h : ℝ) :
-    2*(3*a^2/4-x^2)-(3*a^2/4-(x+h)^2)-(3*a^2/4-(x-h)^2) = 2*h^2
+    2*(3a²/4-x²)-(3a²/4-(x+h)²)-(3a²/4-(x-h)²) = 2h²
   ring

@@ -21,8 +21,8 @@ import realx
 -- ============================================================================
 
 + vs_sq_nonneg (x : ℝ) : 0 ≤ x * x
-  have h : 0 ≤ x ^ 2 := sq_nonneg.real x
-  have e : x ^ 2 = x * x := by ring
+  have h : 0 ≤ x² := sq_nonneg.real x
+  have e : x² = x * x := by ring
   linarith
 
 + vs_sq_le_zero (x : ℝ) (h : x * x ≤ 0) : x = 0
@@ -77,24 +77,24 @@ import realx
 -- 1. Rank-1 signed excess identity
 + vs_excess_rank1_identity (s m d : ℝ)
     (hm : m = s - 1) (hd : s * d = s * s - 1) :
-    s * (2 * m - d) = (s - 1) * (s - 1)
+    s * (2m - d) = (s - 1) * (s - 1)
   rw [hm]
-  have e : s * (2 * (s - 1) - d) = 2 * s * s - 2 * s - s * d := by ring
+  have e : s * (2 * (s - 1) - d) = 2s * s - 2s - s * d := by ring
   rw [e, hd]
   ring
 
 -- 2. Rank-1 signed excess nonnegativity
 + vs_excess_rank1_nonneg (s m d : ℝ) (hs : 0 < s)
     (hm : m = s - 1) (hd : s * d = s * s - 1) :
-    0 ≤ 2 * m - d
+    0 ≤ 2m - d
   have e := vs_excess_rank1_identity s m d hm hd
   have hsq := vs_sq_nonneg (s - 1)
-  exact vs_nonneg_of_pos_mul s (2 * m - d) hs (by linarith)
+  exact vs_nonneg_of_pos_mul s (2m - d) hs (by linarith)
 
 -- 3. Rank-1 signed excess zero characterization (0 < s dropped as redundant)
 + vs_excess_rank1_zero (s m d : ℝ)
     (hm : m = s - 1) (hd : s * d = s * s - 1) :
-    2 * m - d = 0 ↔ s = 1
+    2m - d = 0 ↔ s = 1
   have e := vs_excess_rank1_identity s m d hm hd
   constructor
   · intro hz
@@ -108,9 +108,9 @@ import realx
 -- 4. Rank-1 quartic slope identity
 + vs_excess_rank1_quartic (s m d x : ℝ)
     (hm : m = s - 1) (hd : s * d = s * s - 1) (hx : s * s = 1 + x) :
-    s * ((s + 1) * (s + 1)) * (2 * m - d) = x * x
+    s * ((s + 1) * (s + 1)) * (2m - d) = x * x
   have e1 := vs_excess_rank1_identity s m d hm hd
-  have e2 : s * ((s + 1) * (s + 1)) * (2 * m - d) = ((s + 1) * (s + 1)) * (s * (2 * m - d)) := by ring
+  have e2 : s * ((s + 1) * (s + 1)) * (2m - d) = ((s + 1) * (s + 1)) * (s * (2m - d)) := by ring
   rw [e2, e1]
   have e3 : (s + 1) * (s + 1) * ((s - 1) * (s - 1)) = (s * s - 1) * (s * s - 1) := by ring
   rw [e3, hx]
@@ -119,25 +119,25 @@ import realx
 -- 5. Rank-1 quartic upper bound 4L <= x^2 (sharp as s -> 1+)
 + vs_excess_rank1_upper (s m d x : ℝ) (hs : 1 ≤ s)
     (hm : m = s - 1) (hd : s * d = s * s - 1) (hx : s * s = 1 + x) :
-    4 * (2 * m - d) ≤ x * x
+    4 * (2m - d) ≤ x * x
   have hL := vs_excess_rank1_nonneg s m d (by linarith) hm hd
   have hq := vs_excess_rank1_quartic s m d x hm hd hx
-  have hfac : 0 ≤ (s - 1) * (s * s + 3 * s + 4) := by
+  have hfac : 0 ≤ (s - 1) * (s * s + 3s + 4) := by
     have hs2 := vs_sq_nonneg s
-    exact mul_nonneg.real (s - 1) (s * s + 3 * s + 4) (by linarith) (by linarith)
-  have hprod : 0 ≤ (2 * m - d) * ((s - 1) * (s * s + 3 * s + 4)) :=
-    mul_nonneg.real (2 * m - d) ((s - 1) * (s * s + 3 * s + 4)) hL hfac
-  have e : s * ((s + 1) * (s + 1)) * (2 * m - d) - 4 * (2 * m - d) =
-      (2 * m - d) * ((s - 1) * (s * s + 3 * s + 4)) := by ring
+    exact mul_nonneg.real (s - 1) (s * s + 3s + 4) (by linarith) (by linarith)
+  have hprod : 0 ≤ (2m - d) * ((s - 1) * (s * s + 3s + 4)) :=
+    mul_nonneg.real (2m - d) ((s - 1) * (s * s + 3s + 4)) hL hfac
+  have e : s * ((s + 1) * (s + 1)) * (2m - d) - 4 * (2m - d) =
+      (2m - d) * ((s - 1) * (s * s + 3s + 4)) := by ring
   linarith
 
 -- 6. Rank-2 signed excess identity
 + vs_excess_rank2_identity (a b j m d : ℝ)
     (hj : j = a * b) (hm : m = j - 1)
     (hd : j * d = 2 * (j * j) - a * a - b * b) :
-    j * (2 * m - d) = (a - b) * (a - b)
+    j * (2m - d) = (a - b) * (a - b)
   rw [hm]
-  have e : j * (2 * (j - 1) - d) = 2 * (j * j) - 2 * j - j * d := by ring
+  have e : j * (2 * (j - 1) - d) = 2 * (j * j) - 2j - j * d := by ring
   rw [e, hd, hj]
   ring
 
@@ -145,16 +145,16 @@ import realx
 + vs_excess_rank2_nonneg (a b j m d : ℝ) (hjp : 0 < j)
     (hj : j = a * b) (hm : m = j - 1)
     (hd : j * d = 2 * (j * j) - a * a - b * b) :
-    0 ≤ 2 * m - d
+    0 ≤ 2m - d
   have e := vs_excess_rank2_identity a b j m d hj hm hd
   have hsq := vs_sq_nonneg (a - b)
-  exact vs_nonneg_of_pos_mul j (2 * m - d) hjp (by linarith)
+  exact vs_nonneg_of_pos_mul j (2m - d) hjp (by linarith)
 
 -- 8. Rank-2 signed excess zero characterization (j != 0 explicit)
 + vs_excess_rank2_zero (a b j m d : ℝ) (hj0 : j ≠ 0)
     (hj : j = a * b) (hm : m = j - 1)
     (hd : j * d = 2 * (j * j) - a * a - b * b) :
-    2 * m - d = 0 ↔ a = b
+    2m - d = 0 ↔ a = b
   have e := vs_excess_rank2_identity a b j m d hj hm hd
   constructor
   · intro hz
@@ -162,20 +162,20 @@ import realx
     have hab := vs_sq_le_zero (a - b) (by linarith)
     linarith
   · intro hab
-    have hz : j * (2 * m - d) = 0 := by rw [e, hab]; ring
-    exact vs_cancel_ne j (2 * m - d) hj0 hz
+    have hz : j * (2m - d) = 0 := by rw [e, hab]; ring
+    exact vs_cancel_ne j (2m - d) hj0 hz
 
 -- 9. Rank-2 isotropic cancellation (derived M = x, D = 2x, 2M - D = 0)
 + vs_excess_rank2_isotropic (x j m d : ℝ) (hj0 : j ≠ 0)
     (hj : j = 1 + x) (hm : m = j - 1)
     (hd : j * d = 2 * (j * j) - 2 * (1 + x)) :
-    m = x ∧ d = 2 * x ∧ 2 * m - d = 0
+    m = x ∧ d = 2x ∧ 2m - d = 0
   have hm_eq : m = x := by linarith
-  have hd_eq : j * (d - 2 * x) = 0 := by
-    have e : j * (d - 2 * x) = j * d - 2 * j * x := by ring
+  have hd_eq : j * (d - 2x) = 0 := by
+    have e : j * (d - 2x) = j * d - 2j * x := by ring
     rw [e, hd, hj]
     ring
-  have hd2 : d - 2 * x = 0 := vs_cancel_ne j (d - 2 * x) hj0 hd_eq
+  have hd2 : d - 2x = 0 := vs_cancel_ne j (d - 2x) hj0 hd_eq
   constructor
   · exact hm_eq
   · constructor
@@ -187,9 +187,9 @@ import realx
     (hj : j = a * b) (hm : m = j - 1)
     (hd : j * d = 2 * (j * j) - a * a - b * b)
     (hx : a * a = 1 + x) (hy : b * b = 1 + y) :
-    j * ((a + b) * (a + b)) * (2 * m - d) = (x - y) * (x - y)
+    j * ((a + b) * (a + b)) * (2m - d) = (x - y) * (x - y)
   have e1 := vs_excess_rank2_identity a b j m d hj hm hd
-  have e2 : j * ((a + b) * (a + b)) * (2 * m - d) = ((a + b) * (a + b)) * (j * (2 * m - d)) := by ring
+  have e2 : j * ((a + b) * (a + b)) * (2m - d) = ((a + b) * (a + b)) * (j * (2m - d)) := by ring
   rw [e2, e1]
   have e3 : (a + b) * (a + b) * ((a - b) * (a - b)) = (a * a - b * b) * (a * a - b * b) := by ring
   rw [e3, hx, hy]
@@ -198,26 +198,26 @@ import realx
 -- 11. Rank-3 elementary symmetric polynomial identity (hm = j - 1 explicit)
 + vs_excess_rank3_symmetric (j m d e1 e2 e3 : ℝ)
     (hm : m = j - 1) (hj : j * j = 1 + e1 + e2 + e3)
-    (hd : j * d = e1 + 2 * e2 + 3 * e3) :
-    j * (2 * m - d) = (j - 1) * (j - 1) - e2 - 2 * e3
+    (hd : j * d = e1 + 2e2 + 3e3) :
+    j * (2m - d) = (j - 1) * (j - 1) - e2 - 2e3
   rw [hm]
-  have e : j * (2 * (j - 1) - d) = 2 * (j * j) - 2 * j - j * d := by ring
+  have e : j * (2 * (j - 1) - d) = 2 * (j * j) - 2j - j * d := by ring
   rw [e, hj, hd]
-  have e2' : (j - 1) * (j - 1) - e2 - 2 * e3 = j * j - 2 * j + 1 - e2 - 2 * e3 := by ring
+  have e2' : (j - 1) * (j - 1) - e2 - 2e3 = j * j - 2j + 1 - e2 - 2e3 := by ring
   rw [e2', hj]
   ring
 
 -- 12. Rank-3 isotropic exact factorization L = -(s-1)^2*(s+2)
 + vs_excess_rank3_isotropic (s m d : ℝ)
-    (hm : m = s * s * s - 1) (hd : d = 3 * s * (s * s - 1)) :
-    2 * m - d = -((s - 1) * (s - 1) * (s + 2))
+    (hm : m = s * s * s - 1) (hd : d = 3s * (s * s - 1)) :
+    2m - d = -((s - 1) * (s - 1) * (s + 2))
   rw [hm, hd]
   ring
 
 -- 13. Rank-3 isotropic negativity for all s > 1 (arbitrarily small slope!)
 + vs_excess_rank3_negative (s m d : ℝ) (hs : 1 < s)
-    (hm : m = s * s * s - 1) (hd : d = 3 * s * (s * s - 1)) :
-    2 * m - d < 0
+    (hm : m = s * s * s - 1) (hd : d = 3s * (s * s - 1)) :
+    2m - d < 0
   have e := vs_excess_rank3_isotropic s m d hm hd
   have hp1 : 0 < (s - 1) * (s - 1) := mul_pos.real (s - 1) (s - 1) (by linarith) (by linarith)
   have hp2 : 0 < (s - 1) * (s - 1) * (s + 2) := mul_pos.real ((s - 1) * (s - 1)) (s + 2) hp1 (by linarith)
@@ -238,7 +238,7 @@ import realx
 -- 15. Rank-3 quartic split identity
 + vs_quartic_split3 (x y z : ℝ) :
     2 * (x * x + y * y + z * z) - (x + y + z) * (x + y + z) =
-      x * x + y * y + z * z - 2 * x * y - 2 * x * z - 2 * y * z
+      x * x + y * y + z * z - 2x * y - 2x * z - 2y * z
   ring
 
 -- 16. Rank-3 Cauchy-Schwarz lower bound (equality iff x = y = z)
@@ -259,7 +259,7 @@ import realx
 + vs_excess_rank4_isotropic_exact (s m d S : ℝ)
     (hm : m = s * s * s * s - 1) (hd : d = 4 * (s * s) * (s * s - 1))
     (hS : S = 4 * (s * s - 1)) :
-    8 * (2 * m - d) = -(S * S)
+    8 * (2m - d) = -(S * S)
   rw [hm, hd, hS]
   ring
 
@@ -280,9 +280,9 @@ import realx
   have hb2 := vs_sq_nonneg b
   have hc2 := vs_sq_nonneg c
   have h1b := vs_sq_nonneg (1 - b)
-  have h2b := vs_sq_nonneg (1 - 2 * b)
-  have e1 : (1 - b) * (1 - b) = 1 - 2 * b + b * b := by ring
-  have e2 : (1 - 2 * b) * (1 - 2 * b) = 1 - 4 * (b - b * b) := by ring
+  have h2b := vs_sq_nonneg (1 - 2b)
+  have e1 : (1 - b) * (1 - b) = 1 - 2b + b * b := by ring
+  have e2 : (1 - 2b) * (1 - 2b) = 1 - 4 * (b - b * b) := by ring
   constructor
   · linarith
   · constructor
@@ -301,21 +301,21 @@ import realx
 
 -- 19. Pre-limit PSD sum-of-squares identity
 + vs_psd_prelimit_sos (t z c v b : ℝ) (hc : c * c = b - b * b) :
-    t * t * (z * z) + 2 * t * z * c * v + b * (v * v) =
+    t * t * (z * z) + 2t * z * c * v + b * (v * v) =
       (t * z + c * v) * (t * z + c * v) + (b * v) * (b * v)
   have e : (t * z + c * v) * (t * z + c * v) + (b * v) * (b * v) =
-      t * t * (z * z) + 2 * t * z * c * v + (c * c) * (v * v) + (b * b) * (v * v) := by ring
+      t * t * (z * z) + 2t * z * c * v + (c * c) * (v * v) + (b * b) * (v * v) := by ring
   rw [e, hc]
   ring
 
 -- 20. 2x2 PSD quadratic nonnegativity
 + vs_psd_quadratic_nonneg (H R D t : ℝ)
     (hH : 0 ≤ H) (hR : 0 ≤ R) (hdet : D * D ≤ H * R) :
-    0 ≤ H * (t * t) - 2 * D * t + R
+    0 ≤ H * (t * t) - 2D * t + R
   by_cases hgt : 0 < H
   · have hsq := vs_sq_nonneg (H * t - D)
-    have e : H * (H * (t * t) - 2 * D * t + R) = (H * t - D) * (H * t - D) + (H * R - D * D) := by ring
-    exact vs_nonneg_of_pos_mul H (H * (t * t) - 2 * D * t + R) hgt (by linarith)
+    have e : H * (H * (t * t) - 2D * t + R) = (H * t - D) * (H * t - D) + (H * R - D * D) := by ring
+    exact vs_nonneg_of_pos_mul H (H * (t * t) - 2D * t + R) hgt (by linarith)
   · have hH0 : H = 0 := by linarith
     rw [hH0] at hdet
     have hD0 := vs_sq_le_zero D (by linarith)
@@ -324,9 +324,9 @@ import realx
 
 -- 21. PSD zero-form first-row annihilation (0 < H dropped as redundant)
 + vs_psd_zero_first_row (H R D t : ℝ)
-    (hdet : D * D ≤ H * R) (hz : H * (t * t) - 2 * D * t + R = 0) :
+    (hdet : D * D ≤ H * R) (hz : H * (t * t) - 2D * t + R = 0) :
     H * t = D
-  have e : (H * t - D) * (H * t - D) = H * (H * (t * t) - 2 * D * t + R) - (H * R - D * D) := by ring
+  have e : (H * t - D) * (H * t - D) = H * (H * (t * t) - 2D * t + R) - (H * R - D * D) := by ring
   rw [hz] at e
   have hle : (H * t - D) * (H * t - D) ≤ 0 := by linarith
   have h0 := vs_sq_le_zero (H * t - D) hle
@@ -334,10 +334,10 @@ import realx
 
 -- 22. PSD zero-form second-row annihilation + determinant equality (0 < H dropped)
 + vs_psd_zero_second_row (H R D t : ℝ)
-    (hdet : D * D ≤ H * R) (hz : H * (t * t) - 2 * D * t + R = 0) :
+    (hdet : D * D ≤ H * R) (hz : H * (t * t) - 2D * t + R = 0) :
     R = t * D ∧ H * R = D * D
   have h1 := vs_psd_zero_first_row H R D t hdet hz
-  have e1 : H * (t * t) - 2 * D * t + R = (H * t) * t - 2 * D * t + R := by ring
+  have e1 : H * (t * t) - 2D * t + R = (H * t) * t - 2D * t + R := by ring
   rw [e1, h1] at hz
   have hR : R = t * D := by linarith
   constructor
@@ -349,61 +349,61 @@ import realx
 -- 23. Frequency logarithmic derivative identity (hH : H != 0 explicit)
 + vs_frequency_derivative (A H D R P n q Ad Hd Pd : ℝ) (hH : H ≠ 0)
     (hA : A = P * H) (hD : D = n * H) (hR : R = q * H)
-    (hAd : Ad = 2 * A - D + R) (hHd : Hd = 2 * D)
+    (hAd : Ad = 2A - D + R) (hHd : Hd = 2D)
     (hprod : Ad = Pd * H + P * Hd) :
-    Pd = 2 * P - n + q - 2 * P * n
-  have e : H * (Pd - (2 * P - n + q - 2 * P * n)) = 0 := by
+    Pd = 2P - n + q - 2P * n
+  have e : H * (Pd - (2P - n + q - 2P * n)) = 0 := by
     have e1 : Pd * H = Ad - P * Hd := by linarith
-    have e2 : H * (Pd - (2 * P - n + q - 2 * P * n)) = Pd * H - (2 * P - n + q - 2 * P * n) * H := by ring
+    have e2 : H * (Pd - (2P - n + q - 2P * n)) = Pd * H - (2P - n + q - 2P * n) * H := by ring
     rw [e2, e1, hAd, hHd, hA, hD, hR]
     ring
-  have h0 := vs_cancel_ne H (Pd - (2 * P - n + q - 2 * P * n)) hH e
+  have h0 := vs_cancel_ne H (Pd - (2P - n + q - 2P * n)) hH e
   linarith
 
 -- 24. Frequency derivative factorization
 + vs_frequency_factor (P n q : ℝ) :
-    2 * P - n + q - 2 * P * n = (q - n * n) + (n - 1) * (n - 2 * P)
+    2P - n + q - 2P * n = (q - n * n) + (n - 1) * (n - 2P)
   ring
 
 -- 25. Frequency monotonicity (weakened to 1 <= n)
 + vs_frequency_monotone (P n q : ℝ)
-    (hq : n * n ≤ q) (hn : 2 * P ≤ n) (hn1 : 1 ≤ n) :
-    0 ≤ 2 * P - n + q - 2 * P * n
+    (hq : n * n ≤ q) (hn : 2P ≤ n) (hn1 : 1 ≤ n) :
+    0 ≤ 2P - n + q - 2P * n
   have e := vs_frequency_factor P n q
-  have hp : 0 ≤ (n - 1) * (n - 2 * P) := mul_nonneg.real (n - 1) (n - 2 * P) (by linarith) (by linarith)
+  have hp : 0 ≤ (n - 1) * (n - 2P) := mul_nonneg.real (n - 1) (n - 2P) (by linarith) (by linarith)
   linarith
 
 -- 26. Frequency square drop (q >= n^2 dropped as redundant!)
-+ vs_frequency_square_drop (P n q : ℝ) (hp : 1 ≤ 2 * P) (hn : 2 * P ≤ n) :
-    (q - n * n) + (n - 2 * P) * (n - 2 * P) ≤ 2 * P - n + q - 2 * P * n
-  have hprod : 0 ≤ (2 * P - 1) * (n - 2 * P) :=
-    mul_nonneg.real (2 * P - 1) (n - 2 * P) (by linarith) (by linarith)
-  have e : (2 * P - n + q - 2 * P * n) - ((q - n * n) + (n - 2 * P) * (n - 2 * P)) =
-      (2 * P - 1) * (n - 2 * P) := by ring
++ vs_frequency_square_drop (P n q : ℝ) (hp : 1 ≤ 2P) (hn : 2P ≤ n) :
+    (q - n * n) + (n - 2P) * (n - 2P) ≤ 2P - n + q - 2P * n
+  have hprod : 0 ≤ (2P - 1) * (n - 2P) :=
+    mul_nonneg.real (2P - 1) (n - 2P) (by linarith) (by linarith)
+  have e : (2P - n + q - 2P * n) - ((q - n * n) + (n - 2P) * (n - 2P)) =
+      (2P - 1) * (n - 2P) := by ring
   linarith
 
 -- 27. Frequency equality forces n = 2P
 + vs_frequency_equality_n (P n q : ℝ)
-    (hq : n * n ≤ q) (hp : 1 ≤ 2 * P) (hn : 2 * P ≤ n)
-    (hz : 2 * P - n + q - 2 * P * n = 0) :
-    n = 2 * P
+    (hq : n * n ≤ q) (hp : 1 ≤ 2P) (hn : 2P ≤ n)
+    (hz : 2P - n + q - 2P * n = 0) :
+    n = 2P
   have hd := vs_frequency_square_drop P n q hp hn
-  have hsq : (n - 2 * P) * (n - 2 * P) ≤ 0 := by linarith
-  have h0 := vs_sq_le_zero (n - 2 * P) hsq
+  have hsq : (n - 2P) * (n - 2P) ≤ 0 := by linarith
+  have h0 := vs_sq_le_zero (n - 2P) hsq
   linarith
 
 -- 28. Frequency equality forces q = n^2 (weakened to 1 <= n)
 + vs_frequency_equality_q (P n q : ℝ)
-    (hq : n * n ≤ q) (hn : 2 * P ≤ n) (hn1 : 1 ≤ n)
-    (hz : 2 * P - n + q - 2 * P * n = 0) :
+    (hq : n * n ≤ q) (hn : 2P ≤ n) (hn1 : 1 ≤ n)
+    (hz : 2P - n + q - 2P * n = 0) :
     q = n * n
   have e := vs_frequency_factor P n q
-  have hp : 0 ≤ (n - 1) * (n - 2 * P) := mul_nonneg.real (n - 1) (n - 2 * P) (by linarith) (by linarith)
+  have hp : 0 ≤ (n - 1) * (n - 2P) := mul_nonneg.real (n - 1) (n - 2P) (by linarith) (by linarith)
   linarith
 
 -- 29. Radial quadratic vanishes at t = n when D = nH, R = n^2 H
 + vs_frequency_radial_zero (H D R n : ℝ) (hD : D = n * H) (hR : R = n * n * H) :
-    H * (n * n) - 2 * D * n + R = 0
+    H * (n * n) - 2D * n + R = 0
   rw [hD, hR]
   ring
 
@@ -441,10 +441,10 @@ import realx
 
 -- 33. Codimension-one frequency rigidity (weakened to d != 0)
 + vs_codim_one_frequency_rigidity (n d : ℝ) (hd : d ≠ 0)
-    (h : (2 * n - 1) * d = d) :
+    (h : (2n - 1) * d = d) :
     n = 1
   have e : d * (n - 1) = 0 := by
-    have e1 : 2 * (d * (n - 1)) = (2 * n - 1) * d - d := by ring
+    have e1 : 2 * (d * (n - 1)) = (2n - 1) * d - d := by ring
     linarith
   have h0 := vs_cancel_ne d (n - 1) hd e
   linarith
@@ -589,30 +589,30 @@ import realx
 
 -- 44. Cantor energy threshold: necessary direction (division-free)
 + vs_energy_threshold_necessary (I X rho : ℝ) (hX : 0 < X) (hI : 0 < I)
-    (h : 4 * I = 4 * X + rho * I) :
+    (h : 4I = 4X + rho * I) :
     rho < 4
-  have e : I * (4 - rho) = 4 * X := by linarith
+  have e : I * (4 - rho) = 4X := by linarith
   have hp := vs_pos_of_pos_mul I (4 - rho) hI (by linarith)
   linarith
 
 -- 45. Cantor energy threshold: sufficient direction (division-free)
 + vs_energy_threshold_sufficient (I X rho : ℝ) (hrho : rho < 4) (hX : 0 < X)
-    (hI : (4 - rho) * I = 4 * X) :
-    0 < I ∧ 4 * I = 4 * X + rho * I
+    (hI : (4 - rho) * I = 4X) :
+    0 < I ∧ 4I = 4X + rho * I
   constructor
   · exact vs_pos_of_pos_mul (4 - rho) I (by linarith) (by linarith)
   · linarith
 
 -- 66. Optimal Dini/critical split exponent 2*d/(1+d) < 2*d < (2+e)*d (Fable 2B Lemma 20.2')
 + vs_dini_split_exponent_opt (d e : ℝ) (hd : 0 < d) (he : 0 < e) :
-    2 * d < (1 + d) * (2 * d) ∧ (1 + d) * (2 * d) < (1 + d) * ((2 + e) * d)
+    2d < (1 + d) * (2d) ∧ (1 + d) * (2d) < (1 + d) * ((2 + e) * d)
   constructor
   · have hsq : 0 < 2 * (d * d) := mul_pos.real 2 (d * d) (by norm_num) (mul_pos.real d d hd hd)
-    have eq1 : (1 + d) * (2 * d) - 2 * d = 2 * (d * d) := by ring
+    have eq1 : (1 + d) * (2d) - 2d = 2 * (d * d) := by ring
     linarith
   · have hde : 0 < e * d := mul_pos.real e d he hd
     have hprod : 0 < (1 + d) * (e * d) := mul_pos.real (1 + d) (e * d) (by linarith) hde
-    have eq2 : (1 + d) * ((2 + e) * d) - (1 + d) * (2 * d) = (1 + d) * (e * d) := by ring
+    have eq2 : (1 + d) * ((2 + e) * d) - (1 + d) * (2d) = (1 + d) * (e * d) := by ring
     linarith
 
 -- ============================================================================
@@ -669,7 +669,7 @@ import realx
 
 -- 48. Tetrahedral tangent coordinate balance (division-free)
 + vs_tetra_tangent_coordinate (v w1 w2 w3 : ℝ) (h : v + w1 + w2 + w3 = 0) :
-    (3 * w1 + v) + (3 * w2 + v) + (3 * w3 + v) = 0
+    (3w1 + v) + (3w2 + v) + (3w3 + v) = 0
   linarith
 
 -- Hypothesis-free integer certificate for regular tetrahedron (tangents 3W + V, norm^2 = 24)
@@ -682,7 +682,7 @@ import realx
 
 -- 49. Cubic tangent coordinate balance (division-free)
 + vs_cube_tangent_coordinate (v w1 w2 w3 : ℝ) (h : w1 + w2 + w3 = v) :
-    (3 * w1 - v) + (3 * w2 - v) + (3 * w3 - v) = 0
+    (3w1 - v) + (3w2 - v) + (3w3 - v) = 0
   linarith
 
 -- 50. Octahedral opposite-pair balance
@@ -690,18 +690,18 @@ import realx
   ring
 
 -- 51. Triangular-prism vertical cosine = 7/9 (division-free)
-+ vs_prism_equatorial_cosine (z2 : ℝ) (hz : 9 * z2 = 1) :
++ vs_prism_equatorial_cosine (z2 : ℝ) (hz : 9z2 = 1) :
     9 * ((1 - z2) - z2) = 7
   linarith
 
 -- 52. Triangular-prism horizontal cosine = -1/3 (division-free)
-+ vs_prism_apex_cosine (z2 : ℝ) (hz : 9 * z2 = 1) :
-    9 * (3 * z2 - 1) = -6
++ vs_prism_apex_cosine (z2 : ℝ) (hz : 9z2 = 1) :
+    9 * (3z2 - 1) = -6
   linarith
 
 -- Hypothesis-free unnormalized tangent balance certificate for balanced triangular prism
 + vs_prism_balance_certificate (c z : ℝ) :
-    2 * (-c) + 3 * c - c = 0 ∧ 2 * (2 * z) + 3 * (-z) - z = 0 ∧
+    2 * (-c) + 3c - c = 0 ∧ 2 * (2z) + 3 * (-z) - z = 0 ∧
     (4 : ℝ) * 8 * 81 = 9 * 32 * 9
   constructor
   · ring
@@ -760,7 +760,7 @@ import realx
 
 -- 56. Rational cone densities and strict ordering (division-free)
 + vs_cone_rational_densities (t1 tY t2 t8 : ℝ)
-    (h1 : 2 * t1 = 2) (hY : 2 * tY = 3) (h2 : 2 * t2 = 4) (h8 : 2 * t8 = 6) :
+    (h1 : 2t1 = 2) (hY : 2 * tY = 3) (h2 : 2t2 = 4) (h8 : 2t8 = 6) :
     t1 = 1 ∧ t2 = 2 ∧ t8 = 3 ∧ t1 < tY ∧ tY < t2 ∧ t2 < t8
   constructor
   · linarith
@@ -779,8 +779,8 @@ import realx
 
 -- 64. Sharp unit-vector difference identity giving optimal sensitivity constant 2 (Fable F8)
 + vs_unit_vec_diff_sharp (a b p d2 diff2 : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b)
-    (hd2 : d2 = a * a + b * b - 2 * p)
-    (hdiff : diff2 = 2 * (a * a) * (b * b) - 2 * a * b * p) :
+    (hd2 : d2 = a * a + b * b - 2p)
+    (hdiff : diff2 = 2 * (a * a) * (b * b) - 2a * b * p) :
     diff2 = a * b * (d2 - (a - b) * (a - b)) ∧ diff2 ≤ a * b * d2
   have eq1 : diff2 = a * b * (d2 - (a - b) * (a - b)) := by
     rw [hdiff, hd2]
@@ -870,33 +870,33 @@ import realx
 -- NC4: in #5 both 1 <= s and constant 4 are sharp
 + vs_nc4_rank1_upper_reverse (s m d x : ℝ) (hs0 : 0 < s) (hs1 : s < 1)
     (hm : m = s - 1) (hd : s * d = s * s - 1) (hx : s * s = 1 + x) :
-    x * x < 4 * (2 * m - d)
+    x * x < 4 * (2m - d)
   have e1 := vs_excess_rank1_identity s m d hm hd
   have hsq : 0 < (1 - s) * (1 - s) := mul_pos.real (1 - s) (1 - s) (by linarith) (by linarith)
   have esq : (1 - s) * (1 - s) = (s - 1) * (s - 1) := by ring
-  have hL : 0 < 2 * m - d := vs_pos_of_pos_mul s (2 * m - d) hs0 (by linarith)
+  have hL : 0 < 2m - d := vs_pos_of_pos_mul s (2m - d) hs0 (by linarith)
   have hq := vs_excess_rank1_quartic s m d x hm hd hx
   have hs2 := vs_sq_nonneg s
-  have hfac : 0 < (1 - s) * (s * s + 3 * s + 4) :=
-    mul_pos.real (1 - s) (s * s + 3 * s + 4) (by linarith) (by linarith)
-  have hprod : 0 < (2 * m - d) * ((1 - s) * (s * s + 3 * s + 4)) :=
-    mul_pos.real (2 * m - d) ((1 - s) * (s * s + 3 * s + 4)) hL hfac
-  have e2 : 4 * (2 * m - d) - s * ((s + 1) * (s + 1)) * (2 * m - d) =
-      (2 * m - d) * ((1 - s) * (s * s + 3 * s + 4)) := by ring
+  have hfac : 0 < (1 - s) * (s * s + 3s + 4) :=
+    mul_pos.real (1 - s) (s * s + 3s + 4) (by linarith) (by linarith)
+  have hprod : 0 < (2m - d) * ((1 - s) * (s * s + 3s + 4)) :=
+    mul_pos.real (2m - d) ((1 - s) * (s * s + 3s + 4)) hL hfac
+  have e2 : 4 * (2m - d) - s * ((s + 1) * (s + 1)) * (2m - d) =
+      (2m - d) * ((1 - s) * (s * s + 3s + 4)) := by ring
   linarith
 
 + vs_nc4_rank1_upper_const (s m d x K : ℝ) (hs : 1 < s)
     (hK : s * ((s + 1) * (s + 1)) < K)
     (hm : m = s - 1) (hd : s * d = s * s - 1) (hx : s * s = 1 + x) :
-    x * x < K * (2 * m - d)
+    x * x < K * (2m - d)
   have e1 := vs_excess_rank1_identity s m d hm hd
   have hsq : 0 < (s - 1) * (s - 1) := mul_pos.real (s - 1) (s - 1) (by linarith) (by linarith)
-  have hL : 0 < 2 * m - d := vs_pos_of_pos_mul s (2 * m - d) (by linarith) (by linarith)
+  have hL : 0 < 2m - d := vs_pos_of_pos_mul s (2m - d) (by linarith) (by linarith)
   have hq := vs_excess_rank1_quartic s m d x hm hd hx
-  have hprod : 0 < (K - s * ((s + 1) * (s + 1))) * (2 * m - d) :=
-    mul_pos.real (K - s * ((s + 1) * (s + 1))) (2 * m - d) (by linarith) hL
-  have e2 : K * (2 * m - d) - s * ((s + 1) * (s + 1)) * (2 * m - d) =
-      (K - s * ((s + 1) * (s + 1))) * (2 * m - d) := by ring
+  have hprod : 0 < (K - s * ((s + 1) * (s + 1))) * (2m - d) :=
+    mul_pos.real (K - s * ((s + 1) * (s + 1))) (2m - d) (by linarith) hL
+  have e2 : K * (2m - d) - s * ((s + 1) * (s + 1)) * (2m - d) =
+      (K - s * ((s + 1) * (s + 1))) * (2m - d) := by ring
   linarith
 
 -- NC5: each hypothesis of #25 / #26 is necessary
@@ -908,10 +908,10 @@ import realx
   · norm_num
   · constructor <;> norm_num
 
-+ vs_nc5_frequency_half (n q : ℝ) (hn : 2 * n = 1) (hq : 4 * q = 1) :
++ vs_nc5_frequency_half (n q : ℝ) (hn : 2n = 1) (hq : 4q = 1) :
     4 * (n * n) = 1 ∧ 4 * (2 * 0 - n + q - 2 * 0 * n) = -1
   constructor
-  · have e : 4 * (n * n) = (2 * n) * (2 * n) := by ring
+  · have e : 4 * (n * n) = (2n) * (2n) := by ring
     rw [e, hn]
     norm_num
   · linarith
@@ -936,12 +936,12 @@ import realx
     · constructor <;> norm_num
 
 -- NC8: energy threshold rho < 4 and nonnegativity in #38 / #43
-+ vs_nc8_energy_critical (I X : ℝ) (h : 4 * I = 4 * X + 4 * I) : X = 0
++ vs_nc8_energy_critical (I X : ℝ) (h : 4I = 4X + 4I) : X = 0
   linarith
 
 + vs_nc8_energy_supercritical (I X rho : ℝ) (hrho : 4 < rho) (hX : 0 < X)
-    (h : 4 * I = 4 * X + rho * I) : I < 0
-  have e : (rho - 4) * (-I) = 4 * X := by linarith
+    (h : 4I = 4X + rho * I) : I < 0
+  have e : (rho - 4) * (-I) = 4X := by linarith
   have hp := vs_pos_of_pos_mul (rho - 4) (-I) (by linarith) (by linarith)
   linarith
 

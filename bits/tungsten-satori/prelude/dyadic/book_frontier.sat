@@ -26,7 +26,7 @@ import dyadic.book_solver
   · intro tight k b q t; constructor
     · exact db.book_necessary d k b q t
     intro cut; apply (dbook.order d k b q t).mpr; intro H h
-    have u : q ≤ 2*k := by obtain z | e := cut.2; omega; exact e
+    have u : q ≤ 2k := by obtain z | e := cut.2; omega; exact e
     have two : ((2:ℕ):ℝ) = 2 := by decide
     have a := (cast_le.real _ _).mpr u; rw [cast_mul.real,two] at a
     have c := (cast_le.real _ _).mpr cut.1; rw [cast_add.real,cast_add.real,cast_mul.real] at c

@@ -284,7 +284,7 @@ import cm.cm_jet_conjugates
       rw [cmat.saturation_order.of_integral (cm_field d (cm_N1 N0 s)) (2 * euler_totient (cm_N1 N0 s)) p nf (L.2 j) pw m (cwct.G G (L.2 j)) ii]
       have hn0 : nat_of_int (0 : ℤ) = 0 := by have t := int_of_nat_of_int (0 : ℤ) (by omega); omega
       rw [hn0]
-      have e1 : (cplace_norm (cm_field d (cm_N1 N0 s)) (L.2 j)) ^ 0 = 1 := by ring
+      have e1 : (cplace_norm (cm_field d (cm_N1 N0 s)) (L.2 j))⁰ = 1 := by ring
       rw [e1]
       exact not_dvd_one_of_ge_two p pp.1
     · have ndl : ¬ (p ∣ l)

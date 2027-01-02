@@ -2,7 +2,7 @@
 import frames.quadrature_coupling
 
 + amp.kernel.error (c s a δ : ℝ) (na : 0≤a) (err : |c-s|≤δ) :
-    |c*a-a*s|≤δ*a
+    |c*a-a*s|≤δa
   have e : c*a-a*s=(c-s)*a := by ring
   rw [e,abs_mul.real,abs_of_nonneg.real a na]
   exact mul_le_mul_of_nonneg_right.real _ _ _ err na

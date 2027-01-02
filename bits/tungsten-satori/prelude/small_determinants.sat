@@ -6,7 +6,7 @@
   c * det3.int e f h i j l m n p - d * det3.int e f g i j k m n o
 
 + det2.mul.int (a b c d e f g h : ℤ) :
-    det2.int (a*e+b*g) (a*f+b*h) (c*e+d*g) (c*f+d*h) = det2.int a b c d * det2.int e f g h
+    det2.int (ae+bg) (af+bh) (ce+d*g) (c*f+dh) = det2.int a b c d * det2.int e f g h
   unfold det2.int
   ring
 
@@ -17,7 +17,7 @@
   c * det3.rat e f h i j l m n p - d * det3.rat e f g i j k m n o
 
 + det2.mul.rat (a b c d e f g h : ℚ) :
-    det2.rat (a*e+b*g) (a*f+b*h) (c*e+d*g) (c*f+d*h) = det2.rat a b c d * det2.rat e f g h
+    det2.rat (ae+bg) (af+bh) (ce+d*g) (c*f+dh) = det2.rat a b c d * det2.rat e f g h
   unfold det2.rat
   ring
 
@@ -28,7 +28,7 @@
   c * det3.real e f h i j l m n p - d * det3.real e f g i j k m n o
 
 + det2.mul.real (a b c d e f g h : ℝ) :
-    det2.real (a*e+b*g) (a*f+b*h) (c*e+d*g) (c*f+d*h) = det2.real a b c d * det2.real e f g h
+    det2.real (ae+bg) (af+bh) (ce+d*g) (c*f+dh) = det2.real a b c d * det2.real e f g h
   unfold det2.real
   ring
 

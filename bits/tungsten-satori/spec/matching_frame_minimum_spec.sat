@@ -21,7 +21,7 @@ import matching_frame_minimum
 
 + sft.rigid (k n : ℕ) (a : 1 < k) (A B : ℕ → ℕ → ℝ) (d e R : ℝ)
     (t : sqf.regular k n A B d e R) (g : mxp.score (k:ℝ) (mfl.charge k n) ≤ mxp.score 23 322) :
-    k = 23 ∧ n = 276 ∧ R^2 = 25*e
+    k = 23 ∧ n = 276 ∧ R² = 25e
   obtain ⟨l,b⟩ := sqf.minimum k n a A B d e R t
   have q := b.mp (by linarith)
   obtain ⟨y,f,l1,p,s,r,_⟩ := t

@@ -53,13 +53,13 @@ import simple.pairing_minor
   · intro s hs; exact spm.zero k r A B h p q a.1 b.1 u (T s)
   · intro x; have l1 := (h p a.1 q b.1).mpr u; rw [x] at l1; linarith
 
-+ spn.parity (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
++ spn.parity (k r : ℕ) (l : 3 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B) :
     sel.count r (fun i => fpar.exception (finite_l2.dot k (A i) (B i))) + 2 ≤ k
   by_contra bad
   obtain ⟨T,g,f⟩ := sel.choose r (fun i => fpar.exception (finite_l2.dot k (A i) (B i))) (k-1) (by omega)
   have b : (k-1)+k+3 ≤ r
     have a := mul_le_mul_left.nat (k+1) 4 k (by omega)
-    have t : 2*k+2 ≤ r := by linarith
+    have t : 2k+2 ≤ r := by linarith
     omega
   have w := spm.bound k r (k-1) A B h T g f b; omega

@@ -22,7 +22,7 @@ import modular.gamma0_hecke
   rw [heq, sin_add, sin_pi, cos_pi, sin_neg]; ring
 
 + sin_pi_ge_quad_half (x : ℝ) (hx0 : 0 ≤ x) (hx1 : x ≤ 1 / 2) :
-    2 * x * (1 - x) ≤ sin (pi * x)
+    2x * (1 - x) ≤ sin (pi * x)
   have hpi_lo : 3 < pi := by linarith [pi_bounds.1]
   have hpi_hi : pi < 7 / 2 := by linarith [pi_bounds.2]
   have hpi2 : pi * pi ≤ 49 / 4 := by nlinarith
@@ -37,18 +37,18 @@ import modular.gamma0_hecke
   have hx3_nn : 0 ≤ x * x * x := mul_nonneg.real (x * x) x hx2_nn hx0
   have hu3_eq : u * u * u = (pi * pi * pi) * (x * x * x) := by rw [hu_def]; ring
   have hu3_le : u * u * u ≤ 24 * (x * x) := by rw [hu3_eq]; have hm := mul_le_mul_of_nonneg_right.real (pi * pi * pi) 48 (x * x * x) hpi3 hx3_nn; linarith
-  have hpoly : 2 * x * (1 - x) + 4 * (x * x) ≤ u
+  have hpoly : 2x * (1 - x) + 4 * (x * x) ≤ u
     rw [hu_def]
-    have hlin : 2 * x * (1 - x) + 4 * (x * x) = x * (2 + 2 * x) := by ring
-    rw [hlin]; have hm := mul_le_mul_of_nonneg_left.real (2 + 2 * x) pi x (by linarith) hx0; linarith
+    have hlin : 2x * (1 - x) + 4 * (x * x) = x * (2 + 2x) := by ring
+    rw [hlin]; have hm := mul_le_mul_of_nonneg_left.real (2 + 2x) pi x (by linarith) hx0; linarith
   linarith
 
 + sin_pi_ge_quad (x : ℝ) (hx0 : 0 ≤ x) (hx1 : x ≤ 1) :
-    2 * x * (1 - x) ≤ sin (pi * x)
+    2x * (1 - x) ≤ sin (pi * x)
   by_cases hhalf : x ≤ 1 / 2
   · exact sin_pi_ge_quad_half x hx0 hhalf
   · have h1 := sin_pi_ge_quad_half (1 - x) (by linarith) (by linarith)
-    have hq : 2 * (1 - x) * (1 - (1 - x)) = 2 * x * (1 - x) := by ring
+    have hq : 2 * (1 - x) * (1 - (1 - x)) = 2x * (1 - x) := by ring
     rw [sin_pi_symm x, hq] at h1; exact h1
 
 -- 2. Chord Lower Bound & Geometric Root-of-Unity Sum Bound
@@ -125,7 +125,7 @@ import modular.gamma0_hecke
     rw [h1N] at htri; linarith
   rw [complex.abs_mul] at htop_le
   set x := (k : ℝ) / (M : ℝ) with hx_def
-  set D := 4 * x * (1 - x) with hD_def
+  set D := 4x * (1 - x) with hD_def
   set B := (M : ℝ) / 2 * (1 / (k : ℝ) + 1 / ((M - k : ℕ) : ℝ)) with hB_def
   have hchord : D ≤ complex.abs (complex.sub z complex.one) := by rw [hD_def, hx_def, hz_def]; exact chord_zeta_lower_bound M k hM hk1 hkM
   have hcM := mul_inv_cancel.real (M : ℝ) (by linarith)
@@ -613,7 +613,7 @@ import modular.gamma0_hecke
         have hcon1 : (∑ i < S, ∑ d < r + 1, if 0 < i + 1 ∧ d = r / (i + 1) then (1 : ℕ) else 0) = ∑ i < S, (1 : ℕ) := sum_congr.nat (fun i => ∑ d < r + 1, if 0 < i + 1 ∧ d = r / (i + 1) then (1 : ℕ) else 0) (fun _ => 1) S h1each
         rw [hcon1, hones_fn S]; omega
       omega
-    have hnat_tot : (∑ d < r + 1, if 0 < d ∧ d ∣ r then (1 : ℕ) else 0) ≤ 2 * S
+    have hnat_tot : (∑ d < r + 1, if 0 < d ∧ d ∣ r then (1 : ℕ) else 0) ≤ 2S
       have hsp : (∑ d < r + 1, if 0 < d ∧ d ∣ r then (1 : ℕ) else 0) = (∑ d < r + 1, if (0 < d ∧ d ∣ r) ∧ d ≤ S then (1 : ℕ) else 0) + (∑ d < r + 1, if (0 < d ∧ d ∣ r) ∧ S < d then (1 : ℕ) else 0)
         rw [← sum_add.nat]; apply sum_congr.nat; intro d _
         by_cases hd : 0 < d ∧ d ∣ r
@@ -634,7 +634,7 @@ import modular.gamma0_hecke
       · rw [if_pos hd, if_pos hd]; linarith
       · rw [if_neg hd, if_neg hd]; linarith
     rw [hcast_sum]
-    have hle_2S : ((∑ d < r + 1, if 0 < d ∧ d ∣ r then (1 : ℕ) else 0 : ℕ) : ℝ) ≤ 2 * (S : ℝ) := by have h := (cast_le.real (∑ d < r + 1, if 0 < d ∧ d ∣ r then (1 : ℕ) else 0) (2 * S)).mpr hnat_tot; rw [cast_mul.real 2 S] at h; linarith
+    have hle_2S : ((∑ d < r + 1, if 0 < d ∧ d ∣ r then (1 : ℕ) else 0 : ℕ) : ℝ) ≤ 2 * (S : ℝ) := by have h := (cast_le.real (∑ d < r + 1, if 0 < d ∧ d ∣ r then (1 : ℕ) else 0) (2S)).mpr hnat_tot; rw [cast_mul.real 2 S] at h; linarith
     have hS_sqrt : (S : ℝ) ≤ sqrt (r : ℝ)
       have hsq_le : (S : ℝ) * (S : ℝ) ≤ sqrt (r : ℝ) * sqrt (r : ℝ) := by rw [(sqrt_spec (r : ℝ) (cast_nonneg.real r)).2, ← cast_mul.real S S]; exact (cast_le.real (S * S) r).mpr hS_lo
       have h1 := cast_nonneg.real S; have h2 := sqrt_nonneg (r : ℝ); nlinarith

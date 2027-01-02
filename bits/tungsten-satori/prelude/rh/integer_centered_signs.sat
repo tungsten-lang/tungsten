@@ -28,7 +28,7 @@ import rh.centered_information_inverse
 + ix.full_opp (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
     (A : α → β) (O : β → Prop) (f : ix.frame D Z p K A O)
     (V : FiniteDraw ℤ) (q : ℕ) (v : 0<V.size) (hq : 0<q) (W : FiniteDraw GaussInt) (eq : W=bx.sample V q) :
-    ∃ o, O o ∧ (K.len (K.join (A (bx.f Z W q)) (K.join (A (ix.all Z V)) o)))^2≤0
+    ∃ o, O o ∧ (K.len (K.join (A (bx.f Z W q)) (K.join (A (ix.all Z V)) o)))²≤0
   rw [eq]
   have grid : ix.grid (bx.sample V q).size (ix.front (fun i j => i=j) q) (bx.noise q) :=
     ix.blocks V.size q _ hq (ix.singleton V.size v)

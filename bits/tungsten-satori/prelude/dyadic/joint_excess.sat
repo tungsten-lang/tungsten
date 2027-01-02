@@ -21,7 +21,7 @@ import dyadic.joint_bounds
   linarith [db.extension_limit _ djp.legal djp.sound d s hs H G g]
 
 + db.joint_near (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (t : ℝ)
-    (w : 19*(s*log 2) ≤ 20*H db.wire) (p : 4293*(s*log 2) < 10220*t) :
+    (w : 19*(s*log 2) ≤ 20*H db.wire) (p : 4293*(s*log 2) < 10220t) :
     db.relative d s H db.spokes db.ab t
   apply (db.relative_iff d s hs H db.spokes db.ab t).mpr
   intro G g; rw [←db.excess_eq d s H G g]

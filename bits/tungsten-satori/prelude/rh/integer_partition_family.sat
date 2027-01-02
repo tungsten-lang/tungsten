@@ -8,7 +8,7 @@ import rh.integer_parabolic_family
 -> ix.pencil (D : GaussianDigits α) (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β)
     (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
     (V : FiniteDraw ℤ) (W : FiniteDraw GaussInt) (p q n : ℕ) (a e : ℝ) (c b : ℕ → ℝ → ℝ) : Prop :=
-  ∃ P G η M d, 0≤η ∧ 0≤M ∧ d≤bx.fee (p:ℝ) a+a*e^2 ∧
+  ∃ P G η M d, 0≤η ∧ 0≤M ∧ d≤bx.fee (p:ℝ) a+a*e² ∧
   pl.regular D Z P M ∧ pl.absorbs D Z P W p q n a η ∧
   pl.meets D P p q (pl.allowance p q a η M) (pl.radius p q a) d ∧
   pl.reduction P G A p ∧ pl.fibres G K ∧
@@ -25,7 +25,7 @@ import rh.integer_parabolic_family
     (A : α → β) (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ) : Prop :=
   (∀ V : FiniteDraw ℤ, 0<V.size → Z.point V (fun _ _ => 0)=D.zero) ∧
   ∀ V r b, rd.period p r b → rd.uniform V (p^r) →
-    nf.nearest H J (Z.point V b) (L.value V b) ∧ (H.len (L.value V b))^2≤rd.mass (p^r) ∧
+    nf.nearest H J (Z.point V b) (L.value V b) ∧ (H.len (L.value V b))²≤rd.mass (p^r) ∧
     ix.centered D Z K A O H J V (Z.point V b) (L.value V b)
 
 + ix.scalar (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)

@@ -117,15 +117,15 @@ import order
 -- can meet a vertex. For a chain between two groups both terminal
 -- slopes would have to be negative.
 -> dyn.load (h a : ℕ) : Prop :=
-  (∃ x y : ℕ, h < 2*x ∧ h < 2*y ∧ x+y ≤ a) ∨
-  (∃ x : ℕ, h < 2*x ∧ 2*x ≤ a) ∨
-  (∃ x : ℕ, 2*h < 2*x ∧ x ≤ a)
+  (∃ x y : ℕ, h < 2x ∧ h < 2y ∧ x+y ≤ a) ∨
+  (∃ x : ℕ, h < 2x ∧ 2x ≤ a) ∨
+  (∃ x : ℕ, 2h < 2x ∧ x ≤ a)
 
 + dyn.heavy (h a : ℕ) (w : dyn.load h a) : h < a
   unfold dyn.load at w
   obtain ⟨x,y,p,q,r⟩ | ⟨x,p,q⟩ | ⟨x,p,q⟩ := w <;> omega
 
-+ dyn.degree (h a b : ℕ) (pos : a+b < 2*h)
++ dyn.degree (h a b : ℕ) (pos : a+b < 2h)
     (left : dyn.load h a) (right : dyn.load h b) : False
   have l := dyn.heavy h a left
   have r := dyn.heavy h b right

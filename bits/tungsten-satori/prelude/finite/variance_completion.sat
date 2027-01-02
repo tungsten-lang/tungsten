@@ -2,7 +2,7 @@
 -- identify every compatible omitted line up to sign.
 import finite.variance_insert
 
-+ fva.complete (k : ℕ) (u : 32 ≤ k) (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2) (d : ℕ) :
++ fva.complete (k : ℕ) (u : 32 ≤ k) (a : ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2) (d : ℕ) :
     ∀ n, 2*(n+d) = k*(k+1) → fva.room k d → ∀ A, sqf.frame k n A A ((k:ℝ)+1) 1 →
       ∃ B, fqm.data k (n+d) a B ∧ ∀ i < n, B i = A i
   induction d with n y b A h d ih n y b A h
@@ -18,7 +18,7 @@ import finite.variance_insert
     intro i hi; rw [e i (by omega),fbi.more,if_neg (by omega)]
 
 + fva.threshold (k n d : ℕ) (u : 32 ≤ k) (y : 2*(n+d) = k*(k+1))
-    (b : fva.room k d) (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2) :
+    (b : fva.room k d) (a : ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2) :
     fxt.cutoff k (n+d) n a
   intro m l h A g
   have w : n+d = m+(n+d-m) := by omega
@@ -28,18 +28,18 @@ import finite.variance_insert
 + fva.short (k n d : ℕ) (u : 32 ≤ k) (y : 2*(n+d) = k*(k+1))
     (b : fva.room k d) : sqf.exists_at k ↔ fqm.near k n
   let a := sqrt ((k:ℝ)+2)
-  have z : a^2 = (k:ℝ)+2 := by rw [a_def,pow_two.real,(sqrt_spec _ (by linarith [cast_nonneg.real k])).2]
+  have z : a² = (k:ℝ)+2 := by rw [a_def,pow_two.real,(sqrt_spec _ (by linarith [cast_nonneg.real k])).2]
   have p : 0 < a
     have h : 0 ≤ a := by rw [a_def]; exact (sqrt_spec _ (by linarith [cast_nonneg.real k])).1
     nlinarith [cast_nonneg.real k]
   exact fxt.near k (n+d) n a (fva.threshold k n d u y b a p z) (by omega) y n (by omega) (by omega)
 
 + fva.recognize (k n d : ℕ) (u : 32 ≤ k) (y : 2*(n+d) = k*(k+1)) (b : fva.room k d)
-    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2)
     (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
     ∃ B, fqm.data k (n+d) a B ∧ (∀ i < n, B i = A i) ∧
       ∀ x, finite_l2.dot k x x = a →
-        ((∀ i < n, (finite_l2.dot k (A i) x)^2 = 1) ↔ ∃ i < n+d, n ≤ i ∧ fqh.line k x (B i))
+        ((∀ i < n, (finite_l2.dot k (A i) x)² = 1) ↔ ∃ i < n+d, n ≤ i ∧ fqh.line k x (B i))
   have t := fva.threshold k n d u y b a p z
   exact fxt.recognize k (n+d) n a t n (by omega) (by omega) (by left; have w := b.1; omega) A h
 

@@ -13,7 +13,7 @@ import cm.bessel_generators
   rw [a i hi j (by omega) no]; unfold cmat.id; rw [if_neg (by omega)]
 
 + cuwa.string_block.orthogonal (n b k : ℕ) (len : b≤n) (H A : ℕ → ℕ → ℂ)
-    (opp : cuwa.opposite n (2*k) (cuwa.string_grade b k) H) (a : cuwa.string_block n b k A)
+    (opp : cuwa.opposite n (2k) (cuwa.string_grade b k) H) (a : cuwa.string_block n b k A)
     (i t : ℕ) (hi : i<b) (ht : t<n) (lt : cuwa.string_grade b k t<k) :
     cmat.mul n (cmat.adj A) H i t=complex.zero
   unfold cmat.mul; apply csum.zero_of_all_zero; intro l hl
@@ -27,7 +27,7 @@ import cm.bessel_generators
   rw [opp l hl t ht (by omega),complex.mul_zero]
 
 + cuwa.string_block.unitary (b s k : ℕ) (H A : ℕ → ℕ → ℂ)
-    (sum : fher.summand b s H) (opp : cuwa.opposite (b+s) (2*k) (cuwa.string_grade b k) H)
+    (sum : fher.summand b s H) (opp : cuwa.opposite (b+s) (2k) (cuwa.string_grade b k) H)
     (a : cuwa.string_block (b+s) b k A) (u : cmat.is_unitary (b+s) H A) :
     cmat.is_unitary b cmat.id A
   intro i hi j hj

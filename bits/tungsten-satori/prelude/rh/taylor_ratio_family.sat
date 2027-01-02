@@ -7,7 +7,7 @@ import rh.taylor_diagonal_site
     (T : OrbitTriple α) (v : α) (d : ℝ) (p u n q k : ℕ) (l r : σ)
     (L : σ → α → α) (Q : ℕ → RatioSite ρ α σ) (x : ℕ → α) : Prop :=
   (∃ m : ℕ, ∀ i, m<i → tz.raw D P A T (P.U.scale d v) d p u n i l r L (Q i)) ∧
-  ∀ i<q^2, ∃ S s, yx.distinct S ∧ S.lo=P.node i ∧ pz.move P.U T S (L s) ∧ x i=L s v ∧
+  ∀ i<q², ∃ S s, yx.distinct S ∧ S.lo=P.node i ∧ pz.move P.U T S (L s) ∧ x i=L s v ∧
     ∃ m : ℕ, ∀ j, m<j → ∃ Z, tz.raw D P A S (L s (P.U.scale d v)) d p u n j l r L Z ∧
       A.mul (sz.generator A p u n (sz.piece u n l r))
         (A.add (tz.point D Z p (tz.dual A p u n k (sz.piece u n l r))) (A.mul s (tz.dual A p u n k (sz.piece u n l r))))=
@@ -21,7 +21,7 @@ import rh.taylor_diagonal_site
     (strip : tz.strip A p u n a d (sz.mask A p a l r) F (P.U.scale d v))
     (fam : tz.family D P A T v d p u n q k l r L Q x) :
     2≤p ∧ tz.samples D P A T (P.U.scale d v) d p F L Q ∧
-    ∀ i<q^2, tz.moved D P A T v d p F L Q (sz.generator A p u n (sz.piece u n l r)) (tz.dual A p u n k (sz.piece u n l r)) (P.node i) (x i)
+    ∀ i<q², tz.moved D P A T v d p F L Q (sz.generator A p u n (sz.piece u n l r)) (tz.dual A p u n k (sz.piece u n l r)) (P.node i) (x i)
   obtain ⟨⟨m,h⟩,g⟩ := fam
   have early := h (m+1) (by omega)
   refine ⟨early.2.1.1.1.1,⟨m,?_⟩,?_⟩

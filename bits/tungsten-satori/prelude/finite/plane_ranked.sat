@@ -4,7 +4,7 @@ import finite.plane_completion
 import finite.normal_ranked
 import finite.normal_completion
 
-+ fpl.ranked (k : ℕ) (u : 9 ≤ k) (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2) (d : ℕ) :
++ fpl.ranked (k : ℕ) (u : 9 ≤ k) (a : ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2) (d : ℕ) :
     ∀ n r, d+r = k+2 → 2*(n+d) = k*(k+1) → ∀ A P, sqf.frame k n A A ((k:ℝ)+1) 1 →
       fqr.test k n r a A P → ∃ B, fqm.data k (n+d) a B ∧ ∀ i < n, B i = A i
   induction d with n r l y A P h t d ih n r l y A P h t
@@ -34,9 +34,9 @@ import finite.normal_completion
     refine ⟨B,q,?_⟩; intro i hi; rw [x i (by omega),fbi.more,if_neg (by omega)]
 
 + fpl.any (k n d r : ℕ) (u : 9 ≤ k) (l : d+1+r = k+2) (y : 2*(n+(d+1)) = k*(k+1))
-    (a : ℝ) (A P : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (a : ℝ) (A P : ℕ → ℕ → ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2)
     (h : sqf.frame k n A A ((k:ℝ)+1) 1) (t : fqr.test k n r a A P)
-    (v : ℕ → ℝ) (b : finite_l2.dot k v v = a) (w : ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1) :
+    (v : ℕ → ℝ) (b : finite_l2.dot k v v = a) (w : ∀ i < n, (finite_l2.dot k (A i) v)² = 1) :
     ∃ B, fqm.data k (n+1+d) a B ∧ (∀ i < n, B i = A i) ∧ B n = v
   obtain ⟨B,g,e⟩ := fpl.ranked k u a p z d (n+1) (r+1) (by omega) (by omega) _ _
     (fqm.adjoin k n A a z h v b w) (fqr.more k n r a A P t v)

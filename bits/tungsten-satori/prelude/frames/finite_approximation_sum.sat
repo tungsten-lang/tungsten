@@ -31,7 +31,7 @@ import frames.finite_list_flatten
 
 + fin_filter.approx.square (P : α → β → Prop) (w : α → β → ℝ) (b : ℝ)
     (nn : 0≤b) (h : fin_filter.approx P w b) :
-    fin_filter.approx P (fun a u => (w a u)^2) (b^2)
+    fin_filter.approx P (fun a u => (w a u)²) (b²)
   intro x hx; by_cases neg : x<0
   · obtain ⟨a,u,p,t⟩ := h x (by linarith)
     exact ⟨a,u,p,by nlinarith⟩

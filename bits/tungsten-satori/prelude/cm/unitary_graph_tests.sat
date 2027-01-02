@@ -20,7 +20,7 @@ import cm.bessel_window_stability
 
 + BesselGraphSum.regular_tests.of_supported (G : BesselGraphSum) (n d k : ℕ) (N : ℝ)
     (Q : LaplacePair (ℕ → ℕ → ℂ)) (K : (ℕ → ℕ → ℂ) → ℂ)
-    (size : n=d+(2*k+2)) (rank : G.n=n) (kernel : G.kernel=unitary.extend n (bframe.metric d k N) K)
+    (size : n=d+(2k+2)) (rank : G.n=n) (kernel : G.kernel=unitary.extend n (bframe.metric d k N) K)
     (test : G.unitary_tests n d k N Q) :
     G.regular_tests n d k N Q
   intro Y i hi; by_cases u : cmat.is_unitary n (bframe.metric d k N) Y

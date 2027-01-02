@@ -49,7 +49,7 @@ import frames.fixed_rule_covariance
 -> amp.pair_value (m x : ℕ) (W : β → ℕ → ℂ) (C : ℕ → β → Prop) (u : β) (q v : ℂ) : ℂ :=
   complex.mul (complex.mul q (complex.mul (amp.indicator (C (x/m)) u) (W u (x%m)))) (complex.conj v)
 
-+ amp.cut_product.sum (n m x y : ℕ) (hy : y<n*m) (O : ℕ → ℕ → ℕ → α → Prop) (s : ℕ)
++ amp.cut_product.sum (n m x y : ℕ) (hy : y<nm) (O : ℕ → ℕ → ℕ → α → Prop) (s : ℕ)
     (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop) (u : β) (q v : ℂ)
     (sum : cfam_sum (fun a => O (x/m) s (y/m) a ∧ C (y/m) (pull a u)) (fun a => W (pull a u) (y%m)) v) :
     cfam_sum (amp.all_terms n O (x/m) s) (amp.cut_product m x y pull W C u q) (amp.pair_value m x W C u q v)
@@ -72,7 +72,7 @@ import frames.fixed_rule_covariance
   unfold amp.fixed amp.sampled amp.integral amp.cut_product
   apply clim.eq_of_tends_to; exact ctends_to.const _
 
-+ amp.fixed.unfold (n m x y : ℕ) (hy : y<n*m) (O : ℕ → ℕ → ℕ → α → Prop) (s : ℕ)
++ amp.fixed.unfold (n m x y : ℕ) (hy : y<nm) (O : ℕ → ℕ → ℕ → α → Prop) (s : ℕ)
     (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
     (k : ℕ) (Y : ℕ → β) (q v : ℕ → ℂ)
     (sum : ∀ i<k, cfam_sum (fun a => O (x/m) s (y/m) a ∧ C (y/m) (pull a (Y i))) (fun a => W (pull a (Y i)) (y%m)) (v i)) :

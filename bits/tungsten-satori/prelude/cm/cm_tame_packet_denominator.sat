@@ -5,7 +5,7 @@ import number_theory.hecke_euler
 
 + ResidueRepresentatives.count_dvd_scalar_index (R : ResidueRepresentatives) (E : ℂ → Prop) (field : csubfield E) (p g : ℕ) (v : ℂ → ℝ) (pv : cpadic_place p v)
     (cover : R.covers E v) (sep : R.separated v) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (b : ℕ → ℂ) (L : ccm_lattice E r J phi g b) :
-    R.count∣p^(2*g)
+    R.count∣p^(2g)
   set K := ctd.integer_rows E 1 with hK; set H := fun x : ℕ → ℂ => K x ∧ v (x 0)<1 with hH
   set z := complex.of_real (p : ℝ) with hz; set U := ctd.scaled_group z K with hU
   have group := ctd.integer_rows.subgroup E field 1; rw [←hK] at group
@@ -44,11 +44,11 @@ import number_theory.hecke_euler
     use i; refine ⟨ii,(test x kx i ii).mpr hit,?_⟩; intro j jj near
     exact sep j jj i ii (nfres.cong.trans p v pv _ _ _ (nfres.cong.symm p v pv _ _ ((test x kx j jj).mp near)) hit)
   obtain ⟨t,ints,covers,unique⟩ := ccm_lattice.scalar_residue_table E r J phi g b L p (by omega)
-  obtain ⟨a,whole⟩ := ctd.integer_rows.representatives E field 1 (p^(2*g)) z nz t ints (by rw [hz]; exact covers) (by rw [hz]; exact unique)
+  obtain ⟨a,whole⟩ := ctd.integer_rows.representatives E field 1 (p^(2g)) z nz t ints (by rw [hz]; exact covers) (by rw [hz]; exact unique)
   rw [pow_one.nat,←hK,←hU] at whole
   obtain ⟨m,n,s,t0,first,last,size⟩ := ctd.rep_system.intermediate K H U group sub (by rw [hU]; exact ctd.scaled_group.subgroup z K group) (by intro x hx; rw [hH] at hx; exact hx.1) inner _ a whole
   have equal := ctd.rep_system.size_eq K H sub m R.count s y first top
-  rw [equal] at size; exact (dvd.iff_exists R.count (p^(2*g)) (by have good := cover.pos; omega)).mpr ⟨n,size⟩
+  rw [equal] at size; exact (dvd.iff_exists R.count (p^(2g)) (by have good := cover.pos; omega)).mpr ⟨n,size⟩
 
 + prod_below.dvd_of_factor (p n : ℕ) (pp : 0<p) (f : ℕ → ℕ) : (∃ i<n, p∣f i) → p∣prod_below n f
   induction n with base k ih found

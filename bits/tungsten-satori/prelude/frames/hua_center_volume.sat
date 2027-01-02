@@ -11,10 +11,10 @@ import analysis.zeta_euler_poussin
   rw [pow_two.real]; exact z
 
 + hua.center_volume (k f : ℕ) (s : ℕ → ℕ → ℝ) (N G : ℝ)
-    (z : ∀ i<f, (s i k)^2=G*N) :
+    (z : ∀ i<f, (s i k)²=G*N) :
     (real_prod f (fun i => real_prod (k+1) (s i)))^2=
-      N^f*G^f*(real_prod f (fun i => real_prod k (s i)))^2
-  have h : ∀ i<f, (real_prod (k+1) (s i))^2=N*G*(real_prod k (s i))^2
+      N^f*G^f*(real_prod f (fun i => real_prod k (s i)))²
+  have h : ∀ i<f, (real_prod (k+1) (s i))²=N*G*(real_prod k (s i))²
     intro i hi
     rw [real_prod.succ,mul_pow.real,z i hi]; ring
-  rw [←real_prod.powers,real_prod.congr _ _ _ h,real_prod.mul f (fun _ => N*G) (fun i => (real_prod k (s i))^2),real_prod.const_eq_pow,real_prod.powers,mul_pow.real]
+  rw [←real_prod.powers,real_prod.congr _ _ _ h,real_prod.mul f (fun _ => N*G) (fun i => (real_prod k (s i))²),real_prod.const_eq_pow,real_prod.powers,mul_pow.real]

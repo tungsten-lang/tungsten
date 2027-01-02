@@ -4,7 +4,7 @@ import cm.residue_row_count
 import analysis.cm_least_valuation
 
 + cuwa.transfer_ratio (z t m w : ℝ) (p : 0<z) (q : 0≤t)
-    (f : m=z*t) (major : z^2≤w*m) : 1/t*z≤w
+    (f : m=z*t) (major : z²≤wm) : 1/t*z≤w
   rw [f] at major
   have le : z≤w*t
     by_contra no
@@ -18,7 +18,7 @@ import analysis.cm_least_valuation
 
 + cuwa.transfer_product (f e : ℕ) (Z T M W : ℕ → ℝ)
     (z : ∀ i<f, 0<Z i) (t : ∀ i<f, 0≤T i)
-    (m : ∀ i<f, M i=Z i*T i) (major : ∀ i<f, (Z i)^2≤W i*M i) :
+    (m : ∀ i<f, M i=Z i*T i) (major : ∀ i<f, (Z i)²≤W i*M i) :
     real_prod f (fun i => (1/T i)^e)≤(real_prod f W/real_prod f Z)^e
   have nn : ∀ i<f, 0≤1/T i := by intro i hi; exact one_div_nonneg.real _ (t i hi)
   rw [real_prod.powers f e (fun i => 1/T i)]

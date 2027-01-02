@@ -3,16 +3,16 @@ import frames.arch_window_power
 import frames.paired_window_packing
 
 + fgl.arch.cost.paired (N r t m : ℕ) (b K : ℝ) (p : 2≤b) (t0 : 1≤t)
-    (count : (euler_totient N:ℝ)≤b^3) (kp : 1≤K) (up : K≤b^t)
+    (count : (euler_totient N:ℝ)≤b³) (kp : 1≤K) (up : K≤b^t)
     (pos : 1≤m) (den : (m:ℝ)≤b^t) :
-    fgl.arch.cost N r (K*K) (2*(m:ℝ))≤b^(2000*t*euler_totient N*(r*r))
+    fgl.arch.cost N r (K*K) (2*(m:ℝ))≤b^(2000t*euler_totient N*(r*r))
   have q : 1≤b := by linarith
   have mp := (cast_le.real _ _).mpr pos
   rw [cast_one.real] at mp
-  have two : 2≤b^t := by apply le_trans.real _ (b^1) _ _ (pow_le_pow_right.real b 1 t q t0); rw [pow_one.real]; exact p
+  have two : 2≤b^t := by apply le_trans.real _ (b¹) _ _ (pow_le_pow_right.real b 1 t q t0); rw [pow_one.real]; exact p
   have a := cmbs.bound_mul b K K t t p up up (by linarith)
   have c := cmbs.bound_mul b 2 (m:ℝ) t t p two den (by linarith)
   have w := fgl.arch.cost.bound_pow N r (t+t) b (K*K) (2*(m:ℝ)) p count (by nlinarith) (by linarith) a c
-  have u : (3*(t+t)+5)*2≤2000*t := by omega
+  have u : (3*(t+t)+5)*2≤2000t := by omega
   have h := mul_le_mul_of_nonneg_right.nat _ _ (euler_totient N*(r*r)) u (by omega)
   apply le_trans.real _ _ _ w; apply pow_le_pow_right.real; (exact q); nlinarith

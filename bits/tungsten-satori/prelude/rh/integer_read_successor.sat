@@ -38,9 +38,9 @@ import rh.integer_one_digit_error
     (a : ℝ) : rd.read Z A p 0 (rd.strip p a 0 0)
   intro V v
   have hp := fr.1
-  have t := rd.length D Z p K A H J L fr V (p^0) (pow_pos.nat _ _ (by omega)) v
+  have t := rd.length D Z p K A H J L fr V (p⁰) (pow_pos.nat _ _ (by omega)) v
   obtain ⟨_,fm,red,k,h,j,sc⟩ := fr
   rw [rd.empty,sc.1 V v.1]
-  have z : (K.len (A D.zero))^2≤0 := by rw [red.2.2.1.1,bp.zero D fm.2.1];linarith
+  have z : (K.len (A D.zero))²≤0 := by rw [red.2.2.1.1,bp.zero D fm.2.1];linarith
   apply k.2.2;rw [k.1.2.2.1,(nf.origin K k (A D.zero) _ z).1,t]
   unfold rd.mass;rw [pow_zero.nat,cast_one.real,log_one];linarith

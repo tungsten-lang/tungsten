@@ -44,7 +44,7 @@ import exp_order
     obtain ⟨j,integer⟩ := cmm.norm_nat d field.d4 _ (cm_norm_K.mem_quad_int d N field.prime field.d4 field.N1_pos field.not_dvd a ia)
     rw [←product] at integer; have jp : 1≤j := by by_contra no; have z : j=0 := by omega; rw [integer,z,cast_zero.real] at pos; linarith
     have one := (cast_le.real 1 j).mpr jp; rw [cast_one.real,←integer] at one
-    have le := cprod_c.norm_trace_lower f v each one; rw [energy] at le; apply (cast_le.real f (2*g)).mp; rw [cast_mul.real]; norm_num; exact le
+    have le := cprod_c.norm_trace_lower f v each one; rw [energy] at le; apply (cast_le.real f (2g)).mp; rw [cast_mul.real]; norm_num; exact le
 
 + cm_trace.norm_grade_gap (d N : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (a : ℂ) (ia : cm_int d N a) :
     cm_trace.norm_grade d N a=0 ∨ euler_totient N≤2*cm_trace.norm_grade d N a
@@ -63,7 +63,7 @@ import exp_order
   · rw [if_neg z,mul_one.nat]; exact (cm_trace.norm_grade_bounds d N field four (Y i j) (ints i ii j jj)).2 z
 
 + cm_trace.matrix_grade_gap (d N n r : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (Y : Mat n r) (ints : ∀ i<n, ∀ j<r, cm_int d N (Y i j)) :
-    let k := cm_trace.matrix_grade d N n r Y in k=0 ∨ euler_totient N≤2*k
+    let k := cm_trace.matrix_grade d N n r Y in k=0 ∨ euler_totient N≤2k
   by_cases enough : euler_totient N≤2*cm_trace.matrix_grade d N n r Y
   · right; exact enough
   · left; unfold cm_trace.matrix_grade; apply sum_below.eq_zero.nat; intro i ii; apply sum_below.eq_zero.nat; intro j jj

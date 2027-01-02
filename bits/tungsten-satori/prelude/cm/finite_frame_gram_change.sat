@@ -21,7 +21,7 @@ import cm.graded_link_volume_gain
   have lat := cm_field.ccm_lattice_basis _ _ ok.prime ok.d4 ok.N1_pos ok.not_dvd
   have m := cmat.gl_over.det_mem _ lat.nf.1 k P mem.1
   set v := ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.det k P) with hv
-  have e : fher.gram_norm d N b k C=fher.gram_norm d N b k B*v^2
+  have e : fher.gram_norm d N b k C=fher.gram_norm d N b k B*v²
     unfold fher.gram_norm
     rw [cmat.gram_cols.change b k B C P eq,ccm_norm.mul _ _ _ _ _ _ lat,ccm_norm.mul _ _ _ _ _ _ lat,ccm_norm.star _ _ _ _ lat.cm _ m,hv]
     ring

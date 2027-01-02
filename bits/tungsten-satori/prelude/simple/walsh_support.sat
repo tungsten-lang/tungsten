@@ -26,7 +26,7 @@ import finite.range
   · rw [if_pos l] at z; left; exact ⟨i,l,z⟩
   · rw [if_neg l] at z; right; exact ⟨i-m,by omega,z⟩
 
-+ sws.width (k r t : ℕ) (l : 3 < k) (y : 2*r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ sws.width (k r t : ℕ) (l : 3 < k) (y : 2r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (h : spn.frame k r A B) (T : ℕ → ℕ) (w : ℕ → ℝ) (s : sdi.cover r t T (sdi.obs k B w))
     (i : ℕ) (hi : i < k) (p : w i ≠ 0) : k ≤ t+1
   obtain ⟨U,V,f⟩ := spn.simple k r y 1 A B h
@@ -38,9 +38,9 @@ import finite.range
     intro j hj a ha b hb; rw [X_def]; unfold sfm.pad; rw [if_neg (by omega)]; unfold sdl.cols; trivial
   exact sdi.single k r t 1 X Y g B B u T w s i hi p
 
-+ sws.robust (k r m t : ℕ) (l : 3 < k) (y : 2*r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ sws.robust (k r m t : ℕ) (l : 3 < k) (y : 2r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (h : spn.frame k r A B) (S : ℕ → ℕ) (g : sws.listing m r S) (x : ℕ → ℝ)
-    (a : ∀ i < m, (x i)^2 = 1) (e : m+t = r) (b : t+3 < k) :
+    (a : ∀ i < m, (x i)² = 1) (e : m+t = r) (b : t+3 < k) :
     fsb.robust k m (sws.part B S x)
   obtain ⟨T,v⟩ := sws.complement r m t S g e
   intro i j w o ho q; by_contra bad

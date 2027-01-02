@@ -7,7 +7,7 @@ import sum_support
   ∑ i < m, ∑ j < m, finite_l2.dot k (X i) (X j)
 
 -> ftd.square (k m : ℕ) (X : ℕ → ℕ → ℝ) : ℝ :=
-  ∑ i < m, ∑ j < m, (finite_l2.dot k (X i) (X j))^2
+  ∑ i < m, ∑ j < m, (finite_l2.dot k (X i) (X j))²
 
 + ftd.totals (k m : ℕ) (X : ℕ → ℕ → ℝ) :
     ftd.linear k m X = finite_l2.dot k (fbi.total m X) (fbi.total m X)
@@ -21,9 +21,9 @@ import sum_support
   apply sum_below.congr; intro l hl; unfold fbi.total; rw [sum_mul_const.real]
 
 + ftd.column (k m : ℕ) (X : ℕ → ℕ → ℝ) (x : ℕ → ℝ) :
-    (∑ j < m, (finite_l2.dot k x (X j))^2) =
+    (∑ j < m, (finite_l2.dot k x (X j))²) =
     ∑ l < k, x l*finite_l2.dot k (sqf.form m X l) x
-  have e : (∑ j < m, (finite_l2.dot k x (X j))^2) = fop.form k m X x x
+  have e : (∑ j < m, (finite_l2.dot k x (X j))²) = fop.form k m X x x
     unfold fop.form; unfold finite_l2.dot; apply sum_below.congr; intro j hj
     unfold fbi.map; rw [finite_l2.dot_comm k (X j),pow_two.real]; rfl
   rw [e,←fop.right]; unfold finite_l2.dot; apply sum_below.congr; intro i hi

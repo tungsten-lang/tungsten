@@ -14,7 +14,7 @@ proof_source_blocks(root + ".sat").each -> (block)
   if th == nil || !th.hyps.empty?() || th.tags != ["oracle:arith"]
     raise "unexpected semidefinite dependencies for " + block[0]
 
-s.run_source("axiom gap (a b : ℚ) : a < b\n+ supplied (x y z a b : ℚ) : x^2*y^2+2*x*y*z^2+a < x^4+y^4+z^4+b := by nlinarith \[gap a b]\n")
+s.run_source("axiom gap (a b : ℚ) : a < b\n+ supplied (x y z a b : ℚ) : x²*y²+2x*y*z²+a < x⁴+y⁴+z⁴+b := by nlinarith \[gap a b]\n")
 th = s.theorems["supplied"]
 if th == nil || !th.hyps.empty?() || th.tags != ["axiom:gap", "oracle:arith"]
   raise "lost the strict premise"

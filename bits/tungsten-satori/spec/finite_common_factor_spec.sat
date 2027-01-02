@@ -27,18 +27,18 @@ import finite.plane_dimension
 -> cmt.product (i t j : ℕ) : ℝ := cmt.row t i*cmt.row t j
 
 + cmt.table : ∀ i < 2, ∀ j < 13, ∀ l < 13,
-    finite_l2.transform 16 (cmt.product (4*i)) (fun t => cmt.product (4*i) t j/16) l = fp.unit j l
+    finite_l2.transform 16 (cmt.product (4i)) (fun t => cmt.product (4i) t j/16) l = fp.unit j l
   decide
 
 + cmt.read : ∀ i < 2, ∀ j < 13, ∀ l < 13,
-    finite_l2.transform 16 (cmt.U (4*i)) (fun t => cmt.U (4*i) t j/16) l = fp.unit j l
+    finite_l2.transform 16 (cmt.U (4i)) (fun t => cmt.U (4i) t j/16) l = fp.unit j l
   intro i hi j hj l hl; rw [←cmt.table i hi j hj l hl]
   unfold finite_l2.transform; apply sum_below.congr; intro t ht
   rw [cmt.value _ j t (by omega) hj,cmt.value _ l t (by omega) hl,cmt.product]; ring
 
-+ cmt.range (i : ℕ) (hi : i < 2) : fcm.range 16 3 (fbt.B 13 cmt.M (fp.unit (4*i)))
-  have a := fpl.injective 13 16 (cmt.U (4*i)) (by intro j hj; exact ⟨fun t => cmt.U (4*i) t j/16,cmt.read i hi j hj⟩)
-  apply fcm.stack 3 13 16 0 (by decide) (cmt.U (4*i)) fp.unit
++ cmt.range (i : ℕ) (hi : i < 2) : fcm.range 16 3 (fbt.B 13 cmt.M (fp.unit (4i)))
+  have a := fpl.injective 13 16 (cmt.U (4i)) (by intro j hj; exact ⟨fun t => cmt.U (4i) t j/16,cmt.read i hi j hj⟩)
+  apply fcm.stack 3 13 16 0 (by decide) (cmt.U (4i)) fp.unit
   intro x _; exact a x
 
 -> cmt.probe (i : ℕ) : ℕ → ℝ :=
@@ -73,7 +73,7 @@ import finite.plane_dimension
 
 + cmt.factor : ∃ w v, finite_l2.dot 16 w (fbt.B 13 cmt.M (fp.unit 0) (fp.unit 0)) = 1 ∧
     (∀ y z, finite_l2.dot 16 w (fbt.B 13 cmt.M y z) = finite_l2.dot 13 y v*finite_l2.dot 13 z v) ∧
-    ∀ i < 13, (finite_l2.dot 13 (fp.unit i) v)^2 = 1
+    ∀ i < 13, (finite_l2.dot 13 (fp.unit i) v)² = 1
   have d : flr.detect 13 13 fp.unit
     intro x h i hi; have t := h i hi; rw [finite_l2.dot_comm,fp.read 13 i _ hi] at t; exact t
   have p := cmt.range 0 (by decide)
@@ -99,5 +99,5 @@ import finite.plane_dimension
   exact f (fsq.norm_zero d _ (by linarith) i t)
 
 + cmt.three_only (i : ℕ) (hi : i < 2) :
-    fcm.range 16 3 (fbt.B 13 cmt.M (fp.unit (4*i))) ∧ ¬fpl.fill 16 (fbt.B 13 cmt.M (fp.unit (4*i)))
-  exact ⟨cmt.range i hi,cmt.no_plane 13 16 (cmt.U (4*i)) (by decide)⟩
+    fcm.range 16 3 (fbt.B 13 cmt.M (fp.unit (4i))) ∧ ¬fpl.fill 16 (fbt.B 13 cmt.M (fp.unit (4i)))
+  exact ⟨cmt.range i hi,cmt.no_plane 13 16 (cmt.U (4i)) (by decide)⟩

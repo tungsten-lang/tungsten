@@ -251,7 +251,7 @@ import number_theory.nf_approx
   have hE := hnf.1
   have hconj := h.cm.conj_mem
   have hN1 : 1 ≤ N0 := by omega
-  have heff := cdiv_single.eff E (2 * g) hnf N0 v hv hb 1
+  have heff := cdiv_single.eff E (2g) hnf N0 v hv hb 1
   have hcl1 := hcls (cdiv_single E v 1) heff
   obtain ⟨k, hk, x, hx, hx0, hxS, hxD⟩ := hcl1
   have hs := hcl.coeff_same E r J phi g b h e C nu psi hchar
@@ -260,11 +260,11 @@ import number_theory.nf_approx
       hwbcov x hx hx0 hxS
   have hp' := hcl.prod_of E r J phi g b h N0 hN0 m0 Jg G hG e C' nu' psi' hchar' hC' Mb wb hwb
       hwbbad hwbcov x hx hx0 hxS
-  rw [hxD, cdiv_prod.add E (2 * g) hnf N0 hN1 (cdiv_single E v 1) (Dk k) heff (hDk k hk)
-      (checke_coeff E nu) hs, cdiv_single.prod E (2 * g) hnf N0 hN1 v hv hb 1 (checke_coeff E nu) hs,
+  rw [hxD, cdiv_prod.add E (2g) hnf N0 hN1 (cdiv_single E v 1) (Dk k) heff (hDk k hk)
+      (checke_coeff E nu) hs, cdiv_single.prod E (2g) hnf N0 hN1 v hv hb 1 (checke_coeff E nu) hs,
     hdt.cpow_one] at hp
-  rw [hxD, cdiv_prod.add E (2 * g) hnf N0 hN1 (cdiv_single E v 1) (Dk k) heff (hDk k hk)
-      (checke_coeff E nu') hs', cdiv_single.prod E (2 * g) hnf N0 hN1 v hv hb 1 (checke_coeff E nu') hs',
+  rw [hxD, cdiv_prod.add E (2g) hnf N0 hN1 (cdiv_single E v 1) (Dk k) heff (hDk k hk)
+      (checke_coeff E nu') hs', cdiv_single.prod E (2g) hnf N0 hN1 v hv hb 1 (checke_coeff E nu') hs',
     hdt.cpow_one] at hp'
   rw [hdt.tau_eq E hE hconj r J phi e N0 C nu psi hchar hC C' nu' psi' hchar' hC' hpsi Mb wb hwb
       hwbbad x hx.1 hx0 hxS, ← hp', hchi k hk] at hp
@@ -290,22 +290,22 @@ import number_theory.nf_approx
     checke_tau E nu Mb wb x = checke_tau E nu' Mb wb x
   have hnf := h.nf
   have hN1 : 1 ≤ N0 := by omega
-  have hxe := cdiv_of.eff E (2 * g) hnf N0 hN1 m0 Jg G hG x hx hx0
+  have hxe := cdiv_of.eff E (2g) hnf N0 hN1 m0 Jg G hG x hx hx0
   obtain ⟨M, w, hw, hgood⟩ := hcl.good_list E N0 (cdiv_of E N0 x) hxe
   have hcov : ∀ v : ℂ → ℝ, cfin_place v → ¬ cbad N0 v → v x ≠ 1 → ∃ j < M, cnf_same E v (w j)
     intro v hv hb hv1
     apply hw.2 v hv
     rw [nfdv.of_good E N0 x v hv hb]
     obtain ⟨l, hl⟩ := hv
-    have hnn := cnf_ord.nonneg_of_int E (2 * g) hnf l v hl x hx hx0
+    have hnn := cnf_ord.nonneg_of_int E (2g) hnf l v hl x hx hx0
     have hne : cnf_ord E v x ≠ 0
       intro h0
-      exact hv1 (cnf_ord.unit_of_zero E (2 * g) hnf l v hl x hx.1 hx0 h0)
+      exact hv1 (cnf_ord.unit_of_zero E (2g) hnf l v hl x hx.1 hx0 h0)
     have e1 := int_of_nat_of_int (cnf_ord E v x) hnn
     omega
-  have hp := checke_u1.principal_gen E (2 * g) hnf r J phi h.cm e C nu psi hchar N0 hN1 hC Mb wb hwb
+  have hp := checke_u1.principal_gen E (2g) hnf r J phi h.cm e C nu psi hchar N0 hN1 hC Mb wb hwb
       hwbbad hwbcov x hx.1 hx0 M w hw.1 hgood hcov
-  have hp' := checke_u1.principal_gen E (2 * g) hnf r J phi h.cm e C' nu' psi' hchar' N0 hN1 hC' Mb
+  have hp' := checke_u1.principal_gen E (2g) hnf r J phi h.cm e C' nu' psi' hchar' N0 hN1 hC' Mb
       wb hwb hwbbad hwbcov x hx.1 hx0 M w hw.1 hgood hcov
   have hL : cprod_c M (fun j => cpow_int (checke_coeff E nu (w j)) (cnf_ord E (w j) x))
       = cprod_c M (fun j => cpow_int (checke_coeff E nu' (w j)) (cnf_ord E (w j) x))
@@ -334,7 +334,7 @@ import number_theory.nf_approx
     checke_tau E nu Mb wb x = checke_tau E nu' Mb wb x
   have hnf := h.nf
   have hE := hnf.1
-  have hD := cnf.exists_int_mult E (2 * g) hnf x hx
+  have hD := cnf.exists_int_mult E (2g) hnf x hx
   obtain ⟨D, hD1, hDx⟩ := hD
   have hDne : complex.of_real (D : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero D (by omega)
   have hX : cnf_int E (complex.mul (complex.of_real (D : ℝ)) x) :=
@@ -550,16 +550,16 @@ import number_theory.nf_approx
   obtain ⟨l, hl⟩ := hv
   have hfin : cfin_place v := ⟨l, hl⟩
   -- an integer with the absolute value of a uniformizer at v
-  have hpiex := cnf.exists_unif E (2 * g) hnf l v hl
+  have hpiex := cnf.exists_unif E (2g) hnf l v hl
   obtain ⟨pi, hpi⟩ := hpiex
   have hpipos := cnf_unif.pos E l v hl pi hpi
   have hpi1 : v pi < 1 := hpi.2.2.1
-  have hfr := cnf.local_frac E (2 * g) hnf m0 Jg G hG l v hl pi hpi.1 (by linarith)
+  have hfr := cnf.local_frac E (2g) hnf m0 Jg G hG l v hl pi hpi.1 (by linarith)
   obtain ⟨a0, s, ha0, hsint, hvs, hpis⟩ := hfr
   have hva : v a0 = v pi
     rw [← hpis, cpadic_place.mul l v hl, hvs]; ring
   -- an element x of E with v x = v pi, a unit at the other bad places
-  have hbx := hdt.bad_approx E (2 * g) hnf N0 Mb wb hwb.1 hwbcov l v hl a0 ha0
+  have hbx := hdt.bad_approx E (2g) hnf N0 Mb wb hwb.1 hwbcov l v hl a0 ha0
       (by rw [hva]; exact hpipos) (by rw [hva]; exact hpi1)
   obtain ⟨x, hxE, hvx, hxw⟩ := hbx
   have hx0 : x ≠ complex.zero := nfapx.ne_zero l v hl x (by rw [hvx, hva]; exact hpipos)
@@ -573,7 +573,7 @@ import number_theory.nf_approx
   have hvu : v (complex.mul x (complex.inv (complex.conj x))) = v pi
     rw [cpadic_place.mul l v hl, cpadic_place.inv l v hl (complex.conj x) hcx0, hcx, hvx, hva]; ring
   -- the chosen norm-one uniformizer t
-  have hspec := choice.spec (fun t : ℂ => cu1_unif E v t) (cu1.exists_unif E (2 * g) hnf hconj l v hl hs)
+  have hspec := choice.spec (fun t : ℂ => cu1_unif E v t) (cu1.exists_unif E (2g) hnf hconj l v hl hs)
   have ht : cu1_unif E v (choice (fun t : ℂ => cu1_unif E v t)) := hspec
   have htu : cu1 E (choice (fun t : ℂ => cu1_unif E v t)) := ht.1
   obtain ⟨htu2, pi0, hpi0, hvt⟩ := ht
@@ -748,12 +748,12 @@ import number_theory.nf_approx
   · exact hdt.nu_unit_eq E r J phi e N0 C nu psi hchar hC C' nu' psi' hchar' hC' hpsi v ⟨l, hl⟩ u hu
         (hsu.inert_unit E l v hl hi u hu)
   · have hspec := choice.spec (fun t : ℂ => cu1_unif E v t)
-        (cu1.exists_unif E (2 * g) h.nf h.cm.conj_mem l v hl hi)
+        (cu1.exists_unif E (2g) h.nf h.cm.conj_mem l v hl hi)
     have ht : cu1_unif E v (choice (fun t : ℂ => cu1_unif E v t)) := hspec
     have hco := checke_u1.coeff_determined E r J phi g b h N0 hN0 m0 Jg G hG hnormf Mb wb hwb hwbbad
         hwbcov hc Dk hDk hcls e C nu psi hchar hC C' nu' psi' hchar' hC' hpsi hchi v ⟨l, hl⟩
     rw [checke_coeff.split E nu v hi, checke_coeff.split E nu' v hi] at hco
-    exact hdt.nu_eq_of_t E (2 * g) h.nf r J phi e N0 C nu psi hchar hC C' nu' psi' hchar' hC' hpsi
+    exact hdt.nu_eq_of_t E (2g) h.nf r J phi e N0 C nu psi hchar hC C' nu' psi' hchar' hC' hpsi
         l v hl (choice (fun t : ℂ => cu1_unif E v t)) ht hco u hu
 
 #axioms checke_u1.determined

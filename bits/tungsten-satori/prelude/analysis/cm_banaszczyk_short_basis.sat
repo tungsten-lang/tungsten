@@ -90,20 +90,20 @@ private theorem cmbs_quad_trace_dual (d : ℕ) (hd4 : d % 4 = 3) (y : ℂ) (hy :
   obtain ⟨t1, ht1_eq⟩ := ht1
   obtain ⟨t2, ht2_eq⟩ := ht2
   let k : ℕ := (d + 1) / 2
-  have hk2 : 2 * k = d + 1 := by rw [k_def]; omega
-  refine ⟨(k : ℤ) * t1 - t2, 2 * t2 - t1, ?_⟩
+  have hk2 : 2k = d + 1 := by rw [k_def]; omega
+  refine ⟨(k : ℤ) * t1 - t2, 2t2 - t1, ?_⟩
   have hc1 : c_of_int ((k : ℤ) * t1 - t2) = complex.sub (complex.mul (complex.of_real (k : ℝ)) (c_of_int t1)) (c_of_int t2) := by
     unfold c_of_int
     rw [int_cast_sub.real, int_cast_mul.real]
     apply complex.ext <;> unfold complex.of_real <;> simp [complex.sub_re, complex.sub_im, complex.mul_re, complex.mul_im] <;> ring
-  have hc2 : c_of_int (2 * t2 - t1) = complex.sub (complex.mul (complex.of_real 2) (c_of_int t2)) (c_of_int t1) := by
+  have hc2 : c_of_int (2t2 - t1) = complex.sub (complex.mul (complex.of_real 2) (c_of_int t2)) (c_of_int t1) := by
     unfold c_of_int
     rw [int_cast_sub.real, int_cast_mul.real]
     apply complex.ext <;> unfold complex.of_real <;> simp [complex.sub_re, complex.sub_im, complex.mul_re, complex.mul_im] <;> ring
   rw [hc1, hc2, ← ht1_eq, ← ht2_eq, cmbs_quad_c0_eq, hy_eq]
   have hkr : complex.mul (complex.of_real (k : ℝ)) (complex.of_real 2) = complex.add (complex.of_real (d : ℝ)) complex.one := by
     have hk_r : (k : ℝ) * 2 = (d : ℝ) + 1 := by
-      have hc : ((2 * k : ℕ) : ℝ) = ((d + 1 : ℕ) : ℝ) := by rw [hk2]
+      have hc : ((2k : ℕ) : ℝ) = ((d + 1 : ℕ) : ℝ) := by rw [hk2]
       rw [cast_mul.real, cast_add.real, cast_one.real] at hc
       have h2 : ((2 : ℕ) : ℝ) = 2 := by norm_num
       linarith
@@ -608,7 +608,7 @@ theorem cmbs.rdot_eq_half_trace (d N1 n : ℕ) (F : ctp.field_ok d N1) (hn : 1 �
   let u := cmbs.vec_of_coord d N1 c1
   let v := cmbs.vec_of_coord d N1 c2
   have hE := cm_field.subfield d N1 F.prime F.d4 F.N1_pos F.not_dvd
-  have hdim : 2 * X = n * (2 * euler_totient N1) := by rw [X_def]; ring
+  have hdim : 2X = n * (2 * euler_totient N1) := by rw [X_def]; ring
   have hu_mem : ∀ i < n, cm_field d N1 (u i) := by
     intro i hi; rw [u_def]; apply cmbs_vec_of_coord_mem d N1 F c1 i
     intro h hh
@@ -628,10 +628,10 @@ theorem cmbs.rdot_eq_half_trace (d N1 n : ℕ) (F : ctp.field_ok d N1) (hn : 1 �
       omega
     exact hc2 _ hidx
   -- First express rdot as ∑_{p < X} Re(conj(emb(u)) * emb(v)):
-  have hrdot_split : rlt.rdot (2 * X) (rlt.rapply (2 * X) (cmbs.M_lat d N1 n) c1) (rlt.rapply (2 * X) (cmbs.M_lat d N1 n) c2) =
+  have hrdot_split : rlt.rdot (2X) (rlt.rapply (2X) (cmbs.M_lat d N1 n) c1) (rlt.rapply (2X) (cmbs.M_lat d N1 n) c2) =
       ∑ p < X, complex.re (complex.mul (complex.conj (ctp.emb d N1 (p / n) (u (p % n)))) (ctp.emb d N1 (p / n) (v (p % n)))) := by
     unfold rlt.rdot
-    have h2X : 2 * X = X + X := by ring
+    have h2X : 2X = X + X := by ring
     rw [h2X, cmbs_rsum_split_add, ← cmbs_rsum_add]
     apply sum_below.congr; intro p hp
     have hp' : p < euler_totient N1 * n := by rw [← X_def]; exact hp
@@ -1956,7 +1956,7 @@ theorem cmbs.short_basis (N0 d s n : ℕ) (hP : cm_params N0 d) :
   · have hn : 1 ≤ n := by omega
     let f := euler_totient N1
     let X := f * n
-    let m := 2 * X
+    let m := 2X
     have hm_eq : 2 * (euler_totient N1 * n) = m := by rw [m_def, X_def, f_def]
     have hf_pos : 1 ≤ f := by rw [f_def]; exact euler_totient.pos N1 F.N1_pos
     have hm_pos : 1 ≤ m := by rw [m_def, X_def]; nlinarith

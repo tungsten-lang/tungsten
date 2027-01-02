@@ -28,7 +28,7 @@ prop_structure galg.class_action (N e : ℕ) (R : ℕ → ℕ → ℕ) (S : ℕ 
 + galg.class_action.supported (N e : ℕ) (R : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e R v)
     (n m : ℕ) (S : ℕ → Prop) (H : FinSubgroup N e R v S) (σ : ℕ → ℕ → ℕ) (U : ℕ → ℕ → ℕ → ℕ → ℂ)
     (act : galg.class_action N e R S n m σ U) :
-    galg.supported_action N e R v (n*m) S (galg.class_matrix m S σ U)
+    galg.supported_action N e R v (nm) S (galg.class_matrix m S σ U)
   unfold galg.class_matrix
   apply galg.supported_action.of_subgroup N e R v G (n*m) S H (fun s => cmat.block_perm m (σ s) (U s))
   · intro x hx y hy

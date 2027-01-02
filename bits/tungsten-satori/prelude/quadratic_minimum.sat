@@ -6,7 +6,7 @@ import arith
 
 -> qm.argmin (a b l h : ℝ) : ℝ :=
   if 0 < a then
-    if 0 ≤ a*(l+l)+b then l else if a*(h+h)+b ≤ 0 then h else (0-b)/(2*a)
+    if 0 ≤ a*(l+l)+b then l else if a*(h+h)+b ≤ 0 then h else (0-b)/(2a)
   else if 0 ≤ a*(l+h)+b then l else h
 
 + qm.from_left (a b c l x : ℝ) (lo : l ≤ x) (s : 0 ≤ a*(x+l)+b) :
@@ -20,17 +20,17 @@ import arith
   unfold qm.value; nlinarith
 
 + qm.vertex (a b c l h : ℝ) (p : 0 < a) (left : a*(l+l)+b < 0) (right : 0 < a*(h+h)+b) :
-    l ≤ (0-b)/(2*a) ∧ (0-b)/(2*a) ≤ h ∧
-      ∀ x : ℝ, qm.value a b c ((0-b)/(2*a)) ≤ qm.value a b c x
-  have pos : 0 < 2*a := by linarith
+    l ≤ (0-b)/(2a) ∧ (0-b)/(2a) ≤ h ∧
+      ∀ x : ℝ, qm.value a b c ((0-b)/(2a)) ≤ qm.value a b c x
+  have pos : 0 < 2a := by linarith
   refine ⟨(le_div_iff.real _ _ _ pos).mpr (by nlinarith),(div_le_iff.real _ _ _ pos).mpr (by nlinarith),?_⟩
   intro x
-  have e := mul_div_cancel.real (0-b) (2*a) (by linarith)
-  by_cases low : (0-b)/(2*a) ≤ x
-  · have u := mul_nonneg.real a (x-(0-b)/(2*a)) (by linarith) (by linarith)
+  have e := mul_div_cancel.real (0-b) (2a) (by linarith)
+  by_cases low : (0-b)/(2a) ≤ x
+  · have u := mul_nonneg.real a (x-(0-b)/(2a)) (by linarith) (by linarith)
     exact qm.from_left _ _ _ _ _ low (by nlinarith)
-  · have u := mul_nonneg.real a ((0-b)/(2*a)-x) (by linarith) (by linarith)
-    exact qm.from_right a b c ((0-b)/(2*a)) x (by linarith) (by nlinarith)
+  · have u := mul_nonneg.real a ((0-b)/(2a)-x) (by linarith) (by linarith)
+    exact qm.from_right a b c ((0-b)/(2a)) x (by linarith) (by nlinarith)
 
 + qm.minimum (a b c l h : ℝ) (ord : l ≤ h) :
     l ≤ qm.argmin a b l h ∧ qm.argmin a b l h ≤ h ∧

@@ -2,9 +2,9 @@
 import cm.bessel_graph_evaluation
 
 -> bframe.labels (d k a : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (B β : ℝ) (gap : ℕ) : Prop :=
-  1≤B ∧ btwo.is_steep d (2*k+2) s (dsnear.lowest_k_type (d+(2*k+2)) s l) B ∧
-  bframe.separated (d+(2*k+2)) (d+1) s l β gap ∧
-  ∃ L : ℕ, d+(2*k+2)+(d+1)≤L ∧ (L : ℝ)≤β ∧ dsnear.labels (d+(2*k+2)) L l ∧ 2*(a+(d+1))≤L
+  1≤B ∧ btwo.is_steep d (2k+2) s (dsnear.lowest_k_type (d+(2k+2)) s l) B ∧
+  bframe.separated (d+(2k+2)) (d+1) s l β gap ∧
+  ∃ L : ℕ, d+(2k+2)+(d+1)≤L ∧ (L : ℝ)≤β ∧ dsnear.labels (d+(2k+2)) L l ∧ 2*(a+(d+1))≤L
 
 prop_structure bframe.model (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ) (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) :=
   head : Q.m=d+1
@@ -16,10 +16,10 @@ prop_structure bframe.model (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ
 
 + bframe.model.of_basis (d k a : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (N : ℝ) (p : ℂ)
     (U : ℕ → ℕ → ℂ) (B β : ℝ) (gap : ℕ) (h : bframe.labels d k a s l B β gap)
-    (u : bframe.basis k (fun i => dsnear.lowest_k_type (d+(2*k+2)) s l (d+i)) (a : ℤ) N p U)
+    (u : bframe.basis k (fun i => dsnear.lowest_k_type (d+(2k+2)) s l (d+i)) (a : ℤ) N p U)
     (nz : complex.of_real N≠complex.zero) :
-    bframe.model (d+(2*k+2)) d k a N p l
-      (bframe.coefficient (d+(2*k+2)) s l (cmat.block_diag d cmat.id U)) (bframe.pair d k s l a N p U B β gap)
+    bframe.model (d+(2k+2)) d k a N p l
+      (bframe.coefficient (d+(2k+2)) s l (cmat.block_diag d cmat.id U)) (bframe.pair d k s l a N p U B β gap)
   have t := bframe.pair.factors d k s l a N p U B β gap h.2.1 u nz h.1 h.2.2.1
   refine ⟨?_,?_,t,?_,?_,?_⟩
   · rfl
@@ -31,10 +31,10 @@ prop_structure bframe.model (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ
   rw [e]; exact bframe.product.cancel d k N X Y x y
 + bframe.model.exists (d k a : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (N : ℝ) (p : ℂ)
     (B β : ℝ) (gap : ℕ) (h : bframe.labels d k a s l B β gap) (pos : 0<N) (nz : p≠complex.zero) :
-    ∃ U, bframe.basis k (fun i => dsnear.lowest_k_type (d+(2*k+2)) s l (d+i)) (a : ℤ) N p U ∧
-      bframe.model (d+(2*k+2)) d k a N p l
-        (bframe.coefficient (d+(2*k+2)) s l (cmat.block_diag d cmat.id U)) (bframe.pair d k s l a N p U B β gap)
-  obtain ⟨U,u⟩ := btwo.steep.bessel_basis d k s (dsnear.lowest_k_type (d+(2*k+2)) s l) B a N p h.2.1 h.1 pos nz
+    ∃ U, bframe.basis k (fun i => dsnear.lowest_k_type (d+(2k+2)) s l (d+i)) (a : ℤ) N p U ∧
+      bframe.model (d+(2k+2)) d k a N p l
+        (bframe.coefficient (d+(2k+2)) s l (cmat.block_diag d cmat.id U)) (bframe.pair d k s l a N p U B β gap)
+  obtain ⟨U,u⟩ := btwo.steep.bessel_basis d k s (dsnear.lowest_k_type (d+(2k+2)) s l) B a N p h.2.1 h.1 pos nz
   have n : complex.of_real N≠complex.zero
     intro e; have r : complex.re (complex.of_real N)=complex.re complex.zero := by rw [e]
     simp at r; linarith

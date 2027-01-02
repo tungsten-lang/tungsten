@@ -35,7 +35,7 @@ import symmetric_defect_product
 + sdl.scalars (k r : ℕ) (l : 1 < r) (x : ℝ) (A B C D : ℕ → ℕ → ℝ) (u v : ℕ → ℝ)
     (p : sdl.product k r x A B C D u v) (g : ∀ i < r, sfm.twin k (A i) (B i))
     (h : ∀ i < r, sfm.twin k (C i) (D i)) (i j : ℕ) (a : i < r) (b : j < r) :
-    sdl.ratio k A B C i*sdl.ratio k C D A j*(finite_l2.dot k (A i) (C j))^2 = 2*x*fp.unit j i+u i*v j
+    sdl.ratio k A B C i*sdl.ratio k C D A j*(finite_l2.dot k (A i) (C j))² = 2x*fp.unit j i+u i*v j
   obtain ⟨a1,a2⟩ := sdl.skip r l i
   obtain ⟨b1,b2⟩ := sdl.skip r l j
   have t := (sdl.off k r x A B C D u v p i _ a a1 a2).1

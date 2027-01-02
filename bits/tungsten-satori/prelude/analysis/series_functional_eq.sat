@@ -1172,7 +1172,7 @@ import algebra.zeros_cost_and_twisting
   have hp2 : 2 ≤ p := hp.1
   have hq : 2 ≤ p ^ e
     have h1 := pow_le_pow_right.nat p 1 e (by omega) (by omega)
-    have e1 : p ^ 1 = p := by ring
+    have e1 : p¹ = p := by ring
     rw [e1] at h1
     omega
   have hd := cv_dvd.eq_sum_pow l v hv p hp pw w hw hpw e S sernau.fps_X hS (cv_int.X l v hv) h n

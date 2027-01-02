@@ -15,7 +15,7 @@ structure ParabolicBundle α δ :=
   (∑ i<m, X.contact (r i) (Y i) g)-X.deg g
 
 -> hn.gradient (B : ResidueCone δ) (X : ParabolicBundle α δ) (F : δ → ℝ) (g : δ) : Prop :=
-  X.finite g ∧ (B.len g)^2≤F g ∧ ∀ w, X.finite w → F w≤B.inner g w
+  X.finite g ∧ (B.len g)²≤F g ∧ ∀ w, X.finite w → F w≤B.inner g w
 
 -> hn.bundle (D : GaussianDigits α) (B : ResidueCone δ) (X : ParabolicBundle α δ) : Prop :=
   nf.space B ∧ (∀ w, 0≤B.len w) ∧ (∀ w, X.finite w → 0≤X.deg w) ∧

@@ -13,7 +13,7 @@
     max x a + max x b + max x c + max x d + max x e + max x f = a+b+c+d+e+f
   omega
 + differences (a b c d e f x : ℕ) (h : x≤a ∧ x≤b ∧ x≤c ∧ x≤d ∧ x≤e ∧ x≤f) :
-    (a-x) + (b-x) + (c-x) + (d-x) + (e-x) + (f-x) + 6*x = a+b+c+d+e+f
+    (a-x) + (b-x) + (c-x) + (d-x) + (e-x) + (f-x) + 6x = a+b+c+d+e+f
   omega
 
 -- The arithmetic solver sees f a and f b as atoms. Branch conversion

@@ -10,7 +10,7 @@ import matching_saturation
 
 + sfm.equal_sign (x : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 3 ≤ k)
     (U V A B C D : ℕ → ℕ → ℝ) (t : sfm.simple x x k r U V A B C D) :
-    k*(k+1) ≤ 2*r
+    k*(k+1) ≤ 2r
   have u := sfm.all_signs x x p k r a U V A B C D t
   obtain ⟨m,i,j,h,s⟩ := sfm.list k
   by_contra bad
@@ -21,7 +21,7 @@ import matching_saturation
 
 + sfm.unequal_sign (x y : ℝ) (p : x ≠ 0) (q : x ≠ y) (k r : ℕ) (a : 3 ≤ k)
     (U V A B C D : ℕ → ℕ → ℝ) (t : sfm.simple x y k r U V A B C D) :
-    k*(k+1)+2*k ≤ 2*r+6
+    k*(k+1)+2k ≤ 2r+6
   by_cases f : y = -x
   · rw [f] at t
     have v := sfm.alternating x p k r a U V A B C D t
@@ -33,13 +33,13 @@ import matching_saturation
 
 + sfm.simple_rank (x y : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 3 ≤ k)
     (U V A B C D : ℕ → ℕ → ℝ) (t : sfm.simple x y k r U V A B C D) :
-    k*(k+1) ≤ 2*r
+    k*(k+1) ≤ 2r
   by_cases d : x = y
   · rw [←d] at t; exact sfm.equal_sign x p k r a U V A B C D t
   · have l := sfm.unequal_sign x y p d k r a U V A B C D t; omega
 
 + sfm.minimal_sign (x y : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 4 ≤ k)
     (U V A B C D : ℕ → ℕ → ℝ) (t : sfm.simple x y k r U V A B C D)
-    (z : 2*r ≤ k*(k+1)) : x = y
+    (z : 2r ≤ k*(k+1)) : x = y
   by_contra bad
   have l := sfm.unequal_sign x y p bad k r (by omega) U V A B C D t; omega

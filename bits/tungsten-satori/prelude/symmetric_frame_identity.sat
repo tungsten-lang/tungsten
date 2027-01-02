@@ -6,7 +6,7 @@ import symmetric_frame
 
 + sqf.ordered (k n : ℕ) (a b : ℕ → ℕ) (h : symc.basis k n a b)
     (A B : ℕ → ℕ → ℝ) (d e c x : ℝ) (p : sqf.frame k n A B d e)
-    (u : c*e = d+(n:ℝ)*e) (v : c*d ≠ 0) (q : c*d = 2*x)
+    (u : ce = d+(n:ℝ)*e) (v : c*d ≠ 0) (q : c*d = 2x)
     (i j l m : ℕ) (hi : i < k) (hj : j < k) (hl : l < k) (hm : m < k)
     (g : i ≤ j) (f : l ≤ m) :
     sqf.value n A B c i j l m = sfm.kernel x x i j l m
@@ -64,9 +64,9 @@ import symmetric_frame
       rw [if_neg h,if_neg z]
   rw [a,b]; ring
 
-+ sqf.identity (k n : ℕ) (y : 2*n = k*(k+1))
++ sqf.identity (k n : ℕ) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (d e c x : ℝ) (p : sqf.frame k n A B d e)
-    (u : c*e = d+(n:ℝ)*e) (v : c*d ≠ 0) (q : c*d = 2*x)
+    (u : ce = d+(n:ℝ)*e) (v : c*d ≠ 0) (q : c*d = 2x)
     (i j l m : ℕ) (hi : i < k) (hj : j < k) (hl : l < k) (hm : m < k) :
     sqf.value n A B c i j l m = sfm.kernel x x i j l m
   obtain ⟨s,a,b,z,t⟩ := symc.exists k

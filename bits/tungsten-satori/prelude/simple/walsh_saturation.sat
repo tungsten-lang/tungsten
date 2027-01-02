@@ -2,7 +2,7 @@
 import simple.dyadic_counts
 import finite.dyadic_separation
 
-+ swt.separate (x : ℝ) (p : fpar.fraction x) (g : x^2 ≠ 1) :
++ swt.separate (x : ℝ) (p : fpar.fraction x) (g : x² ≠ 1) :
     ∃ m : ℕ, ∀ l : ℕ, m ≤ l → ¬fwt.near l x
   have a : fpar.fraction 1 := ⟨1,1,by decide,by decide⟩
   have b : x-1 ≠ 0 := by intro u; apply g; have h : x = 1 := by linarith; rw [h]; decide
@@ -11,7 +11,7 @@ import finite.dyadic_separation
   obtain ⟨t,v⟩ := fwt.eventual (x+1) (fpar.fractions.2.1 _ _ p a) c
   exact ⟨s+t,by intro l hl; exact fwt.not_near l x (u l (by omega)) (v l (by omega))⟩
 
-+ swt.uniform (x : ℕ → ℝ) : ∀ r, (∀ i < r, fpar.fraction (x i) ∧ (x i)^2 ≠ 1) →
++ swt.uniform (x : ℕ → ℝ) : ∀ r, (∀ i < r, fpar.fraction (x i) ∧ (x i)² ≠ 1) →
     ∃ m : ℕ, ∀ l : ℕ, m ≤ l → ∀ i < r, ¬fwt.near l (x i)
   intro r; induction r with h r ih h
   · exact ⟨0,by intro l hl i hi; omega⟩
@@ -24,10 +24,10 @@ import finite.dyadic_separation
     · have e : i = r := by omega
       rw [e]; exact v l (by omega)
 
-+ spn.separate (k r : ℕ) (p : 3 < k) (y : 2*r = k*(k+1))
++ spn.separate (k r : ℕ) (p : 3 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B) :
     ∃ l, swt.hits k r l A B = 0
-  have a : ∀ i < r, fpar.fraction (swt.diag k A B i) ∧ (swt.diag k A B i)^2 ≠ 1
+  have a : ∀ i < r, fpar.fraction (swt.diag k A B i) ∧ (swt.diag k A B i)² ≠ 1
     intro i hi
     exact ⟨spn.fraction k r p y A B h i hi,by intro q; exact (h i hi i hi).mp q (by rfl)⟩
   obtain ⟨l,u⟩ := swt.uniform (swt.diag k A B) r a
@@ -35,7 +35,7 @@ import finite.dyadic_separation
   apply sum_below.eq_zero.nat; intro i hi
   unfold sel.hit; rw [if_neg (u l (by omega) i hi)]
 
-+ spn.saturation (k r n : ℕ) (p : 3 < k) (y : 2*r = k*(k+1))
++ spn.saturation (k r n : ℕ) (p : 3 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
     (a : sel.count r (sws.bad k A B) = n) :
     r ≤ n+k+2^(k-(n+1))

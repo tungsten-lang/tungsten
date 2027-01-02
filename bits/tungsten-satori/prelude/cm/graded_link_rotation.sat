@@ -26,7 +26,7 @@ import cm.graded_link_domain
   unfold cuwa.middle_pair; rw [cdot.congr_left b _ x _ a,cdot.congr_right b _ _ p d]
   unfold cuwa.turn; simp only [if_neg (by omega)]
 
-+ cuwa.rotate.pair (E : ℂ → Prop) (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
++ cuwa.rotate.pair (E : ℂ → Prop) (n b k : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (c : ℂ)
     (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg c) (cmat.id (b+k) j))
     (u : cmat.is_unitary n H A) (x y p q : ℕ → ℂ)
@@ -40,7 +40,7 @@ import cm.graded_link_domain
     unfold cuwa.middle_pair; ring
   rw [e,h]; unfold cuwa.middle_pair; ring
 
-+ cuwa.link.negative (E : ℂ → Prop) (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
++ cuwa.link.negative (E : ℂ → Prop) (n b k : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (N : ℝ) (pos : 0<N)
     (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
     (u : cmat.is_unitary n H A) (p q : ℕ → ℂ) (h : cuwa.link E n b k A p q)

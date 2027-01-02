@@ -14,7 +14,7 @@ import rh.gaussian_residue_average
   ms.stack P (gr.fresh V.size V) r s d
 
 -> ms.projection (K : ResidueCone β) (A : α → β) (p g : ℕ) (P : PeriodPair α) (Z : β → β) : Prop :=
-  (∀ x, ∀ t : ℝ, 0≤t → (K.dist x (Z x))^2≤(K.dist x (K.scale t (Z x)))^2) ∧
+  (∀ x, ∀ t : ℝ, 0≤t → (K.dist x (Z x))²≤(K.dist x (K.scale t (Z x)))²) ∧
   ∀ V r s, gi.uniform V (p^(r+s)) g →
     gr.joint (p^(r+s)) g (gr.copy V V.size) (gr.fresh V.size V) →
     ∀ d, pw.good d →

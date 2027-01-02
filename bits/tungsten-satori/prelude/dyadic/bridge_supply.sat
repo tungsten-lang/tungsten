@@ -25,7 +25,7 @@ import dyadic.book_frontier
 + db.bridge_supply (r : ℕ) :
     db.oldBelow 3 (db.diagonal_wire (r+r+r) (r+r+r)) (dbr.network (r+r+6))
   have e : 64*(2^r*2^r) ≤ (2:ℕ)^(r+r+6)
-    rw [pow_add.nat,pow_add.nat]; have y : (2:ℕ)^6 = 64 := by decide
+    rw [pow_add.nat,pow_add.nat]; have y : (2:ℕ)⁶ = 64 := by decide
     rw [y,mul_comm.nat 64]; omega
   have t := dbr.order (2^r) (2^(r+r+6)) e
   have a := dpath.target_form 3 (r+r+r) (fun _ => True) _ (dj.rep_two 3)

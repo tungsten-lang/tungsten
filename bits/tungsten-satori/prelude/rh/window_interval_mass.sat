@@ -15,7 +15,7 @@ import rh.integrable_interval_windows
 -> ladder.start (n i : ℕ) (s : ℝ) : ℝ := 2*(n:ℝ)*s/((n:ℝ)+(i:ℝ)+1)
 
 + ladder.start.range (n i : ℕ) (s : ℝ) (p : 0<s) :
-    0≤ladder.start n i s ∧ ladder.start n i s≤2*s
+    0≤ladder.start n i s ∧ ladder.start n i s≤2s
   have a := cast_nonneg.real n
   have b := cast_nonneg.real i
   have d : 0<(n:ℝ)+(i:ℝ)+1 := by linarith
@@ -26,7 +26,7 @@ import rh.integrable_interval_windows
 + ladder.windows.expansion (q s t : ℝ) (n : ℕ) (p : 0<s) :
     mellin.windows q n (t/s)=(∑ i<n, ladder.interval (ladder.start n i s) (q*ladder.start n i s) t)
   unfold mellin.windows
-  have size : 2*n=n+n := by omega
+  have size : 2n=n+n := by omega
   rw [size,sum_below.split.real]
   have zero : (∑ i<n, if (n:ℝ)<(i:ℝ)+1 ∧ 2*(n:ℝ)<((i:ℝ)+1)*(t/s) ∧ ((i:ℝ)+1)*(t/s)≤q*(2*(n:ℝ)) then (1:ℝ) else 0)=0
     apply sum_below.eq_zero.real;intro i hi
@@ -44,7 +44,7 @@ import rh.integrable_interval_windows
     rw [←mul_div_assoc.real,←mul_div_assoc.real,div_le_iff.real _ _ _ p,le_div_iff.real _ _ _ d];constructor <;> intro h <;> linarith
   rw [l,r];simp [e]
 
-+ ladder.stack.mass (q s B : ℝ) (n : ℕ) (p : 0<s) (hq : 2≤q) (wide : 2*q*s≤B) :
++ ladder.stack.mass (q s B : ℝ) (n : ℕ) (p : 0<s) (hq : 2≤q) (wide : 2q*s≤B) :
     darboux.has_integral (fun t => mellin.windows q n (t/s)) 0 B
       ((q-1)*2*(n:ℝ)*s*(∑ i<n, 1/((n:ℝ)+(i:ℝ)+1)))
   have aux : ∀ k : ℕ, darboux.has_integral

@@ -21,14 +21,14 @@ import graph47.shorter_code
 
 + g47.fields894 (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (P Q : ℕ → ℕ)
     (h : g47.sample894 d R S Y P Q) :
-    d < 2^6 ∧ (∀ i < d, R i < 2^10 ∧ S i < 2^8) ∧ (∀ i < 9, P i < 2^9 ∧ Q i < 2^9) ∧
+    d < 2⁶ ∧ (∀ i < d, R i < 2¹⁰ ∧ S i < 2⁸) ∧ (∀ i < 9, P i < 2⁹ ∧ Q i < 2⁹) ∧
     6+(d:ℝ)*(10+8)+18*9+fcx.size 894 165 d R S ≤ 45620
   obtain ⟨a,b,t⟩ := g47.budget894 d R S Y P Q h
   have v : (d:ℝ) ≤ 44
     rw [←cast_le.real] at a
     have e : ((44:ℕ):ℝ) = 44 := by decide
     rw [e] at a; exact a
-  have z : 44 < 2^6 ∧ 894 < 2^10 ∧ 165 < 2^8 ∧ 330 < 2^9 := by decide
+  have z : 44 < 2⁶ ∧ 894 < 2¹⁰ ∧ 165 < 2⁸ ∧ 330 < 2⁹ := by decide
   refine ⟨by omega,?_,?_,by linarith⟩
   · intro i hi; obtain ⟨x,y,_⟩ := h.1.2.1 i hi; exact ⟨by omega,by omega⟩
   intro i hi; obtain ⟨x,y⟩ := t i hi; exact ⟨by omega,by omega⟩

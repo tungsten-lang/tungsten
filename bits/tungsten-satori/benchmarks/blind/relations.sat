@@ -1,15 +1,15 @@
-+ rel.mixed : ∃ x y : ℚ, 2*x^2+3*y^2+4*x^4+9*y^4 = 24306 ∧ 4*x^2+6*y^2+4*x^4+9*y^4 = 24503
-+ rel.three : ∃ x y z : ℚ, x^2+y^2+z^2 = 83 ∧ x^4+y^4+z^4 = 3107 ∧ x^6+y^6+z^6 = 134003
-+ rel.product : ∃ u v : ℚ, u^2+v^2 = 137 ∧ u^2*v^2 = 1936
-+ rel.cubic : ∃ t : ℚ, 3*t^3-7*t^2+3*t-7 = 0
++ rel.mixed : ∃ x y : ℚ, 2x²+3y²+4x⁴+9y⁴ = 24306 ∧ 4x²+6y²+4x⁴+9y⁴ = 24503
++ rel.three : ∃ x y z : ℚ, x²+y²+z² = 83 ∧ x⁴+y⁴+z⁴ = 3107 ∧ x⁶+y⁶+z⁶ = 134003
++ rel.product : ∃ u v : ℚ, u²+v² = 137 ∧ u²*v² = 1936
++ rel.cubic : ∃ t : ℚ, 3t^3-7t²+3t-7 = 0
 + rel.gram : ∃ a b c : ℚ, a*b+a*c = 3 ∧ a*c+b*c = -5 ∧ a*b+b*c = -32
 + rel.bipartite : ∃ a b c d : ℚ, a*c = 35 ∧ b*c = 77 ∧ b*d = 143 ∧ a+b = 16
-+ rel.rational : ∃ a b c : ℚ, 6*a*b = -35 ∧ 55 = 8*a*c ∧ 12*b*c = -77
-+ rel.pencil : ∃ t a b : ℚ, 34*a+42*b = t*(2*a+b) ∧ 23*a+30*b = t*(a+b) ∧ a^2+b^2 = 1
-+ rel.basis : ∃ a b t u : ℚ, a^2+b^2 = 1 ∧ 11*a+12*b = t*a ∧ 12*a+18*b = t*b ∧ 12*a-11*b = -u*b ∧ 18*a-12*b = u*a
-+ rel.space : ∃ a b c t : ℚ, a^2+b^2+c^2 = 1 ∧ 11*a+6*b-6*c = t*a ∧ 6*a+8*b = t*b ∧ 14*c-6*a = t*c
-+ rel.factor : ∃ x y r s : ℚ, x^2+y^2 = 1 ∧ r*x^2+s*y^2 = 11 ∧ (r-s)*x*y = 12 ∧ r*y^2+s*x^2 = 18
-+ rel.scaled : ∃ s x r y : ℚ, x^2+y^2 = 25 ∧ r*x^2+s*y^2+r*y^2+s*x^2 = 275 ∧ r*x*y-s*x*y = -60 ∧ r*x^2+s*y^2-r*y^2-s*x^2 = 35
-+ rel.degenerate : ∃ x y r s : ℚ, x^2+y^2 = 1 ∧ r*x^2+s*y^2 = 7 ∧ (r-s)*x*y = 0 ∧ r*y^2+s*x^2 = 7
++ rel.rational : ∃ a b c : ℚ, 6a*b = -35 ∧ 55 = 8a*c ∧ 12b*c = -77
++ rel.pencil : ∃ t a b : ℚ, 34a+42b = t*(2a+b) ∧ 23a+30b = t*(a+b) ∧ a²+b² = 1
++ rel.basis : ∃ a b t u : ℚ, a²+b² = 1 ∧ 11a+12b = t*a ∧ 12a+18b = t*b ∧ 12a-11b = -u*b ∧ 18a-12b = u*a
++ rel.space : ∃ a b c t : ℚ, a²+b²+c² = 1 ∧ 11a+6b-6c = t*a ∧ 6a+8b = t*b ∧ 14c-6a = t*c
++ rel.factor : ∃ x y r s : ℚ, x²+y² = 1 ∧ r*x²+s*y² = 11 ∧ (r-s)*x*y = 12 ∧ r*y²+s*x² = 18
++ rel.scaled : ∃ s x r y : ℚ, x²+y² = 25 ∧ r*x²+s*y²+r*y²+s*x² = 275 ∧ r*x*y-s*x*y = -60 ∧ r*x²+s*y^2-r*y^2-s*x² = 35
++ rel.degenerate : ∃ x y r s : ℚ, x²+y² = 1 ∧ r*x²+s*y² = 7 ∧ (r-s)*x*y = 0 ∧ r*y²+s*x² = 7
 + rel.sparse : ∃ x y z : ℚ, x*y = 0 ∧ x*z = 23 ∧ y*z = 0
-+ rel.symmetry : ∃ f g : ℚ → ℚ, f 1 = 2 ∧ g 1 = 6 ∧ (∀ x : ℚ, (f x)^2-(x^2-1)*(g x)^2 = 4)
++ rel.symmetry : ∃ f g : ℚ → ℚ, f 1 = 2 ∧ g 1 = 6 ∧ (∀ x : ℚ, (f x)^2-(x^2-1)*(g x)² = 4)

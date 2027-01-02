@@ -3,10 +3,10 @@
 import finite.frame_defect
 
 + fqm.residual (k n : ℕ) (y : 2*(n+1) = k*(k+1)) (a : ℝ) (A : ℕ → ℕ → ℝ)
-    (p : 0 < a) (z : a^2 = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    (p : 0 < a) (z : a² = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
     ∃ v, finite_l2.dot k v v = a ∧
       (∀ i < k, ∀ j < k, v i*v j = fqm.scale k a*fp.unit i j-sqf.form n A i j) ∧
-      ∀ t < n, (finite_l2.dot k (A t) v)^2 = 1
+      ∀ t < n, (finite_l2.dot k (A t) v)² = 1
   let c := fqm.scale k a
   let M := smq.fill n (fqm.dyads A) c
   have d : smq.data k (n+1) M ((k:ℝ)+1) c
@@ -29,7 +29,7 @@ import finite.frame_defect
   rw [b t ht,smq.replace k _ (M n) (smq.dyad v) w,smq.dyad_inner,fp.unit,if_neg (by omega)] at f; linarith
 
 + fqm.complete (k n : ℕ) (y : 2*(n+1) = k*(k+1)) (a : ℝ) (A : ℕ → ℕ → ℝ)
-    (p : 0 < a) (z : a^2 = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    (p : 0 < a) (z : a² = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
     ∃ v, fqm.data k (n+1) a (fbi.more n A v)
   obtain ⟨v,r,_,w⟩ := fqm.residual k n y a A p z h
   refine ⟨v,y,p,z,?_,?_⟩

@@ -27,8 +27,8 @@ import analysis.classical_landau_osc
   · linarith
   linarith
 
-+ zx.precision (z t e : ℝ) (p : 0<t) (h : 1≤t*e) :
-    zx.integer (t*(zx.round (t*z)/t)) ∧ (z-zx.round (t*z)/t)^2≤e^2
++ zx.precision (z t e : ℝ) (p : 0<t) (h : 1≤te) :
+    zx.integer (t*(zx.round (t*z)/t)) ∧ (z-zx.round (t*z)/t)²≤e²
   obtain ⟨b,l,u⟩ := zx.truncate (t*z)
   have eq : t*(zx.round (t*z)/t)=zx.round (t*z) := by field_simp <;> linarith
   rw [eq]

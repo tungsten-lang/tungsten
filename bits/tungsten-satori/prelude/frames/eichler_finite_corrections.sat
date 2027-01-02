@@ -16,7 +16,7 @@ import frames.eichler_visible_block
   have w := le_trans.real _ _ _ (single_le_sum.real _ f z (nn a ha) hz) (single_le_sum.real _ M a h ha)
   rw [hF] at w ⊢; exact w
 
-+ hua.eichler.finite (d N n b k p M : ℕ) (ok : ctp.field_ok d N) (len : n=b+(2*k+1))
++ hua.eichler.finite (d N n b k p M : ℕ) (ok : ctp.field_ok d N) (len : n=b+(2k+1))
     (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ)
     (left : fher.rep (cm_field d N) n n J) (right : fher.rep (cm_field d N) n n T)
     (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)

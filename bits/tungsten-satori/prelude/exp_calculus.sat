@@ -16,20 +16,20 @@ import weak_derivative
   exact scaled
 
 @[auto] + darboux.x_exp (a b q : ℝ) (ab : a ≤ b) (hq : q ≠ 0) :
-    darboux.has_integral (fun x => x*exp (q*x)) a b ((b/q-1/q^2)*exp (q*b)-(a/q-1/q^2)*exp (q*a))
-  apply darboux.fundamental (fun x => (x/q-1/q^2)*exp (q*x)) (fun x => x*exp (q*x)) a b ab (by intro t atle tb; auto)
+    darboux.has_integral (fun x => x*exp (q*x)) a b ((b/q-1/q²)*exp (q*b)-(a/q-1/q²)*exp (q*a))
+  apply darboux.fundamental (fun x => (x/q-1/q²)*exp (q*x)) (fun x => x*exp (q*x)) a b ab (by intro t atle tb; auto)
   intro t atle tb
   have lin : has_deriv_within (fun x => q*x) (fun z => a ≤ z ∧ z ≤ b) t q := by simpa using has_deriv_within.affine q 0 (fun z => a ≤ z ∧ z ≤ b) t
   have ex := has_deriv_within.exp_comp (fun x => q*x) (fun z => a ≤ z ∧ z ≤ b) t q lin
-  have coeff : (fun (x : ℝ) => x/q-1/q^2) = (fun x => (1/q)*x+(-1/q^2)) := by funext x; rw [div_def.real x q,div_def.real (-1) (q^2),div_def.real 1 (q^2)]; ring
-  have affine : has_deriv_within (fun x => x/q-1/q^2) (fun z => a ≤ z ∧ z ≤ b) t (1/q)
+  have coeff : (fun (x : ℝ) => x/q-1/q²) = (fun x => (1/q)*x+(-1/q²)) := by funext x; rw [div_def.real x q,div_def.real (-1) (q²),div_def.real 1 (q²)]; ring
+  have affine : has_deriv_within (fun x => x/q-1/q²) (fun z => a ≤ z ∧ z ≤ b) t (1/q)
     rw [coeff]
-    exact has_deriv_within.affine (1/q) (-1/q^2) (fun z => a ≤ z ∧ z ≤ b) t
-  have prod := has_deriv_within.mul (fun x => x/q-1/q^2) (fun x => exp (q*x)) (fun z => a ≤ z ∧ z ≤ b) t (1/q) (exp (q*t)*q) affine ex
-  have qsq : q^2 ≠ 0 := by nlinarith
-  have reciprocal : (1/q^2)*q = 1/q
-    exact (eq_div_iff.real ((1/q^2)*q) 1 q hq).mpr (by linear_combination mul_div_cancel.real 1 (q^2) qsq)
-  have cancel : (1/q)*exp (q*t)+(t/q-1/q^2)*(exp (q*t)*q) = t*exp (q*t)
+    exact has_deriv_within.affine (1/q) (-1/q²) (fun z => a ≤ z ∧ z ≤ b) t
+  have prod := has_deriv_within.mul (fun x => x/q-1/q²) (fun x => exp (q*x)) (fun z => a ≤ z ∧ z ≤ b) t (1/q) (exp (q*t)*q) affine ex
+  have qsq : q² ≠ 0 := by nlinarith
+  have reciprocal : (1/q²)*q = 1/q
+    exact (eq_div_iff.real ((1/q²)*q) 1 q hq).mpr (by linear_combination mul_div_cancel.real 1 (q²) qsq)
+  have cancel : (1/q)*exp (q*t)+(t/q-1/q²)*(exp (q*t)*q) = t*exp (q*t)
     linear_combination (exp (q*t))*(mul_div_cancel.real t q hq) - (exp (q*t))*reciprocal
   rw [cancel] at prod
   exact prod

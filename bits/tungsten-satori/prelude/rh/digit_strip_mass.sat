@@ -24,7 +24,7 @@ import rh.logarithmic_strip_integral
   stair.read (N x) (fun j => stair.weight c w j x)
 
 + stair.read.strip (c a b : ℝ) (w : ℕ → ℝ → ℝ) (N h : ℝ → ℕ)
-    (pc : 0<c) (l : a≤c) (r : 10*c≤b) (hw : ∀ j, steps.finite (w j)) (hh : steps.finite h)
+    (pc : 0<c) (l : a≤c) (r : 10c≤b) (hw : ∀ j, steps.finite (w j)) (hh : steps.finite h)
     (e : ∀ x, N x=h (x/c)) :
     darboux.has_integral (fun x => stair.partial c w N x/x) a b
       (darboux.integral 1 10 (fun u => stair.read (h u) (fun j => w j u)))
@@ -36,8 +36,8 @@ import rh.logarithmic_strip_integral
   exact steps.finite.local _ (stair.read.finite w hw h hh)
 
 + stair.weight.mass (c : ℝ) (K : ℕ) (w : ℕ → ℝ → ℝ) (pc : 0<c) (h : stair.allowed K w) :
-    darboux.integral c (10*c) (fun x => stair.partial c w (fun _ => K) x/x)=stair.cost K w
-  have hi := stair.read.strip c c (10*c) w (fun _ => K) (fun _ => K) pc (by linarith) (by linarith)
+    darboux.integral c (10c) (fun x => stair.partial c w (fun _ => K) x/x)=stair.cost K w
+  have hi := stair.read.strip c c (10c) w (fun _ => K) (fun _ => K) pc (by linarith) (by linarith)
     h.1 (steps.finite.const K) (by intro x;rfl)
   have a := darboux.integral_agrees;unfold darboux.agrees at a
   exact a _ _ _ _ hi
@@ -50,7 +50,7 @@ import rh.logarithmic_strip_integral
   rw [e]
 
 + stair.weight.contact (a b s c : ℝ) (n K : ℕ) (w : ℕ → ℝ → ℝ)
-    (ps : 0<s) (pc : 0<c) (l : a≤c) (r : 10*c≤b) (h : stair.allowed K w) :
+    (ps : 0<s) (pc : 0<c) (l : a≤c) (r : 10c≤b) (h : stair.allowed K w) :
     darboux.integral a b (fun x => stair.partial c w (stair.level n s) x/x)=stair.contact n (s/c) w
   have hi := stair.read.strip c a b w (stair.level n s) (stair.level n (s/c)) pc l r
     h.1 (stair.level.finite n (s/c)) (stair.level.shift s c n ps pc)

@@ -74,7 +74,7 @@ import finite.sum_linear
   rw [complex.mul_re,complex.of_real_re,complex.of_real_im,quartic.col]; ring
 
 + quartic.powers (u : ℕ → ℝ) (eq : quartic.diff u u u u = 0) :
-    108*(∑ i < 48, u i^4) = 5*(∑ i < 48, u i^2)^2
+    108*(∑ i < 48, u i^4) = 5*(∑ i < 48, u i^2)²
   unfold quartic.diff quartic.dot quartic.raw at eq
   have a : ∀ i < 48, u i^2 = u i*u i := by intro i hi; ring
   have b : ∀ i < 48, u i^4 = u i*u i*u i*u i := by intro i hi; ring
@@ -83,7 +83,7 @@ import finite.sum_linear
 
 + quartic.trace (e : ℕ → ((ℕ → ℂ) → ℂ)) (h : ℕ → ℂ) :
     108*(∑ i < 48, complex.re (stock.form 4 e (exceptional.F4.roots i) h)^4) =
-      5*(∑ i < 48, complex.re (stock.form 4 e (exceptional.F4.roots i) h)^2)^2
+      5*(∑ i < 48, complex.re (stock.form 4 e (exceptional.F4.roots i) h)^2)²
   have eq := quartic.diagonal (fun j => complex.re (e j h))
   rw [← quartic.stock e h] at eq
   exact quartic.powers _ eq

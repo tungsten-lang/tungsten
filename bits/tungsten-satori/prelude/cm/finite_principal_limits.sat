@@ -14,7 +14,7 @@ import cm.cm_lattice_index_count
     ∃ K : ℕ, ∀ n : ℕ, K<n → ∀ p≤B, ∀ w, cpadic_place p w → T w → w (complex.sub (X n w) (Y n w))≤ε
   have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
   have norm := cm_field.norm_data d N field.prime field.d4 field.N1_pos field.not_dvd
-  obtain ⟨M,l,w,places,cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) norm B
+  obtain ⟨M,l,w,places,cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) norm B
   have each : ∀ i<M, ∃ K : ℕ, ∀ n : ℕ, K<n → T (w i) → w i (complex.sub (X n (w i)) (Y n (w i)))≤ε
     intro i hi; by_cases hit : T (w i)
     · obtain ⟨K,g⟩ := h (w i) ⟨l i,places i hi⟩ hit ε pos

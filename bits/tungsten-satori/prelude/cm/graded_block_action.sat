@@ -38,7 +38,7 @@ import algebra.spectral_det
   rw [cuwa.response.apply m τ χ A cmat.id eq x i hi,id,cmat.apply_id_m50 m x i hi]
 
 + cuwa.response.product (E : ℂ → Prop) (b s k m : ℕ) (H : ℕ → ℕ → ℂ)
-    (sum : fher.summand b s H) (opp : cuwa.opposite (b+s) (2*k) (cuwa.string_grade b k) H)
+    (sum : fher.summand b s H) (opp : cuwa.opposite (b+s) (2k) (cuwa.string_grade b k) H)
     (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (rep : cmat.unitary_map_on E b m τ)
     (χ : (ℕ → ℕ → ℂ) → ℂ) (A B : ℕ → ℕ → ℂ)
     (a : cuwa.string_block (b+s) b k A) (r : cuwa.string_block (b+s) b k B)
@@ -60,7 +60,7 @@ import algebra.spectral_det
   unfold cmat.scalar_multiple cmat.adj; rw [t j hj i hi,phase]; ring
 
 + cuwa.response.unitary (E : ℂ → Prop) (b s k m : ℕ) (H : ℕ → ℕ → ℂ)
-    (sum : fher.summand b s H) (opp : cuwa.opposite (b+s) (2*k) (cuwa.string_grade b k) H)
+    (sum : fher.summand b s H) (opp : cuwa.opposite (b+s) (2k) (cuwa.string_grade b k) H)
     (τ : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (rep : cmat.unitary_map_on E b m τ)
     (χ : (ℕ → ℕ → ℂ) → ℂ) (A : ℕ → ℕ → ℂ)
     (a : cuwa.string_block (b+s) b k A) (x : fgl.isometry E (b+s) H A) (phase : complex.abs (χ A)=1) :

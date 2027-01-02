@@ -45,13 +45,13 @@ import counted_paths
     (a : relation.steps R n x y) (b : R y z) : ∃ m, relation.steps R m x z := by auto
 
 + symbolic_round_trip (R : α → α → Prop) (x y : α) (k : ℕ)
-    (a : R x y) (b : R y x) : relation.steps R (2*k) x x := by auto
+    (a : R x y) (b : R y x) : relation.steps R (2k) x x := by auto
 
 + through_loop (R : α → α → Prop) (x y z : α) (k : ℕ)
     (a : R x y) (b : R y y) (c : R y z) : relation.steps R (k+2) x z := by auto
 
 + cycle_then_exit (R : α → α → Prop) (x y : α) (k : ℕ)
-    (a : R x y) (b : R y x) : relation.steps R (2*k+1) x y := by auto
+    (a : R x y) (b : R y x) : relation.steps R (2k+1) x y := by auto
 
 + length_parameter (R : α → α → Prop) (x y z : α) (m n k : ℕ)
     (a : relation.steps R m x y) (b : relation.steps R n y z) (e : k=m+n) :
@@ -83,6 +83,6 @@ import counted_paths
       relation.steps R k v w ∧ relation.steps R l w y := by auto
 + interior_cycle (R : α → α → Prop) (x y z w : α) (k : ℕ)
     (a : R x y) (b : R y z) (c : R z y) (d : R y w) :
-    relation.steps R (2*k+2) x w := by auto
+    relation.steps R (2k+2) x w := by auto
 + very_long_exit (R : α → α → Prop) (x y z : α)
     (a : R x y) (b : R y x) (c : R x z) : relation.steps R 1000001 x z := by auto

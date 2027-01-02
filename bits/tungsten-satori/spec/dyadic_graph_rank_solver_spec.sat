@@ -3,7 +3,7 @@ import dyadic.graph_rank_solver
 
 -> trank.goal (m t i j : ℕ) : ℕ := if j < 3 then m else if i = 3 then t else 0
 -> trank.input (m i j : ℕ) : ℕ := if i < 3 ∧ 3 ≤ j then (if j = 4 then 2*m else m) else 0
--> trank.sites (i : ℕ) : ℕ := 9-2*i
+-> trank.sites (i : ℕ) : ℕ := 9-2i
 
 + trank.zero : fr.check 0 0 0 0 0 0 0 0 0 0
   decide
@@ -14,7 +14,7 @@ import dyadic.graph_rank_solver
 + trank.miss : ¬fr.check 1 8 7 6 5 5 4 2 8 9
   decide
 
-+ trank.powers : 7^64 ≤ 2^180 ∧ ¬7^64 ≤ 2^179
++ trank.powers : 7⁶⁴ ≤ 2¹⁸⁰ ∧ ¬7^64 ≤ 2¹⁷⁹
   decide
 
 + trank.before : db.graph5_decide (trank.goal 7 11) (trank.input 7) = dnet_unknown

@@ -33,12 +33,12 @@ import dyadic.linear_maps
   rw [dli.peel m n X a (fun i j => ∑ k < m, ∑ l < m, f i j k l) e]
   apply sum_below.congr; intro i hi; exact dli.peel m n Y b _ (q i (i+X))
 
-+ dli.pivot (K m : ℕ) (big : 32*K ≤ m) (P : ℕ → ℝ) (x : ℕ → ℕ) (h : dli.box K x)
++ dli.pivot (K m : ℕ) (big : 32K ≤ m) (P : ℕ → ℝ) (x : ℕ → ℕ) (h : dli.box K x)
     (a b c d : ℕ) :
     (∑ e < m, ∑ f < m, dli.term K P x a b c d e f) =
       dli.term K P x a b c d (dli.slot K (x 4) a c) (dli.slot K (x 4) a c+dli.X K (x 2))
   have j := (dli.range K 2 _ (h 2 (by decide))).1
-  have y : dli.slot K (x 4) a c ≤ 26*K := by unfold dli.slot; omega
+  have y : dli.slot K (x 4) a c ≤ 26K := by unfold dli.slot; omega
   apply dr.single m (dli.slot K (x 4) a c) _ _ (by omega)
   · apply dr.single m (dli.slot K (x 4) a c+dli.X K (x 2)) _ _ (by omega) (by rfl)
     intro i hi no; unfold dli.term; unfold dli.last
@@ -49,14 +49,14 @@ import dyadic.linear_maps
 -> dli.core (K : ℕ) (P : ℕ → ℝ) (x : ℕ → ℕ) (a b c d : ℕ) : ℝ :=
   dli.term K P x a b c d (dli.slot K (x 4) a c) (dli.slot K (x 4) a c+dli.X K (x 2))
 
-+ dli.reduce (K m : ℕ) (big : 32*K ≤ m) (P : ℕ → ℝ) (x : ℕ → ℕ) (h : dli.box K x) :
++ dli.reduce (K m : ℕ) (big : 32K ≤ m) (P : ℕ → ℝ) (x : ℕ → ℕ) (h : dli.box K x) :
     da.act 5 (dbr.source m) (dli.raw K P) x =
-      ∑ i < 10*K+1, ∑ j < 10*K+1, dli.core K P x i (i+dli.X K (x 0)) j (j+dli.X K (x 1))
+      ∑ i < 10K+1, ∑ j < 10K+1, dli.core K P x i (i+dli.X K (x 0)) j (j+dli.X K (x 1))
   have e : ∀ a b c d, (∑ i < m, ∑ j < m, dli.term K P x a b c d i j) = dli.core K P x a b c d
     intro a b c d; exact dli.pivot K m big P x h a b c d
   rw [dli.action K m P x]; simp only [e]
   have a := (dli.range K 0 _ (h 0 (by decide))).1
   have b := (dli.range K 1 _ (h 1 (by decide))).1
-  apply dli.collapse m (10*K+1) (dli.X K (x 0)) (dli.X K (x 1)) (by omega) (by omega) (dli.core K P x)
+  apply dli.collapse m (10K+1) (dli.X K (x 0)) (dli.X K (x 1)) (by omega) (by omega) (dli.core K P x)
   · intro i j k l no; simp only [dli.core,dli.term,dli.edge,db.bit,if_neg no,zero_mul.real,mul_zero.real]
   · intro i j k l no; simp only [dli.core,dli.term,dli.edge,db.bit,if_neg no,zero_mul.real,mul_zero.real]

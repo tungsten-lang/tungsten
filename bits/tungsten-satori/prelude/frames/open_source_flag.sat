@@ -1,20 +1,20 @@
 -- The changed pairing has different entries but the same determinant.
 import frames.open_translated_box
 
-+ cuwa.open_radius.transport (n b k h m : ℕ) (space : b+k<n) (size : 2*h=m) (half : k+1=h) (large : 200≤m)
-    (B M : ℝ) (big : 1≤B) (dim : (h:ℝ)≤B) (room : B^(17*m^3)≤M)
-    (c : ℕ → ℂ) (s : ∀ i<h, complex.abs (c i)≤B^(2*m^2))
-    (A H G F S Y : ℕ → ℕ → ℂ) (g : cmat.entry_bound h h A (B^(5*m^2)))
++ cuwa.open_radius.transport (n b k h m : ℕ) (space : b+k<n) (size : 2h=m) (half : k+1=h) (large : 200≤m)
+    (B M : ℝ) (big : 1≤B) (dim : (h:ℝ)≤B) (room : B^(17m³)≤M)
+    (c : ℕ → ℂ) (s : ∀ i<h, complex.abs (c i)≤B^(2m²))
+    (A H G F S Y : ℕ → ℕ → ℂ) (g : cmat.entry_bound h h A (B^(5m²)))
     (rev : cmat.eq_on h (cuwa.frame_product n b H G) (cmat.adj A))
     (low : 1≤M*cuwa.frame_disc k 1 (cuwa.scaled_gram c A))
     (shape : cuwa.string_block n b k S) (eq : cmat.eq_on n (cmat.mul n F S) G)
-    (box : cmat.entry_bound h h (cuwa.frame_product n b H F) ((cuwa.column_radius B m)^2))
-    (small : cmat.entry_bound n h (cuwa.flag_cols b Y) (M^12)) :
-    cmat.entry_bound n h (cuwa.flag_cols b (cmat.mul n Y S)) (M^17)
-  have sq : 1≤m^2 := by nlinarith
-  have cube := mul_le_mul_right.nat (m^2) _ _ large
+    (box : cmat.entry_bound h h (cuwa.frame_product n b H F) ((cuwa.column_radius B m)²))
+    (small : cmat.entry_bound n h (cuwa.flag_cols b Y) (M¹²)) :
+    cmat.entry_bound n h (cuwa.flag_cols b (cmat.mul n Y S)) (M¹⁷)
+  have sq : 1≤m² := by nlinarith
+  have cube := mul_le_mul_right.nat (m²) _ _ large
   have bM : B≤M
-    have t := pow_le_pow_right.real B 1 (17*m^3) big (by nlinarith)
+    have t := pow_le_pow_right.real B 1 (17m³) big (by nlinarith)
     rw [pow_one.real] at t;linarith
   have det := (cuwa.frame_product.transport n b k h space (by omega) H F S G shape eq).2
   have u : cuwa.frame_disc k 1 (cuwa.scaled_gram c A)≤M*complex.norm_sq (cmat.det h (cuwa.frame_product n b H F))
@@ -24,13 +24,13 @@ import frames.open_translated_box
     rw [half,cuwa.scaled_gram.det,det,cmat.det_congr h (cuwa.frame_product n b H G) (cmat.adj A) rev,cmat.det_adj,complex.norm_sq_conj]
     linarith [complex.norm_sq_nonneg (cmat.det k (cuwa.scaled_gram c A))]
   obtain ⟨nz,bd⟩ := cuwa.open_radius.reciprocal M _ (by linarith) low (cmat.det h (cuwa.frame_product n b H F)) u
-  have a : cmat.entry_bound h h (cuwa.frame_product n b H F) (B^(5*m^2))
+  have a : cmat.entry_bound h h (cuwa.frame_product n b H F) (B^(5m²))
     exact cmat.entry_bound.weaken h h _ _ _ box (cuwa.column_radius.square B m big large)
   have adj := cmat.entry_bound.cofactors h m size (by omega) B big dim (cuwa.frame_product n b H F) a
-  have inv : cmat.entry_bound h h (cmat.inv h (cuwa.frame_product n b H F)) (M^2)
+  have inv : cmat.entry_bound h h (cmat.inv h (cuwa.frame_product n b H F)) (M²)
     intro i hi j hj;unfold cmat.inv;rw [complex.abs_mul,pow_two.real]
     exact mul_le_mul.real _ _ _ _ bd (le_trans.real _ _ _ (adj i hi j hj) room) (complex.abs_nonneg _) (by linarith)
-  have le := pow_le_pow_right.real B (5*m^2) (17*m^3) big (by nlinarith [mul_le_mul_right.nat (m^2) _ _ large])
+  have le := pow_le_pow_right.real B (5m²) (17m³) big (by nlinarith [mul_le_mul_right.nat (m²) _ _ large])
   have pair : cmat.entry_bound h h (cuwa.frame_product n b H G) M
     intro i hi j hj;rw [rev i hi j hj]
     exact le_trans.real _ _ _ (cmat.entry_bound.adjoint h h A _ g i hi j hj) (by linarith)

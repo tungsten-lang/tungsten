@@ -9,7 +9,7 @@ import rh.local_gradient_degree
 
 + oz.saturated (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
     (T : OrbitTriple α) (g : δ) (s : oz.triple P T g) :
-    P.B.len g=P.U.len T.y ∧ (P.B.len g)^2≤P.X.contact T.mid T.y g ∧
+    P.B.len g=P.U.len T.y ∧ (P.B.len g)²≤P.X.contact T.mid T.y g ∧
       P.X.deg g≤P.X.contact T.lo T.down g+P.X.contact T.hi T.up g
   obtain ⟨o,q,v⟩ := s
   have a := yx.cancel P m h.1 h.2.1 (yx.one P h.2.2) T.lo T.hi T.down T.up g q.1 o
@@ -18,13 +18,13 @@ import rh.local_gradient_degree
   have e : P.B.len g=P.U.len T.y := by nlinarith [h.1.1.2.1 T.y]
   rw [←e] at c;exact ⟨e,by linarith,by linarith⟩
 
-+ oz.close (a b : ℝ) (h : ∀ t : ℝ, 0<t → 2*t*a≤t^2*b) : a≤0
++ oz.close (a b : ℝ) (h : ∀ t : ℝ, 0<t → 2t*a≤t²*b) : a≤0
   by_contra bad
   have p : 0<a := by linarith
   have q : 0<b := by linarith [h 1 (by linarith)]
   have u := div_pos.real a b p q
-  have e : (a/b)^2*b=a/b*a
-    have i : (a/b)^2*b=a/b*(b*(a/b)) := by ring
+  have e : (a/b)²b=a/b*a
+    have i : (a/b)²b=a/b*(b*(a/b)) := by ring
     rw [i,bz.rescale b a q]
   linarith [h (a/b) u,mul_pos.real _ _ u p]
 
@@ -34,7 +34,7 @@ import rh.local_gradient_degree
   obtain ⟨l,f,_⟩ := oz.saturated P m h T g s
   have k := h.1.1
   have d : P.B.inner g (P.X.constant x)-P.U.inner x T.y≤0
-    apply oz.close _ ((P.U.len x)^2);intro t p
+    apply oz.close _ ((P.U.len x)²);intro t p
     have n : 0≤t := by linarith
     have u := yx.ascent P m h.1 h.2.1 T.mid T.y (P.U.scale t x) g
     rw [h.2.1.2 t n,h.1.2.1.1.1.2.1 t n] at u

@@ -10,7 +10,7 @@ import rh.integer_filtration_pencil
     (A : α → β) (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
     (B : ResidueCone δ) (X : ParabolicBundle α δ) (V : FiniteDraw ℤ) (W : FiniteDraw GaussInt)
     (k n : ℕ) (a e : ℝ) (c b : ℕ → ℝ → ℝ) : Prop :=
-  ∃ η T P, 0≤η ∧ (k:ℝ)^6*η≤1 ∧ hn.lifts H J T P ∧
+  ∃ η T P, 0≤η ∧ (k:ℝ)⁶η≤1 ∧ hn.lifts H J T P ∧
     hn.trace D B X H J T (hn.extend D (hn.mass p n)
       (hn.ray D Z H J T W p (p^k) n a (hn.mass p n) η)) (bx.fee (p:ℝ) a) ∧
     hn.observes H J A O T (H.join (L.value V b) (J (bx.f Z W (p^k)))) (L.value (bx.bottom W) c)
@@ -24,7 +24,7 @@ import rh.integer_filtration_pencil
     ∃ k, N<k ∧ hn.sample D Z p A O H J L B X V (bx.sample V (p^k)) k (p^r) a e c b
 
 + hn.full (p n : ℕ) (hp : 0<p) (hn : 0<n) :
-    0≤hn.mass p n ∧ (hn.mass p n)^2=rd.mass (p*n)+rd.mass n
+    0≤hn.mass p n ∧ (hn.mass p n)²=rd.mass (p*n)+rd.mass n
   have h := mul_pos.nat p n hp hn
   have a := log_nonneg (n:ℝ) ((cast_le.real 1 n).mpr (by omega))
   have b := log_nonneg ((p*n:ℕ):ℝ) ((cast_le.real 1 (p*n)).mpr (by omega))
@@ -47,4 +47,4 @@ import rh.integer_filtration_pencil
   obtain ⟨t,E,m,pt,node,loss,cost⟩ := room k (by omega) η pos small
   obtain ⟨old,_,sign⟩ := lift.2 V (r+1) b pb v
   refine ⟨k,by omega,?_⟩
-  exact hn.construct D Z p K A O H J L B X R Y F fr h j sc bundle fib red V (bx.sample V (p^k)) (p^k) (p^r) a e c b v.1 (pow_pos.nat p k (by omega)) rfl pa old sign _ η nn mass pos T P near tr obs (k^5) t E m pt node loss cost
+  exact hn.construct D Z p K A O H J L B X R Y F fr h j sc bundle fib red V (bx.sample V (p^k)) (p^k) (p^r) a e c b v.1 (pow_pos.nat p k (by omega)) rfl pa old sign _ η nn mass pos T P near tr obs (k⁵) t E m pt node loss cost

@@ -5,7 +5,7 @@ import simple.walsh_decode
 -> sws.bad (k : ℕ) (A B : ℕ → ℕ → ℝ) (i : ℕ) : Prop :=
   fpar.exception (finite_l2.dot k (A i) (B i))
 
-+ sws.ordinary (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ sws.ordinary (k r : ℕ) (l : 3 < k) (y : 2r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (h : spn.frame k r A B) :
     sel.count r (sws.bad k A B) + sel.count r (fun i => fpar.unit (finite_l2.dot k (A i) (B i))) = r
   unfold sel.count; rw [←sum_add.nat]; apply sum_below.eq_one.nat
@@ -13,7 +13,7 @@ import simple.walsh_decode
   unfold sws.bad; unfold sel.hit
   by_cases a : fpar.exception (finite_l2.dot k (A i) (B i)) <;> simp [a]
 
-+ sws.minor (k r n m d : ℕ) (l : 3 < k) (y : 2*r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ sws.minor (k r n m d : ℕ) (l : 3 < k) (y : 2r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (h : spn.frame k r A B) (e : sel.count r (sws.bad k A B) = n)
     (a : n+m+2 ≤ r) (b : k ≤ n+1+d) : sws.embeds k r m d A B
   have o := sws.ordinary k r l y A B h

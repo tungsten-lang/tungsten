@@ -7,11 +7,11 @@ import scale
   ∀ x, k*f x = (a*x+b)^2-D
 
 + completed_square.quadratic (a b c : ℝ) :
-    completed_square (fun x => a*x*x+b*x+c) (4*a) (2*a) b (b^2-4*a*c)
+    completed_square (fun x => a*x*x+b*x+c) (4a) (2a) b (b^2-4a*c)
   unfold completed_square; intro x; ring
 
 + completed_square.level (f : ℝ → ℝ) (k a b D : ℝ) (form : completed_square f k a b D) (hk : k ≠ 0) (x : ℝ) :
-    f x = 0 ↔ (a*x+b)^2 = D
+    f x = 0 ↔ (a*x+b)² = D
   unfold completed_square at form
   constructor
   · intro root; have eq := form x; rw [root] at eq; linarith
@@ -96,20 +96,20 @@ import scale
       · left; rw [l]; exact plus
       · right; rw [r]; exact minus
 
-@[auto] + quadratic.exists_root.real (a b c : ℝ) (ha : a ≠ 0) (disc : 0 ≤ b^2-4*a*c) :
+@[auto] + quadratic.exists_root.real (a b c : ℝ) (ha : a ≠ 0) (disc : 0 ≤ b^2-4a*c) :
     ∃ x, a*x*x+b*x+c = 0
   have form := completed_square.quadratic a b c
-  exact completed_square.exists_root (fun x => a*x*x+b*x+c) (4*a) (2*a) b (b^2-4*a*c) form (by linarith) (by linarith) disc
+  exact completed_square.exists_root (fun x => a*x*x+b*x+c) (4a) (2a) b (b^2-4a*c) form (by linarith) (by linarith) disc
 
-@[auto] + quadratic.exists_root_sq.real (a b c : ℝ) (ha : a ≠ 0) (disc : 0 ≤ b^2-4*a*c) :
-    ∃ x, a*x^2+b*x+c = 0
+@[auto] + quadratic.exists_root_sq.real (a b c : ℝ) (ha : a ≠ 0) (disc : 0 ≤ b^2-4a*c) :
+    ∃ x, a*x²+b*x+c = 0
   obtain ⟨x,h⟩ := quadratic.exists_root.real a b c ha disc
   exact ⟨x,by linear_combination h⟩
 
 -- If the left endpoint is to the left of the vertex and outside the root
 -- interval, every root lies strictly to its right.
 @[auto] + completed_square.root_above (f : ℝ → ℝ) (k a b D lo x : ℝ) (form : completed_square f k a b D)
-    (ha : 0 < a) (left : a*lo+b < 0) (outside : D < (a*lo+b)^2) (root : f x = 0) : lo < x
+    (ha : 0 < a) (left : a*lo+b < 0) (outside : D < (a*lo+b)²) (root : f x = 0) : lo < x
   unfold completed_square at form
   have eq := form x; rw [root] at eq
   by_contra bad

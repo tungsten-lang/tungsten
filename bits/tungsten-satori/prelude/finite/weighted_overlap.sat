@@ -2,23 +2,23 @@
 -- a symmetric matrix. Use integral scales throughout.
 import finite.overlap_kernel
 
-+ fsv.young (u v z x : ℝ) (a : 18 ≤ 5*u ∧ 5*u ≤ 29)
-    (b : 18 ≤ 5*v ∧ 5*v ≤ 29) (c : 0 ≤ x ∧ x ≤ 3) :
-    900*1632*(u+v)*x*z ≤ 202500*(z*z)+13*1632^2*(u*(v*x))
-  have e := mul_nonneg.real (29*u-18*v) (29*v-18*u) (by linarith [a.1,b.2]) (by linarith [b.1,a.2])
++ fsv.young (u v z x : ℝ) (a : 18 ≤ 5u ∧ 5u ≤ 29)
+    (b : 18 ≤ 5v ∧ 5v ≤ 29) (c : 0 ≤ x ∧ x ≤ 3) :
+    900*1632*(u+v)*x*z ≤ 202500*(z*z)+13*1632²*(u*(vx))
+  have e := mul_nonneg.real (29u-18v) (29v-18u) (by linarith [a.1,b.2]) (by linarith [b.1,a.2])
   have f := mul_nonneg.real u v (by linarith [a.1]) (by linarith [b.1])
-  have g := mul_nonneg.real (13*u*v-3*(u+v)^2) x (by linarith) c.1
+  have g := mul_nonneg.real (13u*v-3*(u+v)²) x (by linarith) c.1
   have h := mul_nonneg.real (3-x) (z*z) (by linarith [c.2]) (by nlinarith)
-  have t := mul_nonneg.real x ((150*z-1632*(u+v))^2) c.1 (by nlinarith)
+  have t := mul_nonneg.real x ((150z-1632*(u+v))²) c.1 (by nlinarith)
   linarith
 
 + fsv.weighted (n : ℕ) (w : ℕ → ℝ) (Z K : ℕ → ℕ → ℝ)
     (u : ∀ i < n, 18 ≤ 5*w i ∧ 5*w i ≤ 29)
     (a : (∑ i < n, w i) = 5712) (z : fsv.sym n Z) (k : fsv.sym n K)
-    (e : smq.inner n Z Z = 1632^2*75)
+    (e : smq.inner n Z Z = 1632²*75)
     (v : ∀ i < n, ∀ j < n, 0 ≤ K i j ∧ K i j ≤ 3)
     (b : ∀ i < n, (∑ j < n, Z i j*K i j) = 1632*3) :
-    9*816^2 < 5*(∑ i < n, w i*(∑ j < n, w j*K i j))
+    9*816² < 5*(∑ i < n, w i*(∑ j < n, w j*K i j))
   have h : (∑ i < n, ∑ j < n, (w i*(Z i j*K i j)+w j*(Z j i*K j i))) = 2*(5712*(1632*3))
     have t : (∑ i < n, ∑ j < n, w i*(Z i j*K i j)) = 5712*(1632*3)
       rw [←a,←sum_mul_const.real]; apply sum_below.congr; intro i hi; rw [sum_const_mul.real,b i hi]
@@ -27,7 +27,7 @@ import finite.overlap_kernel
       intro i; rw [sum_add.real]
     simp only [y]; rw [sum_add.real,t,sum_below.swap.real,t]; ring
   have g : 900*1632*(∑ i < n, ∑ j < n, (w i*(Z i j*K i j)+w j*(Z j i*K j i))) ≤
-      202500*smq.inner n Z Z+13*1632^2*(∑ i < n, w i*(∑ j < n, w j*K i j))
+      202500*smq.inner n Z Z+13*1632²*(∑ i < n, w i*(∑ j < n, w j*K i j))
     rw [smq.inner,←sum_const_mul.real,←sum_const_mul.real,←sum_const_mul.real,←sum_add.real]
     apply sum_le.real; intro i hi
     rw [finite_l2.dot,←sum_const_mul.real,←sum_const_mul.real,←sum_const_mul.real,←sum_const_mul.real,←sum_add.real]

@@ -31,18 +31,18 @@ import number_theory.dirichlet_twists
           have hx'_od : (x + P2) % 2 = 1 := by rw [add_mod.nat, hx_od, hP2_even]; decide
           have hqx_ev : (q + x) % 2 = 0 := by rw [add_mod.nat, ← hrq_def, hrq_eq1, hx_od]; decide
           set s := (q + x) / 2 with hs_def; have hdm_s := div_add_mod.nat (q + x) 2; rw [← hs_def, hqx_ev] at hdm_s
-          have hs2 : 2 * s = q + x := by omega
+          have hs2 : 2s = q + x := by omega
           have hp3 : 2 ^ (r + 3) = P2 * 2 := by rw [hP2_def]; have he : r + 3 = (r + 2) + 1 := (by omega); rw [he, pow_succ.nat]
           have hp4 : 2 ^ (r + 1 + 3) = P2 * 4 := by rw [hP2_def]; have he : r + 1 + 3 = (r + 2) + 2 := (by omega); rw [he, pow_add.nat]; ring
           have hP2_4 : P2 = (2 ^ r) * 4 := by rw [hP2_def, pow_add.nat]; ring
           have h2r_pos : 0 < 2 ^ r := pow_pos.nat 2 r (by decide)
-          have hexp_x : (x + P2) * (x + P2) + 7 = (x * x + 7) + P2 * (2 * x + P2) := by ring
+          have hexp_x : (x + P2) * (x + P2) + 7 = (x * x + 7) + P2 * (2x + P2) := by ring
           use (x + P2), (s + 2 ^ r); constructor; exact hx'_od; constructor; omega
           rw [hexp_x, hxq, hp3, hp4]; linear_combination (P2 * 2) * hs2.symm + P2 * hP2_4
     obtain ⟨x, q, _, hq_pos, hxq⟩ := h2_lift M
     have hpM3 : 2 ^ (M + 3) = (2 ^ M) * 8 := by rw [pow_add.nat]; ring
     have hsum7 : x * x + 1 * 1 + 2 * 2 + 0 * 0 + 2 = x * x + 7 := by ring
-    exact ⟨x, 1, 2, 0, 8 * q, by omega, by rw [hsum7, hxq, hpM3]; ring⟩
+    exact ⟨x, 1, 2, 0, 8q, by omega, by rw [hsum7, hxq, hpM3]; ring⟩
   · have hp2 : 2 ≤ p := hp.1
     have hp3 : 3 ≤ p := by omega
     have hp_pos : 0 < p := by omega
@@ -78,7 +78,7 @@ import number_theory.dirichlet_twists
     set K := (p + 1) / 2 with hK_def
     have hmod_p1 : (p + 1) % 2 = 0 := by rw [add_mod.nat, hp_od]; decide
     have hdm_K := div_add_mod.nat (p + 1) 2; rw [← hK_def, hmod_p1] at hdm_K
-    have h2K : 2 * K = p + 1 := by omega
+    have h2K : 2K = p + 1 := by omega
     have hsq_lt : ∀ u v : ℕ, u < v → v < K → (u * u) % p ≠ (v * v) % p
       intro u v huv hvK heq; set d1 := v - u with hd1_def; set d2 := v + u with hd2_def
       have hv_u : v = u + d1 := by omega
@@ -165,22 +165,22 @@ import number_theory.dirichlet_twists
         exact ⟨y0, x0, hy_nz, by rw [hcomm_xy]; exact hxy0_mod⟩
       · exact ⟨x0, y0, hx_z, hxy0_mod⟩
     obtain ⟨u0, v0, hu0_nz, huv_mod⟩ := hex_uv
-    have h2u_nz : (2 * u0) % p ≠ 0
-      intro hz; have hdvd : p ∣ (2 * u0) := by unfold dvd; exact hz
+    have h2u_nz : (2u0) % p ≠ 0
+      intro hz; have hdvd : p ∣ (2u0) := by unfold dvd; exact hz
       obtain hd2 | hdu := prime.dvd_mul_or p 2 u0 hp_pr hdvd
       · have hle := le_of_dvd.nat 2 p (by decide) hd2; omega
       · unfold dvd at hdu; exact hu0_nz hdu
-    have hu_2u : zmod.is_unit p ((2 * u0) % p)
-      apply (zmod.is_unit_iff_no_common_prime p ((2 * u0) % p) hp_pos).mpr
+    have hu_2u : zmod.is_unit p ((2u0) % p)
+      apply (zmod.is_unit_iff_no_common_prime p ((2u0) % p) hp_pos).mpr
       intro l hl hlp hlu
       have hl_eq_p : l = p
         obtain h1 | h2 := sernau.prime_dvd_cases p l hp (by have := hl.1; omega) hlp
         · have := hl.1; omega
         · exact h2
       rw [hl_eq_p] at hlu
-      have hr_pos : 0 < (2 * u0) % p := by omega
-      have hle := le_of_dvd.nat ((2 * u0) % p) p hr_pos hlu
-      have hlt := mod_lt.nat (2 * u0) p hp_pos; omega
+      have hr_pos : 0 < (2u0) % p := by omega
+      have hle := le_of_dvd.nat ((2u0) % p) p hr_pos hlu
+      have hlt := mod_lt.nat (2u0) p hp_pos; omega
     obtain ⟨inv_2u, _, hinv_2u⟩ := hu_2u
     have hhensel : ∀ k : ℕ, ∃ u q : ℕ, u % p = u0 % p ∧ 0 < q ∧ u * u + v0 * v0 + 2 = (p ^ (k + 1)) * q
       intro k; induction k with r ihr
@@ -199,14 +199,14 @@ import number_theory.dirichlet_twists
           rw [hPr_def, pow_succ.nat, mul_mod.nat (p ^ r) p p, hpp0, mul_zero.nat]; exact (div_mod_of_lt.nat 0 p hp_pos).2
         have hu'_mod : u' % p = u0 % p
           rw [hu'_def, add_mod.nat, mul_mod.nat t P_r p, hPr_mod, mul_zero.nat, (div_mod_of_lt.nat 0 p hp_pos).2, add_zero.nat, zmod.mod_mod, hu_mod]
-        set S_q := q + 2 * u * t + (t * t) * P_r with hSq_def
-        have h2ut_mod : (2 * u * t) % p = (p - rq) % p
-          have h2u_eq : (2 * u) % p = (2 * u0) % p := by rw [mul_mod.nat 2 u p, hu_mod, ← mul_mod.nat 2 u0 p]
-          rw [mul_mod.nat (2 * u) t p, h2u_eq, ht_def, zmod.mod_mod, ← zmod.mod_mod (2 * u0) p, ← mul_mod.nat ((2 * u0) % p) ((p - rq) * inv_2u) p]
-          have ha : ((2 * u0) % p) * ((p - rq) * inv_2u) = (((2 * u0) % p) * inv_2u) * (p - rq) := by ring
-          rw [ha, mul_mod.nat (((2 * u0) % p) * inv_2u) (p - rq) p, hinv_2u, ← mul_mod.nat 1 (p - rq) p, one_mul.nat]
+        set S_q := q + 2u * t + (t * t) * P_r with hSq_def
+        have h2ut_mod : (2u * t) % p = (p - rq) % p
+          have h2u_eq : (2u) % p = (2u0) % p := by rw [mul_mod.nat 2 u p, hu_mod, ← mul_mod.nat 2 u0 p]
+          rw [mul_mod.nat (2u) t p, h2u_eq, ht_def, zmod.mod_mod, ← zmod.mod_mod (2u0) p, ← mul_mod.nat ((2u0) % p) ((p - rq) * inv_2u) p]
+          have ha : ((2u0) % p) * ((p - rq) * inv_2u) = (((2u0) % p) * inv_2u) * (p - rq) := by ring
+          rw [ha, mul_mod.nat (((2u0) % p) * inv_2u) (p - rq) p, hinv_2u, ← mul_mod.nat 1 (p - rq) p, one_mul.nat]
         have hSq_mod : S_q % p = 0
-          rw [hSq_def, add_mod.nat (q + 2 * u * t) ((t * t) * P_r) p, mul_mod.nat (t * t) P_r p, hPr_mod, mul_zero.nat, (div_mod_of_lt.nat 0 p hp_pos).2, add_zero.nat, zmod.mod_mod, add_mod.nat q (2 * u * t) p, ← hrq_def, h2ut_mod]
+          rw [hSq_def, add_mod.nat (q + 2u * t) ((t * t) * P_r) p, mul_mod.nat (t * t) P_r p, hPr_mod, mul_zero.nat, (div_mod_of_lt.nat 0 p hp_pos).2, add_zero.nat, zmod.mod_mod, add_mod.nat q (2u * t) p, ← hrq_def, h2ut_mod]
           by_cases hrq0 : rq = 0
           · have hpr : p - rq = p := by omega
             rw [hpr, hpp0, hrq0]; exact (div_mod_of_lt.nat 0 p hp_pos).2
@@ -218,11 +218,11 @@ import number_theory.dirichlet_twists
         have hSq_pos : 0 < S_q := by rw [hSq_def]; omega
         have hq'_pos : 0 < q' := by by_contra hz; have h0 : q' = 0 := (by omega); rw [h0] at hdm_Sq; omega
         have hSq_eq : S_q = p * q' := by omega
-        have hexp_u : u' * u' + v0 * v0 + 2 = (u * u + v0 * v0 + 2) + P_r * (2 * u * t + (t * t) * P_r) := by rw [hu'_def]; ring
+        have hexp_u : u' * u' + v0 * v0 + 2 = (u * u + v0 * v0 + 2) + P_r * (2u * t + (t * t) * P_r) := by rw [hu'_def]; ring
         have hp_next : p ^ (r + 1 + 1) = P_r * p := by rw [hPr_def, pow_succ.nat]
         use u', q'; constructor; exact hu'_mod; constructor; exact hq'_pos
         rw [hexp_u, huq, hp_next]
-        have hlin : P_r * q + P_r * (2 * u * t + (t * t) * P_r) = P_r * S_q := by rw [hSq_def]; ring
+        have hlin : P_r * q + P_r * (2u * t + (t * t) * P_r) = P_r * S_q := by rw [hSq_def]; ring
         rw [hlin, hSq_eq]; ring
     obtain ⟨u, q, _, hq_pos, huq⟩ := hhensel (M - 1)
     have hM_eq : (M - 1) + 1 = M := by omega
@@ -358,7 +358,7 @@ import number_theory.dirichlet_twists
   have hp2 : 2 ≤ p := hp.1
   have h1_nn : (0 : ℝ) ≤ 1 := by linarith
   have hp_abs_le1 : padic.abs p p ≤ 1
-    have hp1 : p ^ 1 = p := by have e1 : (1 : ℕ) = 0 + 1 := (by rfl); rw [e1, pow_succ.nat, pow_zero.nat]; ring
+    have hp1 : p¹ = p := by have e1 : (1 : ℕ) = 0 + 1 := (by rfl); rw [e1, pow_succ.nat, pow_zero.nat]; ring
     have hp_eq := sernau.padic_abs_prime_pow p 1 hp
     rw [hp1, cast_one.real] at hp_eq
     rw [hp_eq]

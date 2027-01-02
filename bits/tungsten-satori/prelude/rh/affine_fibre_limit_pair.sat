@@ -5,7 +5,7 @@ import rh.affine_fibre_representatives
 
 + kz.compare (F : (ℕ → Prop) → Prop) (f : tx.filter F) (p : ℕ) (hp : 2≤p)
     (x y : ℕ → ℝ) (a b : ℝ) (s : jz.tends F p x a) (t : tx.tends F y b) :
-    (∀ k, x k≤(jz.scale p k)^2*y k) → a≤b
+    (∀ k, x k≤(jz.scale p k)²*y k) → a≤b
   intro u;by_contra bad
   have h : 0<(a-b)/3 := by linarith
   obtain ⟨k,l,v⟩ := f.2.2.2 _ (tx.both F f _ _ (s _ h) (t _ h))
@@ -15,7 +15,7 @@ import rh.affine_fibre_representatives
 
 + kz.same (F : (ℕ → Prop) → Prop) (f : tx.filter F) (p : ℕ) (hp : 2≤p)
     (x y : ℕ → ℝ) (a b : ℝ) (s : jz.tends F p x a) (t : tx.tends F y b)
-    (u : ∀ k, x k=(jz.scale p k)^2*y k) : a=b
+    (u : ∀ k, x k=(jz.scale p k)²*y k) : a=b
   have q := kz.compare F f p hp x y a b s t (by intro k;linarith [u k])
   by_contra bad
   have h : 0<(b-a)/3 := by linarith
@@ -51,7 +51,7 @@ structure FibreSystem α τ δ γ :=
 + kz.length (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
     (p : ℕ) (U : UnitPencil α δ) (A : FibreSystem α τ δ γ) (z : kz.core P E r p U A)
     (x : δ) (a : γ) (u : kz.link P E A x a) :
-    (U.B.len x)^2=(A.H.len a)^2
+    (U.B.len x)^2=(A.H.len a)²
   obtain ⟨b,m,hp,k,h,t,f,l,d,o⟩ := z
   obtain ⟨W,w,s,i⟩ := u
   rw [←rc.diag U.B h.1.1 h.1.2.1,←rc.diag A.H t.1.1 t.1.2.1]

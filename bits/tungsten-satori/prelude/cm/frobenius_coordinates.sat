@@ -9,7 +9,7 @@ import cm.packing_coordinates
   if k<n*n then complex.re (A (k/n) (k%n)) else complex.im (A ((k-n*n)/n) ((k-n*n)%n))
 
 + fcoord.index (n i j : ℕ) (hi : i<n) (hj : j<n) :
-    n*i+j<n*n ∧ n*n+(n*i+j)<2*(n*n)
+    n*i+j<n*n ∧ n*n+(ni+j)<2*(n*n)
   have h := mul_le_mul_left.nat n (i+1) n (by omega)
   constructor <;> nlinarith
 

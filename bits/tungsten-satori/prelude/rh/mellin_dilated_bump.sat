@@ -29,18 +29,18 @@ import rh.trapezoid_reciprocity
   have h : ∀ z w : ℂ, ∀ r : ℝ, complex.mul z (complex.smul (1/m) (complex.smul r w))=complex.smul (1/m*r) (complex.mul z w) := by intro z w r;ring
   rw [h,←d];ring
 
-+ mellin.atom.full (q m X : ℝ) (s : ℂ) (p : 2≤q) (large : 2*q≤m) (endx : 2*q*m≤X) :
++ mellin.atom.full (q m X : ℝ) (s : ℂ) (p : 2≤q) (large : 2q≤m) (endx : 2q*m≤X) :
     c_has_integral (mellin.atom q m s) 1 X
       (complex.mul (cpow_real m (complex.neg s)) (mellin.btransform q s))
   have pm : 0<m := by linarith
   have inv := one_div_pos.real m pm
-  have box : corr.box (1/m) (2*q)
+  have box : corr.box (1/m) (2q)
     refine ⟨inv,?_,by linarith,?_⟩
     · apply (div_le_iff.real _ _ _ pm).mpr;linarith
     rw [mul_comm.real,←mul_div_assoc.real];apply (div_le_iff.real _ _ _ pm).mpr;linarith
-  have hi : 2*q≤1/m*X
+  have hi : 2q≤1/m*X
     rw [mul_comm.real (1/m) X,←mul_div_assoc.real];apply (le_div_iff.real _ _ _ pm).mpr;linarith
-  have h : c_has_integral (mellin.integrand (mellin.bump q) (complex.sub complex.one s)) (1/m) (2*q) (mellin.btransform q (complex.sub complex.one s)) := mellin.product_formula q _ _ p box
+  have h : c_has_integral (mellin.integrand (mellin.bump q) (complex.sub complex.one s)) (1/m) (2q) (mellin.btransform q (complex.sub complex.one s)) := mellin.product_formula q _ _ p box
   rw [mellin.bump.symm] at h
   have v := compact.vanish (mellin.integrand (mellin.bump q) (complex.sub complex.one s)) _ _ hi (by intro x l r;unfold mellin.integrand;rw [mellin.bump.right q x (by linarith) l];ring)
   have w := c_has_integral.adjacent _ _ _ _ _ _ h v;rw [complex.add_zero] at w

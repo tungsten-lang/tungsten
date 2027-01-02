@@ -11,7 +11,7 @@ import rh.section_bounded_representatives
 + jz.norm (E : SectionFamily τ η) (p d : ℕ) (h : 2≤p)
     (Z : StepLimit τ δ) (f : jz.tail Z.F) (W : ℕ → WeightedSteps τ)
     (a b : ℝ) (y : jz.tends Z.F p (fun k => jz.self E (W k)) b)
-    (m : ∀ k, d≤k → jz.self E (W k)=(jz.ratio p d k:ℝ)^2*a) :
+    (m : ∀ k, d≤k → jz.self E (W k)=(jz.ratio p d k:ℝ)²a) :
     (jz.scale p d)^2*b=a
   apply jz.identity Z.F f p h _ _ _ _ y d
   intro k l;rw [m k l,←jz.factor p d k l];ring
@@ -24,7 +24,7 @@ import rh.section_bounded_representatives
     (w : jz.after P p d) (h : ez.valid P C U.U X (jz.scale p d) L n)
     (S : SectionRanks τ) (e : S=jz.coarse P E C X (jz.scale p d) L n) (a : cz.system S) :
     ∃ y, Z.rep (jz.seq P E S p d) y ∧ bz.grad U n s X y ∧
-      (jz.scale p d)^2*(U.B.len y)^2=cz.read S S.span (cz.pair S S.span)
+      (jz.scale p d)^2*(U.B.len y)²=cz.read S S.span (cz.pair S S.span)
   have hp : 2≤p := g.1.1.1
   obtain ⟨f,j,t,v⟩ := l
   obtain ⟨steps,deg⟩ := jz.sequence P E r b p g C X _ L n S e a d
@@ -34,4 +34,4 @@ import rh.section_bounded_representatives
   have gr := jz.gradient P E p hp Z U f o t v (jz.rows P E C X L n p d) (cz.contacts U n s X) q _ d best steps y z
   have j1 := v _ _ _ _ steps steps z z
   rw [rc.diag U.B o.1.1 o.1.2.1] at j1
-  exact ⟨y,z,gr,jz.norm E p d hp Z f (jz.seq P E S p d) (cz.read S S.span (cz.pair S S.span)) ((U.B.len y)^2) j1 norm⟩
+  exact ⟨y,z,gr,jz.norm E p d hp Z f (jz.seq P E S p d) (cz.read S S.span (cz.pair S S.span)) ((U.B.len y)²) j1 norm⟩

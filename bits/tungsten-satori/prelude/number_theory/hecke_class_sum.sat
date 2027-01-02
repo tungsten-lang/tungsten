@@ -53,7 +53,7 @@ import nat
     complex.abs (checke_coeff E nu v) = 1 ∧ checke_coeff E nu v ≠ complex.zero
   have hnf := h.nf
   have hconj := h.cm.conj_mem
-  have hu := checke_coeff.unit E (2 * g) hnf hconj r J phi e Cc nu psi hchar v hv
+  have hu := checke_coeff.unit E (2g) hnf hconj r J phi e Cc nu psi hchar v hv
   constructor
   · exact complex.abs_of_unit (checke_coeff E nu v) hu
   · intro h0
@@ -66,7 +66,7 @@ import nat
     ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 →
       checke_coeff E nu v1 = checke_coeff E nu v2
   intro v1 v2 hf1 hf2 hs
-  exact checke_coeff.same_all E (2 * g) h.nf h.cm.conj_mem r J phi e Cc nu psi hchar v1 v2 hf1 hf2 hs
+  exact checke_coeff.same_all E (2g) h.nf h.cm.conj_mem r J phi e Cc nu psi hchar v1 v2 hf1 hf2 hs
 
 -- The product of the Euler coefficients over an effective divisor is nonzero.
 + hcl.prod_ne_zero (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
@@ -76,7 +76,7 @@ import nat
   have hN1 : 1 ≤ N0 := by omega
   obtain ⟨M, w, hw⟩ := hD.fin
   have hs := hcl.coeff_same E r J phi g b h e Cc nu psi hchar
-  rw [cdiv_prod.eq E (2 * g) h.nf N0 hN1 D hD (checke_coeff E nu) hs M w hw]
+  rw [cdiv_prod.eq E (2g) h.nf N0 hN1 D hD (checke_coeff E nu) hs M w hw]
   apply cprod_c.ne_zero
   intro j hj
   exact cpow_nat.ne_zero _ (hcl.coeff_unit E r J phi g b h e Cc nu psi hchar (w j) (hw.1.1 j hj)).2 _
@@ -92,7 +92,7 @@ import nat
     (x : ℂ) (hx : cnf_int E x) (hx0 : x ≠ complex.zero) (hxS : cs_unit E N0 x) :
     complex.abs (checke_tau E nu Mb wb x) = 1
   have hN1 : 1 ≤ N0 := by omega
-  exact complex.abs_of_unit _ (checke_tau.unit_mod E (2 * g) h.nf r J phi h.cm e Cc nu psi hchar N0 hN1
+  exact complex.abs_of_unit _ (checke_tau.unit_mod E (2g) h.nf r J phi h.cm e Cc nu psi hchar N0 hN1
       hC Mb wb hwb hwbbad hwbcov x hx hx0 hxS)
 
 -- The angular character of type `-2e` is trivial on the units `eps i ≡ 1 (mod N0)`.
@@ -111,9 +111,9 @@ import nat
   have hE := hnf.1
   have hN1 : 1 ≤ N0 := by omega
   have hu := hU.unit i hi
-  have h1 := checke_u1.unit_cang E (2 * g) hnf r J phi h.cm e Cc nu psi hchar N0 hN1 hC Mb wb hwb
+  have h1 := checke_u1.unit_cang E (2g) hnf r J phi h.cm e Cc nu psi hchar N0 hN1 hC Mb wb hwb
       hwbbad hwbcov (eps i) hu
-  have h0 := checke_u1.unit_cang E (2 * g) hnf r J phi h.cm e Cc nu psi hchar N0 hN1 hC Mb wb hwb
+  have h0 := checke_u1.unit_cang E (2g) hnf r J phi h.cm e Cc nu psi hchar N0 hN1 hC Mb wb hwb
       hwbbad hwbcov complex.one (nfui.unit_one E hE)
   rw [cang.one E r J phi h.cm (fun j => -(2 * e j)), complex.one_mul] at h0
   have hS1 : cs_unit E N0 (eps i)
@@ -124,7 +124,7 @@ import nat
     obtain ⟨l, hl⟩ := hv
     exact cpadic_place.one l v hl
   have hint1 := (nfui.unit_one E hE).1
-  have ht := checke_tau.cong E (2 * g) hnf r J phi h.cm e Cc nu psi hchar N0 hN1 hC Mb wb hwb hwbbad
+  have ht := checke_tau.cong E (2g) hnf r J phi h.cm e Cc nu psi hchar N0 hN1 hC Mb wb hwb hwbbad
       hwbcov (eps i) complex.one hu.1 hint1 hu.2.2 complex.one_ne_zero hS1 hS0 (heps1 i hi)
   rw [ht, h0, complex.mul_one] at h1
   exact h1
@@ -189,29 +189,29 @@ import nat
       = complex.mul (cang r J phi (fun j => -(2 * e j)) x) (checke_tau E nu Mb wb x)
   have hnf := h.nf
   have hN1 : 1 ≤ N0 := by omega
-  have hxe := cdiv_of.eff E (2 * g) hnf N0 hN1 m0 Jg G hG x hx hx0
+  have hxe := cdiv_of.eff E (2g) hnf N0 hN1 m0 Jg G hG x hx hx0
   obtain ⟨M, w, hw, hgood⟩ := hcl.good_list E N0 (cdiv_of E N0 x) hxe
   have hs := hcl.coeff_same E r J phi g b h e Cc nu psi hchar
-  rw [cdiv_prod.eq E (2 * g) hnf N0 hN1 (cdiv_of E N0 x) hxe (checke_coeff E nu) hs M w hw]
+  rw [cdiv_prod.eq E (2g) hnf N0 hN1 (cdiv_of E N0 x) hxe (checke_coeff E nu) hs M w hw]
   have hcov : ∀ v : ℂ → ℝ, cfin_place v → ¬ cbad N0 v → v x ≠ 1 → ∃ j < M, cnf_same E v (w j)
     intro v hv hb hv1
     apply hw.2 v hv
     rw [nfdv.of_good E N0 x v hv hb]
     obtain ⟨l, hl⟩ := hv
-    have hnn := cnf_ord.nonneg_of_int E (2 * g) hnf l v hl x hx hx0
+    have hnn := cnf_ord.nonneg_of_int E (2g) hnf l v hl x hx hx0
     have hne : cnf_ord E v x ≠ 0
       intro h0
-      exact hv1 (cnf_ord.unit_of_zero E (2 * g) hnf l v hl x hx.1 hx0 h0)
+      exact hv1 (cnf_ord.unit_of_zero E (2g) hnf l v hl x hx.1 hx0 h0)
     have e1 := int_of_nat_of_int (cnf_ord E v x) hnn
     omega
-  have hp := checke_u1.principal E (2 * g) hnf r J phi h.cm e Cc nu psi hchar N0 hN1 hC Mb wb hwb
+  have hp := checke_u1.principal E (2g) hnf r J phi h.cm e Cc nu psi hchar N0 hN1 hC Mb wb hwb
       hwbbad hwbcov x hx.1 hx0 hxS M w hw.1 hgood hcov
   rw [← hp]
   apply cprod_c.congr
   intro j hj
   rw [nfdv.of_good E N0 x (w j) (hw.1.1 j hj) (hgood j hj)]
   obtain ⟨l, hl⟩ := hw.1.1 j hj
-  have hnn := cnf_ord.nonneg_of_int E (2 * g) hnf l (w j) hl x hx hx0
+  have hnn := cnf_ord.nonneg_of_int E (2g) hnf l (w j) hl x hx hx0
   rw [← hexist.cpow_int_nat (checke_coeff E nu (w j)) (nat_of_int (cnf_ord E (w j) x)),
     int_of_nat_of_int (cnf_ord E (w j) x) hnn]
 
@@ -246,11 +246,11 @@ import nat
   have hs := hcl.coeff_same E r J phi g b h e Cc nu psi hchar
   have hp := hcl.prod_of E r J phi g b h N0 hN0 m0 Jg G hG e Cc nu psi hchar hC Mb wb hwb hwbbad
       hwbcov x hx hx0 hxS
-  rw [hxD, cdiv_prod.add E (2 * g) hnf N0 hN1 D Dk hD hDk (checke_coeff E nu) hs] at hp
+  rw [hxD, cdiv_prod.add E (2g) hnf N0 hN1 D Dk hD hDk (checke_coeff E nu) hs] at hp
   have hn := hnormf x hx hx0 hxS
-  rw [hxD, cdiv_norm.add E (2 * g) hnf N0 hN1 D Dk hD hDk, cast_mul.real] at hn
-  have hpD := cdiv_norm.pos E (2 * g) hnf N0 hN1 D hD
-  have hpDk := cdiv_norm.pos E (2 * g) hnf N0 hN1 Dk hDk
+  rw [hxD, cdiv_norm.add E (2g) hnf N0 hN1 D Dk hD hDk, cast_mul.real] at hn
+  have hpD := cdiv_norm.pos E (2g) hnf N0 hN1 D hD
+  have hpDk := cdiv_norm.pos E (2g) hnf N0 hN1 Dk hDk
   have hrD : (0 : ℝ) < (cdiv_norm E D : ℝ) := (cast_pos.real (cdiv_norm E D)).mpr (by omega)
   have hrDk : (0 : ℝ) < (cdiv_norm E Dk : ℝ) := (cast_pos.real (cdiv_norm E Dk)).mpr (by omega)
   have hrp := nflc.rpow_mul (cdiv_norm E D : ℝ) (cdiv_norm E Dk : ℝ) (-s) hrD hrDk
@@ -416,9 +416,9 @@ import nat
   have hN1 : 1 ≤ N0 := by omega
   obtain ⟨hxI, hxS, hx0⟩ := hx
   have hxint := hxI.1
-  have hle := (cdiv_ideal.iff E (2 * g) hnf N0 hN1 Dk hDk x hxint hx0).mp hxI
+  have hle := (cdiv_ideal.iff E (2g) hnf N0 hN1 Dk hDk x hxint hx0).mp hxI
   have hsplit := nfcf.dsub_add (cdiv_of E N0 x) Dk hle
-  have hxe := cdiv_of.eff E (2 * g) hnf N0 hN1 m0 Jg G hG x hxint hx0
+  have hxe := cdiv_of.eff E (2g) hnf N0 hN1 m0 Jg G hG x hxint hx0
   refine ⟨⟨hxint, hx0, hxS, ?_⟩, nfcf.dsub_eff E N0 (cdiv_of E N0 x) Dk hxe hDk⟩
   rw [hcl.add_comm (hcl.pr E N0 Dk x) Dk]
   exact hsplit
@@ -443,7 +443,7 @@ import nat
       rw [hxD]
       show Dk v ≤ D v + Dk v
       omega
-    have hxI := (cdiv_ideal.iff E (2 * g) hnf N0 hN1 Dk hDk x hxint hx0).mpr hle
+    have hxI := (cdiv_ideal.iff E (2g) hnf N0 hN1 Dk hDk x hxint hx0).mpr hle
     refine ⟨⟨hxI, hxS, hx0⟩, ?_⟩
     funext v
     show cdiv_of E N0 x v - Dk v = D v
@@ -463,7 +463,7 @@ import nat
   constructor
   · intro hx
     obtain ⟨hi, hne, hS, hDx⟩ := hx
-    obtain ⟨u, hu, eu⟩ := cdiv.principal_unique E (2 * g) hnf N0 hN0 D Dk x0 x hi0 hne0 hS0 hi hne hS
+    obtain ⟨u, hu, eu⟩ := cdiv.principal_unique E (2g) hnf N0 hN0 D Dk x0 x hi0 hne0 hS0 hi hne hS
         hD0 hDx
     exact ⟨u, hu, eu⟩
   · intro hx
@@ -476,7 +476,7 @@ import nat
       obtain ⟨l, hl⟩ := hv
       rw [cpadic_place.mul l v hl, hpr.unit_val E u hu v ⟨l, hl⟩, hS0 v ⟨l, hl⟩ hb]
       norm_num
-    · rw [cdiv_of.mul E (2 * g) hnf N0 hN1 u x0 hui hi0 hu0 hne0, cdiv_of.unit E (2 * g) hnf N0 hN1 u hu, hD0]
+    · rw [cdiv_of.mul E (2g) hnf N0 hN1 u x0 hui hi0 hu0 hne0, cdiv_of.unit E (2g) hnf N0 hN1 u hu, hD0]
       funext v
       show 0 + (D v + Dk v) = D v + Dk v
       omega
@@ -598,7 +598,7 @@ import nat
       · intro hx; exact hx
       · intro hx; exact hx
     have hrefl : cdiv_coset E N0 Dk (c rho) (c rho)
-      refine ⟨complex.zero, cdiv_ideal.zero E (2 * g) hnf N0 Dk, ?_⟩
+      refine ⟨complex.zero, cdiv_ideal.zero E (2g) hnf N0 Dk, ?_⟩
       ring
     have hfg : ∀ x : ℂ, cdiv_coset E N0 Dk (c rho) x →
         complex.mul (checke_tau E nu Mb wb (c rho)) (cselfsim_F r J phi g lam (fun j => -(2 * e j)) s x)
@@ -829,7 +829,7 @@ import nat
   obtain ⟨hx0i, hx00, hx0S, hx0D⟩ := hx0
   obtain ⟨hxi, hx0', hxS, hxD⟩ := hx
   obtain ⟨hyi, hy0, hyS, hyD⟩ := hy
-  obtain ⟨y', h1, h2, h3, h4⟩ := cdiv.class_shift E (2 * g) hnf N0 hN0 D D0 (Dk k) (Dk j) hD hD0
+  obtain ⟨y', h1, h2, h3, h4⟩ := cdiv.class_shift E (2g) hnf N0 hN0 D D0 (Dk k) (Dk j) hD hD0
       (hDkk k (by omega)) (hDkk j (by omega)) x x0 y hxi hx0' hxS hx0i hx00 hx0S hyi hy0 hyS hxD hx0D hyD
   exact ⟨y', h1, h2, h3, h4⟩
 

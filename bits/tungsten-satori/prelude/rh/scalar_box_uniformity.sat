@@ -4,19 +4,19 @@
 -- here because the unique coordinate of 1 equals 1.
 import rh.scalar_box_excess
 
-+ vx.price (q c M : ℝ) (p : 0<q) : c/q+2*M*(2/q)=(c+4*M)/q
++ vx.price (q c M : ℝ) (p : 0<q) : c/q+2M*(2/q)=(c+4M)/q
   field_simp <;> ring
 
 + vx.boxes (B : ScalarStage α β γ δ ε) (r d q c m : ℕ) (s : vx.stages B r d)
-    (a : vx.operations B r) (M : ℝ) (n : 0≤M) (mass : B.mass r=M^2)
-    (p : 0<q) (wide : q^(4+4*r)≤m) (w : vx.below B r q c) :
-    vx.uniform B r (vx.box m) (((c:ℝ)+4*M)/(q:ℝ))
+    (a : vx.operations B r) (M : ℝ) (n : 0≤M) (mass : B.mass r=M²)
+    (p : 0<q) (wide : q^(4+4r)≤m) (w : vx.below B r q c) :
+    vx.uniform B r (vx.box m) (((c:ℝ)+4M)/(q:ℝ))
   intro y hy
-  have pm : 0<m := by have t := pow_pos.nat q (4+4*r) p;omega
+  have pm : 0<m := by have t := pow_pos.nat q (4+4r) p;omega
   rw [pow_add.nat] at wide
   obtain ⟨I,pi,b,u⟩ := w
   have h := s.2.1
-  obtain ⟨z,k,l⟩ := vx.short B r h a I m q (q^(4*r)) pi pm p wide b y hy
+  obtain ⟨z,k,l⟩ := vx.short B r h a I m q (q^(4r)) pi pm p wide b y hy
   have near := vx.noise B r h a I m pi pm _ u z k
   have pq := (cast_pos.real q).mpr p
   rw [mass] at near

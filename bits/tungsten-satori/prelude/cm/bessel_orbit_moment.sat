@@ -6,7 +6,7 @@ import cm.bessel_summand_decay
   bframe.matrix n W (cmat.mul n S Y)
 
 + bframe.ambient.unitary (n d k : ℕ) (N : ℝ) (W : Mat n n) (K : (ℕ → ℕ → ℂ) → ℂ)
-    (Q : LaplacePair (ℕ → ℕ → ℂ)) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (Q : LaplacePair (ℕ → ℕ → ℂ)) (g : bframe.ambient n d k N W K Q) (size : n=d+(2k+2))
     (Y : Mat n n) (v : cmat.is_unitary n (bframe.metric d k N) Y) (S : Mat n n) (u : bframe.member d k N S) :
     cmat.is_indef_unitary n Q.sign (bframe.orbit n W Y S)
   have us : cmat.is_unitary n (bframe.metric d k N) S := by rw [size]; exact u.unit
@@ -29,7 +29,7 @@ import cm.bessel_summand_decay
   unfold bframe.orbit; rw [bframe.matrix.product n W T Y g.regular i hi j hj,c,←b i hi j hj]
 + bframe.ambient.moment (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2k+2))
     (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y) (t : ℕ) :
     (bframe.samples n d k N Q t).mean (fun S => (fcoord.envelope n (bframe.orbit n W Y S))^(8*Q.N))≤2*16^(8*Q.N)*1
   obtain ⟨pos,b,f,geom⟩ := bframe.model.geometry n d k a N p l K Q h
@@ -47,7 +47,7 @@ import cm.bessel_summand_decay
 
 + bframe.ambient.tail (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2k+2))
     (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y)
     (R : ℝ) (r : 0≤R) (S : Mat n n) (u : bframe.member d k N S) (low : R≤cmat.radius n (bframe.orbit n W Y S)) :
     complex.abs (K (cmat.mul n S Y))*R^(10*Q.N)≤(2*sqrt (n : ℝ))^(10*Q.N)*(fcoord.envelope n (bframe.orbit n W Y S))^(8*Q.N)

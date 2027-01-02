@@ -25,5 +25,5 @@ import finite.normal_moments
 + nqt.detect : flr.detect 3 3 fp.unit
   intro x h i hi; have t := h i hi; rw [finite_l2.dot_comm,fp.read 3 i _ hi] at t; exact t
 
-+ nqt.recover : ∃ v, finite_l2.dot 3 v v = 3 ∧ ∀ i < 3, (finite_l2.dot 3 (fp.unit i) v)^2 = 1
++ nqt.recover : ∃ v, finite_l2.dot 3 v v = 3 ∧ ∀ i < 3, (finite_l2.dot 3 (fp.unit i) v)² = 1
   exact fhn.extract 3 4 3 nqt.M 3 nqt.sym nqt.cross (by decide) (by decide) fp.unit nqt.detect (by decide) (by decide) (by decide) (by decide) (by decide)

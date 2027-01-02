@@ -38,8 +38,8 @@ import log.halfplane
 
 + fme.cancel (a b u v l h : ℝ) (p : 0 < a) (q : 0 < -b)
     (i : l*a = -u) (j : h*b = -v) (w : Prop) :
-    mx.cmp w 0 ((-b)*u+a*v) ↔ mx.cmp w l h
-  have e : (-b)*u+a*v = h*(a*(-b))-l*(a*(-b))
+    mx.cmp w 0 ((-b)*u+av) ↔ mx.cmp w l h
+  have e : (-b)*u+av = h*(a*(-b))-l*(a*(-b))
     have r : u = -(l*a) := by linarith
     have s : v = -(h*b) := by linarith
     rw [r,s]; ring

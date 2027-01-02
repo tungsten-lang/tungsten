@@ -133,8 +133,8 @@ private theorem gsl_fact_le_pow (n : ℕ) : gsl.fact n ≤ n ^ n := by
     (m L hookNum : ℕ)
     (a : ℕ → ℕ)
     (hsum : scr.sum 0 (fun x y => x + y) m a ≤ L)
-    (hhook : hookNum ≤ (scr.sum 1 (fun x y => x * y) m (fun i => gsl.fact (a i))) ^ 3) :
-    hookNum ≤ (L ^ L) ^ 3 := by
+    (hhook : hookNum ≤ (scr.sum 1 (fun x y => x * y) m (fun i => gsl.fact (a i)))³) :
+    hookNum ≤ (L ^ L)³ := by
   have hprod_fact : ∀ k : ℕ,
       scr.sum 1 (fun x y => x * y) k (fun i => gsl.fact (a i)) ≤
       gsl.fact (scr.sum 0 (fun x y => x + y) k a) := by

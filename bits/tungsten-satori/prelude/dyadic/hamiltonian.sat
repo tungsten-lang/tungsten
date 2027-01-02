@@ -35,9 +35,9 @@ import dyadic.polygon_face
     obtain ⟨H,h,r⟩ := dpg.place d s _ _ p (dpg.id (d+2)) G g
     refine ⟨H,h,?_⟩; intro i hi; rw [r i hi]; exact t i hi
 
-+ dpg.trim (n : ℕ) (L : ℝ) (u : 0 < L) (w : ℕ → ℝ) (a : dpg.box n L w) (b : 2*L ≤ ∑ i < n, w i) :
++ dpg.trim (n : ℕ) (L : ℝ) (u : 0 < L) (w : ℕ → ℝ) (a : dpg.box n L w) (b : 2L ≤ ∑ i < n, w i) :
     ∃ f, dpg.face n L f ∧ ∀ i < n, f i ≤ w i
-  let r := (2*L)/(∑ i < n, w i)
+  let r := (2L)/(∑ i < n, w i)
   have t : 0 < (∑ i < n, w i) := by linarith
   have h : 0 < r := by rw [r_def]; exact div_pos.real _ _ (by linarith) t
   have l : r ≤ 1 := by rw [r_def]; exact (div_le_one.real _ _ t).mpr b

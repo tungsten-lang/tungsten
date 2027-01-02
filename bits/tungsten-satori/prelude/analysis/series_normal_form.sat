@@ -1815,7 +1815,7 @@ import analysis.cm_exponent
     rw [ea]
     apply cv_edvd.add p v hv
     · rw [nf_term.pos p nP nc S pr l e 0 hS, snf.pderiv_smul, nf_partner_term.pos p nP nc S pr l y e hS, cms2.smul_def]
-      have hp1 : cms2.eqm (nP * nc) (sernau.mvps_pow (nP * nc) (nf_coupling p nP nc pr e) (p ^ 0)) (nf_coupling p nP nc pr e)
+      have hp1 : cms2.eqm (nP * nc) (sernau.mvps_pow (nP * nc) (nf_coupling p nP nc pr e) (p⁰)) (nf_coupling p nP nc pr e)
         intro d' hd'
         have e1 : sernau.mvps_pow (nP * nc) (nf_coupling p nP nc pr e) 1 =
             sernau.mvps_mul (nP * nc) (sernau.mvps_pow (nP * nc) (nf_coupling p nP nc pr e) 0) (nf_coupling p nP nc pr e) := by rfl

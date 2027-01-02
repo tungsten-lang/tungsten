@@ -29,10 +29,10 @@ import cm.finite_oscillator_functional
       cm_adelic.bicharacter d N m u (X n)=cm_adelic.bicharacter d N m u (Y n)
   obtain ⟨K,l⟩ := finlim.bilinear d N m field _ (finlim.interleave d N m X Y x y eq) u ru
   refine ⟨K,?_⟩; intro n hn
-  have h := l (2*n) (by omega) 1
-  have a : (2*n)%2=0 := by omega
-  have b : (2*n+1)%2≠0 := by omega
-  have c : (2*n)/2=n := by omega
-  have e : (2*n+1)/2=n := by omega
+  have h := l (2n) (by omega) 1
+  have a : (2n)%2=0 := by omega
+  have b : (2n+1)%2≠0 := by omega
+  have c : (2n)/2=n := by omega
+  have e : (2n+1)/2=n := by omega
   unfold finlim.weave at h; rw [if_pos a,if_neg b,c,e] at h
   exact h

@@ -60,13 +60,13 @@ import cm.divided_vacuum_transfer
     have ok := split.valid k kk; rw [←hw,←hp] at ok
     have val := split.uniformizer k kk; rw [←hw,←hp,←hq] at val
     have on := split.chosen k kk; rw [←hw] at on; obtain ⟨u,pu,positive,small,other⟩ := on
-    have radius : (1/(p : ℝ))^2≤q := by rw [←val]; rw [←hq] at positive small; nlinarith
+    have radius : (1/(p : ℝ))²≤q := by rw [←val]; rw [←hq] at positive small; nlinarith
     set Y := V.refined_image B e piG s b k with hY
     have near : ∀ i<n, w (complex.sub (X k i j) (Y i j))≤q
       intro i ii; have x := code k kk i ii j jj; rw [←image,←hw,←hp] at x
       have rep : cmat.nat_entry (V.square_digit n r (T b) k i j)=V.refined_matrix B (T b) k i j := by rw [hn,hr]; rfl
       rw [rep] at x; have y := im k kk i ii j jj; rw [←hY,←hw,←hp] at y
-      have add := nfres.add_le p w ok _ _ ((1/(p : ℝ))^2) x y
+      have add := nfres.add_le p w ok _ _ ((1/(p : ℝ))²) x y
       have eq : complex.add (complex.sub (X k i j) (V.refined_matrix B (T b) k i j)) (complex.sub (V.refined_matrix B (T b) k i j) (Y i j))=complex.sub (X k i j) (Y i j) := by ring
       rw [eq] at add; exact le_trans.real _ _ _ add radius
     have congr := DividedBlock.source_column_congr B e p piG s w ok (by rw [hw]; exact split.chosen k kk) integer (X k) Y j (by rw [←hn,←hq]; exact near)

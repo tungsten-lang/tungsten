@@ -14,10 +14,10 @@ import graph47.probe
   have q : fqm.scale 47 7 = 168 := by decide
   have a := fqm.test 47 1127 7 _ v h g47.probe g47.probe
   rw [q,g47.probe_sq,g47.probe_energy X B C (by intro j hj; exact (u.1 j hj).1)] at a
-  have t : (finite_l2.dot 47 v g47.probe)^2 = 1 := by linarith
+  have t : (finite_l2.dot 47 v g47.probe)² = 1 := by linarith
   have b := h.2.2.2.2 1127 (by decide) i (by omega)
   rw [fbi.more,if_pos (by rfl),if_neg (by omega),fp.unit,if_neg (by omega)] at b
-  have e : (finite_l2.dot 47 v (g47.layout X B C i))^2 = 1 := by linarith
+  have e : (finite_l2.dot 47 v (g47.layout X B C i))² = 1 := by linarith
   have l := fqm.test 47 1127 7 _ v h g47.probe (g47.layout X B C i)
   rw [q] at l
   rw [g47.missing_dot,←l]

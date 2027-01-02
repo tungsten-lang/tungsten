@@ -5,7 +5,7 @@ import frames.alternating_root_labels
 prop_structure bframe.rows (n d W g : ℕ) (l : ℕ → ℤ) :=
   dim : d≤n
   pos : 1≤n
-  scale : 2*n≤g
+  scale : 2n≤g
   width : g≤W
   prefix : ∀ i<d, l i=(d : ℤ)-1-2*(i : ℤ)
   range : ∀ i<n, d≤i → -(4*(W : ℤ))≤l i ∧ l i≤ -(2*((W : ℤ)+(g : ℤ)))
@@ -15,7 +15,7 @@ prop_structure bframe.rows (n d W g : ℕ) (l : ℕ → ℤ) :=
     (d : ℤ)≤(n : ℤ) ∧ 1≤(n : ℤ) ∧ 2*(n : ℤ)≤(g : ℤ) ∧ (g : ℤ)≤(W : ℤ)
   have a := (cast_le.int d n).mpr h.dim
   have b := (cast_le.int 1 n).mpr h.pos; rw [cast_one.int] at b
-  have c := (cast_le.int (2*n) g).mpr h.scale
+  have c := (cast_le.int (2n) g).mpr h.scale
   have e : ((2 : ℕ) : ℤ)=2 := by norm_num
   rw [cast_mul.int,e] at c
   exact ⟨a,b,c,(cast_le.int g W).mpr h.width⟩
@@ -46,7 +46,7 @@ prop_structure bframe.rows (n d W g : ℕ) (l : ℕ → ℤ) :=
     have f := dec j hj i hi (by omega); omega
   exact dec i hi j hj
 + bframe.rows.gap (n d W g : ℕ) (l : ℕ → ℤ) (h : bframe.rows n d W g l)
-    (par : ∀ i<n, ∃ t : ℤ, l i+(n : ℤ)-1=2*t) :
+    (par : ∀ i<n, ∃ t : ℤ, l i+(n : ℤ)-1=2t) :
     orb.has_gap n (bframe.epsilon d) l g
   have dec := bframe.rows.decreasing n d W g l h
   have sep : ∀ i<n, ∀ j<n, bframe.epsilon d i≠bframe.epsilon d j → i≤j → 2*(g : ℤ)≤|l i-l j|

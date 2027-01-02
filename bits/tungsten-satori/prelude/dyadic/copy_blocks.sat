@@ -11,7 +11,7 @@ import dyadic.cascade
 
 + dt.at (xs : list db.Cell) (p : 0 < length xs) (n k j z : ℕ) :
     db.at xs n (j*(k*(length xs)^n)+z) = db.at xs n z
-  have eq : j*(k*(length xs)^n)+z = z+(length xs)^n*(j*k) := by ring
+  have eq : j*(k*(length xs)^n)+z = z+(length xs)^n*(jk) := by ring
   unfold db.at; rw [eq,dt.period xs p n]
 
 + dt.chunks (m k : ℕ) (f : ℕ → ℝ) :

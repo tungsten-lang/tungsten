@@ -2,7 +2,7 @@
 import cm.named_gluing_modes
 
 + cpadic_place.square_digit_unique (p : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x : ℂ) (a b : ℕ) (aa : a<p*p) (bb : b<p*p)
-    (xa : w (complex.sub x (cmat.nat_entry a))≤(1/(p : ℝ))^2) (xb : w (complex.sub x (cmat.nat_entry b))≤(1/(p : ℝ))^2) : a=b
+    (xa : w (complex.sub x (cmat.nat_entry a))≤(1/(p : ℝ))²) (xb : w (complex.sub x (cmat.nat_entry b))≤(1/(p : ℝ))²) : a=b
   apply cpadic_place.square_separates p w ok a b aa bb
   have eq : complex.sub (complex.sub x (cmat.nat_entry b)) (complex.sub x (cmat.nat_entry a))=complex.sub (cmat.nat_entry a) (cmat.nat_entry b) := by ring
   rw [←eq]; exact nfres.sub_le p w ok _ _ _ xb xa

@@ -27,7 +27,7 @@ import cubic_polynomials
   hc.Family.mk (bc.end_row rs p r) (bc.inner_row rs p q r) (bc.inner_row rs q p r) (bc.end_row rs q r)
 
 -> hc.inner (a b c d p q r : ℝ) : ℝ :=
-  3*a*p*p*q + b*r*p*(p+2*q) + c*r*r*(2*p+q) + 3*d*r*r*r
+  3a*p*p*q + b*r*p*(p+2q) + c*r*r*(2p+q) + 3d*r*r*r
 
 + bc.end_eval (rs : list (list ℝ)) (p r : list ℝ) (x : ℝ) :
     ic.eval x (bc.end_row rs p r) =

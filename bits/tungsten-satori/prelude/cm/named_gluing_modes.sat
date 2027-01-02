@@ -23,7 +23,7 @@ import cm.column_fourier_annihilator
     (split : V.at_split d N piG) (X : ℕ → Mat n r) (mem : ∀ k<V.count, ∀ i<n, ∀ j<r, cm_field d N (X k i j))
     (int : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (X k i j)≤1) :
     let b := V.square_point n r X in b<(V.square_frame n r).ambient ∧ ∀ k<V.count, ∀ i<n, ∀ j<r,
-    V.place k (complex.sub (X k i j) (cmat.nat_entry (V.square_digit n r b k i j)))≤(1/(V.prime k : ℝ))^2
+    V.place k (complex.sub (X k i j) (cmat.nat_entry (V.square_digit n r b k i j)))≤(1/(V.prime k : ℝ))²
   set u := V.matrix_code n r X with hu
   set D := fun k => frect.decode (V.prime k*V.prime k) n r (V.matrix_label n r u k) with hD
   set b := V.square_point n r X with hb; have enc : b=V.square_encode n r D := by rw [hb,hD,hu]; rfl
@@ -58,7 +58,7 @@ import cm.column_fourier_annihilator
     rw [←hq] at hit; exact cpadic_place.near_inclusion_integral p w ok B.fixed i j _ q lt (hit.2 i top)
   · have ix : B.large+(i-B.large)=i := by omega
     have near := small k kk (i-B.large) (by omega) j jj; rw [ix,←hp,←hw,←hq] at near
-    exact cpadic_place.near_inclusion_integral p w ok B.marked (i-B.large) j _ (q^2) (by nlinarith) near
+    exact cpadic_place.near_inclusion_integral p w ok B.marked (i-B.large) j _ (q²) (by nlinarith) near
 
 #axioms SplitPrincipalPlaces.block_tests_integral
 
@@ -92,7 +92,7 @@ import cm.column_fourier_annihilator
     have spec := SplitPrincipalPlaces.square_point_spec V d N n r piG dp d4 np nd split X mem integral; rw [←hb] at spec
     have F : V.square_frame n r=V.sample_frame B := by rw [hn,hr]; rfl
     have bb := spec.1; rw [F] at bb
-    have near : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (X k i j) (Y k i j))≤(1/(V.prime k : ℝ))^2
+    have near : ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (X k i j) (Y k i j))≤(1/(V.prime k : ℝ))²
       intro k kk i ii j jj; have entry : Y k i j=cmat.nat_entry (V.square_digit n r b k i j) := by rw [hY,hn,hr]; rfl
       rw [entry]; exact spec.2 k kk i ii j jj
     have eq : ∀ k<V.count, let w := V.place k in let q := (1/(V.prime k : ℝ))^2 in B.hit e (complex.conj piG) (s w) w q (X k) (fun i => X k (B.large+i)) ↔ B.hit e (complex.conj piG) (s w) w q (Y k) (fun i => Y k (B.large+i))
@@ -103,10 +103,10 @@ import cm.column_fourier_annihilator
     have local : C X ↔ C Y
       constructor
       · intro hit; rw [hC] at hit ⊢
-        have each : ∀ k<V.count, B.hit e (complex.conj piG) (s (V.place k)) (V.place k) ((1/(V.prime k : ℝ))^2) (Y k) (fun i => Y k (B.large+i)) := by intro k kk; exact (eq k kk).mp ⟨hit.1 k kk,hit.2 k kk⟩
+        have each : ∀ k<V.count, B.hit e (complex.conj piG) (s (V.place k)) (V.place k) ((1/(V.prime k : ℝ))²) (Y k) (fun i => Y k (B.large+i)) := by intro k kk; exact (eq k kk).mp ⟨hit.1 k kk,hit.2 k kk⟩
         exact ⟨fun k kk => (each k kk).1,fun k kk => (each k kk).2⟩
       · intro hit; rw [hC] at hit ⊢
-        have each : ∀ k<V.count, B.hit e (complex.conj piG) (s (V.place k)) (V.place k) ((1/(V.prime k : ℝ))^2) (X k) (fun i => X k (B.large+i)) := by intro k kk; exact (eq k kk).mpr ⟨hit.1 k kk,hit.2 k kk⟩
+        have each : ∀ k<V.count, B.hit e (complex.conj piG) (s (V.place k)) (V.place k) ((1/(V.prime k : ℝ))²) (X k) (fun i => X k (B.large+i)) := by intro k kk; exact (eq k kk).mpr ⟨hit.1 k kk,hit.2 k kk⟩
         exact ⟨fun k kk => (each k kk).1,fun k kk => (each k kk).2⟩
     have sample : (if C X then complex.one else complex.zero)=V.block_gluing_sample B e piG s b
       rw [local]; unfold SplitPrincipalPlaces.block_gluing_sample; rw [←hY,hC]

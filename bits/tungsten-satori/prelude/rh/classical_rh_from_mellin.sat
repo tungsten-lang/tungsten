@@ -29,6 +29,6 @@ import rh.smoothed_zeta_nonvanishing
   have href := L.2.2.2.2.2.2.2 s (by linarith) hz htriv
   exfalso;exact L.2.2.2.2.2.2.1 (complex.sub complex.one s) (by rw [one_sub_re];linarith) (one_sub_ne_one s hs0) href
 
-+ pcount.rh_of_continuation (q : ℝ) (Q : ℕ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ))
++ pcount.rh_of_continuation (q : ℝ) (Q : ℕ) (p : 2≤q) (cut : (2q)²≤(Q:ℝ))
     (cont : pcount.continues q Q) : SystemRiemannHypothesis classical_L
   exact compact.rh (pcount.zeta_right q Q p cut cont)

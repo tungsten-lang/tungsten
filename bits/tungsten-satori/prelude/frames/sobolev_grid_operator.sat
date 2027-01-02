@@ -15,7 +15,7 @@ import frames.sobolev_grid_trace
 
 -> sgrid.cost (k m n : ℕ) (w b : ℕ → ℝ) (N r : ℕ) (W : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℕ) : ℝ :=
   nat_rec (fun (V : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℂ) => amp.grid_cost k m n w b (V x))
-    (fun j prev V => prev V+(N:ℝ)^2*prev (sgrid.matrix_diff j V)) r W
+    (fun j prev V => prev V+(N:ℝ)²*prev (sgrid.matrix_diff j V)) r W
 
 + sgrid.cost.step (k m n : ℕ) (w b : ℕ → ℝ) (N j : ℕ) (W : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℂ) (x : ℕ → ℕ) :
     sgrid.cost k m n w b N (j+1) W x=sgrid.cost k m n w b N j W x+

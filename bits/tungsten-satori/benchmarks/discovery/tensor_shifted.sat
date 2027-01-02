@@ -1,2 +1,2 @@
 -> shifted (a b c d e f g h : ℚ) : ℚ :=
-    -a*b*(a+b) - a*f*h + (c+2*a)*e*(a+b) + (c+2*a)*f*g + d*e*h - b*d*g
+    -a*b*(a+b) - a*f*h + (c+2a)*e*(a+b) + (c+2a)*f*g + d*e*h - b*d*g

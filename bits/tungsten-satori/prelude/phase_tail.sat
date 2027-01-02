@@ -184,7 +184,7 @@ import order
 -- A one-sided expansion x=-S+t*q+t^2*r. Positive q at large S
 -- cuts off the negative extreme. Away from it use the uniform error.
 + phase.inward (x S t q r C M a b : ℝ)
-    (scale : 0 < t) (split : x = 0-S+t*q+t^2*r)
+    (scale : 0 < t) (split : x = 0-S+t*q+t²*r)
     (cap : S ≤ M) (apart : a+b < M)
     (first : 0-S-x ≤ b) (second : 0-C ≤ r)
     (slope : a ≤ S → t*C < q) : 0-M < x
@@ -192,6 +192,6 @@ import order
   · have ht := mul_nonneg.real t t (by linarith) (by linarith)
     have step := mul_nonneg.real (t*t) (C+r) ht (by linarith)
     have pos := mul_pos.real t (q-t*C) scale (by linarith [slope h])
-    have e : t*q+t^2*r = t*(q-t*C)+(t*t)*(C+r) := by ring
+    have e : t*q+t²*r = t*(q-t*C)+(t*t)*(C+r) := by ring
     linarith
   · linarith

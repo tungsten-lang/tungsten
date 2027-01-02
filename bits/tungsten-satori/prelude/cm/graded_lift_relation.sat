@@ -7,10 +7,10 @@ import cm.graded_link_rotated
 -> cuwa.other_side (b k : ℕ) (X Y : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
   if i<b then X i j else Y (b+k) j
 
-+ cuwa.lift.vanish (E : ℂ → Prop) (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
++ cuwa.lift.vanish (E : ℂ → Prop) (n b k p : ℕ) (len : n=b+(2k+1)) (le : p≤k)
     (H A D Q X Y : ℕ → ℕ → ℂ) (c : ℂ)
     (herm : cmat.eq_on n (cmat.adj H) H) (unit : cmat.is_unitary n H A)
-    (fixed : ∀ i<k, ∀ t<n, H (b+i) t=cmat.id (b+2*k-i) t)
+    (fixed : ∀ i<k, ∀ t<n, H (b+i) t=cmat.id (b+2k-i) t)
     (pair : cuwa.pair_coordinates E n b k p A D Q)
     (j : ℕ) (img : ∀ t<n, cmat.mul n A X t j=Y t j)
     (bot : ∀ i<p+k, cmat.mul n (cuwa.lift n b k p H A c) Y (k-p+b+1+i) j=complex.zero) :
@@ -23,10 +23,10 @@ import cm.graded_link_rotated
     unfold cmat.mul; apply csum.congr; intro t ht; rw [row t ht]; unfold cmat.mul; trivial
   intro r hr lo; exact cuwa.pair_coordinates.tails E n b k p len H A D Q X Y pair unit j img zero fixed r hr lo
 
-+ cuwa.lift.relation (E : ℂ → Prop) (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
++ cuwa.lift.relation (E : ℂ → Prop) (n b k p : ℕ) (len : n=b+(2k+1)) (le : p≤k)
     (H A D Q X Y : ℕ → ℕ → ℂ) (c : ℂ) (nz : c≠complex.zero)
     (herm : cmat.eq_on n (cmat.adj H) H) (unit : cmat.is_unitary n H A)
-    (fixed : ∀ i<k, ∀ t<n, H (b+i) t=cmat.id (b+2*k-i) t)
+    (fixed : ∀ i<k, ∀ t<n, H (b+i) t=cmat.id (b+2k-i) t)
     (mid : ∀ t<n, H (b+k) t=complex.mul c (cmat.id (b+k) t))
     (pair : cuwa.pair_coordinates E n b k p A D Q)
     (j : ℕ) (mem : ∀ t<n, E (X t j)) (img : ∀ t<n, cmat.mul n A X t j=Y t j)
@@ -46,7 +46,7 @@ import cm.graded_link_rotated
 -> cuwa.target_side (b k : ℕ) (X Y : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
   if i<b then Y i j else X (b+k) j
 
-+ cuwa.lift.target (n b k p : ℕ) (len : n=b+(2*k+1)) (H A X Y : ℕ → ℕ → ℂ) (c : ℂ)
++ cuwa.lift.target (n b k p : ℕ) (len : n=b+(2k+1)) (H A X Y : ℕ → ℕ → ℂ) (c : ℂ)
     (nz : c≠complex.zero) (herm : cmat.eq_on n (cmat.adj H) H) (unit : cmat.is_unitary n H A)
     (mid : ∀ t<n, H (b+k) t=complex.mul c (cmat.id (b+k) t))
     (j : ℕ) (image : ∀ t<n, cmat.mul n A X t j=Y t j) (i : ℕ) (hi : i<b+1) :

@@ -98,13 +98,13 @@ private + dsn_sum_below_scale (n : ℕ) (c : ℝ) (f : ℕ → ℝ) :
 
 private + dsn_sqrt_mul_self (x : ℝ) (hx : 0 ≤ x) : sqrt x * sqrt x = x
   have hnn := sqrt_nonneg x
-  have h1 : (sqrt x) ^ 2 = x
+  have h1 : (sqrt x)² = x
     have hsq := sqrt_sq (sqrt x) hnn
-    have h2 : sqrt x * sqrt x = (sqrt x) ^ 2 := by ring
-    have h3 : (sqrt (x ^ 2)) = x := sqrt_sq x hx
+    have h2 : sqrt x * sqrt x = (sqrt x)² := by ring
+    have h3 : (sqrt (x²)) = x := sqrt_sq x hx
     -- Actually `sqrt_sq` is `sqrt (a^2) = a`; use `sq_sqrt` or `real_sqrt_mul_self`:
     exact sq_sqrt x hx
-  have h2 : sqrt x * sqrt x = (sqrt x) ^ 2 := by ring
+  have h2 : sqrt x * sqrt x = (sqrt x)² := by ring
   linarith
 
 private + dsn_frob_nonneg (n : ℕ) (A : ℕ → ℕ → ℂ) : 0 ≤ cmat.frob_norm_sq n A
@@ -1245,7 +1245,7 @@ private + dsn_integral_has_deriv (f : ℝ → ℝ)
     (hδ0 : 0 ≤ δ) (hδ : δ ≤ 1 / 2) (hc0 : 0 ≤ c)
     (hX : sqrt (cmat.frob_norm_sq n X) ≤ δ)
     (h0 : cmat.trace n (cmat.mul n (dsnear.comm n P Q) Y) = complex.zero)
-    (h1 : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub (dsnear.comm n P X) Y)) ≤ δ * c)
+    (h1 : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub (dsnear.comm n P X) Y)) ≤ δc)
     (hY : sqrt (cmat.frob_norm_sq n Y) ≤ c)
     (hD : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub Q P)) ≤ c) :
     ∃ r : ℂ,
@@ -1254,7 +1254,7 @@ private + dsn_integral_has_deriv (f : ℝ → ℝ)
         (complex.sub (cmat.trace n (cmat.mul n Q (dsnear.log_one_add n X)))
                      (complex.mul (complex.of_real (1 / 4)) (cmat.trace n (cmat.mul n Y Y))))
         r) ∧
-      complex.abs r ≤ 100 * δ * (c * c)
+      complex.abs r ≤ 100δ * (c * c)
   have hX_sq : cmat.frob_norm_sq n X ≤ (1 / 2) * (1 / 2) :=
     dsn_frob_sq_of_le n X (1 / 2) (by linarith) (by linarith)
   have hPX_le : sqrt (cmat.frob_norm_sq n (cmat.mul n P X)) ≤ δ :=
@@ -1290,8 +1290,8 @@ private + dsn_integral_has_deriv (f : ℝ → ℝ)
       (complex.mul (complex.of_real (1 / 4)) (cmat.trace n (cmat.mul n Y Y)))
     have hreal : darboux.has_integral (fun s : ℝ => s / 2) 0 1 (1 / 4)
       have hp1 := darboux.pow 0 1 1 (by linarith)
-      have hs1 := darboux.scale (fun x => x ^ 1) 0 1 ((1 ^ (1 + 1) - 0 ^ (1 + 1)) / ((1 : ℝ) + 1)) (1 / 2) hp1
-      have hfn : (fun x : ℝ => 1 / 2 * x ^ 1) = (fun s : ℝ => s / 2)
+      have hs1 := darboux.scale (fun x => x¹) 0 1 ((1 ^ (1 + 1) - 0 ^ (1 + 1)) / ((1 : ℝ) + 1)) (1 / 2) hp1
+      have hfn : (fun x : ℝ => 1 / 2 * x¹) = (fun s : ℝ => s / 2)
         funext x; rw [pow_one.real]; ring
       have hv : 1 / 2 * ((1 ^ (1 + 1) - 0 ^ (1 + 1)) / ((1 : ℝ) + 1)) = 1 / 4 := by norm_num
       rw [hfn, hv] at hs1; exact hs1
@@ -1336,7 +1336,7 @@ private + dsn_integral_has_deriv (f : ℝ → ℝ)
   have hPD_Y0 : cmat.trace n (cmat.mul n PD Y) = complex.zero
     rw [← h0]; apply dsn_trace_congr; intro i hi
     apply cmat.mul_congr_left; intro k hk; exact hPD_eq_PQ i hi k hk
-  have hPD_le : sqrt (cmat.frob_norm_sq n PD) ≤ 2 * c
+  have hPD_le : sqrt (cmat.frob_norm_sq n PD) ≤ 2c
     -- `[P, D] = P D - D P = P D + (Q - I) D`:
     have hPD_alt : ∀ i < n, ∀ j < n, PD i j = dsnear.mat_sub (cmat.mul n P D) (cmat.mul n (dsnear.mat_sub cmat.id Q) D) i j
       intro i hi j hj; rw [hPD_def]; unfold dsnear.comm dsnear.mat_sub
@@ -1358,7 +1358,7 @@ private + dsn_integral_has_deriv (f : ℝ → ℝ)
     have htri := dsn_frob_sub_le n (cmat.mul n (dsnear.mat_sub cmat.id P) D) (cmat.mul n P D)
     have h1a := dsn_frob_proj_mul_sqrt n (dsnear.mat_sub cmat.id P) D (dsn_one_sub_star_proj n P hP)
     have h1b := dsn_frob_proj_mul_sqrt n P D hP
-    have h2 : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub (cmat.mul n (dsnear.mat_sub cmat.id P) D) (cmat.mul n P D))) ≤ 2 * c := by linarith
+    have h2 : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub (cmat.mul n (dsnear.mat_sub cmat.id P) D) (cmat.mul n P D))) ≤ 2c := by linarith
     nlinarith [sqrt_nonneg (cmat.frob_norm_sq n D), sqrt_nonneg (cmat.frob_norm_sq n (dsnear.mat_sub (cmat.mul n (dsnear.mat_sub cmat.id P) D) (cmat.mul n P D)))]
   -- Key idempotent decomposition: `D = (P [P, D] - [P, D] P) + E_D` on `< n × < n`!
   have hD_decomp : ∀ i < n, ∀ j < n, D i j = complex.add
@@ -1418,12 +1418,12 @@ private + dsn_integral_has_deriv (f : ℝ → ℝ)
       rw [h1, ← cmat.mul_assoc n P D P i j]; ring
     rw [hPPD, hPDP, hED_val, hDD i hi j hj, hPDD]; apply complex.ext <;> simp <;> ring
   -- Apply `c_has_integral.abs_le` on `[0, 1]`:
-  have hM_nn : 0 ≤ 100 * δ * (c * c) := by nlinarith
+  have hM_nn : 0 ≤ 100δ * (c * c) := by nlinarith
   have hpt_bd : ∀ s, 0 ≤ s → s ≤ 1 →
       complex.abs (complex.add
         (complex.sub (cmat.trace n (cmat.mul n (cmat.inv n (dsnear.one_add_scale s (cmat.mul n P X))) (cmat.mul n P X)))
                      (cmat.trace n (cmat.mul n Q (cmat.mul n (cmat.inv n (dsnear.one_add_scale s X)) X))))
-        (complex.mul (complex.of_real (s / 2)) (cmat.trace n (cmat.mul n Y Y)))) ≤ 100 * δ * (c * c)
+        (complex.mul (complex.of_real (s / 2)) (cmat.trace n (cmat.mul n Y Y)))) ≤ 100δ * (c * c)
     intro s hs0 hs1
     have hW_det := (hresX s hs0 hs1).1
     have hV_det := (hresPX s hs0 hs1).1
@@ -1433,25 +1433,25 @@ private + dsn_integral_has_deriv (f : ℝ → ℝ)
     set U := dsnear.mat_sub V cmat.id with hU_def
     set N := dsnear.mat_add (cmat.mul n Z (dsnear.mat_add (cmat.mul n A Z) A)) (cmat.mul n A Z) with hN_def
     -- Frobenius bounds at `s ∈ [0, 1]`: `‖Z‖ ≤ 2 δ ≤ 1`, `‖U‖ ≤ 2 δ ≤ 1`, `‖N‖ ≤ 9 δ c`, `‖N + A‖ ≤ 6 c`:
-    have hZ_le : sqrt (cmat.frob_norm_sq n Z) ≤ 2 * δ
+    have hZ_le : sqrt (cmat.frob_norm_sq n Z) ≤ 2δ
       rw [hZ_def, hW_def]
       have h1 := dsn_frob_le_of_sq n (dsnear.mat_sub (cmat.inv n (dsnear.one_add_scale s X)) cmat.id) (2 * (s * sqrt (cmat.frob_norm_sq n X))) (by nlinarith [sqrt_nonneg (cmat.frob_norm_sq n X)]) (hresX s hs0 hs1).2
       nlinarith [sqrt_nonneg (cmat.frob_norm_sq n X)]
-    have hU_le : sqrt (cmat.frob_norm_sq n U) ≤ 2 * δ
+    have hU_le : sqrt (cmat.frob_norm_sq n U) ≤ 2δ
       rw [hU_def, hV_def]
       have h1 := dsn_frob_le_of_sq n (dsnear.mat_sub (cmat.inv n (dsnear.one_add_scale s (cmat.mul n P X))) cmat.id) (2 * (s * sqrt (cmat.frob_norm_sq n (cmat.mul n P X)))) (by nlinarith [sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n P X))]) (hresPX s hs0 hs1).2
       nlinarith [sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n P X))]
-    have hAZ_le : sqrt (cmat.frob_norm_sq n (cmat.mul n A Z)) ≤ 3 * δ * c
+    have hAZ_le : sqrt (cmat.frob_norm_sq n (cmat.mul n A Z)) ≤ 3δ * c
       have hm := dsn_frob_mul_sqrt n A Z
       nlinarith [sqrt_nonneg (cmat.frob_norm_sq n A), sqrt_nonneg (cmat.frob_norm_sq n Z)]
-    have hN_le : sqrt (cmat.frob_norm_sq n N) ≤ 9 * δ * c
+    have hN_le : sqrt (cmat.frob_norm_sq n N) ≤ 9δ * c
       rw [hN_def]
       have ht1 := dsn_frob_add_le n (cmat.mul n Z (dsnear.mat_add (cmat.mul n A Z) A)) (cmat.mul n A Z)
       have hm := dsn_frob_mul_sqrt n Z (dsnear.mat_add (cmat.mul n A Z) A)
       have ht2 := dsn_frob_add_le n (cmat.mul n A Z) A
-      have h2 : sqrt (cmat.frob_norm_sq n (dsnear.mat_add (cmat.mul n A Z) A)) ≤ 3 * c := by nlinarith
+      have h2 : sqrt (cmat.frob_norm_sq n (dsnear.mat_add (cmat.mul n A Z) A)) ≤ 3c := by nlinarith
       nlinarith [sqrt_nonneg (cmat.frob_norm_sq n Z), sqrt_nonneg (cmat.frob_norm_sq n (dsnear.mat_add (cmat.mul n A Z) A))]
-    have hNA_le : sqrt (cmat.frob_norm_sq n (dsnear.mat_add N A)) ≤ 6 * c
+    have hNA_le : sqrt (cmat.frob_norm_sq n (dsnear.mat_add N A)) ≤ 6c
       have ht := dsn_frob_add_le n N A; nlinarith
     have hW_inv_L : ∀ a < n, ∀ b < n, cmat.mul n W (dsnear.one_add_scale s X) a b = cmat.id a b
       intro a ha b hb; rw [hW_def]; exact cmat.inv_mul_eq_id n _ hW_det a ha b hb
@@ -1890,7 +1890,7 @@ private + dsn_integral_has_deriv (f : ℝ → ℝ)
     have habs_neg : ∀ z : ℂ, complex.abs (complex.neg z) = complex.abs z
       intro z; unfold complex.abs complex.norm_sq; simp; have e : (0 - complex.re z) * (0 - complex.re z) + (0 - complex.im z) * (0 - complex.im z) = complex.re z * complex.re z + complex.im z * complex.im z := by ring; rw [e]
     -- Auxiliary Frobenius bounds for `WX`, `ZA`, `PA`, `VPA`, `WA`:
-    have hWX_le : sqrt (cmat.frob_norm_sq n (cmat.mul n W X)) ≤ 2 * δ
+    have hWX_le : sqrt (cmat.frob_norm_sq n (cmat.mul n W X)) ≤ 2δ
       have hcon : ∀ i < n, ∀ j < n, cmat.mul n W X i j = dsnear.mat_add X (cmat.mul n Z X) i j
         intro i hi j hj; rw [dsn_mul_eq_csum]; unfold dsnear.mat_add
         have ht : ∀ k < n, complex.mul (W i k) (X k j) = complex.add (complex.mul (cmat.id i k) (X k j)) (complex.mul (Z i k) (X k j))
@@ -1899,11 +1899,11 @@ private + dsn_integral_has_deriv (f : ℝ → ℝ)
       rw [dsn_frob_congr n _ _ hcon]
       have ht := dsn_frob_add_le n X (cmat.mul n Z X); have hm := dsn_frob_mul_sqrt n Z X
       nlinarith [sqrt_nonneg (cmat.frob_norm_sq n Z), sqrt_nonneg (cmat.frob_norm_sq n X)]
-    have hZA_le : sqrt (cmat.frob_norm_sq n (cmat.mul n Z A)) ≤ 3 * δ * c
+    have hZA_le : sqrt (cmat.frob_norm_sq n (cmat.mul n Z A)) ≤ 3δ * c
       have hm := dsn_frob_mul_sqrt n Z A; nlinarith [sqrt_nonneg (cmat.frob_norm_sq n Z), sqrt_nonneg (cmat.frob_norm_sq n A)]
     have hPA_le : sqrt (cmat.frob_norm_sq n (cmat.mul n P A)) ≤ (3 / 2) * c
       exact le_trans.real _ _ _ (dsn_frob_proj_mul_sqrt n P A hP) hA_le
-    have hVPA_le : sqrt (cmat.frob_norm_sq n (cmat.mul n V (cmat.mul n P A))) ≤ 3 * c
+    have hVPA_le : sqrt (cmat.frob_norm_sq n (cmat.mul n V (cmat.mul n P A))) ≤ 3c
       have hcon : ∀ i < n, ∀ j < n, cmat.mul n V (cmat.mul n P A) i j = dsnear.mat_add (cmat.mul n P A) (cmat.mul n U (cmat.mul n P A)) i j
         intro i hi j hj; rw [dsn_mul_eq_csum]; unfold dsnear.mat_add
         have ht : ∀ k < n, complex.mul (V i k) (cmat.mul n P A k j) = complex.add (complex.mul (cmat.id i k) (cmat.mul n P A k j)) (complex.mul (U i k) (cmat.mul n P A k j))
@@ -1913,7 +1913,7 @@ private + dsn_integral_has_deriv (f : ℝ → ℝ)
       have ht := dsn_frob_add_le n (cmat.mul n P A) (cmat.mul n U (cmat.mul n P A))
       have hm := dsn_frob_mul_sqrt n U (cmat.mul n P A)
       nlinarith [sqrt_nonneg (cmat.frob_norm_sq n U), sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n P A))]
-    have hWA_le : sqrt (cmat.frob_norm_sq n (cmat.mul n W A)) ≤ 3 * c
+    have hWA_le : sqrt (cmat.frob_norm_sq n (cmat.mul n W A)) ≤ 3c
       have hcon : ∀ i < n, ∀ j < n, cmat.mul n W A i j = dsnear.mat_add A (cmat.mul n Z A) i j
         intro i hi j hj; rw [dsn_mul_eq_csum]; unfold dsnear.mat_add
         have ht : ∀ k < n, complex.mul (W i k) (A k j) = complex.add (complex.mul (cmat.id i k) (A k j)) (complex.mul (Z i k) (A k j))
@@ -1922,65 +1922,65 @@ private + dsn_integral_has_deriv (f : ℝ → ℝ)
       rw [dsn_frob_congr n _ _ hcon]
       have ht := dsn_frob_add_le n A (cmat.mul n Z A)
       nlinarith
-    have hNAX_le : sqrt (cmat.frob_norm_sq n (cmat.mul n (dsnear.mat_add N A) X)) ≤ 6 * δ * c
+    have hNAX_le : sqrt (cmat.frob_norm_sq n (cmat.mul n (dsnear.mat_add N A) X)) ≤ 6δ * c
       have hm := dsn_frob_mul_sqrt n (dsnear.mat_add N A) X
       nlinarith [sqrt_nonneg (cmat.frob_norm_sq n (dsnear.mat_add N A)), sqrt_nonneg (cmat.frob_norm_sq n X)]
-    have hUPA_le : sqrt (cmat.frob_norm_sq n (cmat.mul n U (cmat.mul n P A))) ≤ 3 * δ * c
+    have hUPA_le : sqrt (cmat.frob_norm_sq n (cmat.mul n U (cmat.mul n P A))) ≤ 3δ * c
       have hm := dsn_frob_mul_sqrt n U (cmat.mul n P A)
       nlinarith [sqrt_nonneg (cmat.frob_norm_sq n U), sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n P A))]
     have hmul4 : ∀ a b A0 B0 : ℝ, a ≤ A0 → b ≤ B0 → 0 ≤ a → 0 ≤ b → a * b ≤ A0 * B0
       intro a b A0 B0 hA0 hB0 ha hb; nlinarith
     have hδc2_nn : 0 ≤ δ * (c * c) := mul_nonneg.real δ (c * c) hδ0 (mul_nonneg.real c c hc0 hc0)
-    have hB1 : complex.abs (cmat.trace n (cmat.mul n PD (dsnear.mat_sub (dsnear.mat_add (dsnear.mat_sub A Y) (cmat.mul n Z A)) (dsnear.mat_scale (complex.of_real s) (cmat.mul n (dsnear.mat_add N A) X))))) ≤ 20 * δ * (c * c)
+    have hB1 : complex.abs (cmat.trace n (cmat.mul n PD (dsnear.mat_sub (dsnear.mat_add (dsnear.mat_sub A Y) (cmat.mul n Z A)) (dsnear.mat_scale (complex.of_real s) (cmat.mul n (dsnear.mat_add N A) X))))) ≤ 20δ * (c * c)
       have htr := dsn_trace_mul_abs_le n PD (dsnear.mat_sub (dsnear.mat_add (dsnear.mat_sub A Y) (cmat.mul n Z A)) (dsnear.mat_scale (complex.of_real s) (cmat.mul n (dsnear.mat_add N A) X)))
       have ht1 := dsn_frob_sub_le n (dsnear.mat_add (dsnear.mat_sub A Y) (cmat.mul n Z A)) (dsnear.mat_scale (complex.of_real s) (cmat.mul n (dsnear.mat_add N A) X))
       have ht2 := dsn_frob_add_le n (dsnear.mat_sub A Y) (cmat.mul n Z A)
       have hsc := dsn_frob_scale n (complex.of_real s) (cmat.mul n (dsnear.mat_add N A) X)
       rw [habs_s] at hsc
-      have h10 : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub (dsnear.mat_add (dsnear.mat_sub A Y) (cmat.mul n Z A)) (dsnear.mat_scale (complex.of_real s) (cmat.mul n (dsnear.mat_add N A) X)))) ≤ 10 * δ * c
-        have hs6 := hmul4 s _ 1 (6 * δ * c) hs1 hNAX_le hs0 (sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n (dsnear.mat_add N A) X)))
+      have h10 : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub (dsnear.mat_add (dsnear.mat_sub A Y) (cmat.mul n Z A)) (dsnear.mat_scale (complex.of_real s) (cmat.mul n (dsnear.mat_add N A) X)))) ≤ 10δ * c
+        have hs6 := hmul4 s _ 1 (6δ * c) hs1 hNAX_le hs0 (sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n (dsnear.mat_add N A) X)))
         linarith
-      have hp := hmul4 _ _ (2 * c) (10 * δ * c) hPD_le h10 (sqrt_nonneg (cmat.frob_norm_sq n PD)) (sqrt_nonneg (cmat.frob_norm_sq n (dsnear.mat_sub (dsnear.mat_add (dsnear.mat_sub A Y) (cmat.mul n Z A)) (dsnear.mat_scale (complex.of_real s) (cmat.mul n (dsnear.mat_add N A) X)))))
-      have he : 2 * c * (10 * δ * c) = 20 * δ * (c * c) := by ring
+      have hp := hmul4 _ _ (2c) (10δ * c) hPD_le h10 (sqrt_nonneg (cmat.frob_norm_sq n PD)) (sqrt_nonneg (cmat.frob_norm_sq n (dsnear.mat_sub (dsnear.mat_add (dsnear.mat_sub A Y) (cmat.mul n Z A)) (dsnear.mat_scale (complex.of_real s) (cmat.mul n (dsnear.mat_add N A) X)))))
+      have he : 2c * (10δ * c) = 20δ * (c * c) := by ring
       linarith
-    have hB2 : complex.abs (complex.neg (cmat.trace n (cmat.mul n E_D (cmat.mul n W X)))) ≤ 4 * δ * (c * c)
+    have hB2 : complex.abs (complex.neg (cmat.trace n (cmat.mul n E_D (cmat.mul n W X)))) ≤ 4δ * (c * c)
       rw [habs_neg]; have htr := dsn_trace_mul_abs_le n E_D (cmat.mul n W X)
-      have hp := hmul4 _ _ (2 * (c * c)) (2 * δ) hED_le hWX_le (sqrt_nonneg (cmat.frob_norm_sq n E_D)) (sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n W X)))
-      have he : 2 * (c * c) * (2 * δ) = 4 * δ * (c * c) := by ring
+      have hp := hmul4 _ _ (2 * (c * c)) (2δ) hED_le hWX_le (sqrt_nonneg (cmat.frob_norm_sq n E_D)) (sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n W X)))
+      have he : 2 * (c * c) * (2δ) = 4δ * (c * c) := by ring
       linarith
-    have hB3 : complex.abs (complex.mul (complex.of_real (s * s)) (cmat.trace n (cmat.mul n (cmat.mul n V (cmat.mul n P A)) (cmat.mul n (dsnear.mat_add N A) X)))) ≤ 18 * δ * (c * c)
+    have hB3 : complex.abs (complex.mul (complex.of_real (s * s)) (cmat.trace n (cmat.mul n (cmat.mul n V (cmat.mul n P A)) (cmat.mul n (dsnear.mat_add N A) X)))) ≤ 18δ * (c * c)
       rw [complex.abs_mul, habs_s2]; have htr := dsn_trace_mul_abs_le n (cmat.mul n V (cmat.mul n P A)) (cmat.mul n (dsnear.mat_add N A) X)
-      have hp := hmul4 _ _ (3 * c) (6 * δ * c) hVPA_le hNAX_le (sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n V (cmat.mul n P A)))) (sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n (dsnear.mat_add N A) X)))
-      have he : 3 * c * (6 * δ * c) = 18 * δ * (c * c) := by ring
-      have hm1 : complex.abs (cmat.trace n (cmat.mul n (cmat.mul n V (cmat.mul n P A)) (cmat.mul n (dsnear.mat_add N A) X))) ≤ 18 * δ * (c * c) := by linarith
+      have hp := hmul4 _ _ (3c) (6δ * c) hVPA_le hNAX_le (sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n V (cmat.mul n P A)))) (sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n (dsnear.mat_add N A) X)))
+      have he : 3c * (6δ * c) = 18δ * (c * c) := by ring
+      have hm1 : complex.abs (cmat.trace n (cmat.mul n (cmat.mul n V (cmat.mul n P A)) (cmat.mul n (dsnear.mat_add N A) X))) ≤ 18δ * (c * c) := by linarith
       have hs2_le : s * s ≤ 1 := by nlinarith
       have hs2_nn : 0 ≤ s * s := by nlinarith
-      have hp2 := hmul4 (s * s) _ 1 (18 * δ * (c * c)) hs2_le hm1 hs2_nn (complex.abs_nonneg (cmat.trace n (cmat.mul n (cmat.mul n V (cmat.mul n P A)) (cmat.mul n (dsnear.mat_add N A) X))))
+      have hp2 := hmul4 (s * s) _ 1 (18δ * (c * c)) hs2_le hm1 hs2_nn (complex.abs_nonneg (cmat.trace n (cmat.mul n (cmat.mul n V (cmat.mul n P A)) (cmat.mul n (dsnear.mat_add N A) X))))
       linarith
-    have hB4 : complex.abs (complex.mul (complex.of_real s) (cmat.trace n (cmat.mul n (cmat.mul n P A) (cmat.mul n Z A)))) ≤ 5 * δ * (c * c)
+    have hB4 : complex.abs (complex.mul (complex.of_real s) (cmat.trace n (cmat.mul n (cmat.mul n P A) (cmat.mul n Z A)))) ≤ 5δ * (c * c)
       rw [complex.abs_mul, habs_s]; have htr := dsn_trace_mul_abs_le n (cmat.mul n P A) (cmat.mul n Z A)
-      have hp := hmul4 _ _ ((3 / 2) * c) (3 * δ * c) hPA_le hZA_le (sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n P A))) (sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n Z A)))
-      have he : 3 / 2 * c * (3 * δ * c) = (9 / 2) * δ * (c * c) := by ring
-      have hm1 : complex.abs (cmat.trace n (cmat.mul n (cmat.mul n P A) (cmat.mul n Z A))) ≤ 5 * δ * (c * c) := by linarith
-      have hp2 := hmul4 s _ 1 (5 * δ * (c * c)) hs1 hm1 hs0 (complex.abs_nonneg (cmat.trace n (cmat.mul n (cmat.mul n P A) (cmat.mul n Z A))))
+      have hp := hmul4 _ _ ((3 / 2) * c) (3δ * c) hPA_le hZA_le (sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n P A))) (sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n Z A)))
+      have he : 3 / 2 * c * (3δ * c) = (9 / 2) * δ * (c * c) := by ring
+      have hm1 : complex.abs (cmat.trace n (cmat.mul n (cmat.mul n P A) (cmat.mul n Z A))) ≤ 5δ * (c * c) := by linarith
+      have hp2 := hmul4 s _ 1 (5δ * (c * c)) hs1 hm1 hs0 (complex.abs_nonneg (cmat.trace n (cmat.mul n (cmat.mul n P A) (cmat.mul n Z A))))
       linarith
-    have hB5 : complex.abs (complex.mul (complex.of_real s) (cmat.trace n (cmat.mul n (cmat.mul n U (cmat.mul n P A)) (cmat.mul n W A)))) ≤ 9 * δ * (c * c)
+    have hB5 : complex.abs (complex.mul (complex.of_real s) (cmat.trace n (cmat.mul n (cmat.mul n U (cmat.mul n P A)) (cmat.mul n W A)))) ≤ 9δ * (c * c)
       rw [complex.abs_mul, habs_s]; have htr := dsn_trace_mul_abs_le n (cmat.mul n U (cmat.mul n P A)) (cmat.mul n W A)
-      have hp := hmul4 _ _ (3 * δ * c) (3 * c) hUPA_le hWA_le (sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n U (cmat.mul n P A)))) (sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n W A)))
-      have he : 3 * δ * c * (3 * c) = 9 * δ * (c * c) := by ring
-      have hm1 : complex.abs (cmat.trace n (cmat.mul n (cmat.mul n U (cmat.mul n P A)) (cmat.mul n W A))) ≤ 9 * δ * (c * c) := by linarith
-      have hp2 := hmul4 s _ 1 (9 * δ * (c * c)) hs1 hm1 hs0 (complex.abs_nonneg (cmat.trace n (cmat.mul n (cmat.mul n U (cmat.mul n P A)) (cmat.mul n W A))))
+      have hp := hmul4 _ _ (3δ * c) (3c) hUPA_le hWA_le (sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n U (cmat.mul n P A)))) (sqrt_nonneg (cmat.frob_norm_sq n (cmat.mul n W A)))
+      have he : 3δ * c * (3c) = 9δ * (c * c) := by ring
+      have hm1 : complex.abs (cmat.trace n (cmat.mul n (cmat.mul n U (cmat.mul n P A)) (cmat.mul n W A))) ≤ 9δ * (c * c) := by linarith
+      have hp2 := hmul4 s _ 1 (9δ * (c * c)) hs1 hm1 hs0 (complex.abs_nonneg (cmat.trace n (cmat.mul n (cmat.mul n U (cmat.mul n P A)) (cmat.mul n W A))))
       linarith
-    have hB6 : complex.abs (complex.neg (complex.mul (complex.of_real (s / 2)) (cmat.trace n (cmat.mul n (dsnear.mat_sub A Y) (dsnear.mat_add A Y))))) ≤ 2 * δ * (c * c)
+    have hB6 : complex.abs (complex.neg (complex.mul (complex.of_real (s / 2)) (cmat.trace n (cmat.mul n (dsnear.mat_sub A Y) (dsnear.mat_add A Y))))) ≤ 2δ * (c * c)
       rw [habs_neg, complex.abs_mul, habs_sh]; have htr := dsn_trace_mul_abs_le n (dsnear.mat_sub A Y) (dsnear.mat_add A Y)
       have hAY_le : sqrt (cmat.frob_norm_sq n (dsnear.mat_add A Y)) ≤ (5 / 2) * c
         have ht := dsn_frob_add_le n A Y; linarith
       have hp := hmul4 _ _ (δ * c) ((5 / 2) * c) h1 hAY_le (sqrt_nonneg (cmat.frob_norm_sq n (dsnear.mat_sub A Y))) (sqrt_nonneg (cmat.frob_norm_sq n (dsnear.mat_add A Y)))
       have he : δ * c * (5 / 2 * c) = (5 / 2) * δ * (c * c) := by ring
-      have hm1 : complex.abs (cmat.trace n (cmat.mul n (dsnear.mat_sub A Y) (dsnear.mat_add A Y))) ≤ 4 * δ * (c * c) := by linarith
+      have hm1 : complex.abs (cmat.trace n (cmat.mul n (dsnear.mat_sub A Y) (dsnear.mat_add A Y))) ≤ 4δ * (c * c) := by linarith
       have hs_h_le : s / 2 ≤ 1 / 2 := by linarith
       have hs_h_nn : 0 ≤ s / 2 := by linarith
-      have hp2 := hmul4 (s / 2) _ (1 / 2) (4 * δ * (c * c)) hs_h_le hm1 hs_h_nn (complex.abs_nonneg (cmat.trace n (cmat.mul n (dsnear.mat_sub A Y) (dsnear.mat_add A Y))))
+      have hp2 := hmul4 (s / 2) _ (1 / 2) (4δ * (c * c)) hs_h_le hm1 hs_h_nn (complex.abs_nonneg (cmat.trace n (cmat.mul n (dsnear.mat_sub A Y) (dsnear.mat_add A Y))))
       linarith
     have ht1 := complex.abs_add_le
       (complex.add (cmat.trace n (cmat.mul n PD (dsnear.mat_sub (dsnear.mat_add (dsnear.mat_sub A Y) (cmat.mul n Z A)) (dsnear.mat_scale (complex.of_real s) (cmat.mul n (dsnear.mat_add N A) X))))) (complex.neg (cmat.trace n (cmat.mul n E_D (cmat.mul n W X)))))
@@ -1999,7 +1999,7 @@ private + dsn_integral_has_deriv (f : ℝ → ℝ)
       (complex.mul (complex.of_real s) (cmat.trace n (cmat.mul n (cmat.mul n P A) (cmat.mul n Z A))))
       (complex.mul (complex.of_real s) (cmat.trace n (cmat.mul n (cmat.mul n U (cmat.mul n P A)) (cmat.mul n W A))))
     linarith
-  have hfinal := c_has_integral.abs_le _ 0 1 (100 * δ * (c * c)) r (by linarith) hM_nn hint_r hpt_bd
+  have hfinal := c_has_integral.abs_le _ 0 1 (100δ * (c * c)) r (by linarith) hM_nn hint_r hpt_bd
   linarith
 
 
@@ -2251,7 +2251,7 @@ private + dsn_abs_neg_one : complex.abs (complex.neg complex.one) = 1
   have hδ0 : 0 ≤ δ := by rw [hδ_def]; exact sqrt_nonneg (cmat.frob_norm_sq n X)
   have hδ_lt : δ < 1 / 1000 := hX_lt
   have hδ_half : δ ≤ 1 / 2 := by linarith
-  have h4δ_half : 4 * δ ≤ 1 / 2 := by linarith
+  have h4δ_half : 4δ ≤ 1 / 2 := by linarith
   have hu_le : sqrt (cmat.frob_norm_sq n u) ≤ δ
     have hsq := cmat.frob_entry_mask_le n (fun i j => -l j < -l i ∧ s i = s j) X
     rw [hδ_def]; apply dsn_frob_le_of_sq n u (sqrt (cmat.frob_norm_sq n X)) (sqrt_nonneg (cmat.frob_norm_sq n X))
@@ -2294,7 +2294,7 @@ private + dsn_abs_neg_one : complex.abs (complex.neg complex.one) = 1
     have hm1 := dsn_frob_mul_sqrt n u X
     rw [← hδ_def] at ht2 hm1
     nlinarith [sqrt_nonneg (cmat.frob_norm_sq n u)]
-  have hYm_le : sqrt (cmat.frob_norm_sq n Y_mat) ≤ 4 * δ
+  have hYm_le : sqrt (cmat.frob_norm_sq n Y_mat) ≤ 4δ
     rw [dsn_frob_congr n Y_mat _ hYm_eq]
     have ht1 := dsn_frob_sub_le n (dsnear.mat_sub m rl) (cmat.mul n m rl)
     have ht2 := dsn_frob_sub_le n m rl
@@ -2304,7 +2304,7 @@ private + dsn_abs_neg_one : complex.abs (complex.neg complex.one) = 1
   have hpart1 : cmat.is_accretive n g ∧
       cmat.is_accretive n (cmat.mul n (dsnear.mat_sub cmat.id u) g) ∧
       cmat.is_accretive n y ∧
-      sqrt (cmat.frob_norm_sq n Y_mat) ≤ 4 * δ
+      sqrt (cmat.frob_norm_sq n Y_mat) ≤ 4δ
     refine ⟨?_, ?_, ?_, hYm_le⟩
     · apply cmat.is_accretive_of_frob_sub_one_lt
       have hsq : cmat.frob_norm_sq n X ≤ δ * δ := dsn_frob_sq_of_le n X δ hδ0 (by rw [hδ_def]; exact le_refl.real _)
@@ -2321,7 +2321,7 @@ private + dsn_abs_neg_one : complex.abs (complex.neg complex.one) = 1
       have hcon : cmat.frob_norm_sq n (fun i j => complex.sub (y i j) (cmat.id i j)) = cmat.frob_norm_sq n Y_mat
         apply dsn_frob_congr; intro i _ j _; rw [hYm_def]; rfl
       rw [hcon]
-      have hsq : cmat.frob_norm_sq n Y_mat ≤ (4 * δ) * (4 * δ) := dsn_frob_sq_of_le n Y_mat (4 * δ) (by linarith) hYm_le
+      have hsq : cmat.frob_norm_sq n Y_mat ≤ (4δ) * (4δ) := dsn_frob_sq_of_le n Y_mat (4δ) (by linarith) hYm_le
       nlinarith
   -- Part (2): `principal_minor q y = principal_minor q g` whenever `q i → ¬ q j → l j < l i`:
   have hpart2 : ∀ q : ℕ → Prop, (∀ i < n, ∀ j < n, q i → ¬ q j → l j < l i) →
@@ -2546,14 +2546,14 @@ private + dsn_abs_neg_one : complex.abs (complex.neg complex.one) = 1
           (complex.sub (cmat.mul n P rl i j) (cmat.mul n rl P i j)))
         (complex.sub (cmat.mul n P (cmat.mul n m rl) i j) (cmat.mul n (cmat.mul n m rl) P i j)) := by ring
     rw [hre, hPm_ij, hC_ij, hmrl, hPm_rl]; ring
-  have hG_le : sqrt (cmat.frob_norm_sq n G) ≤ 2 * δ * a
+  have hG_le : sqrt (cmat.frob_norm_sq n G) ≤ 2δ * a
     rw [hG_def]
     have ht := dsn_frob_add_le n (cmat.mul n B X) (cmat.mul n u A)
     have hm1 := dsn_frob_mul_sqrt n B X
     have hm2 := dsn_frob_mul_sqrt n u A
     rw [← hδ_def] at hm1; rw [← ha_def] at hm2
     nlinarith [sqrt_nonneg (cmat.frob_norm_sq n B), sqrt_nonneg (cmat.frob_norm_sq n u)]
-  have hH_le : sqrt (cmat.frob_norm_sq n H) ≤ 8 * δ * a
+  have hH_le : sqrt (cmat.frob_norm_sq n H) ≤ 8δ * a
     rw [hH_def]
     have ht1 := dsn_frob_sub_le n (dsnear.mat_add G (cmat.mul n m C)) (cmat.mul n (dsnear.mat_sub (dsnear.mat_add G B) A) rl)
     have ht2 := dsn_frob_add_le n G (cmat.mul n m C)
@@ -2561,9 +2561,9 @@ private + dsn_abs_neg_one : complex.abs (complex.neg complex.one) = 1
     have hm2 := dsn_frob_mul_sqrt n (dsnear.mat_sub (dsnear.mat_add G B) A) rl
     have ht3 := dsn_frob_sub_le n (dsnear.mat_add G B) A
     have ht4 := dsn_frob_add_le n G B
-    have hGBA : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub (dsnear.mat_add G B) A)) ≤ 3 * a := by nlinarith
-    have hmul1 : sqrt (cmat.frob_norm_sq n m) * sqrt (cmat.frob_norm_sq n C) ≤ 3 * δ * a := by nlinarith [sqrt_nonneg (cmat.frob_norm_sq n m), sqrt_nonneg (cmat.frob_norm_sq n C)]
-    have hmul2 : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub (dsnear.mat_add G B) A)) * sqrt (cmat.frob_norm_sq n rl) ≤ 3 * δ * a := by nlinarith [sqrt_nonneg (cmat.frob_norm_sq n (dsnear.mat_sub (dsnear.mat_add G B) A)), sqrt_nonneg (cmat.frob_norm_sq n rl)]
+    have hGBA : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub (dsnear.mat_add G B) A)) ≤ 3a := by nlinarith
+    have hmul1 : sqrt (cmat.frob_norm_sq n m) * sqrt (cmat.frob_norm_sq n C) ≤ 3δ * a := by nlinarith [sqrt_nonneg (cmat.frob_norm_sq n m), sqrt_nonneg (cmat.frob_norm_sq n C)]
+    have hmul2 : sqrt (cmat.frob_norm_sq n (dsnear.mat_sub (dsnear.mat_add G B) A)) * sqrt (cmat.frob_norm_sq n rl) ≤ 3δ * a := by nlinarith [sqrt_nonneg (cmat.frob_norm_sq n (dsnear.mat_sub (dsnear.mat_add G B) A)), sqrt_nonneg (cmat.frob_norm_sq n rl)]
     linarith
   -- Auxiliary: `[R, Z] = -[P, Z]` for any `Z`:
   have hR_comm : ∀ Z : ℕ → ℕ → ℂ, ∀ i < n, ∀ j < n, dsnear.comm n R Z i j = complex.neg (dsnear.comm n P Z i j)
@@ -2575,7 +2575,7 @@ private + dsn_abs_neg_one : complex.abs (complex.neg complex.one) = 1
       cmat.det n (dsnear.mat_add cmat.id (cmat.mul n R X)) =
       complex.exp (complex.add (complex.sub (cmat.trace n (cmat.mul n R (dsnear.log_one_add n X)))
         (complex.mul (complex.of_real (1 / 4)) (cmat.trace n (cmat.mul n negA negA)))) x) ∧
-      complex.abs x ≤ 100 * δ * (a * a)
+      complex.abs x ≤ 100δ * (a * a)
     apply dsnear.exists_det_compress_eq_exp_log_one_add n R R X negA δ a hR_proj hR_proj hδ0 hδ_half ha0 (by rw [← hδ_def]; exact le_refl.real δ)
     · unfold cmat.trace; apply csum.zero_of_all_zero; intro i _
       rw [dsn_mul_eq_csum]; apply csum.zero_of_all_zero; intro r _; unfold dsnear.comm dsnear.mat_sub; ring
@@ -2594,16 +2594,16 @@ private + dsn_abs_neg_one : complex.abs (complex.neg complex.one) = 1
   -- Call 2 (`R, R, Y_mat, B + C - A`, `4 δ, 4 a`):
   set BCA := dsnear.mat_sub (dsnear.mat_add B C) A with hBCA_def
   set ABC := dsnear.mat_sub (dsnear.mat_sub A B) C with hABC_def
-  have hABC_le : sqrt (cmat.frob_norm_sq n ABC) ≤ 3 * a
+  have hABC_le : sqrt (cmat.frob_norm_sq n ABC) ≤ 3a
     rw [hABC_def]; have ht1 := dsn_frob_sub_le n (dsnear.mat_sub A B) C; have ht2 := dsn_frob_sub_le n A B; linarith
-  have hBCA_le : sqrt (cmat.frob_norm_sq n BCA) ≤ 3 * a
+  have hBCA_le : sqrt (cmat.frob_norm_sq n BCA) ≤ 3a
     rw [hBCA_def]; have ht1 := dsn_frob_sub_le n (dsnear.mat_add B C) A; have ht2 := dsn_frob_add_le n B C; linarith
   have hcall2 : ∃ z : ℂ,
       cmat.det n (dsnear.mat_add cmat.id (cmat.mul n R Y_mat)) =
       complex.exp (complex.add (complex.sub (cmat.trace n (cmat.mul n R (dsnear.log_one_add n Y_mat)))
         (complex.mul (complex.of_real (1 / 4)) (cmat.trace n (cmat.mul n BCA BCA)))) z) ∧
-      complex.abs z ≤ 100 * (4 * δ) * ((4 * a) * (4 * a))
-    apply dsnear.exists_det_compress_eq_exp_log_one_add n R R Y_mat BCA (4 * δ) (4 * a) hR_proj hR_proj (by linarith) h4δ_half (by linarith) hYm_le
+      complex.abs z ≤ 100 * (4δ) * ((4a) * (4a))
+    apply dsnear.exists_det_compress_eq_exp_log_one_add n R R Y_mat BCA (4δ) (4a) hR_proj hR_proj (by linarith) h4δ_half (by linarith) hYm_le
     · unfold cmat.trace; apply csum.zero_of_all_zero; intro i _
       rw [dsn_mul_eq_csum]; apply csum.zero_of_all_zero; intro r _; unfold dsnear.comm dsnear.mat_sub; ring
     · have heq : ∀ i < n, ∀ j < n, dsnear.mat_sub (dsnear.comm n R Y_mat) BCA i j = H i j
@@ -2687,8 +2687,8 @@ private + dsn_abs_neg_one : complex.abs (complex.neg complex.one) = 1
       cmat.det n (dsnear.mat_add cmat.id (cmat.mul n Q Y_mat)) =
       complex.exp (complex.add (complex.sub (cmat.trace n (cmat.mul n P (dsnear.log_one_add n Y_mat)))
         (complex.mul (complex.of_real (1 / 4)) (cmat.trace n (cmat.mul n ABC ABC)))) t) ∧
-      complex.abs t ≤ 100 * (4 * δ) * ((4 * (a + b)) * (4 * (a + b)))
-    apply dsnear.exists_det_compress_eq_exp_log_one_add n Q P Y_mat ABC (4 * δ) (4 * (a + b)) hQ_proj hP_proj (by linarith) h4δ_half (by linarith) hYm_le htr_QP_ABC
+      complex.abs t ≤ 100 * (4δ) * ((4 * (a + b)) * (4 * (a + b)))
+    apply dsnear.exists_det_compress_eq_exp_log_one_add n Q P Y_mat ABC (4δ) (4 * (a + b)) hQ_proj hP_proj (by linarith) h4δ_half (by linarith) hYm_le htr_QP_ABC
     · have hdiff_eq : ∀ i < n, ∀ j < n, dsnear.mat_sub (dsnear.comm n Q Y_mat) ABC i j =
           dsnear.mat_sub (dsnear.mat_sub (cmat.mul n Y_mat (dsnear.mat_sub P Q)) (cmat.mul n (dsnear.mat_sub P Q) Y_mat)) H i j
         intro i hi j hj
@@ -2781,28 +2781,28 @@ private + dsn_abs_neg_one : complex.abs (complex.neg complex.one) = 1
   have hX_inv := cmat.inv_one_add_frob_bounds n X δ hδ0 hδ_half (dsn_frob_sq_of_le n X δ hδ0 (by rw [← hδ_def]; exact le_refl.real δ))
   have hIX_eq_g : ∀ i < n, ∀ j < n, dsnear.mat_add cmat.id X i j = g i j
     intro i _ j _; rw [hX_def]; unfold dsnear.mat_add dsnear.mat_sub; ring
-  have hV_le : sqrt (cmat.frob_norm_sq n V) ≤ 2 * δ
-    rw [hV_def]; apply dsn_frob_le_of_sq n _ (2 * δ) (by linarith); unfold dsnear.mat_sub dsnear.mat_add; exact hX_inv.2
-  have hEV_le : sqrt (cmat.frob_norm_sq n EV) ≤ 6 * δ * a
+  have hV_le : sqrt (cmat.frob_norm_sq n V) ≤ 2δ
+    rw [hV_def]; apply dsn_frob_le_of_sq n _ (2δ) (by linarith); unfold dsnear.mat_sub dsnear.mat_add; exact hX_inv.2
+  have hEV_le : sqrt (cmat.frob_norm_sq n EV) ≤ 6δ * a
     rw [hEV_def]
     have ht1 := dsn_frob_add_le n (cmat.mul n V (dsnear.mat_add (cmat.mul n A V) A)) (cmat.mul n A V)
     have hm1 := dsn_frob_mul_sqrt n V (dsnear.mat_add (cmat.mul n A V) A)
     have ht2 := dsn_frob_add_le n (cmat.mul n A V) A
     have hm2 := dsn_frob_mul_sqrt n A V
     rw [← ha_def] at hm2 ht2
-    have hAV : sqrt (cmat.frob_norm_sq n (cmat.mul n A V)) ≤ 2 * δ * a
+    have hAV : sqrt (cmat.frob_norm_sq n (cmat.mul n A V)) ≤ 2δ * a
       have h1 := mul_le_mul_of_nonneg_left.real _ _ _ hV_le ha0
-      have h2 : a * (2 * δ) = 2 * δ * a := by ring
+      have h2 : a * (2δ) = 2δ * a := by ring
       linarith
-    have hAVA : sqrt (cmat.frob_norm_sq n (dsnear.mat_add (cmat.mul n A V) A)) ≤ 2 * a
-      have h2d : 2 * δ ≤ 1 := by linarith
+    have hAVA : sqrt (cmat.frob_norm_sq n (dsnear.mat_add (cmat.mul n A V) A)) ≤ 2a
+      have h2d : 2δ ≤ 1 := by linarith
       have h1 := mul_le_mul_of_nonneg_right.real _ _ _ h2d ha0
       linarith
-    have hVAVA : sqrt (cmat.frob_norm_sq n (cmat.mul n V (dsnear.mat_add (cmat.mul n A V) A))) ≤ 4 * δ * a
+    have hVAVA : sqrt (cmat.frob_norm_sq n (cmat.mul n V (dsnear.mat_add (cmat.mul n A V) A))) ≤ 4δ * a
       have h1 := mul_le_mul_of_nonneg_left.real _ _ _ hAVA (sqrt_nonneg (cmat.frob_norm_sq n V))
-      have h2a0 : 0 ≤ 2 * a := by linarith
+      have h2a0 : 0 ≤ 2a := by linarith
       have h2 := mul_le_mul_of_nonneg_right.real _ _ _ hV_le h2a0
-      have h3 : (2 * δ) * (2 * a) = 4 * δ * a := by ring
+      have h3 : (2δ) * (2a) = 4δ * a := by ring
       linarith
     linarith
   have hA_adj_eq : ∀ i < n, ∀ j < n, cmat.adj A i j = dsnear.mat_add SAS (cmat.mul n (cmat.mul n S EV) S) i j
@@ -3053,15 +3053,15 @@ private + dsn_abs_neg_one : complex.abs (complex.neg complex.one) = 1
   · -- Remainder bound: `|r| ≤ |t| + |z| + |x| + (1/4) |tr(EV * SAS)| ≤ 200000 δ (a^2 + b^2)`!
     have hSAS_norm : sqrt (cmat.frob_norm_sq n SAS) = a
       rw [hSAS_def, hS_def, dsn_frob_sign_conj n s hs A, ha_def]
-    have htr_EV : complex.abs (complex.mul (complex.of_real (1 / 4)) (cmat.trace n (cmat.mul n EV SAS))) ≤ 2 * δ * (a * a)
+    have htr_EV : complex.abs (complex.mul (complex.of_real (1 / 4)) (cmat.trace n (cmat.mul n EV SAS))) ≤ 2δ * (a * a)
       rw [complex.abs_mul]
       have habs4 : complex.abs (complex.of_real (1 / 4)) = 1 / 4
         have h1' := complex.abs_sq (complex.of_real (1 / 4)); have h2' := complex.abs_nonneg (complex.of_real (1 / 4))
         unfold complex.norm_sq at h1'; simp at h1'; nlinarith
       rw [habs4]
       have htr := dsn_trace_mul_abs_le n EV SAS; rw [hSAS_norm] at htr
-      have hp : sqrt (cmat.frob_norm_sq n EV) * a ≤ (6 * δ * a) * a := mul_le_mul_of_nonneg_right.real _ _ _ hEV_le ha0
-      have he : 6 * δ * a * a = 6 * δ * (a * a) := by ring
+      have hp : sqrt (cmat.frob_norm_sq n EV) * a ≤ (6δ * a) * a := mul_le_mul_of_nonneg_right.real _ _ _ hEV_le ha0
+      have he : 6δ * a * a = 6δ * (a * a) := by ring
       have hda2 : 0 ≤ δ * (a * a) := mul_nonneg.real δ (a * a) hδ0 (mul_nonneg.real a a ha0 ha0)
       linarith
     have habs_sub : ∀ u0 v0 : ℂ, complex.abs (complex.sub u0 v0) ≤ complex.abs u0 + complex.abs v0
@@ -3081,13 +3081,13 @@ private + dsn_abs_neg_one : complex.abs (complex.neg complex.one) = 1
     have ha2 : a * a = cmat.frob_norm_sq n A := by rw [ha_def]; exact dsn_sqrt_mul_self _ (dsn_frob_nonneg n A)
     have hb2 : b * b = cmat.frob_norm_sq n (dsnear.comm n P k) := by rw [hb_def]; exact dsn_sqrt_mul_self _ (dsn_frob_nonneg n (dsnear.comm n P k))
     have hab_sq : (a + b) * (a + b) ≤ 2 * (a * a + b * b) := by nlinarith
-    have ht_bd2 : 100 * (4 * δ) * ((4 * (a + b)) * (4 * (a + b))) ≤ 12800 * δ * (a * a + b * b)
-      have he : 100 * (4 * δ) * ((4 * (a + b)) * (4 * (a + b))) = 6400 * δ * ((a + b) * (a + b)) := by ring
+    have ht_bd2 : 100 * (4δ) * ((4 * (a + b)) * (4 * (a + b))) ≤ 12800δ * (a * a + b * b)
+      have he : 100 * (4δ) * ((4 * (a + b)) * (4 * (a + b))) = 6400δ * ((a + b) * (a + b)) := by ring
       rw [he]
-      have h6400 : 0 ≤ 6400 * δ := by linarith
+      have h6400 : 0 ≤ 6400δ := by linarith
       have hm := mul_le_mul_of_nonneg_left.real _ _ _ hab_sq h6400
       linarith
-    have hz_bd2 : 100 * (4 * δ) * ((4 * a) * (4 * a)) = 6400 * δ * (a * a) := by ring
+    have hz_bd2 : 100 * (4δ) * ((4a) * (4a)) = 6400δ * (a * a) := by ring
     have hdb2 : 0 ≤ δ * (b * b) := mul_nonneg.real δ (b * b) hδ0 (mul_nonneg.real b b hb0 hb0)
     have hda2 : 0 ≤ δ * (a * a) := mul_nonneg.real δ (a * a) hδ0 (mul_nonneg.real a a ha0 ha0)
     rw [← ha2, ← hb2]
@@ -4046,7 +4046,7 @@ private + dsn_cexp_sub_one_le (z : ℂ) (hz : complex.abs z ≤ 1 / 20) :
       complex.exp (complex.sub (complex.sub
         (complex.of_real (dsnear.gap_weighted_norm_sq n (fun i => -(dsnear.param_add_rho n l i)) (dsnear.mat_sub g cmat.id) / 4))
         (cmat.trace n (cmat.mul n (dsnear.int_diag (dsnear.lowest_k_type n s l)) (dsnear.log_one_add n (dsnear.mat_sub g cmat.id))))) r) ∧
-      complex.abs r ≤ 1000000 * δ *
+      complex.abs r ≤ 1000000δ *
         (dsnear.gap_weighted_norm_sq n (fun i => -(dsnear.param_add_rho n l i)) (dsnear.mat_sub g cmat.id) / 4 +
          dsnear.gap_weighted_norm_sq n (dsnear.lowest_k_type n s l) k / 2 + (n : ℝ) * (n : ℝ))
   set X := dsnear.mat_sub g cmat.id with hX_def
@@ -4093,7 +4093,7 @@ private + dsn_cexp_sub_one_le (z : ℂ) (hz : complex.abs z ≤ 1 / 20) :
           (cmat.trace n (cmat.mul n (dsnear.coord_proj (fun i => -a + (t : ℤ) + 1 ≤ w_neg i)) (dsnear.log_one_add n X)))
           (complex.of_real (cmat.frob_norm_sq n (dsnear.comm n (dsnear.coord_proj (fun i => -a + (t : ℤ) + 1 ≤ w_neg i)) X) / 4))))
         Sx) ∧
-      complex.abs Sx ≤ 200000 * δ *
+      complex.abs Sx ≤ 200000δ *
         (sum_below j (fun t => cmat.frob_norm_sq n (dsnear.comm n (dsnear.coord_proj (fun i => -a + (t : ℤ) + 1 ≤ w_neg i)) X)) +
          sum_below j (fun t => cmat.frob_norm_sq n (dsnear.comm n (dsnear.coord_proj (fun i => -a + (t : ℤ) + 1 ≤ w_neg i)) k)))
     apply nat.induct (fun j => j ≤ m → ∃ Sx : ℂ,
@@ -4103,7 +4103,7 @@ private + dsn_cexp_sub_one_le (z : ℂ) (hz : complex.abs z ≤ 1 / 20) :
             (cmat.trace n (cmat.mul n (dsnear.coord_proj (fun i => -a + (t : ℤ) + 1 ≤ w_neg i)) (dsnear.log_one_add n X)))
             (complex.of_real (cmat.frob_norm_sq n (dsnear.comm n (dsnear.coord_proj (fun i => -a + (t : ℤ) + 1 ≤ w_neg i)) X) / 4))))
           Sx) ∧
-        complex.abs Sx ≤ 200000 * δ *
+        complex.abs Sx ≤ 200000δ *
           (sum_below j (fun t => cmat.frob_norm_sq n (dsnear.comm n (dsnear.coord_proj (fun i => -a + (t : ℤ) + 1 ≤ w_neg i)) X)) +
            sum_below j (fun t => cmat.frob_norm_sq n (dsnear.comm n (dsnear.coord_proj (fun i => -a + (t : ℤ) + 1 ≤ w_neg i)) k))))
     · intro _; exists complex.zero; constructor
@@ -4139,12 +4139,12 @@ private + dsn_cexp_sub_one_le (z : ℂ) (hz : complex.abs z ≤ 1 / 20) :
               (complex.add Sx xj) := by ring
         rw [he, hpt_def]
       · have htri := complex.abs_add_le Sx xj
-        have hxj_bd2 : complex.abs xj ≤ 200000 * δ *
+        have hxj_bd2 : complex.abs xj ≤ 200000δ *
             (cmat.frob_norm_sq n (dsnear.comm n (dsnear.coord_proj pt) X) +
              cmat.frob_norm_sq n (dsnear.comm n (dsnear.coord_proj pt) k))
           have hnn : 0 ≤ cmat.frob_norm_sq n (dsnear.comm n (dsnear.coord_proj pt) X) + cmat.frob_norm_sq n (dsnear.comm n (dsnear.coord_proj pt) k)
             linarith [dsn_frob_nonneg n (dsnear.comm n (dsnear.coord_proj pt) X), dsn_frob_nonneg n (dsnear.comm n (dsnear.coord_proj pt) k)]
-          have h200 : 200000 * sqrt (cmat.frob_norm_sq n X) ≤ 200000 * δ := by linarith
+          have h200 : 200000 * sqrt (cmat.frob_norm_sq n X) ≤ 200000δ := by linarith
           have hm1 := mul_le_mul_of_nonneg_right.real _ _ _ h200 hnn
           linarith
         rw [sum_below_succ, sum_below_succ, ← hpt_def]; linarith
@@ -4240,10 +4240,10 @@ private + dsn_cexp_sub_one_le (z : ℂ) (hz : complex.abs z ≤ 1 / 20) :
         have e : (0 - complex.re Sx) * (0 - complex.re Sx) + (0 - complex.im Sx) * (0 - complex.im Sx) = complex.re Sx * complex.re Sx + complex.im Sx * complex.im Sx := by ring
         rw [e]
       linarith
-    have hlog_le : sqrt (cmat.frob_norm_sq n (dsnear.log_one_add n X)) ≤ 2 * δ
+    have hlog_le : sqrt (cmat.frob_norm_sq n (dsnear.log_one_add n X)) ≤ 2δ
       have h1 := dsnear.frob_log_one_add_le n X (dsn_frob_sq_of_le n X (1 / 2) (by linarith) (by linarith))
       linarith
-    have hSrho_bd : complex.abs S_rho ≤ 2 * δ * ((n : ℝ) * (n : ℝ))
+    have hSrho_bd : complex.abs S_rho ≤ 2δ * ((n : ℝ) * (n : ℝ))
       have hcs_abs : ∀ u : ℕ, ∀ f : ℕ → ℂ, complex.abs (csum u f) ≤ sum_below u (fun i => complex.abs (f i))
         apply nat.induct (fun u => ∀ f : ℕ → ℂ, complex.abs (csum u f) ≤ sum_below u (fun i => complex.abs (f i)))
         · intro f; rw [csum.zero, sum_below_zero, complex.abs_zero]; linarith
@@ -4251,7 +4251,7 @@ private + dsn_cexp_sub_one_le (z : ℂ) (hz : complex.abs z ≤ 1 / 20) :
           have h1 := complex.abs_add_le (csum u f) (f u); have h2 := ihu f; linarith
       have h1 := hcs_abs n (fun i => complex.mul (complex.of_real (two_rho_c i : ℝ)) (dsnear.log_one_add n X i i))
       have h2 : sum_below n (fun i => complex.abs (complex.mul (complex.of_real (two_rho_c i : ℝ)) (dsnear.log_one_add n X i i))) ≤
-          sum_below n (fun _ => (n : ℝ) * (2 * δ))
+          sum_below n (fun _ => (n : ℝ) * (2δ))
         apply dsn_sum_below_mono; intro i hi
         rw [complex.abs_mul]
         have habs_trc : complex.abs (complex.of_real (two_rho_c i : ℝ)) ≤ (n : ℝ)
@@ -4266,19 +4266,19 @@ private + dsn_cexp_sub_one_le (z : ℂ) (hz : complex.abs z ≤ 1 / 20) :
           have hceq : complex.abs (complex.of_real (two_rho_c i : ℝ)) = |(two_rho_c i : ℝ)|
             unfold complex.abs complex.norm_sq; simp; exact sqrt_sq_eq_abs _
           rw [hceq]; exact habs_r
-        have hent_le : complex.abs (dsnear.log_one_add n X i i) ≤ 2 * δ
+        have hent_le : complex.abs (dsnear.log_one_add n X i i) ≤ 2δ
           have he := dsn_entry_abs_le_frob n (dsnear.log_one_add n X) i i hi hi; linarith
         have hm1 := mul_le_mul_of_nonneg_right.real _ _ _ habs_trc (complex.abs_nonneg (dsnear.log_one_add n X i i))
         have hn0 : 0 ≤ (n : ℝ) := cast_nonneg.real n
         have hm2 := mul_le_mul_of_nonneg_left.real _ _ _ hent_le hn0
         linarith
-      have hsum_const : sum_below n (fun _ => (n : ℝ) * (2 * δ)) = 2 * δ * ((n : ℝ) * (n : ℝ))
-        have hsc := dsn_sum_below_scale n ((n : ℝ) * (2 * δ)) (fun _ => (1 : ℝ))
+      have hsum_const : sum_below n (fun _ => (n : ℝ) * (2δ)) = 2δ * ((n : ℝ) * (n : ℝ))
+        have hsc := dsn_sum_below_scale n ((n : ℝ) * (2δ)) (fun _ => (1 : ℝ))
         have hones : sum_below n (fun _ => (1 : ℝ)) = (n : ℝ)
           apply nat.induct (fun u => sum_below u (fun _ => (1 : ℝ)) = (u : ℝ))
           · rw [sum_below_zero]; simp
           · intro u ihu; rw [sum_below_succ, ihu]; simp
-        have hcon : sum_below n (fun _ => (n : ℝ) * (2 * δ)) = sum_below n (fun _ => ((n : ℝ) * (2 * δ)) * 1)
+        have hcon : sum_below n (fun _ => (n : ℝ) * (2δ)) = sum_below n (fun _ => ((n : ℝ) * (2δ)) * 1)
           apply sum_below.congr; intro _ _; ring
         rw [hcon, hsc, hones]; ring
       rw [hSr_def]; linarith
@@ -4360,18 +4360,18 @@ private + dsn_cexp_sub_one_le (z : ℂ) (hz : complex.abs z ≤ 1 / 20) :
       apply dsn_sum_below_nonneg; intro i _; apply dsn_sum_below_nonneg; intro j _
       exact mul_nonneg.real _ _ (abs_nonneg.real ((Λ i : ℝ) - (Λ j : ℝ))) (complex.norm_sq_nonneg (k i j))
     have hn2_nn : 0 ≤ (n : ℝ) * (n : ℝ) := mul_nonneg.real _ _ (cast_nonneg.real n) (cast_nonneg.real n)
-    have hSx_bd2 : complex.abs Sx ≤ 200000 * δ * (4 * q + dsnear.gap_weighted_norm_sq n Λ k + 2 * ((n : ℝ) * (n : ℝ)))
+    have hSx_bd2 : complex.abs Sx ≤ 200000δ * (4q + dsnear.gap_weighted_norm_sq n Λ k + 2 * ((n : ℝ) * (n : ℝ)))
       have hle : dsnear.gap_weighted_norm_sq n w_neg X + dsnear.gap_weighted_norm_sq n w_neg k ≤
-          4 * q + dsnear.gap_weighted_norm_sq n Λ k + 2 * ((n : ℝ) * (n : ℝ)) := by linarith
-      have h200d : 0 ≤ 200000 * δ := by linarith
+          4q + dsnear.gap_weighted_norm_sq n Λ k + 2 * ((n : ℝ) * (n : ℝ)) := by linarith
+      have h200d : 0 ≤ 200000δ := by linarith
       have hm1 := mul_le_mul_of_nonneg_left.real _ _ _ hle h200d
       linarith
-    have hfinal : 2 * δ * ((n : ℝ) * (n : ℝ)) + 200000 * δ * (4 * q + dsnear.gap_weighted_norm_sq n Λ k + 2 * ((n : ℝ) * (n : ℝ))) ≤
-        1000000 * δ * (q + dsnear.gap_weighted_norm_sq n Λ k / 2 + (n : ℝ) * (n : ℝ))
-      have hdiff : 1000000 * δ * (q + dsnear.gap_weighted_norm_sq n Λ k / 2 + (n : ℝ) * (n : ℝ)) -
-          (2 * δ * ((n : ℝ) * (n : ℝ)) + 200000 * δ * (4 * q + dsnear.gap_weighted_norm_sq n Λ k + 2 * ((n : ℝ) * (n : ℝ)))) =
-          δ * (200000 * q + 300000 * dsnear.gap_weighted_norm_sq n Λ k + 599998 * ((n : ℝ) * (n : ℝ))) := by ring
-      have hnn := mul_nonneg.real δ (200000 * q + 300000 * dsnear.gap_weighted_norm_sq n Λ k + 599998 * ((n : ℝ) * (n : ℝ))) hδ0 (by linarith)
+    have hfinal : 2δ * ((n : ℝ) * (n : ℝ)) + 200000δ * (4q + dsnear.gap_weighted_norm_sq n Λ k + 2 * ((n : ℝ) * (n : ℝ))) ≤
+        1000000δ * (q + dsnear.gap_weighted_norm_sq n Λ k / 2 + (n : ℝ) * (n : ℝ))
+      have hdiff : 1000000δ * (q + dsnear.gap_weighted_norm_sq n Λ k / 2 + (n : ℝ) * (n : ℝ)) -
+          (2δ * ((n : ℝ) * (n : ℝ)) + 200000δ * (4q + dsnear.gap_weighted_norm_sq n Λ k + 2 * ((n : ℝ) * (n : ℝ)))) =
+          δ * (200000q + 300000 * dsnear.gap_weighted_norm_sq n Λ k + 599998 * ((n : ℝ) * (n : ℝ))) := by ring
+      have hnn := mul_nonneg.real δ (200000q + 300000 * dsnear.gap_weighted_norm_sq n Λ k + 599998 * ((n : ℝ) * (n : ℝ))) hδ0 (by linarith)
       linarith
     linarith
 
@@ -4388,7 +4388,7 @@ private + dsn_cexp_sub_one_le (z : ℂ) (hz : complex.abs z ≤ 1 / 20) :
     (hT : 1 ≤ T)
     (hn2 : (n : ℝ) * (n : ℝ) ≤ T)
     (hδT : δ * T ≤ 1 / 1000000000000)
-    (hH0 : exp (-(5000 * T)) ≤ H0)
+    (hH0 : exp (-(5000T)) ≤ H0)
     (k : ℕ → ℕ → ℂ) (hk : cmat.in_max_compact n s k) :
     complex.abs (complex.sub
       (complex.div
@@ -4401,7 +4401,7 @@ private + dsn_cexp_sub_one_le (z : ℂ) (hz : complex.abs z ≤ 1 / 20) :
         complex.norm_sq (hmat.weight_minors n (dsnear.lowest_k_type n s l) k)))) ≤
     (exp (-(dsnear.gap_weighted_norm_sq n (fun i => -(dsnear.param_add_rho n l i)) (dsnear.mat_sub g cmat.id) / 4)) / 10) *
       complex.norm_sq (hmat.weight_minors n (dsnear.lowest_k_type n s l) k) +
-    H0 * exp (-(100 * T))
+    H0 * exp (-(100T))
   set X := dsnear.mat_sub g cmat.id with hX_def
   set w_neg : ℕ → ℤ := fun i => -(dsnear.param_add_rho n l i) with hw_def
   set Λ := dsnear.lowest_k_type n s l with hΛ_def
@@ -4418,7 +4418,7 @@ private + dsn_cexp_sub_one_le (z : ℂ) (hz : complex.abs z ≤ 1 / 20) :
   rw [← hX_def, ← hw_def, ← hΛ_def, ← hq_def, ← hE_def] at hr_eq
   rw [← hX_def, ← hw_def, ← hΛ_def, ← hq_def, ← hGk_def] at hr_bd
   have hMk_nn : 0 ≤ M_k := by rw [hMk_def]; exact complex.norm_sq_nonneg _
-  have hH0_pos : 0 < H0 := lt_of_lt_of_le.real 0 (exp (-(5000 * T))) H0 (exp_pos _) hH0
+  have hH0_pos : 0 < H0 := lt_of_lt_of_le.real 0 (exp (-(5000T))) H0 (exp_pos _) hH0
   have hLHS_eq : complex.sub
       (complex.div (complex.of_real M_k)
         (complex.mul (hmat.weight_minors n w_neg (cmat.mul n (cmat.mul n (cmat.adj k) (dsnear.shifted_near_one n s l g)) k)) (complex.exp E)))
@@ -4458,7 +4458,7 @@ private + dsn_cexp_sub_one_le (z : ℂ) (hz : complex.abs z ≤ 1 / 20) :
   · have hcexp := dsn_cexp_sub_one_le r (by linarith)
     have hle1 : complex.abs (complex.sub (complex.exp r) complex.one) ≤ 1 / 10 := by linarith
     have hm := mul_le_mul_of_nonneg_left.real _ _ _ hle1 hfac_nn
-    have htail_nn : 0 ≤ H0 * exp (-(100 * T)) := mul_nonneg.real _ _ (by linarith) (by linarith [exp_pos (-(100 * T))])
+    have htail_nn : 0 ≤ H0 * exp (-(100T)) := mul_nonneg.real _ _ (by linarith) (by linarith [exp_pos (-(100T))])
     linarith
   · -- Large remainder regime `|r| ≥ 1/20`: `q + G_k / 2 ≥ 40000 T`, so Gaussian decay crushes `exp(1 + |r|)`.
     set u := q + G_k / 2 with hu_def
@@ -4473,22 +4473,22 @@ private + dsn_cexp_sub_one_le (z : ℂ) (hz : complex.abs z ≤ 1 / 20) :
       apply dsn_sum_below_nonneg; intro i _; apply dsn_sum_below_nonneg; intro j _
       exact mul_nonneg.real _ _ (abs_nonneg.real ((Λ i : ℝ) - (Λ j : ℝ))) (complex.norm_sq_nonneg (k i j))
     have hu_nn : 0 ≤ u := by linarith
-    have hdn2 : 1000000 * δ * ((n : ℝ) * (n : ℝ)) ≤ 1 / 1000000
-      have h1000d : 0 ≤ 1000000 * δ := by linarith
+    have hdn2 : 1000000δ * ((n : ℝ) * (n : ℝ)) ≤ 1 / 1000000
+      have h1000d : 0 ≤ 1000000δ := by linarith
       have h1 := mul_le_mul_of_nonneg_left.real _ _ _ hn2 h1000d
       linarith
-    have h1 : 1 / 25 ≤ 1000000 * δ * u
-      have hr_split : 1000000 * δ * (u + (n : ℝ) * (n : ℝ)) = 1000000 * δ * u + 1000000 * δ * ((n : ℝ) * (n : ℝ)) := by ring
+    have h1 : 1 / 25 ≤ 1000000δ * u
+      have hr_split : 1000000δ * (u + (n : ℝ) * (n : ℝ)) = 1000000δ * u + 1000000δ * ((n : ℝ) * (n : ℝ)) := by ring
       linarith
-    have hu_big : 40000 * T ≤ u
+    have hu_big : 40000T ≤ u
       have hT0 : 0 ≤ T := by linarith
       have hm1 := mul_le_mul_of_nonneg_right.real _ _ _ h1 hT0
       have hm2 := mul_le_mul_of_nonneg_right.real _ _ _ hδT hu_nn
-      have e1 : 1000000 * δ * u * T = 1000000 * (δ * T * u) := by ring
+      have e1 : 1000000δ * u * T = 1000000 * (δ * T * u) := by ring
       linarith
     have hr_half : complex.abs r ≤ u / 2
       have h2 := mul_le_mul_of_nonneg_right.real _ _ _ hδ_tiny hu_nn
-      have e2 : 1000000 * δ * (u + (n : ℝ) * (n : ℝ)) = 1000000 * (δ * u) + 1000000 * δ * ((n : ℝ) * (n : ℝ)) := by ring
+      have e2 : 1000000δ * (u + (n : ℝ) * (n : ℝ)) = 1000000 * (δ * u) + 1000000δ * ((n : ℝ) * (n : ℝ)) := by ring
       linarith
     have hMk_exp : M_k ≤ exp (-(G_k / 2)) := by rw [hMk_def, hGk_def]; exact dsnear.norm_weight_minors_sq_le_exp n Λ k hk.2
     have hexp_r : complex.abs (complex.sub (complex.exp r) complex.one) ≤ exp (1 + complex.abs r)
@@ -4505,7 +4505,7 @@ private + dsn_cexp_sub_one_le (z : ℂ) (hz : complex.abs z ≤ 1 / 20) :
       rw [← exp_add] at hm; linarith
     have heq0 : 0 ≤ exp (-q) := by linarith [exp_pos (-q)]
     have heg0 : 0 ≤ exp (-(G_k / 2)) := by linarith [exp_pos (-(G_k / 2))]
-    have he100 : 0 ≤ exp (-(100 * T)) := by linarith [exp_pos (-(100 * T))]
+    have he100 : 0 ≤ exp (-(100T)) := by linarith [exp_pos (-(100T))]
     have hprod1 : (exp (-q) * M_k) * complex.abs (complex.sub (complex.exp r) complex.one) ≤
         (exp (-q) * exp (-(G_k / 2))) * exp (1 + complex.abs r)
       have hm1 := mul_le_mul_of_nonneg_left.real _ _ _ hMk_exp heq0
@@ -4516,7 +4516,7 @@ private + dsn_cexp_sub_one_le (z : ℂ) (hz : complex.abs z ≤ 1 / 20) :
       rw [← exp_add, ← exp_add]
       have e : -q + -(G_k / 2) + (1 + complex.abs r) = 1 + complex.abs r - u := by rw [hu_def]; ring
       rw [e]
-    have hprod3 : exp (1 + complex.abs r - u) ≤ exp (-(5000 * T) + -(100 * T))
+    have hprod3 : exp (1 + complex.abs r - u) ≤ exp (-(5000T) + -(100T))
       exact (exp_le_exp _ _).mpr (by linarith)
     rw [exp_add] at hprod3
     have hprod4 := mul_le_mul_of_nonneg_right.real _ _ _ hH0 he100

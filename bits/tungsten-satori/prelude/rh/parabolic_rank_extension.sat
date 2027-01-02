@@ -15,11 +15,11 @@ import rh.parabolic_constant_transfer
     ∀ t v, H (K.scale (1+1/3) x) t v → H y t v
   obtain ⟨l,A,R,m,j,f⟩ := b
   intro t v u
-  have e : (1+1/3)*(3*t/4)=t := by ring
-  have p := s.2.2.2 (3*t/4) (1+1/3) (by linarith) x v
+  have e : (1+1/3)*(3t/4)=t := by ring
+  have p := s.2.2.2 (3t/4) (1+1/3) (by linarith) x v
   rw [e] at p
-  have g := az.inclusion (D l) A R m j _ v ((f (3*t/4) v).1.mpr (p.mp u))
-  have q : (1+1/3)*(c*(3*t/4))=c*t := by ring
+  have g := az.inclusion (D l) A R m j _ v ((f (3t/4) v).1.mpr (p.mp u))
+  have q : (1+1/3)*(c*(3t/4))=c*t := by ring
   rw [q] at g;exact (f t v).2.mp g
 
 + az.integral (D : ρ → TaylorModule σ) (P : UnitPencil α δ) (V : δ → α) (m : ℕ)

@@ -5,7 +5,7 @@ import frames.complex_box_coordinates
 -> finite_mask.block (n : ℕ) (A : ℕ → ℕ → α) (t : ℕ) : α := A (t/n) (t%n)
 
 + finite_mask.block.at (n : ℕ) (A : ℕ → ℕ → α) (j i : ℕ) (hi : i<n) :
-    finite_mask.block n A (j*n+i)=A j i
+    finite_mask.block n A (jn+i)=A j i
   have e := div_mod_unique.nat (j*n+i) n j i (by ring) hi
   unfold finite_mask.block; rw [←e.1,←e.2]
 

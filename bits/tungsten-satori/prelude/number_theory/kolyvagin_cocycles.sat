@@ -720,7 +720,7 @@ import number_theory.stickelberger_gauss_sums
     by_cases h0 : (a0 + (m - b0)) / m = 0
     · rw [h0, mul_zero.nat] at hd_ab; omega
     · have hge2 : 2 ≤ (a0 + (m - b0)) / m := by omega
-      have hge2m : 2 * m ≤ m * ((a0 + (m - b0)) / m) := by nlinarith
+      have hge2m : 2m ≤ m * ((a0 + (m - b0)) / m) := by nlinarith
       omega
   rw [hq_eq, mul_one.nat] at hd_ab
   omega
@@ -2850,7 +2850,7 @@ import number_theory.stickelberger_gauss_sums
                     by_cases h0 : ((M - x) % N + x % N) / N = 0
                     · rw [h0, mul_zero.nat] at hd; omega
                     · have hge2 : 2 ≤ ((M - x) % N + x % N) / N := by omega
-                      have : 2 * N ≤ N * (((M - x) % N + x % N) / N) := by nlinarith
+                      have : 2N ≤ N * (((M - x) % N + x % N) / N) := by nlinarith
                       omega
                   rw [hq, mul_one.nat] at hd; omega
                 have hq2 : (((N - 1) * x) % N + x % N) = N
@@ -2861,7 +2861,7 @@ import number_theory.stickelberger_gauss_sums
                     by_cases h0 : (((N - 1) * x) % N + x % N) / N = 0
                     · rw [h0, mul_zero.nat] at hd; omega
                     · have hge2 : 2 ≤ (((N - 1) * x) % N + x % N) / N := by omega
-                      have : 2 * N ≤ N * ((((N - 1) * x) % N + x % N) / N) := by nlinarith
+                      have : 2N ≤ N * ((((N - 1) * x) % N + x % N) / N) := by nlinarith
                       omega
                   rw [hq, mul_one.nat] at hd; omega
                 omega
@@ -6555,7 +6555,7 @@ import number_theory.stickelberger_gauss_sums
   have hn1 : 1 ≤ n := by omega
   have hln_pos : 1 ≤ l ^ n := by have := pow_pos.nat l n (by omega); omega
   have hln2 : 2 ≤ l ^ n
-    have h1 : l ^ 1 ≤ l ^ n := pow_le_pow_right.nat l 1 n (by omega) hn1
+    have h1 : l¹ ≤ l ^ n := pow_le_pow_right.nat l 1 n (by omega) hn1
     rw [pow_one.nat] at h1; omega
   have hM0_pos : 1 ≤ N * l ^ n := by nlinarith
   have hM0_2 : 2 ≤ N * l ^ n := by nlinarith

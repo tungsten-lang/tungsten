@@ -9,8 +9,8 @@ import derivative
   · rw [succ_eq_add_one.nat, sum_below_succ (k+1) (fun i => u i*(q (i+1)-q i)), sum_below_succ k (fun i => (u (i+1)-u i)*q (i+1))]
     linarith
 
--> heat_path.energy (u : ℕ → ℝ → ℝ) (n : ℕ) (t : ℝ) : ℝ := ∑ i < n+1, (u i t)^2
--> heat_path.dissipation (u : ℕ → ℝ → ℝ) (n : ℕ) (t : ℝ) : ℝ := ∑ i < n, (u (i+1) t-u i t)^2
+-> heat_path.energy (u : ℕ → ℝ → ℝ) (n : ℕ) (t : ℝ) : ℝ := ∑ i < n+1, (u i t)²
+-> heat_path.dissipation (u : ℕ → ℝ → ℝ) (n : ℕ) (t : ℝ) : ℝ := ∑ i < n, (u (i+1) t-u i t)²
 
 + heat_path.balance (u : ℕ → ℝ → ℝ) (q : ℕ → ℝ) (n : ℕ) (S : set ℝ) (t : ℝ)
     (flow : ∀ i < n+1, has_deriv_within (u i) S t (q (i+1)-q i))
@@ -26,7 +26,7 @@ import derivative
   have rate : (∑ i < n+1, 2*u i t*(q (i+1)-q i)) = 2*(u n t*q (n+1)-u 0 t*q 0-heat_path.dissipation u n t) := by linarith
   rw [← rate]
   unfold heat_path.energy
-  apply has_deriv_within.sum_below (fun i y => (u i y)^2) (fun i => 2*u i t*(q (i+1)-q i)) S t (n+1)
+  apply has_deriv_within.sum_below (fun i y => (u i y)²) (fun i => 2*u i t*(q (i+1)-q i)) S t (n+1)
   intro i hi
   exact has_deriv_within.sq (u i) S t (q (i+1)-q i) (flow i hi)
 
@@ -48,7 +48,7 @@ import derivative
     exact heat_path.energy_rate u (q t) n (fun z => a ≤ z ∧ z ≤ b) t (flow t lo hi) (edges t lo hi) bc.1 bc.2
   · intro t lo hi
     unfold heat_path.dissipation
-    have positive := sum_below.const_le.real (fun i => (u (i+1) t-u i t)^2) 0 n (by intro i hi; exact sq_nonneg.real (u (i+1) t-u i t))
+    have positive := sum_below.const_le.real (fun i => (u (i+1) t-u i t)²) 0 n (by intro i hi; exact sq_nonneg.real (u (i+1) t-u i t))
     linarith
 
 -- Canonical insulated flux at the j-th face. The endpoint faces are 0 and n+1.

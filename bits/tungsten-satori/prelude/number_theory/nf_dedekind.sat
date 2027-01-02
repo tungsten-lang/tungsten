@@ -341,7 +341,7 @@ import number_theory.nf_cm_lattice
   have haut : ∀ j < r, J j → cfield_aut (phi j) := h.cm.aut
   have hallE : ∀ x : ℂ, E x → nfdd.imsum r J phi k x = 0
     intro x hx
-    obtain ⟨D, hD, hDv⟩ := cnf.exists_int_mult E (2 * g) h.nf x hx
+    obtain ⟨D, hD, hDv⟩ := cnf.exists_int_mult E (2g) h.nf x hx
     have hDx : cnf_int E (complex.mul (complex.of_real (D : ℝ)) x) :=
       ⟨hE.1.2.2.2.2 (complex.of_real (D : ℝ)) x (csubfield.of_nat_mem E hE D) hx, hDv⟩
     have hz := hint (complex.mul (complex.of_real (D : ℝ)) x) hDx
@@ -474,8 +474,8 @@ import number_theory.nf_cm_lattice
     hu, nfdd.cpow_int_one]
 
 + nfdd.cpow_int_two (z : ℂ) (hz : z ≠ complex.zero) (e : ℤ) :
-    cpow_int z (2 * e) = cpow_int (complex.mul z z) e
-  have h2 : 2 * e = e + e := by ring
+    cpow_int z (2e) = cpow_int (complex.mul z z) e
+  have h2 : 2e = e + e := by ring
   rw [h2, cpow_int.add z hz e e, nfdd.cpow_int_mul z z hz hz e]
 
 + nfdd.cprod_unit (n : ℕ) (f : ℕ → ℂ)
@@ -854,7 +854,7 @@ import number_theory.nf_cm_lattice
 -- SECTION 6: THE DIRECTION OF `1 + s w` TO FIRST ORDER
 -- ====================================================================================
 
-+ nfdd.scale_le (t X Y : ℝ) (ht0 : 0 ≤ t) (ht : t ≤ 2) (hX0 : 0 ≤ X) (hXY : X ≤ Y) : t * X ≤ 2 * Y
++ nfdd.scale_le (t X Y : ℝ) (ht0 : 0 ≤ t) (ht : t ≤ 2) (hX0 : 0 ≤ X) (hXY : X ≤ Y) : t * X ≤ 2Y
   have k := mul_nonneg.real (2 - t) X (by linarith) hX0
   nlinarith
 

@@ -162,7 +162,7 @@ import analysis.cm_lattice
 -> unf.ainf : ℂ := complex.mul (complex.of_real 1728) (cpow_nat (complex.of_real (120 * eqt_zeta 4)) 3)
 
 -- The value of Δ at the cusp, (120 ζ(4))³ − 27 (280 ζ(6))².
--> unf.binf : ℂ := complex.of_real ((120 * eqt_zeta 4) ^ 3 - 27 * (280 * eqt_zeta 6) ^ 2)
+-> unf.binf : ℂ := complex.of_real ((120 * eqt_zeta 4)³ - 27 * (280 * eqt_zeta 6)²)
 
 + unf.A_analytic (t : ℂ) (ht : 0 < complex.im t) : is_canalytic_at unf.A t
   have h2 := eqt.an_pow (fun tau => cg2 complex.one tau) t (cg2.analytic_tau t ht) 3
@@ -252,11 +252,11 @@ import analysis.cm_lattice
   exact unf.onto_core.2
 
 -- By-product: the discriminant vanishes at the cusp, (120 ζ(4))³ = 27 (280 ζ(6))².
-+ eqt_zeta.cusp_identity : (120 * eqt_zeta 4) ^ 3 = 27 * (280 * eqt_zeta 6) ^ 2
++ eqt_zeta.cusp_identity : (120 * eqt_zeta 4)³ = 27 * (280 * eqt_zeta 6)²
   have h := unf.onto_core.1
-  have e : unf.binf = complex.of_real ((120 * eqt_zeta 4) ^ 3 - 27 * (280 * eqt_zeta 6) ^ 2) := by rfl
+  have e : unf.binf = complex.of_real ((120 * eqt_zeta 4)³ - 27 * (280 * eqt_zeta 6)²) := by rfl
   rw [e] at h
-  have k : complex.re (complex.of_real ((120 * eqt_zeta 4) ^ 3 - 27 * (280 * eqt_zeta 6) ^ 2)) = complex.re complex.zero := by rw [h]
+  have k : complex.re (complex.of_real ((120 * eqt_zeta 4)³ - 27 * (280 * eqt_zeta 6)²)) = complex.re complex.zero := by rw [h]
   simp at k
   linarith
 

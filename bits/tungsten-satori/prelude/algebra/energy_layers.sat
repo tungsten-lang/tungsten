@@ -48,38 +48,38 @@ import algebra.positive_type_sieve
   rw [z,pow_zero.real,one_mul.real] at a; exact a
 
 + l2.energy.absorb (B C : ℝ) (big : 2≤B) (nn : 0≤C) :
-    (1+1/(B^4)+4*(1+B^4))*((1/(B^30))*C)≤(1/(B^12))*C
+    (1+1/(B⁴)+4*(1+B⁴))*((1/(B³⁰))*C)≤(1/(B¹²))*C
   have one : 1≤B := by linarith
   have low := pow_le_pow_left.real 2 B 4 (by linarith) big
-  have four : 1≤B^4 := one_le_pow.real B 4 one
-  have inv := (div_le_one.real 1 (B^4) (by linarith)).mpr four
+  have four : 1≤B⁴ := one_le_pow.real B 4 one
+  have inv := (div_le_one.real 1 (B⁴) (by linarith)).mpr four
   have a := pow_le_pow_right.real B 4 14 one (by omega)
-  have b : 10≤B^14 := by linarith
-  have c := mul_le_mul_of_nonneg_right.real _ _ (B^4) b (by linarith)
-  have le : 1+1/(B^4)+4*(1+B^4)≤B^18 := by linarith
+  have b : 10≤B¹⁴ := by linarith
+  have c := mul_le_mul_of_nonneg_right.real _ _ (B⁴) b (by linarith)
+  have le : 1+1/(B⁴)+4*(1+B⁴)≤B¹⁸ := by linarith
   have p : 0<B := by linarith
-  have eq : B^18*(1/(B^30))=1/(B^12)
-    have split : B^30=B^18*B^12 := by ring
+  have eq : B¹⁸*(1/(B³⁰))=1/(B¹²)
+    have split : B³⁰=B¹⁸*B¹² := by ring
     have pos := pow_pos.real B 18 p
-    rw [split,←one_div_mul_one_div.real,←mul_assoc.real,mul_comm.real (B^18),mul_div_cancel.real _ _ (by linarith),one_mul.real]
-  have h := mul_le_mul_of_nonneg_right.real _ _ _ le (mul_nonneg.real (1/(B^30)) C (by linarith [one_div_pos.real _ (pow_pos.real B 30 p)]) nn)
-  rw [←mul_assoc.real (B^18),eq] at h; exact h
+    rw [split,←one_div_mul_one_div.real,←mul_assoc.real,mul_comm.real (B¹⁸),mul_div_cancel.real _ _ (by linarith),one_mul.real]
+  have h := mul_le_mul_of_nonneg_right.real _ _ _ le (mul_nonneg.real (1/(B³⁰)) C (by linarith [one_div_pos.real _ (pow_pos.real B 30 p)]) nn)
+  rw [←mul_assoc.real (B¹⁸),eq] at h; exact h
 
 + l2.energy.crude (n d : ℕ) (K M : ℕ → ℂ) (A : ℕ → ℕ → ℂ) (B C w : ℝ)
     (big : 2≤B) (nn : 0≤C)
-    (main : l2.energy n M≤w+(1/(B^30))*C)
+    (main : l2.energy n M≤w+(1/(B³⁰))*C)
     (zero : ∀ i<n, A 0 i=complex.zero)
-    (step : ∀ j<d, 4^(d-j)*l2.energy n (l2.diff (A (j+1)) (A j))≤(1/(B^30))*C)
-    (tail : l2.energy n (l2.diff (l2.diff K M) (A d))≤(1/(B^30))*C) :
-    l2.energy n K≤(1+1/(B^4))*w+(1/(B^12))*C
+    (step : ∀ j<d, 4^(d-j)*l2.energy n (l2.diff (A (j+1)) (A j))≤(1/(B³⁰))*C)
+    (tail : l2.energy n (l2.diff (l2.diff K M) (A d))≤(1/(B³⁰))*C) :
+    l2.energy n K≤(1+1/(B⁴))*w+(1/(B¹²))*C
   have p : 0<B := by linarith
-  have a := l2.energy.layers n d A _ (mul_nonneg.real (1/(B^30)) C (by linarith [one_div_pos.real _ (pow_pos.real B 30 p)]) nn) zero step
-  have b : l2.energy n (l2.diff K M)≤4*((1/(B^30))*C)
+  have a := l2.energy.layers n d A _ (mul_nonneg.real (1/(B³⁰)) C (by linarith [one_div_pos.real _ (pow_pos.real B 30 p)]) nn) zero step
+  have b : l2.energy n (l2.diff K M)≤4*((1/(B³⁰))*C)
     linarith [l2.energy.two n (l2.diff K M) (A d)]
   have pos := pow_pos.real B 4 p
   have ep := one_div_pos.real _ pos
-  have split := l2.energy.split n K M (1/(B^4)) ep
+  have split := l2.energy.split n K M (1/(B⁴)) ep
   rw [one_div_one_div.real] at split
-  have m := mul_le_mul_of_nonneg_left.real _ _ (1+1/(B^4)) main (by linarith)
-  have t := mul_le_mul_of_nonneg_left.real _ _ (1+B^4) b (by linarith)
+  have m := mul_le_mul_of_nonneg_left.real _ _ (1+1/(B⁴)) main (by linarith)
+  have t := mul_le_mul_of_nonneg_left.real _ _ (1+B⁴) b (by linarith)
   linarith [l2.energy.absorb B C big nn]

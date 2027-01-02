@@ -7,22 +7,22 @@ import rh.section_jet_suprema
 -> cz.value (F : ℕ → ℕ → ℝ) (j k : ℕ) : ℝ := F (j+1) (k+1)-F j k
 
 -> cz.gain (R : ℕ) (F : ℕ → ℕ → ℝ) (k : ℕ) : ℝ :=
-  (∑ j<2*R, cz.value F j k)-(R:ℝ)*(F 0 (k+1)-F 0 k)
+  (∑ j<2R, cz.value F j k)-(R:ℝ)*(F 0 (k+1)-F 0 k)
 
 -> cz.point (R : ℕ) (d D : ℕ → ℝ) (a : ℝ) : Prop :=
-  ∃ F : ℕ → ℕ → ℝ, F 0=d ∧ F (2*R)=D ∧
-    (∀ j<2*R, cz.increasing (cz.value F j)) ∧
+  ∃ F : ℕ → ℕ → ℝ, F 0=d ∧ F (2R)=D ∧
+    (∀ j<2R, cz.increasing (cz.value F j)) ∧
     cz.slope (fun k => ∑ i<k, cz.gain R F i) a
 
 + cz.local_degree (r x : ℝ) (R : ℕ) (F : ℕ → ℕ → ℝ) (b : ℕ → ℝ) (a : ℝ)
     (start : cz.limit (cz.deficit r (F 0)) x)
-    (jets : ∀ j<2*R, cz.grows (cz.value F j) (b j))
+    (jets : ∀ j<2R, cz.grows (cz.value F j) (b j))
     (weight : cz.slope (fun k => ∑ i<k, cz.gain R F i) a) :
-    (∑ j<2*R, b j)-(R:ℝ)*r=a
-  have s := cz.finite_sum (cz.value F) b (2*R) (by intro j l;exact cz.sup _ _ (jets j l))
+    (∑ j<2R, b j)-(R:ℝ)*r=a
+  have s := cz.finite_sum (cz.value F) b (2R) (by intro j l;exact cz.sup _ _ (jets j l))
   have t := cz.charge_limit _ _ R (cz.increment _ _ _ start)
   have h := cz.add _ _ _ _ s t
-  have eq : (∑ j<2*R, b j)-(R:ℝ)*r=(∑ j<2*R, b j)+ -((R:ℝ)*r) := by ring
+  have eq : (∑ j<2R, b j)-(R:ℝ)*r=(∑ j<2R, b j)+ -((R:ℝ)*r) := by ring
   rw [eq]
   refine cz.unique_slope _ _ _ ?_ weight
   refine cz.congr _ _ _ h ?_

@@ -19,7 +19,7 @@ import cm.finite_frame_gram_change
   rw [←size] at mem
   have v := cmat.gl_over.det_mem _ lat.nf.1 n (cmat.from_cols m B C) mem
   set t := ccm_norm N (zmod.is_unit N) (cm_gal_aut d N) (cmat.det n (cmat.from_rows m R (cmat.adj C))) with ht
-  have e : fher.gram_norm d N n k C=fher.gram_norm d N n m B*t^2
+  have e : fher.gram_norm d N n k C=fher.gram_norm d N n m B*t²
     unfold fher.gram_norm
     rw [←prod,ccm_norm.mul _ _ _ _ _ _ lat,←ccm_norm.star _ _ _ _ lat.cm _ v,dual,ccm_norm.mul _ _ _ _ _ _ lat,ht]
     ring

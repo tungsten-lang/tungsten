@@ -9,7 +9,7 @@ import arith
     ring
 
 + sum_below.arithmetic_geometric.real (r : ℝ) (n : ℕ) :
-    (∑ i < n, ((i : ℝ) + 1) * r ^ i) * (1 - r) ^ 2 = 1 - r ^ n * (1 + (n : ℝ) * (1 - r))
+    (∑ i < n, ((i : ℝ) + 1) * r ^ i) * (1 - r)² = 1 - r ^ n * (1 + (n : ℝ) * (1 - r))
   induction n with n ih
   · simp
   · rw [succ_eq_add_one.nat, sum_below_succ, pow_succ.real, cast_succ.real]
@@ -45,7 +45,7 @@ import arith
     ring
 
 + sum_below.arithmetic_geometric.rat (r : ℚ) (n : ℕ) :
-    (∑ i < n, ((i : ℚ) + 1) * r ^ i) * (1 - r) ^ 2 = 1 - r ^ n * (1 + (n : ℚ) * (1 - r))
+    (∑ i < n, ((i : ℚ) + 1) * r ^ i) * (1 - r)² = 1 - r ^ n * (1 + (n : ℚ) * (1 - r))
   induction n with n ih
   · simp
   · rw [succ_eq_add_one.nat, sum_below_succ, pow_succ.rat, cast_succ.rat]
@@ -81,7 +81,7 @@ import arith
     ring
 
 + sum_below.arithmetic_geometric.int (r : ℤ) (n : ℕ) :
-    (∑ i < n, ((i : ℤ) + 1) * r ^ i) * (1 - r) ^ 2 = 1 - r ^ n * (1 + (n : ℤ) * (1 - r))
+    (∑ i < n, ((i : ℤ) + 1) * r ^ i) * (1 - r)² = 1 - r ^ n * (1 + (n : ℤ) * (1 - r))
   induction n with n ih
   · simp
   · rw [succ_eq_add_one.nat, sum_below_succ, pow_succ.int, cast_succ.int]

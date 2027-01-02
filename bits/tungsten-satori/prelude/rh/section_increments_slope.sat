@@ -20,12 +20,12 @@ import rh.section_jet_gains
 
 + fz.gain (r x : ℝ) (R : ℕ) (F : ℕ → ℕ → ℝ) (b : ℕ → ℝ)
     (start : cz.limit (cz.deficit r (F 0)) x)
-    (jets : ∀ j<2*R, cz.grows (cz.value F j) (b j)) :
-    cz.slope (fun k => ∑ i<k, cz.gain R F i) ((∑ j<2*R, b j)-(R:ℝ)*r)
-  have s := cz.finite_sum (cz.value F) b (2*R) (by intro j l;exact cz.sup _ _ (jets j l))
+    (jets : ∀ j<2R, cz.grows (cz.value F j) (b j)) :
+    cz.slope (fun k => ∑ i<k, cz.gain R F i) ((∑ j<2R, b j)-(R:ℝ)*r)
+  have s := cz.finite_sum (cz.value F) b (2R) (by intro j l;exact cz.sup _ _ (jets j l))
   have t := cz.charge_limit _ _ R (cz.increment _ _ _ start)
   have h := cz.add _ _ _ _ s t
-  have eq : (∑ j<2*R, b j)-(R:ℝ)*r=(∑ j<2*R, b j)+ -((R:ℝ)*r) := by ring
+  have eq : (∑ j<2R, b j)-(R:ℝ)*r=(∑ j<2R, b j)+ -((R:ℝ)*r) := by ring
   rw [eq];apply fz.slope
   refine cz.congr _ _ _ h ?_
   intro k;rw [sum_below_succ];unfold cz.gain;ring

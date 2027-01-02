@@ -13,7 +13,7 @@ import frames.quadrature_common_radius
   have off : ¬D (X i) := by intro e;exact q ((equiv i hi).mpr e)
   rw [if_neg q,if_neg off];ring
 
-+ amp.region.error (r x s δ : ℝ) (p : 0<s) (a : x≤r) (b : r≤x+δ*s) :
++ amp.region.error (r x s δ : ℝ) (p : 0<s) (a : x≤r) (b : r≤x+δs) :
     |r/s-x/s|≤δ
   rw [←sub_div.real,abs_of_nonneg.real _ (div_nonneg.real (r-x) s (by linarith) (by linarith))]
   exact (div_le_iff.real (r-x) δ s p).mpr (by linarith)

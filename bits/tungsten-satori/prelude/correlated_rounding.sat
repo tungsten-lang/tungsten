@@ -5,13 +5,13 @@ import sum_range
 -- Product of two translated, doubled ramps on one interval.
 + joint.ramps (a b : ℝ) (n : ℕ) :
     3*(∑ i < n, (2*(i : ℝ)+1-a)*(2*(i : ℝ)+1-b)) =
-    (n : ℝ)*(4*(n : ℝ)^2-3*(a+b)*(n : ℝ)+3*a*b-1)
+    (n : ℝ)*(4*(n : ℝ)^2-3*(a+b)*(n : ℝ)+3a*b-1)
   induction n with n ih
   · simp
   · rw [succ_eq_add_one.nat,sum_below_succ,cast_succ.real]
     have step : ∀ x : ℝ,
-        (x+1)*(4*(x+1)^2-3*(a+b)*(x+1)+3*a*b-1) =
-        x*(4*x^2-3*(a+b)*x+3*a*b-1)+3*((2*x+1-a)*(2*x+1-b))
+        (x+1)*(4*(x+1)^2-3*(a+b)*(x+1)+3a*b-1) =
+        x*(4x^2-3*(a+b)*x+3a*b-1)+3*((2x+1-a)*(2x+1-b))
       intro x
       ring
     rw [step (n : ℝ),← ih]
@@ -23,7 +23,7 @@ import sum_range
     3*((∑ i < p, (2*(i : ℝ)+1-g)*(2*(i : ℝ)+1-(g-2*(r : ℝ)))) +
        (∑ i < r, (2*(i : ℝ)+1-(g-2*(p : ℝ)))*(2*(i : ℝ)+1-g))) =
     g*(g^2-1-6*(r : ℝ)*(p : ℝ))
-  have add : ∀ x y : ℝ, 3*(x+y) = 3*x+3*y
+  have add : ∀ x y : ℝ, 3*(x+y) = 3x+3y
     intro x y
     ring
   rw [add,joint.ramps g (g-2*(r : ℝ)) p,joint.ramps (g-2*(p : ℝ)) g r,len]
@@ -32,7 +32,7 @@ import sum_range
 -- Given a shared remainder u mod g, averaging out the other digits
 -- of u+g*j leaves precisely the g-ramp, at the old scale.
 + joint.conditional (u g d l : ℝ) (split : d = g*l) :
-    2*u+g*(l-1)+1-d = 2*u+1-g
+    2u+g*(l-1)+1-d = 2u+1-g
   rw [split]
   ring
 
@@ -40,12 +40,12 @@ import sum_range
 -- orthogonal projection. Shifting a single entry by t changes it by
 -- a quadratic involving just that entry's centered residual.
 + joint.move (s Q T x t : ℝ) :
-    s*(Q+2*x*t+t^2)-(T+t)^2 - (s*Q-T^2) =
-    (s-1)*t^2+2*t*(s*x-T)
+    s*(Q+2x*t+t²)-(T+t)² - (s*Q-T²) =
+    (s-1)*t²+2t*(s*x-T)
   ring
 
-+ joint.cell (s r : ℝ) (down : 0 ≤ s-1-2*r) (up : 0 ≤ s-1+2*r) :
-    1-s ≤ 2*r ∧ 2*r ≤ s-1
++ joint.cell (s r : ℝ) (down : 0 ≤ s-1-2r) (up : 0 ≤ s-1+2r) :
+    1-s ≤ 2r ∧ 2r ≤ s-1
   constructor
   · linarith
   · linarith
@@ -89,16 +89,16 @@ import sum_range
 -- Sum of squared differences. Two inductions keep this independent
 -- of probability notation. Use m=n and a centered f for cyclic windows.
 + joint.row (x : ℝ) (f : ℕ → ℝ) (n : ℕ) :
-    (∑ i < n, (x-f i)^2) =
-    (n : ℝ)*x^2 + (∑ i < n, (f i)^2) - 2*x*(∑ i < n, f i)
+    (∑ i < n, (x-f i)²) =
+    (n : ℝ)*x² + (∑ i < n, (f i)²) - 2x*(∑ i < n, f i)
   induction n with n ih
   · simp
   · rw [succ_eq_add_one.nat,sum_below_succ,sum_below_succ,sum_below_succ,cast_succ.real,ih]
     ring
 
 + joint.pairs (f : ℕ → ℝ) (m n : ℕ) :
-    (∑ j < m, (∑ i < n, (f j-f i)^2)) =
-    (n : ℝ)*(∑ j < m, (f j)^2) + (m : ℝ)*(∑ i < n, (f i)^2) - 2*(∑ j < m, f j)*(∑ i < n, f i)
+    (∑ j < m, (∑ i < n, (f j-f i)²)) =
+    (n : ℝ)*(∑ j < m, (f j)²) + (m : ℝ)*(∑ i < n, (f i)²) - 2*(∑ j < m, f j)*(∑ i < n, f i)
   induction m with m ih
   · simp
   · rw [succ_eq_add_one.nat,sum_below_succ,sum_below_succ,sum_below_succ,cast_succ.real,ih,joint.row (f m) f n]
@@ -107,19 +107,19 @@ import sum_range
 -- For integer X, a=floor(mean), d=mean-a and t=X-mean,
 -- this is the nonnegative product (X-a)(X-a-1).
 + joint.dispersion (d t : ℝ) :
-    (t+d)*(t+d-1) = t^2-d*(1-d)+(2*d-1)*t
+    (t+d)*(t+d-1) = t^2-d*(1-d)+(2d-1)*t
   ring
 
 -- Difference between the factorial-moment bounds at complementary
 -- lengths. Multiply both variances by q^2 to remove divisions.
-+ joint.complement (q h k b : ℝ) (qpos : 0 ≤ q) (short : 2*h ≤ q)
++ joint.complement (q h k b : ℝ) (qpos : 0 ≤ q) (short : 2h ≤ q)
     (count : b*(q-1) ≤ k*(k-1)) :
-    q*(q-h)*(k+b*(q-h-1))-((q-h)*k)^2 ≤ q*h*(k+b*(h-1))-(h*k)^2
-  have pos := mul_nonneg.real (q-2*h) (k*(k-1)-b*(q-1)) (by linarith) (by linarith)
-  have bound := mul_nonneg.real q ((q-2*h)*(k*(k-1)-b*(q-1))) qpos pos
+    q*(q-h)*(k+b*(q-h-1))-((q-h)*k)² ≤ q*h*(k+b*(h-1))-(h*k)²
+  have pos := mul_nonneg.real (q-2h) (k*(k-1)-b*(q-1)) (by linarith) (by linarith)
+  have bound := mul_nonneg.real q ((q-2h)*(k*(k-1)-b*(q-1))) qpos pos
   have eq : q*h*(k+b*(h-1))-(h*k)^2 -
-      (q*(q-h)*(k+b*(q-h-1))-((q-h)*k)^2) =
-      q*((q-2*h)*(k*(k-1)-b*(q-1))) := by ring
+      (q*(q-h)*(k+b*(q-h-1))-((q-h)*k)²) =
+      q*((q-2h)*(k*(k-1)-b*(q-1))) := by ring
   linarith
 
 -- Summation by parts for a response profile v and cumulative counts x.

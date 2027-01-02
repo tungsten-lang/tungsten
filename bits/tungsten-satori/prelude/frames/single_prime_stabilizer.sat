@@ -4,7 +4,7 @@ import cm.chosen_row_stabilizer
 
 + ccm_type.trace_pair_rigid (E : ℂ → Prop) (degree r n : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
     (nf : cnf E degree) (cm : ccm_type E r J phi) (U : Mat n n) (entries : ∀ i<n, ∀ j<n, E (U i j))
-    (unit : cmat.is_unitary n cmat.id U) (p : ℕ) (deep : (2*n)*(2*n)<p)
+    (unit : cmat.is_unitary n cmat.id U) (p : ℕ) (deep : (2n)*(2n)<p)
     (congr : ∀ (l : ℕ) (w : ℂ → ℝ), cpadic_place l w →
       w (cmat.trace_gap U)*w (complex.conj (cmat.trace_gap U))≤w (ccm_box.den p)) :
     cmat.eq_on n U cmat.id
@@ -50,7 +50,7 @@ import cm.chosen_row_stabilizer
 
 + ccm_type.trace_prime_rigid (E : ℂ → Prop) (degree r n : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
     (nf : cnf E degree) (cm : ccm_type E r J phi) (U : Mat n n) (entries : ∀ i<n, ∀ j<n, E (U i j))
-    (unit : cmat.is_unitary n cmat.id U) (p : ℕ) (prime : is_prime_nat p) (deep : (2*n)*(2*n)<p)
+    (unit : cmat.is_unitary n cmat.id U) (p : ℕ) (prime : is_prime_nat p) (deep : (2n)*(2n)<p)
     (bounded : ∀ (l : ℕ) (w : ℂ → ℝ), cpadic_place l w → w (cmat.trace_gap U)≤1)
     (side : ∀ w : ℂ → ℝ, cpadic_place p w → w (cmat.trace_gap U)≤w (ccm_box.den p) ∨
       w (complex.conj (cmat.trace_gap U))≤w (ccm_box.den p)) :
@@ -72,7 +72,7 @@ import cm.chosen_row_stabilizer
 
 + cm_adelic.single_prime_rigid (E : ℂ → Prop) (degree r n : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
     (nf : cnf E degree) (cm : ccm_type E r J phi) (U : Mat n n) (entries : ∀ i<n, ∀ j<n, E (U i j))
-    (unit : cmat.is_unitary n cmat.id U) (p : ℕ) (prime : is_prime_nat p) (deep : (2*n)*(2*n)<p)
+    (unit : cmat.is_unitary n cmat.id U) (p : ℕ) (prime : is_prime_nat p) (deep : (2n)*(2n)<p)
     (G K : (ℂ → ℝ) → Mat n n) (regular : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (G w)≠complex.zero)
     (sim : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n U (G w)) (cmat.mul n (G w) (K w)))
     (int : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, w (complex.sub (K w i i) complex.one)≤1)
@@ -125,7 +125,7 @@ import cm.chosen_row_stabilizer
     (sim : ∀ w : ℂ → ℝ, cfin_place w → cmat.eq_on n (cmat.mul n U (G w)) (cmat.mul n (G w) (K w)))
     (int : ∀ w : ℂ → ℝ, cfin_place w → ∀ i<n, w (complex.sub (K w i i) complex.one)≤1)
     (p q : ℕ) (π : ℂ) (norm : complex.mul π (complex.conj π)=complex.of_real ((p*q:ℕ):ℝ))
-    (l : ℕ) (side : l=p ∨ l=q) (prime : is_prime_nat l) (deep : (2*n)*(2*n)<l)
+    (l : ℕ) (side : l=p ∨ l=q) (prime : is_prime_nat l) (deep : (2n)*(2n)<l)
     (red : cm_adelic.chosen_reduction n l π K) :
     cmat.eq_on n U cmat.id ∧ ∀ a : ℕ, cm_adelic.chosen_reduction n a π K
   have both : ∀ w : ℂ → ℝ, cpadic_place l w → cmat.diagonal_reduction n l K w ∨ cmat.diagonal_reduction n l K (cm_conj_place w)

@@ -7,7 +7,7 @@ import rh.parabolic_single_mark
     (F : ε → ℕ → β) : Prop :=
   hn.single K R Y ∧
   (∀ y a, 0≤a → Y.constant (K.scale a y)=R.scale a (Y.constant y)) ∧
-  ∀ w i, (K.len (F w i))^2≤(R.len w)^2 ∧
+  ∀ w i, (K.len (F w i))²≤(R.len w)² ∧
     ∀ y, R.inner w (Y.constant y)≤K.inner (F w i) y ∧ Y.contact (i+1) y w≤K.inner (F w i) y
 
 -> hn.reduced (R : ResidueCone ε) (Y : ParabolicBundle β ε) (F : ε → ℕ → β) (w : ε) : FibrePencil β :=
@@ -26,7 +26,7 @@ import rh.parabolic_single_mark
 
 -> hn.specialization (B : ResidueCone δ) (X : ParabolicBundle α δ) (R : ResidueCone ε)
     (Y : ParabolicBundle β ε) (A : α → β) (p : ℕ) : Prop :=
-  ∀ g, X.finite g → ∃ w, Y.finite w ∧ (R.len w)^2≤(B.len g)^2 ∧
+  ∀ g, X.finite g → ∃ w, Y.finite w ∧ (R.len w)²≤(B.len g)² ∧
     (∀ x, B.inner g (X.constant x)≤R.inner w (Y.constant (A x))) ∧
     ∀ n s x y, pl.apart n (pl.res p s) →
       hn.load X n s x y g-X.deg g≤hn.load Y n (pl.res p s) (fun i => A (x i)) (A y) w-Y.deg w
@@ -42,7 +42,7 @@ import rh.parabolic_single_mark
   obtain ⟨w,fin,l,base,cmp⟩ := red _ ok
   refine ⟨hn.reduced R Y F w,?_,hn.special K R Y F f w fin,?_,?_⟩
   · intro c s x y apart;exact cmp c s x y apart
-  · change (m:ℝ)*t*(K.len (F w 0))^2≤(∑ i<m, t*(bp.len D (L i))^2)
+  · change (m:ℝ)*t*(K.len (F w 0))²≤(∑ i<m, t*(bp.len D (L i))²)
     nlinarith [(f.2.2 w 0).1,(hn.weight m t hm ht).1]
   intro x;change (∑ i<m, t*D.inner (L i) x)≤(m:ℝ)*t*R.inner w (Y.constant (A x))
   nlinarith [z x,base x,(hn.weight m t hm ht).1]

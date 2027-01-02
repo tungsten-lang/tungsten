@@ -11,10 +11,10 @@ import quadratic_rows
 + bq.change_low (rs : list (list ℝ)) (p q r : list ℝ) : bq.low (bq.change rs p q r)
   trivial
 
-+ bq.clear (a b c p q r t y : ℝ) (e : y*r = p*t+q) :
++ bq.clear (a b c p q r t y : ℝ) (e : yr = p*t+q) :
     (a*(q*q)+(b*(q*r)+c*(r*r))) + t*(p*(2*(a*q)+b*r) + t*(a*(p*p)+t*0)) =
       r*r*qm.value a b c y
-  have h : r*r*qm.value a b c y = a*(y*r)*(y*r)+b*(y*r)*r+c*r*r := by unfold qm.value; ring
+  have h : r*r*qm.value a b c y = a*(yr)*(yr)+b*(yr)*r+c*r*r := by unfold qm.value; ring
   rw [h,e]; ring
 
 + bq.change_eval (rs : list (list ℝ)) (p q r : list ℝ) (x y t : ℝ)

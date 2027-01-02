@@ -34,7 +34,7 @@ import dyadic.polygon_perimeter
 
 -> dpg.box (n : ℕ) (L : ℝ) (w : ℕ → ℝ) : Prop := ∀ i < n, 0 ≤ w i ∧ w i ≤ L
 -> dpg.face (n : ℕ) (L : ℝ) (w : ℕ → ℝ) : Prop :=
-  dpg.box n L w ∧ (∑ i < n, w i) = 2*L
+  dpg.box n L w ∧ (∑ i < n, w i) = 2L
 
 + dpg.shift_face (n : ℕ) (L : ℝ) (w : ℕ → ℝ) (h : dpg.face n L w) :
     dpg.face n L (dpg.shift n w)
@@ -46,7 +46,7 @@ import dyadic.polygon_perimeter
   have e : (∑ i < 2, w i) = w 0+w 1
     change 0+w 0+w 1 = w 0+w 1; ring
   rw [e] at p
-  have t : (∑ i < n+1+1, w i) = 2*L := h.2
+  have t : (∑ i < n+1+1, w i) = 2L := h.2
   rw [sum_below_succ,sum_below_succ] at t
   by_cases k : w n+w (n+1) ≤ L
   · left; exact k

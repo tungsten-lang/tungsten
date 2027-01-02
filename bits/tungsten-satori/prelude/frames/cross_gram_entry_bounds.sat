@@ -18,7 +18,7 @@ import algebra.projection_denominator
     (big : (n : ℝ)≤B) (h : cmat.entry_bound n n H B)
     (x : cmat.entry_bound n m X (B^a)) (y : cmat.entry_bound n m Y (B^b)) :
     cmat.entry_bound m m (cmat.cross_gram n H X Y) (B^(3+a+b))
-  have u : cmat.entry_bound n n H (B^1) := by rw [pow_one.real]; exact h
+  have u : cmat.entry_bound n n H (B¹) := by rw [pow_one.real]; exact h
   have t := cmat.entry_bound.power_mul m n n (cmat.adj X) H B a 1 big (cmat.entry_bound.adjoint n m X _ x) u
   have eq : 3+a+b=1+((1+(a+1))+b) := by omega
   rw [eq]; unfold cmat.cross_gram cmat.frame_dual

@@ -150,7 +150,7 @@ import rh.taylor_contact_orbit
   obtain ⟨T,o,w⟩ := mz.top M r C K h
   have k := h.1;have b := h.2.1
   have eq : r (C.H x t)*(t/2)≤0
-    apply tx.erase _ _ (K.len C.a+(r T)^2+1);intro e pe
+    apply tx.erase _ _ (K.len C.a+(r T)²+1);intro e pe
     obtain ⟨y,u,d⟩ := b.2.1.1 x e pe
     set z := C.meet x y with ez
     have gap : K.dist x z≤e
@@ -170,14 +170,14 @@ import rh.taylor_contact_orbit
     have norm := mz.intersection M r C K h A ok A A ok ok (by intro m;exact ⟨fun a => ⟨a,a⟩,fun a => a.1⟩)
     rw [rc.diag K k.1.1 k.1.2.1] at norm
     have top := (h.2.2.2.2.1 A T ok o (by intro m _;exact w m)).1
-    have bound : K.len (mz.atom C A)≤(r T)^2+1 := by nlinarith [sq_nonneg.real (K.len (mz.atom C A)-1/2),sq_nonneg.real (r T-1/2)]
+    have bound : K.len (mz.atom C A)≤(r T)²+1 := by nlinarith [sq_nonneg.real (K.len (mz.atom C A)-1/2),sq_nonneg.real (r T-1/2)]
     have inc : ∀ m, A m → C.H y (t/2) m
       intro m;rw [ea,ez,b.2.2.2.2.1];intro a;exact a.2
     have lo := tz.below M r C K h A ok y u _ inc
     have upper := tx.move K k (mz.atom C A) y x
     rw [k.1.1.1 _ y,k.1.1.1 _ x] at upper
     have sym : K.dist y x≤e
-      have eq : (K.dist y x)^2=(K.dist x y)^2 := by rw [k.1.1.2.2.1,k.1.1.2.2.1,k.1.1.1 y x];ring
+      have eq : (K.dist y x)²=(K.dist x y)² := by rw [k.1.1.2.2.1,k.1.1.2.2.1,k.1.1.1 y x];ring
       nlinarith [k.2.2 x y]
     have q := mul_le_mul_of_nonneg_right.real _ _ _ gap (k.2.1 C.a)
     have j := mul_le_mul_of_nonneg_right.real _ _ _ sym (k.2.1 (mz.atom C A))
@@ -198,7 +198,7 @@ import rh.taylor_contact_orbit
 
 + ae.disjoint (M : JetGeometry σ η) (r : (σ → Prop) → ℝ)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (x y : α)
-    (opp : (K.len (K.join x y))^2≤0)
+    (opp : (K.len (K.join x y))²≤0)
     (t u : ℝ) (pos : 0<t+u) (v : σ) (f : C.H x t v) (g : C.H y u v) :
     v=C.J.zero
   have b := h.2.1
@@ -218,7 +218,7 @@ import rh.taylor_contact_orbit
 
 + ae.mean (M : JetGeometry σ η) (r : (σ → Prop) → ℝ)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (x y : α)
-    (opp : (K.len (K.join x y))^2≤0) : K.inner x C.a+K.inner y C.a=0
+    (opp : (K.len (K.join x y))²≤0) : K.inner x C.a+K.inner y C.a=0
   have lo := ix.opposite K h.1.1 x y (C.S (-1) (mz.origin C)) opp
   have hi := ix.opposite K h.1.1 x y (C.S 1 (mz.origin C)) opp
   rw [h.2.1.1.2.2.2.1,h.2.1.1.2.2.2.1,mz.vanish M r C K h,mz.vanish M r C K h] at lo hi

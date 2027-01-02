@@ -23,14 +23,14 @@ import frame_dimension_range
   have t := sqf.even_rank 34 595 (by decide) A B 35 1 h (by decide) 3 (by decide)
   omega
 
-+ frd.edge : 47+2 = (2*3+1:ℕ)^2
++ frd.edge : 47+2 = (2*3+1:ℕ)²
   decide
 
-+ frd.fixed (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1))
++ frd.fixed (k n : ℕ) (a : 1 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (d e : ℝ) (l : 0 < d) (g : 0 < e)
     (p : sqf.frame k n A B d e)
     (h : mxp.score (k:ℝ) (mfl.charge k n) < mkc.opt) :
-    k = 23 ∧ n = 276 ∧ d = 24*e
+    k = 23 ∧ n = 276 ∧ d = 24e
   have w := (sqf.best k n a y A B d e l g p).2.1.mp h
   have z := sqf.any_ratio k n a y A B d e l g p
   have b : ((23:ℕ):ℝ) = 23 := by decide

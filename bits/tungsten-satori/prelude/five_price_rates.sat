@@ -8,8 +8,8 @@ import five_price_peak
   let b := 3*log 2-log 7
   have e : db.graph_prices a b f g ↔ db.graph_rank_order f g
     unfold db.graph_prices; unfold fp.All
-    have l : 2*a+b = log 2 := by linarith
-    have t : 6*a+2*b = log 7 := by linarith
+    have l : 2a+b = log 2 := by linarith
+    have t : 6a+2b = log 7 := by linarith
     rw [l,t]; rfl
   rw [←e,db.graph_prices_iff a b (by linarith [fr.le_seven]) (by linarith [fr.positive]),fr.pay_iff]
   unfold fr.allowed; rw [a_def,b_def]
@@ -23,7 +23,7 @@ import five_price_peak
   unfold fp.alpha; unfold fp.beta; unfold fp.cap; constructor <;> ring
 
 + fp.threshold (R b : ℕ) :
-    fp.alpha*(R:ℝ) ≤ fp.beta*(b:ℝ) ↔ 3*R ≤ 4*b
+    fp.alpha*(R:ℝ) ≤ fp.beta*(b:ℝ) ↔ 3R ≤ 4b
   have l := log_pos 2 (by decide)
   have t : ((3:ℕ):ℝ) = 3 := by decide
   have u : ((4:ℕ):ℝ) = 4 := by decide
@@ -34,9 +34,9 @@ import five_price_peak
     linarith
   · intro h; linarith [mul_le_mul_of_nonneg_right.real _ _ (log 2) h (by linarith)]
 
-+ fp.improves (R b : ℕ) (p : fr.pay R b) : 3*R ≤ 4*b
++ fp.improves (R b : ℕ) (p : fr.pay R b) : 3R ≤ 4b
   have w : 13*log 2 ≤ 5*log 7
-    have t := (log_le_log (2^13) (7^5) (by decide) (by decide)).mpr (by decide)
+    have t := (log_le_log (2¹³) (7⁵) (by decide) (by decide)).mpr (by decide)
     rw [log_pow 2 13 (by decide),log_pow 7 5 (by decide)] at t
     have a : ((5:ℕ):ℝ) = 5 := by decide
     have l : ((13:ℕ):ℝ) = 13 := by decide

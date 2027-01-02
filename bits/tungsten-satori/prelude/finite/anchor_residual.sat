@@ -26,8 +26,8 @@ import finite.anchor_extraction
 + fcm.peel (k n d r C : ℕ) (l : d+r = k+C) (a : ℝ) (T : ℕ → ℕ → ℕ → ℝ)
     (h : smq.data k (n+d) T ((k:ℝ)+1) (fqm.scale k a)) (A P : ℕ → ℕ → ℝ)
     (b : ∀ i < n, T i = smq.dyad (A i)) (t : fqr.test k n r a A P)
-    (m : ∀ i < n+d, smq.tr k (T i) = a) (f : flr.detect k n A) (o : 0 < n) (u : (C+C)+(C+C) < d) (pins : fcm.pins k n A) (z : a^2 = (k:ℝ)+2) :
-    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+    (m : ∀ i < n+d, smq.tr k (T i) = a) (f : flr.detect k n A) (o : 0 < n) (u : (C+C)+(C+C) < d) (pins : fcm.pins k n A) (z : a² = (k:ℝ)+2) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)² = 1
   let M := fbt.tail n T
   have s : ∀ i < d, smq.sym (M i)
     intro i hi; rw [M_def,fbt.tail]; exact h.2.2.2.1 (n+i) (by omega)
@@ -54,13 +54,13 @@ import finite.anchor_extraction
   apply fbt.length k d M (A 0) w x a _ q i
   intro j hj; rw [v 0 o j hj,M_def,fbt.tail,m (n+j) (by omega)]; ring
 
-+ fcm.detect (k n d : ℕ) (u : 9 ≤ k) (l : 3*d ≤ 4*k) (y : 2*(n+d) = k*(k+1))
-    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
++ fcm.detect (k n d : ℕ) (u : 9 ≤ k) (l : 3d ≤ 4k) (y : 2*(n+d) = k*(k+1))
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2)
     (h : sqf.frame k n A A ((k:ℝ)+1) 1) : flr.detect k n A
   have g : ftd.roots k n A a 0 (-1)
     refine ⟨fqm.diagonal k n a A p z h,?_⟩
     intro i hi j hj v; rw [h i hi j hj,fp.unit,if_neg (by omega)]; ring
-  have m : k*k < 3*n+1 := by nlinarith
+  have m : k*k < 3n+1 := by nlinarith
   have v := (cast_lt.real _ _).mpr m
   have c : ((3:ℕ):ℝ) = 3 := by decide
   simp only [cast_add.real,cast_mul.real,cast_one.real,c] at v

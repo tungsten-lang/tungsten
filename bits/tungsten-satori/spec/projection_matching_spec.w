@@ -32,7 +32,7 @@ bad.each -> (name)
   session.run_source(proof_declarations("bits/tungsten-satori/spec/projection_matching_failure.sat", [name]))
   if session.failures != previous + 1 || session.theorems[name] != nil
     raise "projection matching accepted an invalid proof: " + name
-session.run_source("axiom supplied_triangle (a b c d : ℝ) : sqrt ((a+c)^2+(b+d)^2) ≤ sqrt (a^2+b^2)+sqrt (c^2+d^2)\n+ marked_triangle (z w : complex_pair) : magnitude (add_pair z w) ≤ magnitude z + magnitude w\n  exact supplied_triangle\n")
+session.run_source("axiom supplied_triangle (a b c d : ℝ) : sqrt ((a+c)²+(b+d)²) ≤ sqrt (a²+b²)+sqrt (c²+d²)\n+ marked_triangle (z w : complex_pair) : magnitude (add_pair z w) ≤ magnitude z + magnitude w\n  exact supplied_triangle\n")
 th = session.theorems["marked_triangle"]
 if th == nil || th.hyps.size != 0 || th.tags != ["axiom:supplied_triangle"]
   raise "projection matching lost the supplied theorem's tag"

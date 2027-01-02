@@ -24,10 +24,10 @@ import number_theory.cm_data_and_level
   constructor
   · have p := mul_le_mul_of_nonneg_left.real _ _ (exp (-cm_phi0_deriv_log_sum N0)) a (exp_nonneg (-cm_phi0_deriv_log_sum N0))
     rw [←exp_add] at p
-    have t : 1≤exp (-cm_phi0_deriv_log_sum N0+11*X) := by linarith [exp_ge_one_add (-cm_phi0_deriv_log_sum N0+11*X)]
+    have t : 1≤exp (-cm_phi0_deriv_log_sum N0+11X) := by linarith [exp_ge_one_add (-cm_phi0_deriv_log_sum N0+11X)]
     nlinarith
   have f := mul_le_mul.real _ _ _ _ (le_refl.real (exp (cm_phi0_deriv_log_sum N0))) b (cast_nonneg.real (cm_tower_deg s)) (exp_nonneg (cm_phi0_deriv_log_sum N0))
-  have j := mul_le_mul.real _ _ _ _ f up (by linarith) (mul_nonneg.real _ _ (exp_nonneg (cm_phi0_deriv_log_sum N0)) (exp_nonneg (11*X+log L/5)))
+  have j := mul_le_mul.real _ _ _ _ f up (by linarith) (mul_nonneg.real _ _ (exp_nonneg (cm_phi0_deriv_log_sum N0)) (exp_nonneg (11X+log L/5)))
   rw [←exp_add,←exp_add] at j
   apply le_trans.real _ _ _ h
   apply le_trans.real _ _ _ j; apply (exp_le_exp _ _).mpr; linarith

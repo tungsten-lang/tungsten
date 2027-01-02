@@ -13,7 +13,7 @@ import frames.frame_volume_ratio
   funext i; unfold cuwa.moved_columns
   rw [cmat.apply_mul_rect,cuwa.flag_embedding.apply n b d room]; unfold cmat.apply cuwa.flag_cols; trivial
 
-+ cuwa.moved_columns.psd (n b k d : ℕ) (len : n=b+(2*k+1)) (le : d≤k+1)
++ cuwa.moved_columns.psd (n b k d : ℕ) (len : n=b+(2k+1)) (le : d≤k+1)
     (H A S : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (sig : cuwa.flag_signature n b k H)
     (u : cmat.is_unitary n H A) :
     cmat.is_psd d (cuwa.negative_gram n H (cuwa.moved_columns b d A S))

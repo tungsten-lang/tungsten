@@ -4,8 +4,8 @@ import finite.joint_threshold
 
 + fjr.choose (k n d : ℕ)
     (T : ℕ → ℕ → ℕ → ℝ) (a r b : ℝ) (h : smq.data k (n+d) T r b)
-    (t : ∀ i < n, smq.tr k (T i) = a) (x : a^2 = (k:ℝ)+2) (pa : 0 < a)
-    (pr : 0 < r) (ar : a^2 = r+1)
+    (t : ∀ i < n, smq.tr k (T i) = a) (x : a² = (k:ℝ)+2) (pa : 0 < a)
+    (pr : 0 < r) (ar : a² = r+1)
     (A : ℕ → ℕ → ℝ) (a0 : ∀ i < n, T i = smq.dyad (A i)) (detect : flr.detect k n A)
     (M : ℕ → ℕ → ℕ → ℝ) (e : fbt.cross k d M) (m0 : M = fbt.tail n T) (v : ∀ i < d, smq.sym (M i))
     (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = r*fp.unit i j+1)
@@ -20,8 +20,8 @@ import finite.joint_threshold
     (pj : ∀ i < n, fov.normal k d (U i) (N i) ∧ smq.tr d (N i) = c)
     (o : 0 < n) (pt : 0 < limit)
     (small : a*a*(2*smq.tr k P-(d:ℝ)+3)+smq.tr k P*(smq.tr k P-1) ≤ a*a*(Z-limit*l))
-    (room : s*s*(d:ℝ)*((d:ℝ)-1) < r*(2*s*u*c+u*u*(l-c))) :
-    ∃ i < n, ∃ j < n, limit*smq.inner d (N i) (N j)+(fjn.trace k d (U i) (U j) X)^2 < Z
+    (room : s*s*(d:ℝ)*((d:ℝ)-1) < r*(2s*u*c+u*u*(l-c))) :
+    ∃ i < n, ∃ j < n, limit*smq.inner d (N i) (N j)+(fjn.trace k d (U i) (U j) X)² < Z
   have support : ∀ i < d, ∀ j < k, fov.fix k P (M i j)
     apply fsv.support k n d A detect M v P
     intro i hi

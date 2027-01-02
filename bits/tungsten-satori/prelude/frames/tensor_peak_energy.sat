@@ -23,20 +23,20 @@ import frames.tensor_dimension_power
 + l2.energy.half_peak (r k d : ℕ) (rp : 1≤r) (kp : k≤r)
     (b : ℝ) (big : 16≤b) (cost : (d : ℝ)≤b^(2*(r*r)))
     (v X : ℕ → ℂ) (unit : l2.energy d v=1)
-    (hit : 1/((b^3)^(20*((r+k)^2)))≤32*complex.re (cdot d v X)) :
+    (hit : 1/((b³)^(20*((r+k)²)))≤32*complex.re (cdot d v X)) :
     (d : ℝ)≤b^(500*(r*r))*l2.energy d X
-  set A := (b^3)^(20*((r+k)^2)) with hA
+  set A := (b³)^(20*((r+k)²)) with hA
   have a : 1≤A := by rw [hA]; exact one_le_pow.real _ _ (one_le_pow.real b 3 (by linarith))
-  have half : 1/(2*A)≤16*complex.re (cdot d v X)
+  have half : 1/(2A)≤16*complex.re (cdot d v X)
     have pos : 0<A := by linarith
     have z := (div_le_iff.real 1 (32*complex.re (cdot d v X)) A pos).mp hit
     apply (div_le_iff.real _ _ _ (by linarith)).mpr; nlinarith
-  obtain ⟨p,t⟩ := l2.energy.test d v X (2*A) (by linarith) unit half
+  obtain ⟨p,t⟩ := l2.energy.test d v X (2A) (by linarith) unit half
   apply (div_le_iff.real _ _ _ p).mp
   apply le_trans.real _ _ _ t
-  have e : 16*(2*A)≤b^2*A := by nlinarith [mul_le_mul_of_nonneg_right.real 32 (b^2) A (by nlinarith) (by linarith)]
-  have z := pow_le_pow_left.real (16*(2*A)) (b^2*A) 2 (by linarith) e
+  have e : 16*(2A)≤b²*A := by nlinarith [mul_le_mul_of_nonneg_right.real 32 (b²) A (by nlinarith) (by linarith)]
+  have z := pow_le_pow_left.real (16*(2A)) (b²*A) 2 (by linarith) e
   have u := mul_le_mul.real _ _ _ _ cost z (by nlinarith) (pow_nonneg.real b (2*(r*r)) (by linarith))
   apply le_trans.real _ _ _ u
-  rw [hA,←pow_mul.real b 3 (20*((r+k)^2)),←pow_add.real,←pow_mul.real,←pow_add.real]
+  rw [hA,←pow_mul.real b 3 (20*((r+k)²)),←pow_add.real,←pow_mul.real,←pow_add.real]
   apply pow_le_pow_right.real _ _ _ (by linarith); nlinarith

@@ -14,7 +14,7 @@ import rh.affine_fibre_limit_pair
     (x y : δ) (a c : γ) (u : kz.link P E A x a) (v : kz.link P E A y c) :
     A.H.dist a c≤U.B.dist x y
   have h := z.2.2.2.2.1;have t := z.2.2.2.2.2.1
-  have i : (A.H.dist a c)^2≤(U.B.dist x y)^2
+  have i : (A.H.dist a c)²≤(U.B.dist x y)²
     rw [h.1.1.2.2.1,t.1.1.2.2.1,kz.length P E r p U A z x a u,kz.length P E r p U A z y c v]
     linarith [kz.pair P E r p U A z x y a c u v]
   nlinarith [h.2.2 x y]

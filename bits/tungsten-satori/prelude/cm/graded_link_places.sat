@@ -13,7 +13,7 @@ import cm.graded_link_index
   obtain ⟨s,u⟩ := cnf.unit_almost_all _ _ nf x a nx
   obtain ⟨t,z⟩ := cnf.unit_almost_all _ _ nf y b ny
   have data := cm_field.norm_data d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
-  obtain ⟨m,f,v,fin,cov⟩ := cnf.places_below _ _ nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) data (B+s+t)
+  obtain ⟨m,f,v,fin,cov⟩ := cnf.places_below _ _ nf (2N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) data (B+s+t)
   obtain ⟨M,W,list,_,all⟩ := hon.dedup_P (cm_field d N) (fun _ => True) v m (by intro i hi; exact ⟨f i,fin i hi⟩)
   have c : ∀ p w, p≤B+s+t → cpadic_place p w → ∃ i<M, cnf_same (cm_field d N) w (W i)
     intro p w low pw

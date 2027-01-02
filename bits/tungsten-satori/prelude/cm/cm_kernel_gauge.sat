@@ -420,7 +420,7 @@ import cm.definite_level_forms
     (c : ℂ) (hc : v c ≤ 1) (κ : ℕ → ℕ → ℕ) (hκ : ∀ τ < euler_totient (cm_N1 N0 s), schur.fits_ranks n N (κ τ)) :
     ckg.raises d (cm_N1 N0 s) N n κ v (complex.mul c (ctf.jet_scale N0 d s u))
       (rpow (p : ℝ) (-(predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) κ N -
-        (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))) f
+        (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))) f
   intro i' i hi' hi
   have hsel := exists_norm_schur_jet_le_norm_jet_minor_prod p v hv (euler_totient (cm_N1 N0 s)) N n κ hκ (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) f) i' i hi' hi
   obtain ⟨y, hy1, hy2⟩ := hsel
@@ -430,7 +430,7 @@ import cm.definite_level_forms
     exact hy1 τ a k
   have hb := csdd.norm_jet_minor_prod_jet_series_le N0 d s N n hP hNn p v hv hp u hu fs kp hD f hf c hc κ (schur.weyl_filling N κ i') hT y hy
   have hm := le_max_left.real (rpow (p : ℝ) (-(predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) κ N -
-      ((euler_totient (cm_N1 N0 s)) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))) 0
+      ((euler_totient (cm_N1 N0 s)) : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))) 0
   linarith
 
 -- The zero multiple of any datum raises by every B.

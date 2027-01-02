@@ -307,13 +307,13 @@ private theorem wgc_pair_same_parity (u v : ℕ) (h : u % 2 = v % 2) :
     let w1 := (u - v) / 2
     have hd0 := div_add_mod.nat (u + v) 2; rw [← w0_def, hev_sum] at hd0
     have hd1 := div_add_mod.nat (u - v) 2; rw [← w1_def, hev_dif] at hd1
-    have h2w0 : 2 * w0 = u + v := by omega
-    have h2w1 : 2 * w1 + v = u := by omega
+    have h2w0 : 2w0 = u + v := by omega
+    have h2w1 : 2w1 + v = u := by omega
     refine ⟨w0, w1, ?_⟩
-    have hid : 2 * ((2 * w0) * (2 * w0) + (2 * w1) * (2 * w1)) = 4 * (2 * (w0 * w0 + w1 * w1)) := by ring
-    have hrhs : (2 * w0) * (2 * w0) + (2 * w1) * (2 * w1) = 2 * (u * u + v * v) := by
-      have hu2 : u = 2 * w1 + v := h2w1.symm
-      have hv2 : 2 * w0 = (2 * w1 + v) + v := by rw [← hu2]; exact h2w0
+    have hid : 2 * ((2w0) * (2w0) + (2w1) * (2w1)) = 4 * (2 * (w0 * w0 + w1 * w1)) := by ring
+    have hrhs : (2w0) * (2w0) + (2w1) * (2w1) = 2 * (u * u + v * v) := by
+      have hu2 : u = 2w1 + v := h2w1.symm
+      have hv2 : 2w0 = (2w1 + v) + v := by rw [← hu2]; exact h2w0
       have hw0v : w0 = w1 + v := by omega
       rw [hu2, hw0v]; ring
     omega
@@ -332,10 +332,10 @@ private theorem wgc_pair_same_parity (u v : ℕ) (h : u % 2 = v % 2) :
     let w1 := (v - u) / 2
     have hd0 := div_add_mod.nat (v + u) 2; rw [← w0_def, hev_sum] at hd0
     have hd1 := div_add_mod.nat (v - u) 2; rw [← w1_def, hev_dif] at hd1
-    have h2w0 : 2 * w0 = v + u := by omega
-    have h2w1 : 2 * w1 + u = v := by omega
+    have h2w0 : 2w0 = v + u := by omega
+    have h2w1 : 2w1 + u = v := by omega
     refine ⟨w0, w1, ?_⟩
-    have hv2 : v = 2 * w1 + u := h2w1.symm
+    have hv2 : v = 2w1 + u := h2w1.symm
     have hw0u : w0 = w1 + u := by omega
     rw [hv2, hw0u]; ring
 
@@ -405,21 +405,21 @@ private theorem wgc_balanced_mod_odd (m x : ℕ) (hm3 : 3 ≤ m) (hmodd : m % 2 
   let q0 := x / m
   have hdm := div_add_mod.nat x m; rw [← q0_def, ← r_def] at hdm
   have hr_lt := mod_lt.nat x m hm_pos; rw [← r_def] at hr_lt
-  have h2r_ne : 2 * r ≠ m := by
+  have h2r_ne : 2r ≠ m := by
     intro heq
-    have hm2 : (2 * r) % 2 = m % 2 := by rw [heq]
-    have h2r0 : (2 * r) % 2 = 0 := by
-      have hc : 2 * r = 0 + 2 * r := by omega
+    have hm2 : (2r) % 2 = m % 2 := by rw [heq]
+    have h2r0 : (2r) % 2 = 0 := by
+      have hc : 2r = 0 + 2r := by omega
       rw [hc, add_mul_mod.nat]; decide
     omega
-  by_cases hle : 2 * r < m
+  by_cases hle : 2r < m
   · refine ⟨(q0 : ℤ), (r : ℤ), ?_, ?_⟩
     · have hc : (x : ℤ) = ((m * q0 + r : ℕ) : ℤ) := by rw [hdm]
       rw [cast_add.int, cast_mul.int] at hc; exact hc
     · have hlt_z : (2 * (r : ℤ)) < (m : ℤ) := by omega
       have hnn_z : (0 : ℤ) ≤ 2 * (r : ℤ) := by omega
       nlinarith
-  · have hgt : m < 2 * r := by omega
+  · have hgt : m < 2r := by omega
     refine ⟨(q0 : ℤ) + 1, (r : ℤ) - (m : ℤ), ?_, ?_⟩
     · have hc : (x : ℤ) = ((m * q0 + r : ℕ) : ℤ) := by rw [hdm]
       rw [cast_add.int, cast_mul.int] at hc; linarith
@@ -467,7 +467,7 @@ private theorem wgc_pigeon_collision (p : ℕ) (hp : is_prime_nat p) (hp_ne2 : p
   let K := (p + 1) / 2
   have hmod_p1 : (p + 1) % 2 = 0 := by rw [add_mod.nat, hp_od]; decide
   have hdm_K := div_add_mod.nat (p + 1) 2; rw [← K_def, hmod_p1] at hdm_K
-  have h2K : 2 * K = p + 1 := by omega
+  have h2K : 2K = p + 1 := by omega
   have hsq_inj : ∀ a b : ℕ, a < K → b < K → (a * a) % p = (b * b) % p → a = b := by
     have hsq_lt : ∀ u v : ℕ, u < v → v < K → (u * u) % p ≠ (v * v) % p := by
       intro u v huv hvK heq
@@ -581,15 +581,15 @@ theorem wgc.four_squares_prime (p : ℕ) (hp : is_prime_nat p) :
           · -- Even `m`: halve directly!
             let k := m / 2
             have hdm := div_add_mod.nat m 2; rw [← k_def, hmev] at hdm
-            have h2k : m = 2 * k := by omega
+            have h2k : m = 2k := by omega
             have hev_sum : (x0 * x0 + x1 * x1 + x2 * x2 + x3 * x3) % 2 = 0 := by
               rw [hx_eq, h2k]
-              have hc : (2 * k) * p = 0 + 2 * (k * p) := by ring
+              have hc : (2k) * p = 0 + 2 * (k * p) := by ring
               rw [hc, add_mul_mod.nat]; decide
             obtain ⟨w0, w1, w2, w3, hw⟩ := wgc_even_sum_four_squares_halve x0 x1 x2 x3 hev_sum
             rw [hx_eq, h2k] at hw
             have hkp : w0 * w0 + w1 * w1 + w2 * w2 + w3 * w3 = k * p := by
-              have hc : (2 * k) * p = 2 * (k * p) := by ring
+              have hc : (2k) * p = 2 * (k * p) := by ring
               omega
             exact ihr k (by omega) (by omega) (by omega) ⟨w0, w1, w2, w3, hkp⟩
           · -- Odd `m ≥ 3`: balanced residues mod `m`!
@@ -780,8 +780,8 @@ private theorem wgc_csum_split_add (a b : ℕ) (f : ℕ → ℂ) :
 theorem wgc.rat_psd_isometry (n : ℕ) :
     ∀ G : ℕ → ℕ → ℂ, cmat.is_psd n G → (∀ i < n, ∀ j < n, crat (G i j)) →
       ∃ R : ℕ → ℕ → ℂ,
-        (∀ a < 4 * n, ∀ j < n, crat (R a j)) ∧
-        (∀ i < n, ∀ j < n, cmat.mul (4 * n) (cmat.adj R) R i j = G i j) := by
+        (∀ a < 4n, ∀ j < n, crat (R a j)) ∧
+        (∀ i < n, ∀ j < n, cmat.mul (4n) (cmat.adj R) R i j = G i j) := by
   induction n with G _ _ m ihm G hG hrat
   · refine ⟨fun _ _ => complex.zero, ?_, ?_⟩
     · intro a ha; omega
@@ -816,28 +816,28 @@ theorem wgc.rat_psd_isometry (n : ℕ) :
             rw [htop, hbot, complex.add_zero]
           rw [← heq]; exact hnn
       obtain ⟨R', hR'_rat, hR'_mul⟩ := ihm G hG_tl (fun i hi j hj => hrat i (by omega) j (by omega))
-      let R : ℕ → ℕ → ℂ := fun a j => if a < 4 * m ∧ j < m then R' a j else complex.zero
+      let R : ℕ → ℕ → ℂ := fun a j => if a < 4m ∧ j < m then R' a j else complex.zero
       refine ⟨R, ?_, ?_⟩
       · intro a ha j hj; rw [R_def]
-        by_cases hc : a < 4 * m ∧ j < m
+        by_cases hc : a < 4m ∧ j < m
         · rw [if_pos hc]; exact hR'_rat a hc.1 j hc.2
         · rw [if_neg hc]; exact crat.zero
       · intro i hi j hj
         have hzero_rc := cmat.psd_zero_row_of_diag_zero (m + 1) G hG m (by omega) (by rw [← d_def]; exact hd0)
         unfold cmat.mul
-        have h4s : 4 * (m + 1) = 4 * m + 4 := by ring
-        rw [h4s, wgc_csum_split_add (4 * m) 4]
-        have htail0 : csum 4 (fun k => complex.mul (cmat.adj R i (4 * m + k)) (R (4 * m + k) j)) = complex.zero := by
+        have h4s : 4 * (m + 1) = 4m + 4 := by ring
+        rw [h4s, wgc_csum_split_add (4m) 4]
+        have htail0 : csum 4 (fun k => complex.mul (cmat.adj R i (4m + k)) (R (4m + k) j)) = complex.zero := by
           apply csum.zero_of_all_zero; intro k _
           unfold cmat.adj; rw [R_def, if_neg (by omega)]; ring
         rw [htail0, complex.add_zero]
         by_cases hij_lt : i < m ∧ j < m
-        · have hhead : csum (4 * m) (fun k => complex.mul (cmat.adj R i k) (R k j)) =
-              cmat.mul (4 * m) (cmat.adj R') R' i j := by
+        · have hhead : csum (4m) (fun k => complex.mul (cmat.adj R i k) (R k j)) =
+              cmat.mul (4m) (cmat.adj R') R' i j := by
             unfold cmat.mul; apply csum.congr; intro k hk
             unfold cmat.adj; rw [R_def, if_pos ⟨hk, hij_lt.1⟩, if_pos ⟨hk, hij_lt.2⟩]
           rw [hhead, hR'_mul i hij_lt.1 j hij_lt.2]
-        · have hhead0 : csum (4 * m) (fun k => complex.mul (cmat.adj R i k) (R k j)) = complex.zero := by
+        · have hhead0 : csum (4m) (fun k => complex.mul (cmat.adj R i k) (R k j)) = complex.zero := by
             apply csum.zero_of_all_zero; intro k hk
             unfold cmat.adj; rw [R_def]
             by_cases hi_m : i < m
@@ -892,34 +892,34 @@ theorem wgc.rat_psd_isometry (n : ℕ) :
           rw [if_neg hj_lt, if_pos hjm]; exact crat.one
       let R : ℕ → ℕ → ℂ := fun a j =>
         if a < 4 * m then (if j < m then R' a j else complex.zero)
-        else if a < 4 * m + 4 then complex.mul (s_fn (a - 4 * m)) (Lm j)
+        else if a < 4m + 4 then complex.mul (s_fn (a - 4m)) (Lm j)
         else complex.zero
       refine ⟨R, ?_, ?_⟩
       · intro a ha j hj; rw [R_def]
-        by_cases ha_lt : a < 4 * m
+        by_cases ha_lt : a < 4m
         · rw [if_pos ha_lt]
           by_cases hj_lt : j < m
           · rw [if_pos hj_lt]; exact hR'_rat a ha_lt j hj_lt
           · rw [if_neg hj_lt]; exact crat.zero
-        · have ha4 : a < 4 * m + 4 := by omega
+        · have ha4 : a < 4m + 4 := by omega
           rw [if_neg ha_lt, if_pos ha4]
           apply crat.subfield.1.2.2.2.2
-          · exact hs_rat (a - 4 * m) (by omega)
+          · exact hs_rat (a - 4m) (by omega)
           · exact hLm_rat j hj
       · intro i hi j hj
         unfold cmat.mul
-        have h4s : 4 * (m + 1) = 4 * m + 4 := by ring
-        rw [h4s, wgc_csum_split_add (4 * m) 4]
+        have h4s : 4 * (m + 1) = 4m + 4 := by ring
+        rw [h4s, wgc_csum_split_add (4m) 4]
         -- Evaluate the 4-term tail sum `∑_{k < 4} conj(R (4m+k) i) * R (4m+k) j`:
-        have htail : csum 4 (fun k => complex.mul (cmat.adj R i (4 * m + k)) (R (4 * m + k) j)) =
+        have htail : csum 4 (fun k => complex.mul (cmat.adj R i (4m + k)) (R (4m + k) j)) =
             complex.mul (G m m) (complex.mul (Lm i) (Lm j)) := by
-          have hcon : csum 4 (fun k => complex.mul (cmat.adj R i (4 * m + k)) (R (4 * m + k) j)) =
+          have hcon : csum 4 (fun k => complex.mul (cmat.adj R i (4m + k)) (R (4m + k) j)) =
               csum 4 (fun k => complex.mul (complex.mul (s_fn k) (s_fn k)) (complex.mul (Lm i) (Lm j))) := by
             apply csum.congr; intro k hk
             unfold cmat.adj
-            have hnl : ¬ (4 * m + k < 4 * m) := by omega
-            have hlt4 : 4 * m + k < 4 * m + 4 := by omega
-            have hsub : 4 * m + k - 4 * m = k := by omega
+            have hnl : ¬ (4m + k < 4m) := by omega
+            have hlt4 : 4m + k < 4m + 4 := by omega
+            have hsub : 4m + k - 4m = k := by omega
             rw [R_def, if_neg hnl, if_pos hlt4, if_neg hnl, if_pos hlt4, hsub]
             have hcs : complex.conj (s_fn k) = s_fn k := (wgc.crat_conj (s_fn k) (hs_rat k hk)).2
             have hcLi : complex.conj (Lm i) = Lm i := (wgc.crat_conj (Lm i) (hLm_rat i hi)).2
@@ -937,10 +937,10 @@ theorem wgc.rat_psd_isometry (n : ℕ) :
         have hinv_cancel := complex.mul_inv_cancel (G m m) hd_ne
         by_cases hi_lt : i < m
         · by_cases hj_lt : j < m
-          · have hhead : csum (4 * m) (fun k => complex.mul (cmat.adj R i k) (R k j)) =
+          · have hhead : csum (4m) (fun k => complex.mul (cmat.adj R i k) (R k j)) =
                 schur_comp m G i j := by
-              have hc : csum (4 * m) (fun k => complex.mul (cmat.adj R i k) (R k j)) =
-                  cmat.mul (4 * m) (cmat.adj R') R' i j := by
+              have hc : csum (4m) (fun k => complex.mul (cmat.adj R i k) (R k j)) =
+                  cmat.mul (4m) (cmat.adj R') R' i j := by
                 unfold cmat.mul; apply csum.congr; intro k hk
                 unfold cmat.adj; rw [R_def, if_pos hk, if_pos hi_lt, if_pos hk, if_pos hj_lt]
               rw [hc, hR'_mul i hi_lt j hj_lt]
@@ -955,7 +955,7 @@ theorem wgc.rat_psd_isometry (n : ℕ) :
                 complex.mul (complex.mul (G m m) (complex.inv (G m m))) (complex.mul (complex.inv (G m m)) (complex.mul (G m i) (G m j))) := by ring
             rw [ha, hinv_cancel, complex.one_mul]; ring
           · have hjm : j = m := by omega
-            have hhead0 : csum (4 * m) (fun k => complex.mul (cmat.adj R i k) (R k j)) = complex.zero := by
+            have hhead0 : csum (4m) (fun k => complex.mul (cmat.adj R i k) (R k j)) = complex.zero := by
               apply csum.zero_of_all_zero; intro k hk
               unfold cmat.adj; rw [R_def, if_pos hk, if_pos hi_lt, if_pos hk, if_neg hj_lt]; ring
             rw [hhead0, complex.zero_add, Lm_def, if_pos hi_lt, if_neg hj_lt, if_pos hjm]
@@ -967,7 +967,7 @@ theorem wgc.rat_psd_isometry (n : ℕ) :
                 complex.mul (complex.mul (G m m) (complex.inv (G m m))) (G m i) := by ring
             rw [ha, hinv_cancel, complex.one_mul]
         · have him : i = m := by omega
-          have hhead0 : csum (4 * m) (fun k => complex.mul (cmat.adj R i k) (R k j)) = complex.zero := by
+          have hhead0 : csum (4m) (fun k => complex.mul (cmat.adj R i k) (R k j)) = complex.zero := by
             apply csum.zero_of_all_zero; intro k hk
             unfold cmat.adj; rw [R_def, if_pos hk, if_neg hi_lt]
             have hc0 : complex.conj complex.zero = complex.zero := by apply complex.ext <;> simp
@@ -1077,13 +1077,13 @@ def wgc.weyl_R (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) : 
 theorem wgc.weyl_gram_fam_isometry (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ) :
     let D := schur.fam_dim F n_fam κ_fam in
     let R := wgc.weyl_R F n_fam κ_fam in
-    (∀ a < 4 * D, ∀ j < D, crat (R a j)) ∧
-    (∀ i < D, ∀ j < D, cmat.mul (4 * D) (cmat.adj R) R i j = schur.weyl_gram_fam F n_fam κ_fam i j) ∧
+    (∀ a < 4D, ∀ j < D, crat (R a j)) ∧
+    (∀ i < D, ∀ j < D, cmat.mul (4D) (cmat.adj R) R i j = schur.weyl_gram_fam F n_fam κ_fam i j) ∧
     (∀ σ : ℂ → ℂ, cfield_aut σ → ∀ u w : ℕ → ℂ,
-      cdot (4 * D) (fun a => σ (cmat.apply D R u a)) (fun a => σ (cmat.apply D R w a)) =
+      cdot (4D) (fun a => σ (cmat.apply D R u a)) (fun a => σ (cmat.apply D R w a)) =
         schur.gram_form F n_fam κ_fam (fun i => σ (u i)) (fun j => σ (w j))) ∧
     (∀ σ : ℂ → ℂ, cfield_aut σ → ∀ ξ : ℕ → ℂ,
-      complex.re (cdot (4 * D) (fun a => σ (cmat.apply D R ξ a)) (fun a => σ (cmat.apply D R ξ a))) =
+      complex.re (cdot (4D) (fun a => σ (cmat.apply D R ξ a)) (fun a => σ (cmat.apply D R ξ a))) =
         schur.weyl_norm_sq F n_fam κ_fam (fun i => σ (ξ i))) := by
   let D := schur.fam_dim F n_fam κ_fam
   rw [← D_def]
@@ -1104,10 +1104,10 @@ theorem wgc.weyl_gram_fam_isometry (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ
   refine ⟨hsp.1, hsp.2, ?_, ?_⟩
   · intro σ hσ u w
     unfold schur.gram_form; rw [← D_def]
-    exact wgc.rat_isometry_aut_pairing (4 * D) D (wgc.weyl_R F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) hsp.1 hsp.2 σ hσ u w
+    exact wgc.rat_isometry_aut_pairing (4D) D (wgc.weyl_R F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) hsp.1 hsp.2 σ hσ u w
   · intro σ hσ ξ
     unfold schur.weyl_norm_sq schur.gram_form; rw [← D_def]
-    rw [wgc.rat_isometry_aut_pairing (4 * D) D (wgc.weyl_R F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) hsp.1 hsp.2 σ hσ ξ ξ]
+    rw [wgc.rat_isometry_aut_pairing (4D) D (wgc.weyl_R F n_fam κ_fam) (schur.weyl_gram_fam F n_fam κ_fam) hsp.1 hsp.2 σ hσ ξ ξ]
 
 -- Multi-class weighted form-to-Euclidean-vector rational isometry:
 -- Given `C` classes with positive stabilizer orders `aut l ≥ 1`, represents `(1 / aut l)` as a sum of 4 rational squares
@@ -1165,8 +1165,8 @@ def wgc.form_vec (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
   if idx < C * B then
     let l := idx / B in
     let rem := idx % B in
-    let t := rem / (4 * D) in
-    let a := rem % (4 * D) in
+    let t := rem / (4D) in
+    let a := rem % (4D) in
     complex.mul (wgc.aut_inv_sq4 (aut l) t)
       (cmat.apply D (wgc.weyl_R F n_fam κ_fam) (φ l) a)
   else complex.zero
@@ -1174,7 +1174,7 @@ def wgc.form_vec (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
 theorem wgc.class_form_isometry (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
     (C : ℕ) (aut : ℕ → ℕ) (haut : ∀ l < C, 1 ≤ aut l) :
     let D := schur.fam_dim F n_fam κ_fam in
-    let N_vec := C * (16 * D) in
+    let N_vec := C * (16D) in
     (∀ φ : ℕ → ℕ → ℂ,
       (∀ l < C, ∀ j < D, cfield_aut.compatible_entry (φ l j)) →
       ∀ idx : ℕ, cfield_aut.compatible_entry (wgc.form_vec F n_fam κ_fam C aut φ idx)) ∧
@@ -1189,9 +1189,9 @@ theorem wgc.class_form_isometry (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ �
         ∑ l < C, (1 / (aut l : ℝ)) * schur.weyl_norm_sq F n_fam κ_fam (fun i => σ (φ l i))) := by
   let D := schur.fam_dim F n_fam κ_fam
   have hD_pos : 0 < D := by rw [D_def]; exact schur.fam_dim_pos F n_fam κ_fam
-  let B := 16 * D
+  let B := 16D
   have hB_pos : 0 < B := by rw [B_def]; omega
-  have h4D_pos : 0 < 4 * D := by omega
+  have h4D_pos : 0 < 4D := by omega
   have hw := wgc.weyl_gram_fam_isometry F n_fam κ_fam
   rw [← D_def] at hw
   refine ⟨?_, ?_, ?_⟩
@@ -1201,18 +1201,18 @@ theorem wgc.class_form_isometry (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ �
     · rw [if_pos hlt]
       let l := idx / B
       let rem := idx % B
-      let t := rem / (4 * D)
-      let a := rem % (4 * D)
+      let t := rem / (4D)
+      let a := rem % (4D)
       have hl_lt : l < C := by
         rw [l_def]; have hdm := div_add_mod.nat idx B
         by_contra hge; have hm := mul_le_mul_of_nonneg_left.nat C (idx / B) B (by omega) (by omega)
         have hc : B * C = C * B := by ring; omega
       have hrem_lt : rem < B := by rw [rem_def]; exact mod_lt.nat idx B hB_pos
       have ht_lt : t < 4 := by
-        rw [t_def]; have hdm := div_add_mod.nat rem (4 * D)
-        by_contra hge; have hm := mul_le_mul_of_nonneg_left.nat 4 (rem / (4 * D)) (4 * D) (by omega) (by omega)
-        have hc : (4 * D) * 4 = 16 * D := by ring; omega
-      have ha_lt : a < 4 * D := by rw [a_def]; exact mod_lt.nat rem (4 * D) h4D_pos
+        rw [t_def]; have hdm := div_add_mod.nat rem (4D)
+        by_contra hge; have hm := mul_le_mul_of_nonneg_left.nat 4 (rem / (4D)) (4D) (by omega) (by omega)
+        have hc : (4D) * 4 = 16D := by ring; omega
+      have ha_lt : a < 4D := by rw [a_def]; exact mod_lt.nat rem (4D) h4D_pos
       have hs_rat := (wgc_aut_inv_sq4_spec (aut l) (haut l hl_lt)).1 t ht_lt
       rw [← D_def] at hφ
       rw [← l_def, ← rem_def, ← t_def, ← a_def]
@@ -1227,18 +1227,18 @@ theorem wgc.class_form_isometry (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ �
     · rw [if_neg hlt]; exact wgc.compatible_subfield.1.1
   · intro σ hσ φ ψ
     -- Prove by induction on `k ≤ C` that `cdot (k * B) ... = csum k ...`!
-    have hblock_div_mod : ∀ l t a : ℕ, t < 4 → a < 4 * D →
-        let idx := l * B + (t * (4 * D) + a) in
-        idx / B = l ∧ (idx % B) / (4 * D) = t ∧ (idx % B) % (4 * D) = a := by
+    have hblock_div_mod : ∀ l t a : ℕ, t < 4 → a < 4D →
+        let idx := l * B + (t * (4D) + a) in
+        idx / B = l ∧ (idx % B) / (4D) = t ∧ (idx % B) % (4D) = a := by
       intro l t a ht ha
-      have hrem_lt : t * (4 * D) + a < B := by
+      have hrem_lt : t * (4D) + a < B := by
         rw [B_def]
-        have hm := mul_le_mul_of_nonneg_right.nat (t + 1) 4 (4 * D) (by omega) (by omega)
-        have hc : (t + 1) * (4 * D) = t * (4 * D) + 4 * D := by ring
+        have hm := mul_le_mul_of_nonneg_right.nat (t + 1) 4 (4D) (by omega) (by omega)
+        have hc : (t + 1) * (4D) = t * (4D) + 4D := by ring
         omega
-      have h1 := div_mod_unique.nat (l * B + (t * (4 * D) + a)) B l (t * (4 * D) + a)
+      have h1 := div_mod_unique.nat (l * B + (t * (4D) + a)) B l (t * (4D) + a)
         (by ring) hrem_lt
-      have h2 := div_mod_unique.nat (t * (4 * D) + a) (4 * D) t a
+      have h2 := div_mod_unique.nat (t * (4D) + a) (4D) t a
         (by ring) ha
       rw [← h1.2]
       exact ⟨h1.1.symm, h2.1.symm, h2.2.symm⟩
@@ -1257,9 +1257,9 @@ theorem wgc.class_form_isometry (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ �
         unfold cdot at hprev
         rw [hprev]
         -- Evaluate the single-class block sum of length `B = 4 * (4 * D)` at `l = r`:
-        have hB4 : B = 4 * (4 * D) := by rw [B_def]; ring
+        have hB4 : B = 4 * (4D) := by rw [B_def]; ring
         have hsub4 : ∀ m : ℕ, m ≤ 4 →
-            csum (m * (4 * D)) (fun u =>
+            csum (m * (4D)) (fun u =>
               complex.mul (complex.conj (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + u))))
                           (σ (wgc.form_vec F n_fam κ_fam C aut ψ (r * B + u)))) =
             complex.mul (csum m (fun t => complex.mul (wgc.aut_inv_sq4 (aut r) t) (wgc.aut_inv_sq4 (aut r) t)))
@@ -1267,11 +1267,11 @@ theorem wgc.class_form_isometry (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ �
           intro m; induction m with _ q ihq hq4
           · rw [zero_mul.nat, csum.zero, csum.zero]; ring
           · rw [succ_eq_add_one.nat] at hq4 ⊢
-            have hq1 : (q + 1) * (4 * D) = q * (4 * D) + 4 * D := by ring
-            rw [hq1, wgc_csum_split_add (q * (4 * D)) (4 * D), ihq (by omega), csum.succ]
-            have hslice : csum (4 * D) (fun a =>
-                complex.mul (complex.conj (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + (q * (4 * D) + a)))))
-                            (σ (wgc.form_vec F n_fam κ_fam C aut ψ (r * B + (q * (4 * D) + a))))) =
+            have hq1 : (q + 1) * (4D) = q * (4D) + 4D := by ring
+            rw [hq1, wgc_csum_split_add (q * (4D)) (4D), ihq (by omega), csum.succ]
+            have hslice : csum (4D) (fun a =>
+                complex.mul (complex.conj (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + (q * (4D) + a)))))
+                            (σ (wgc.form_vec F n_fam κ_fam C aut ψ (r * B + (q * (4D) + a))))) =
                 complex.mul (complex.mul (wgc.aut_inv_sq4 (aut r) q) (wgc.aut_inv_sq4 (aut r) q))
                   (schur.gram_form F n_fam κ_fam (fun i => σ (φ r i)) (fun j => σ (ψ r j))) := by
               have hs_rat := (wgc_aut_inv_sq4_spec (aut r) (haut r (by omega))).1 q (by omega)
@@ -1279,20 +1279,20 @@ theorem wgc.class_form_isometry (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ �
                 wgc.aut_crat (wgc.aut_inv_sq4 (aut r) q) hs_rat σ hσ
               have hcs : complex.conj (wgc.aut_inv_sq4 (aut r) q) = wgc.aut_inv_sq4 (aut r) q :=
                 (wgc.crat_conj (wgc.aut_inv_sq4 (aut r) q) hs_rat).2
-              have hcon : csum (4 * D) (fun a =>
-                  complex.mul (complex.conj (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + (q * (4 * D) + a)))))
-                              (σ (wgc.form_vec F n_fam κ_fam C aut ψ (r * B + (q * (4 * D) + a))))) =
-                  csum (4 * D) (fun a =>
+              have hcon : csum (4D) (fun a =>
+                  complex.mul (complex.conj (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + (q * (4D) + a)))))
+                              (σ (wgc.form_vec F n_fam κ_fam C aut ψ (r * B + (q * (4D) + a))))) =
+                  csum (4D) (fun a =>
                     complex.mul (complex.mul (wgc.aut_inv_sq4 (aut r) q) (wgc.aut_inv_sq4 (aut r) q))
                       (complex.mul (complex.conj (σ (cmat.apply D (wgc.weyl_R F n_fam κ_fam) (φ r) a)))
                                    (σ (cmat.apply D (wgc.weyl_R F n_fam κ_fam) (ψ r) a)))) := by
                 apply csum.congr; intro a ha
                 have hdm := hblock_div_mod r q a (by omega) ha
-                have hidx_lt : r * B + (q * (4 * D) + a) < C * B := by
-                  have hrem_lt : q * (4 * D) + a < B := by
+                have hidx_lt : r * B + (q * (4D) + a) < C * B := by
+                  have hrem_lt : q * (4D) + a < B := by
                     rw [B_def]
-                    have hm := mul_le_mul_of_nonneg_right.nat (q + 1) 4 (4 * D) (by omega) (by omega)
-                    have hc : (q + 1) * (4 * D) = q * (4 * D) + 4 * D := by ring
+                    have hm := mul_le_mul_of_nonneg_right.nat (q + 1) 4 (4D) (by omega) (by omega)
+                    have hc : (q + 1) * (4D) = q * (4D) + 4D := by ring
                     omega
                   have hm := mul_le_mul_of_nonneg_right.nat (r + 1) C B hkr (by omega)
                   have hc : (r + 1) * B = r * B + B := by ring
@@ -1329,17 +1329,17 @@ theorem wgc.class_form_isometry (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ �
         csum C (fun l => complex.mul (complex.of_real (1 / (aut l : ℝ)))
           (schur.gram_form F n_fam κ_fam (fun i => σ (φ l i)) (fun j => σ (φ l j)))) := by
       -- Same induction specialized to `ψ = φ`:
-      have hblock_div_mod : ∀ l t a : ℕ, t < 4 → a < 4 * D →
-          let idx := l * B + (t * (4 * D) + a) in
-          idx / B = l ∧ (idx % B) / (4 * D) = t ∧ (idx % B) % (4 * D) = a := by
+      have hblock_div_mod : ∀ l t a : ℕ, t < 4 → a < 4D →
+          let idx := l * B + (t * (4D) + a) in
+          idx / B = l ∧ (idx % B) / (4D) = t ∧ (idx % B) % (4D) = a := by
         intro l t a ht ha
-        have hrem_lt : t * (4 * D) + a < B := by
+        have hrem_lt : t * (4D) + a < B := by
           rw [B_def]
-          have hm := mul_le_mul_of_nonneg_right.nat (t + 1) 4 (4 * D) (by omega) (by omega)
-          have hc : (t + 1) * (4 * D) = t * (4 * D) + 4 * D := by ring
+          have hm := mul_le_mul_of_nonneg_right.nat (t + 1) 4 (4D) (by omega) (by omega)
+          have hc : (t + 1) * (4D) = t * (4D) + 4D := by ring
           omega
-        have h1 := div_mod_unique.nat (l * B + (t * (4 * D) + a)) B l (t * (4 * D) + a) (by ring) hrem_lt
-        have h2 := div_mod_unique.nat (t * (4 * D) + a) (4 * D) t a (by ring) ha
+        have h1 := div_mod_unique.nat (l * B + (t * (4D) + a)) B l (t * (4D) + a) (by ring) hrem_lt
+        have h2 := div_mod_unique.nat (t * (4D) + a) (4D) t a (by ring) ha
         rw [← h1.2]
         exact ⟨h1.1.symm, h2.1.symm, h2.2.symm⟩
       have hrec : ∀ k : ℕ, k ≤ C →
@@ -1353,9 +1353,9 @@ theorem wgc.class_form_isometry (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ �
           have hr1B : (r + 1) * B = r * B + B := by ring
           unfold cdot; rw [hr1B, wgc_csum_split_add (r * B) B, csum.succ]
           have hprev := ihr (by omega); unfold cdot at hprev; rw [hprev]
-          have hB4 : B = 4 * (4 * D) := by rw [B_def]; ring
+          have hB4 : B = 4 * (4D) := by rw [B_def]; ring
           have hsub4 : ∀ m : ℕ, m ≤ 4 →
-              csum (m * (4 * D)) (fun u =>
+              csum (m * (4D)) (fun u =>
                 complex.mul (complex.conj (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + u))))
                             (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + u)))) =
               complex.mul (csum m (fun t => complex.mul (wgc.aut_inv_sq4 (aut r) t) (wgc.aut_inv_sq4 (aut r) t)))
@@ -1363,25 +1363,25 @@ theorem wgc.class_form_isometry (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ �
             intro m; induction m with _ q ihq hq4
             · rw [zero_mul.nat, csum.zero, csum.zero]; ring
             · rw [succ_eq_add_one.nat] at hq4 ⊢
-              have hq1 : (q + 1) * (4 * D) = q * (4 * D) + 4 * D := by ring
-              rw [hq1, wgc_csum_split_add (q * (4 * D)) (4 * D), ihq (by omega), csum.succ]
+              have hq1 : (q + 1) * (4D) = q * (4D) + 4D := by ring
+              rw [hq1, wgc_csum_split_add (q * (4D)) (4D), ihq (by omega), csum.succ]
               have hs_rat := (wgc_aut_inv_sq4_spec (aut r) (haut r (by omega))).1 q (by omega)
               have hσs : σ (wgc.aut_inv_sq4 (aut r) q) = wgc.aut_inv_sq4 (aut r) q := wgc.aut_crat (wgc.aut_inv_sq4 (aut r) q) hs_rat σ hσ
               have hcs : complex.conj (wgc.aut_inv_sq4 (aut r) q) = wgc.aut_inv_sq4 (aut r) q := (wgc.crat_conj (wgc.aut_inv_sq4 (aut r) q) hs_rat).2
-              have hcon : csum (4 * D) (fun a =>
-                  complex.mul (complex.conj (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + (q * (4 * D) + a)))))
-                              (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + (q * (4 * D) + a))))) =
-                  csum (4 * D) (fun a =>
+              have hcon : csum (4D) (fun a =>
+                  complex.mul (complex.conj (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + (q * (4D) + a)))))
+                              (σ (wgc.form_vec F n_fam κ_fam C aut φ (r * B + (q * (4D) + a))))) =
+                  csum (4D) (fun a =>
                     complex.mul (complex.mul (wgc.aut_inv_sq4 (aut r) q) (wgc.aut_inv_sq4 (aut r) q))
                       (complex.mul (complex.conj (σ (cmat.apply D (wgc.weyl_R F n_fam κ_fam) (φ r) a)))
                                    (σ (cmat.apply D (wgc.weyl_R F n_fam κ_fam) (φ r) a)))) := by
                 apply csum.congr; intro a ha
                 have hdm := hblock_div_mod r q a (by omega) ha
-                have hidx_lt : r * B + (q * (4 * D) + a) < C * B := by
-                  have hrem_lt : q * (4 * D) + a < B := by
+                have hidx_lt : r * B + (q * (4D) + a) < C * B := by
+                  have hrem_lt : q * (4D) + a < B := by
                     rw [B_def]
-                    have hm := mul_le_mul_of_nonneg_right.nat (q + 1) 4 (4 * D) (by omega) (by omega)
-                    have hc : (q + 1) * (4 * D) = q * (4 * D) + 4 * D := by ring
+                    have hm := mul_le_mul_of_nonneg_right.nat (q + 1) 4 (4D) (by omega) (by omega)
+                    have hc : (q + 1) * (4D) = q * (4D) + 4D := by ring
                     omega
                   have hm := mul_le_mul_of_nonneg_right.nat (r + 1) C B hkr (by omega)
                   have hc : (r + 1) * B = r * B + B := by ring

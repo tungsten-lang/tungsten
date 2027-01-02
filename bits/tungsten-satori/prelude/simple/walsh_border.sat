@@ -9,20 +9,20 @@ import finite.diagonal_rigidity
     J (m-1) = 0 ∧ ∀ i < m, finite_l2.dot k (X i) (Y (m-1)) = 1
 
 + wbr.bound (k m d : ℕ) (h : wbr.fit k m d) (c : ℝ) (p : 0 ≤ c) :
-    c*(m:ℝ)*(m:ℝ) ≤ c*(m:ℝ)+((c+1)*(2:ℝ)^d+c^2+c*(m:ℝ))*(k:ℝ)
+    c*(m:ℝ)*(m:ℝ) ≤ c*(m:ℝ)+((c+1)*(2:ℝ)^d+c²+c*(m:ℝ))*(k:ℝ)
   obtain ⟨X,Y,U,V,u,v,t,_⟩ := h
   have g : 0 ≤ (2:ℝ)^d := by linarith [pow_pos.real 2 d (by decide)]
-  have s : ∀ i < m, ∀ j < m, (walsh.row d (U i) (V j))^2 = 1 := by intro i hi j hj; exact sws.square d _ _
+  have s : ∀ i < m, ∀ j < m, (walsh.row d (U i) (V j))² = 1 := by intro i hi j hj; exact sws.square d _ _
   exact forr.rigidity m k (2^d) (2^d) (walsh.row d) X Y _ c (walsh.orthogonal d) U V u v s t g p
 
 + wbr.list (k m d : ℕ) (X Y : ℕ → ℕ → ℝ) (I J : ℕ → ℕ)
     (p : fsb.robust k (m+1) X) (q : fsb.robust k (m+1) Y)
     (u : ∀ i < m+1, I i < 2^d) (v : ∀ i < m+1, J i < 2^d)
     (z : J m = 0) (a : ∀ i < m+1, finite_l2.dot k (X i) (Y m) = 1)
-    (s : ∀ i < m, (finite_l2.dot k (X i) (Y i))^2 ≠ 1)
+    (s : ∀ i < m, (finite_l2.dot k (X i) (Y i))² ≠ 1)
     (t : ∀ i < m+1, ∀ j < m+1, i ≠ j → finite_l2.dot k (X i) (Y j) = walsh.row d (I i) (J j)) :
     wbr.fit k (m+1) d
-  have f : ∀ i < m+1, ∀ j < m+1, i ≠ j → (finite_l2.dot k (X i) (Y j))^2 = 1
+  have f : ∀ i < m+1, ∀ j < m+1, i ≠ j → (finite_l2.dot k (X i) (Y j))² = 1
     intro i hi j hj e; rw [t i hi j hj e]; exact sws.square d _ _
   have e : m+1-1 = m := by omega
   refine ⟨X,Y,I,J,?_,?_,t,by rw [e,z],by rw [e]; exact a⟩

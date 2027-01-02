@@ -1539,7 +1539,7 @@ private + exch_wchain_succ (fsmul : ℂ → α → α) (w : γ → ℕ → ℕ) 
     ∀ a, a ≤ b →
       ∃ kap : ℂ, ∃ c : γ → ℂ, (∀ ϑ, c ϑ ≠ complex.zero) ∧ M a c ∧
         ∀ ϑ n Λ, IsTidy n a 0 ϑ Λ →
-          ∃ Phi, IsTidy (n + 2 * a) a 1 ϑ Phi ∧
+          ∃ Phi, IsTidy (n + 2a) a 1 ϑ Phi ∧
             ∀ F, Eval a 0 ϑ Λ F = complex.mul (complex.div kap (c ϑ)) (Eval a 1 ϑ Phi F) := by
   have h1ne : complex.one ≠ complex.zero := by
     intro h; have hre : complex.re complex.one = complex.re complex.zero := by rw [h]
@@ -1547,7 +1547,7 @@ private + exch_wchain_succ (fsmul : ℂ → α → α) (w : γ → ℕ → ℕ) 
   apply exch_nat_ind (fun a => a ≤ b →
     ∃ kap : ℂ, ∃ c : γ → ℂ, (∀ ϑ, c ϑ ≠ complex.zero) ∧ M a c ∧
       ∀ ϑ n Λ, IsTidy n a 0 ϑ Λ →
-        ∃ Phi, IsTidy (n + 2 * a) a 1 ϑ Phi ∧
+        ∃ Phi, IsTidy (n + 2a) a 1 ϑ Phi ∧
           ∀ F, Eval a 0 ϑ Λ F = complex.mul (complex.div kap (c ϑ)) (Eval a 1 ϑ Phi F))
   · intro _
     refine ⟨complex.one, fun _ => complex.one, fun _ => h1ne, hcost_one, ?_⟩
@@ -1566,8 +1566,8 @@ private + exch_wchain_succ (fsmul : ℂ → α → α) (w : γ → ℕ → ℕ) 
     intro ϑ n Λ hΛ
     obtain ⟨Λ', hΛ'_tidy, hΛ'_eval⟩ := hstep_restrict a (by omega) ϑ n Λ hΛ
     obtain ⟨Phi, hPhi_tidy, hPhi_eval⟩ := hIH ϑ n Λ' hΛ'_tidy
-    obtain ⟨Phi', hPhi'_tidy, hPhi'_eval⟩ := hSq ϑ (n + 2 * a) Phi hPhi_tidy
-    have hord : n + 2 * (a + 1) = (n + 2 * a) + 2 := by omega
+    obtain ⟨Phi', hPhi'_tidy, hPhi'_eval⟩ := hSq ϑ (n + 2a) Phi hPhi_tidy
+    have hord : n + 2 * (a + 1) = (n + 2a) + 2 := by omega
     rw [hord]
     refine ⟨Phi', hPhi'_tidy, ?_⟩
     intro F
@@ -1596,12 +1596,12 @@ private + exch_wchain_succ (fsmul : ℂ → α → α) (w : γ → ℕ → ℕ) 
     (IsTidy : ℕ → ℕ → γ → α → Prop)
     (GridPeriod : ℕ → (γ → α) → β → δ → ℂ)
     (tw_of : β → γ) (m : ℕ)
-    (hstep : ∀ j, j < m → exch.has_route M IsTidy GridPeriod tw_of j (j + 1) (4 * j + 2)) :
-    ∀ j, j ≤ m → exch.has_route M IsTidy GridPeriod tw_of 0 j (2 * j * j) := by
+    (hstep : ∀ j, j < m → exch.has_route M IsTidy GridPeriod tw_of j (j + 1) (4j + 2)) :
+    ∀ j, j ≤ m → exch.has_route M IsTidy GridPeriod tw_of 0 j (2j * j) := by
   have h1ne : complex.one ≠ complex.zero := by
     intro h; have hre : complex.re complex.one = complex.re complex.zero := by rw [h]
     rw [complex.one_re, complex.zero_re] at hre; linarith
-  apply exch_nat_ind (fun j => j ≤ m → exch.has_route M IsTidy GridPeriod tw_of 0 j (2 * j * j))
+  apply exch_nat_ind (fun j => j ≤ m → exch.has_route M IsTidy GridPeriod tw_of 0 j (2j * j))
   · intro _
     unfold exch.has_route
     refine ⟨fun _ => complex.one, fun _ => h1ne, hcost_one, ?_⟩
@@ -1618,14 +1618,14 @@ private + exch_wchain_succ (fsmul : ℂ → α → α) (w : γ → ℕ → ℕ) 
     obtain ⟨c, hc_nz, hMc, hX⟩ := ihj (by omega)
     obtain ⟨d, hd_nz, hMd, hH⟩ := hstep j (by omega)
     unfold exch.has_route
-    have hcost_arith : (4 * j + 2) + 2 * j * j = 2 * (j + 1) * (j + 1) := by ring
+    have hcost_arith : (4j + 2) + 2j * j = 2 * (j + 1) * (j + 1) := by ring
     refine ⟨fun ϑ => complex.mul (d ϑ) (c ϑ),
             fun ϑ => exch_cmul_ne_zero (d ϑ) (c ϑ) (hd_nz ϑ) (hc_nz ϑ),
-            hcost_mul (4 * j + 2) (2 * j * j) (2 * (j + 1) * (j + 1)) d c hMd hMc (by omega), ?_⟩
+            hcost_mul (4j + 2) (2j * j) (2 * (j + 1) * (j + 1)) d c hMd hMc (by omega), ?_⟩
     intro n Λ hΛ
     obtain ⟨Phi, hPhi_tidy, hPhi_per⟩ := hX n Λ hΛ
-    obtain ⟨Psi, hPsi_tidy, hPsi_per⟩ := hH (n + 2 * j * j) Phi hPhi_tidy
-    have hord : n + 2 * (j + 1) * (j + 1) = (n + 2 * j * j) + (4 * j + 2) := by ring
+    obtain ⟨Psi, hPsi_tidy, hPsi_per⟩ := hH (n + 2j * j) Phi hPhi_tidy
+    have hord : n + 2 * (j + 1) * (j + 1) = (n + 2j * j) + (4j + 2) := by ring
     rw [hord]
     refine ⟨Psi, hPsi_tidy, ?_⟩
     intro T hT g
@@ -1755,9 +1755,9 @@ private + exch_wchain_succ (fsmul : ℂ → α → α) (w : γ → ℕ → ℕ) 
     (GridPeriod : ℕ → (γ → α) → β → δ → ℂ)
     (tw_of : β → γ) (tw1 : γ) (m : ℕ)
     -- Step routes `j → j + 1` of cost `4j + 2` (`hasRoute_succ`):
-    (hroute_step : ∀ j, j < m → exch.has_route M IsTidy GridPeriod tw_of j (j + 1) (4 * j + 2))
+    (hroute_step : ∀ j, j < m → exch.has_route M IsTidy GridPeriod tw_of j (j + 1) (4j + 2))
     -- Tidy initial datum `Λ` on path `0` of order `4m`, `endPeriod`, and surjective map `r : GridM → PrincipalY0`:
-    (Λ : γ → α) (hΛ_tidy : ∀ ϑ, IsTidy (4 * m) 0 ϑ (Λ ϑ))
+    (Λ : γ → α) (hΛ_tidy : ∀ ϑ, IsTidy (4m) 0 ϑ (Λ ϑ))
     (EndPeriod : (γ → α) → β → ℂ)
     (hgrid_eq_end : ∀ Phi : γ → α, ∀ g, ∃ beta : ℂ, ∀ x, GridPeriod m Phi x g = complex.mul beta (EndPeriod Phi x))
     -- Span predicate & properties (`ShortBasis` spans `GridM`, `r` maps `GridM` onto `PrincipalY0`,
@@ -1771,14 +1771,14 @@ private + exch_wchain_succ (fsmul : ℂ → α → α) (w : γ → ℕ → ℕ) 
     -- Integrality + conjugate bound property `CrudeGood c y` deduced from `EndPeriod` bounds at order `4m + 2m²`:
     (CrudeGood : (γ → ℂ) → ζ → Prop)
     (hcrude_from_end : ∀ (c : γ → ℂ), (∀ ϑ, c ϑ ≠ complex.zero) →
-      ∀ (Phi : γ → α), (∀ ϑ, IsTidy (4 * m + 2 * m * m) m ϑ (Phi ϑ)) →
+      ∀ (Phi : γ → α), (∀ ϑ, IsTidy (4m + 2m * m) m ϑ (Phi ϑ)) →
       ∀ (g : δ) (beta : ℂ), (∀ x, GridPeriod 0 Λ x g = complex.mul beta (complex.div (EndPeriod Phi x) (c (tw_of x)))) →
       ∀ phi, ShortBasis phi → ∃ s : ℂ, s ≠ complex.zero ∧ CrudeGood c (smulY s (r_map phi)))
     (g0 : δ) :
-    ∃ c : γ → ℂ, (∀ ϑ, c ϑ ≠ complex.zero) ∧ M (2 * m * m) c ∧
+    ∃ c : γ → ℂ, (∀ ϑ, c ϑ ≠ complex.zero) ∧ M (2m * m) c ∧
       ∀ y, PrincipalY0 y → InSpan (CrudeGood c) y := by
   obtain ⟨c, hc_nz, hMc, hclimb⟩ := exch.grid_period_climb M hcost_one hcost_mul IsTidy GridPeriod tw_of m hroute_step m (by omega)
-  obtain ⟨Phi, hPhi_tidy, hPhi_per⟩ := hclimb (4 * m) Λ hΛ_tidy
+  obtain ⟨Phi, hPhi_tidy, hPhi_per⟩ := hclimb (4m) Λ hΛ_tidy
   obtain ⟨beta, hbeta⟩ := hPhi_per (EndPeriod Phi) (hgrid_eq_end Phi) g0
   refine ⟨c, hc_nz, hMc, ?_⟩
   exact hspan_surj (CrudeGood c) (fun phi hphi => hcrude_from_end c hc_nz Phi hPhi_tidy g0 beta hbeta phi hphi)

@@ -12,43 +12,43 @@ import frames.weyl_density_ceiling
   rw [real_prod.ones] at t;exact t
 
 + bframe.formal_degree.ceiling (d m n L : ℕ) (size : n=d+m) (l : ℕ → ℤ)
-    (label : dsnear.labels n L l) (B : ℝ) (big : 1≤B) (price : (L:ℝ)≤B^3) :
-    bframe.formal_degree d m l≤B^(3*n*m)
-  have val : ∀ i<n, -(B^3)≤(l i:ℝ) ∧ (l i:ℝ)≤B^3
+    (label : dsnear.labels n L l) (B : ℝ) (big : 1≤B) (price : (L:ℝ)≤B³) :
+    bframe.formal_degree d m l≤B^(3n*m)
+  have val : ∀ i<n, -(B³)≤(l i:ℝ) ∧ (l i:ℝ)≤B³
     intro i hi
     obtain ⟨a,b⟩ := label.2 i hi
     have p := dsnear.labels.cast L (l i) (by omega) (by omega)
     rw [abs_le.real] at p;constructor <;> linarith [p.1,p.2]
-  have row : ∀ j<m, |real_prod (d+j) (bframe.row_gap l (d+j))|≤(B^3)^n
+  have row : ∀ j<m, |real_prod (d+j) (bframe.row_gap l (d+j))|≤(B³)^n
     intro j hj
-    have a := pow_le_pow_right.real (B^3) (d+j) n (one_le_pow.real B 3 big) (by omega)
+    have a := pow_le_pow_right.real (B³) (d+j) n (one_le_pow.real B 3 big) (by omega)
     apply le_trans.real _ _ _ _ a
-    apply real_prod.uniform_abs (d+j) (bframe.row_gap l (d+j)) (B^3) (pow_nonneg.real B 3 (by linarith))
+    apply real_prod.uniform_abs (d+j) (bframe.row_gap l (d+j)) (B³) (pow_nonneg.real B 3 (by linarith))
     intro i hi
     obtain ⟨u,v⟩ := val i (by omega)
     obtain ⟨x,y⟩ := val (d+j) (by omega)
     unfold bframe.row_gap;rw [abs_le.real];constructor <;> linarith
-  have a := real_prod.uniform_abs m (fun j => real_prod (d+j) (bframe.row_gap l (d+j))) ((B^3)^n) (pow_nonneg.real _ n (pow_nonneg.real B 3 (by linarith))) row
-  rw [abs_le.real,←pow_mul.real B 3 n,←pow_mul.real B (3*n) m] at a
+  have a := real_prod.uniform_abs m (fun j => real_prod (d+j) (bframe.row_gap l (d+j))) ((B³)^n) (pow_nonneg.real _ n (pow_nonneg.real B 3 (by linarith))) row
+  rw [abs_le.real,←pow_mul.real B 3 n,←pow_mul.real B (3n) m] at a
   unfold bframe.formal_degree bframe.weyl_numerator
   apply (div_le_iff.real _ _ _ (bframe.factorials.pos d m)).mpr
-  have b := mul_le_mul_of_nonneg_left.real _ _ _ (bframe.factorials.one_le d m) (pow_nonneg.real B (3*n*m) (by linarith))
+  have b := mul_le_mul_of_nonneg_left.real _ _ _ (bframe.factorials.one_le d m) (pow_nonneg.real B (3n*m) (by linarith))
   linarith [a.2]
 
 + bframe.moment_price (r m N : ℕ) (rank : 2≤r) (len : m≤r) (order : N≤4*(r*r))
-    (B d : ℝ) (big : 16≤B) (cap : d≤B^(3*r*m)) :
-    d*(2*16^(8*N)*1)^2≤B^(68*r^2)
+    (B d : ℝ) (big : 16≤B) (cap : d≤B^(3r*m)) :
+    d*(2*16^(8N)*1)²≤B^(68r²)
   have u : 1≤B := by linarith
-  have a := pow_le_pow_left.real 16 B (8*N) (by linarith) big
-  have x := pow_nonneg.real 16 (8*N) (by linarith)
-  have z : (2:ℝ)*16^(8*N)*1≤B^(8*N+1)
+  have a := pow_le_pow_left.real 16 B (8N) (by linarith) big
+  have x := pow_nonneg.real 16 (8N) (by linarith)
+  have z : (2:ℝ)*16^(8N)*1≤B^(8N+1)
     rw [pow_succ.real]
     have t := mul_le_mul.real _ _ 2 B a (by linarith) (by linarith) (pow_nonneg.real B _ (by linarith))
     linarith
-  have t : (0:ℝ)≤2*16^(8*N)*1 := by linarith
+  have t : (0:ℝ)≤2*16^(8N)*1 := by linarith
   have y := pow_le_pow_left.real _ _ 2 t z
-  have h := mul_le_mul.real _ _ _ _ cap y (pow_nonneg.real _ 2 t) (pow_nonneg.real B (3*r*m) (by linarith))
-  rw [←pow_mul.real B (8*N+1) 2,←pow_add.real] at h
+  have h := mul_le_mul.real _ _ _ _ cap y (pow_nonneg.real _ 2 t) (pow_nonneg.real B (3r*m) (by linarith))
+  rw [←pow_mul.real B (8N+1) 2,←pow_add.real] at h
   apply le_trans.real _ _ _ h
   apply pow_le_pow_right.real _ _ _ u
   have v := mul_le_mul_of_nonneg_left.nat _ _ r len (by omega)

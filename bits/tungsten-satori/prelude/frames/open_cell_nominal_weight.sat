@@ -6,19 +6,19 @@ import exp_order
 
 + l2.tail_scale.exponential (b f : ℕ) (L : ℝ) :
     l2.tail_scale (exp L) b f=exp ((b:ℝ)*(f:ℝ)*L/4)
-  have e : (exp ((b:ℝ)*(f:ℝ)*L/4)^2)^2=(exp L)^(b*f)
+  have e : (exp ((b:ℝ)*(f:ℝ)*L/4)^2)²=(exp L)^(b*f)
     rw [←exp_nat_mul,←exp_nat_mul,←exp_nat_mul,cast_mul.real]
     norm_num;ring_nf
   unfold l2.tail_scale
   rw [←e,sqrt_sq _ (by nlinarith),sqrt_sq _ (by linarith [exp_pos ((b:ℝ)*(f:ℝ)*L/4)])]
 
 + fg.pi_card.five (b f : ℕ) (L : ℝ) (d : ℕ → ℕ)
-    (h : ∀ i<f, (d i:ℝ)≤(exp (5*L/4))^b) :
-    (fg.pi_card d f:ℝ)≤(l2.tail_scale (exp L) b f)^5
-  have a := fg.pi_card.uniform f d (exp (5*L/4)) b h
+    (h : ∀ i<f, (d i:ℝ)≤(exp (5L/4))^b) :
+    (fg.pi_card d f:ℝ)≤(l2.tail_scale (exp L) b f)⁵
+  have a := fg.pi_card.uniform f d (exp (5L/4)) b h
   rw [l2.tail_scale.exponential,←exp_nat_mul]
   rw [←exp_nat_mul,cast_mul.real] at a
-  have e : ((5:ℕ):ℝ)*((b:ℝ)*(f:ℝ)*L/4)=(b:ℝ)*(f:ℝ)*(5*L/4) := by norm_num
+  have e : ((5:ℕ):ℝ)*((b:ℝ)*(f:ℝ)*L/4)=(b:ℝ)*(f:ℝ)*(5L/4) := by norm_num
   rw [e]; exact a
 
 -- The logarithmic level error costs at most a quarter of L.
@@ -28,11 +28,11 @@ import exp_order
 + cuwa.nominal_factor.product (b m f : ℕ) (L H u W : ℝ) (w : ℕ → ℝ)
     (pos : 0<(f:ℝ)) (big : 16≤L) (sum : (∑ i<f, w i)=W)
     (level : u≤(m:ℝ)*(W/(f:ℝ))+((m:ℝ)-1)*H-(15/2)*L+sqrt L) :
-    real_prod f (cuwa.nominal_factor b m L H u w)*(l2.tail_scale (exp L) b f)^28≤1
+    real_prod f (cuwa.nominal_factor b m L H u w)*(l2.tail_scale (exp L) b f)²⁸≤1
   have err : sqrt L≤L/4
     apply (sqrt_le_iff _ _ (by linarith) (by linarith)).mpr
     nlinarith
-  have h : (u-((m:ℝ)-1)*H+L/4)+7*L≤(m:ℝ)*(W/(f:ℝ)) := by linarith
+  have h : (u-((m:ℝ)-1)*H+L/4)+7L≤(m:ℝ)*(W/(f:ℝ)) := by linarith
   have q := mul_le_mul_of_nonneg_right.real _ _ (f:ℝ) h (by linarith)
   rw [mul_assoc.real (m:ℝ) (W/(f:ℝ)),mul_div_cancel.real _ _ (by linarith)] at q
   have a := mul_le_mul_of_nonneg_left.real _ _ (b:ℝ) q (cast_nonneg.real b)

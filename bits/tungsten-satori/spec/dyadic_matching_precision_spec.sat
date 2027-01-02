@@ -36,7 +36,7 @@ import dyadic.matching_precision
     dhx.edge H (v 0) (v 2)+dhx.edge H (v 1) (v 3) < s*log 2*(151/81)
   exact db.matching_precise d p s hs H h v q f mkr.plan mkr.valid mkr.precision mkr.precise a b
 
-+ mkr.gap (n z : ℕ) (a : 494*z < 265*n) (b : 81*n < 151*z) : 346 ≤ z
++ mkr.gap (n z : ℕ) (a : 494z < 265n) (b : 81n < 151z) : 346 ≤ z
   exact farey.gap 494 265 151 81 n z (by decide) a b
 
 + mkr.last : mkc.precise mkr.plan

@@ -9,7 +9,7 @@ import rh.cone_split_associativity
   (∀ t : ℝ, 0≤t → ∀ x y, R x (D.scale t y)=t*R x y) ∧
   ∀ a b x y, 2*(R b x-R b y-(R a x-R a y))≤
     (bp.len D x)^2+(bp.len D y)^2-2*R x y+
-    ((bp.len D a)^2+(bp.len D b)^2-2*R b a)
+    ((bp.len D a)²+(bp.len D b)^2-2*R b a)
 
 -> bp.reduction (D : GaussianDigits α) (p : ℕ) (R : α → α → ℝ) : Prop :=
   bp.kernel D R ∧ ∀ x y, D.pair p x y≤R x y
@@ -50,7 +50,7 @@ import rh.cone_split_associativity
     (h : bp.reduction D p R) (z q : α) (kept : R z q≤D.inner z q) (x : α) :
     R x z+R x q≤R x (D.space.join z q)
   set b := D.space.join z q with eb
-  have gain : (bp.len D q)^2≤R b q-R z q
+  have gain : (bp.len D q)²≤R b q-R z q
     rw [eb];linarith [bp.red_ge D p R m f h (D.space.join z q) q,(bp.inner_join D m c z q).1,
       bp.sym D m q (D.space.join z q),bp.sym D m q z]
   have dist : D.space.dist z b=bp.len D q := by rw [eb];exact (c z q).1
@@ -67,10 +67,10 @@ import rh.cone_split_associativity
 
 + bp.reverse.of_bound (D : GaussianDigits α) (p : ℕ) (R : α → α → ℝ)
     (m : bp.radial D) (c : bp.cone D) (info : gi.information D) (f : bp.four D p)
-    (h : bp.reduction D p R) (z b : α) (e : (bp.len D b)^2=(bp.len D z)^2)
-    (l : R b z≤ -(bp.len D b)^2) : bp.reverse D R z b
+    (h : bp.reduction D p R) (z b : α) (e : (bp.len D b)²=(bp.len D z)²)
+    (l : R b z≤ -(bp.len D b)²) : bp.reverse D R z b
   have w := (c b z).2.2
-  have n : 0≤(bp.len D (D.space.join b z))^2 := by nlinarith
+  have n : 0≤(bp.len D (D.space.join b z))² := by nlinarith
   have k : R b z≤D.inner b z := by linarith
   have zero : bp.len D (D.space.join b z)=0 := by nlinarith [bp.red_ge D p R m f h b z]
   intro x

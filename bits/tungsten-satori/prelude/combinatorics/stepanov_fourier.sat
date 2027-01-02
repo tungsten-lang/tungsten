@@ -44,7 +44,7 @@ import measure
 -- Weil upper bound `N - (q + 1) <= 2 * g * s` (i.e., `2 * g * sqrt(q)`).
 + stepanov.weil_upper_bound (N q g s : ℝ) (hs : 0 < s) (hsq : s * s = q)
     (hbudget : ∀ t : ℝ, 0 < t → N - (q + 1) ≤ g * t + g * q / t) :
-    N - (q + 1) ≤ 2 * g * s
+    N - (q + 1) ≤ 2g * s
   have h1 := hbudget s hs
   have hsne : s ≠ 0 := by linarith
   have hdiv : g * q / s = g * s
@@ -63,7 +63,7 @@ import measure
 -- Two-sided Stepanov-Weil bound: `|N - (q + 1)| <= 2 * g * sqrt(q)`.
 + stepanov.weil_two_sided (N q g s : ℝ) (hs : 0 < s) (hsq : s * s = q)
     (hbudget : ∀ t : ℝ, 0 < t → |N - (q + 1)| ≤ g * t + g * q / t) :
-    |N - (q + 1)| ≤ 2 * g * s
+    |N - (q + 1)| ≤ 2g * s
   have h1 := hbudget s hs
   have hsne : s ≠ 0 := by linarith
   have hdiv : g * q / s = g * s

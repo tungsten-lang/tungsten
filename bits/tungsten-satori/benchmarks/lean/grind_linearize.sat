@@ -14,8 +14,8 @@ import lean_integer
 + grind_linearize_20 (x y z w : ℤ) : 1 ≤ x → x < 2 → y = 2 → z = 3 → w = 4 → x * y * z * w = 24 := by auto
 + grind_linearize_23 (x y z w : ℤ) : x = 1 → y = 2 → z = 3 → w = 4 → x * (y * z) * w = 24 := by auto
 + grind_linearize_26 (x y : ℤ) : 1 ≤ x → x ≤ 1 → 2 ≤ y → y ≤ 2 → x * y = 2 := by auto
-+ grind_linearize_29 (a : ℕ) (ha : a < 8) (b : ℕ) (hb : b = 2) : a * b < 8 * b := by auto
-+ grind_linearize_32 (a : ℕ) (ha : a < 8) (b c : ℕ) : 2 ≤ b → c = 1 → b ≤ c + 1 → a * b < 8 * b := by auto
++ grind_linearize_29 (a : ℕ) (ha : a < 8) (b : ℕ) (hb : b = 2) : a * b < 8b := by auto
++ grind_linearize_32 (a : ℕ) (ha : a < 8) (b c : ℕ) : 2 ≤ b → c = 1 → b ≤ c + 1 → a * b < 8b := by auto
 + grind_linearize_35 (s : ℕ) (h : s = 4) : 4 < s - 1 + (s - 1) * (s - 1 - 1) / 2 := by auto
 + grind_linearize_38 (a b : ℤ) : lean_ediv a b = 0 → b = 2 → a = 0 ∨ a = 1
   intro h e
@@ -36,31 +36,31 @@ import lean_integer
   intro h0 e h
   rw [e] at h
   omega
-+ grind_linearize_50 (a b c : ℤ) : lean_emod a b = 1 → b = 2 → a = 2 * c → False
++ grind_linearize_50 (a b c : ℤ) : lean_emod a b = 1 → b = 2 → a = 2c → False
   intro h e h2
   rw [e] at h
   unfold lean_emod at h
   omega
-+ grind_linearize_53 (a b c : ℤ) : b = 2 → lean_emod a b = 1 → a = 2 * c → False
++ grind_linearize_53 (a b c : ℤ) : b = 2 → lean_emod a b = 1 → a = 2c → False
   intro e h h2
   rw [e] at h
   unfold lean_emod at h
   omega
-+ grind_linearize_56 (a b c : ℤ) : b > 0 → b = 2 → lean_emod a b = 1 → a = 2 * c → False
++ grind_linearize_56 (a b c : ℤ) : b > 0 → b = 2 → lean_emod a b = 1 → a = 2c → False
   intro h0 e h h3
   rw [e] at h
   unfold lean_emod at h
   omega
-+ grind_linearize_59 (a b c : ℕ) : b > 0 → b = 2 → a % b = 1 → a = 2 * c → False
++ grind_linearize_59 (a b c : ℕ) : b > 0 → b = 2 → a % b = 1 → a = 2c → False
   intro h0 e h h3
   rw [e] at h
   omega
-+ grind_linearize_62 (a b c d : ℕ) : b > 0 → d = 1 → b = d + 1 → a % b = 1 → a = 2 * c → False
++ grind_linearize_62 (a b c d : ℕ) : b > 0 → d = 1 → b = d + 1 → a % b = 1 → a = 2c → False
   intro h0 h1 h2 h h4
   have e : b = 2 := by omega
   rw [e] at h
   omega
-+ grind_linearize_65 (a b c d : ℕ) : b > 1 → d = 1 → b ≤ d + 1 → a % b = 1 → a = 2 * c → False
++ grind_linearize_65 (a b c d : ℕ) : b > 1 → d = 1 → b ≤ d + 1 → a % b = 1 → a = 2c → False
   intro h0 h1 h2 h h4
   have e : b = 2 := by omega
   rw [e] at h

@@ -29,7 +29,7 @@ import rh.cone_scalar_score
     (u : lz.functional K B f) (x : α) (m : lz.best K f x) : lz.nearest K f x
   constructor
   · rw [rc.diag K k.1.1 k.1.2.1]
-    apply rc.minimum (f x) ((K.len x)^2) (sq_nonneg.real (K.len x))
+    apply rc.minimum (f x) ((K.len x)²) (sq_nonneg.real (K.len x))
     intro t h;have l := m (K.scale t x);unfold lz.score at l
     rw [u.2.2.2.1 t h,tx.len K k x t h] at l;linarith
   intro y

@@ -11,7 +11,7 @@ import dyadic.wire_search
     (hit : ℕ → ℝ → ℝ → Prop) (p : grid.Cover (fun y => |y-x| < 1/100) hit) :
     hit 7 l h
   apply grid.resolution _ hit p x (1/100) (by intro y hy; exact hy) 7 l h lo hi
-  have e : (1:ℝ) < 2^7*(1/100) := by decide
+  have e : (1:ℝ) < 2⁷*(1/100) := by decide
   linarith
 
 -> search_test.x : sc.Expr := sc_arg 7

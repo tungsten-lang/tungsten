@@ -54,7 +54,7 @@ import cm.finite_weighted_frames
   obtain ⟨b,h⟩ := y.restricted
   have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
   have norm := cm_field.norm_data d N field.prime field.d4 field.N1_pos field.not_dvd
-  obtain ⟨M,l,w,places,cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) norm (a+b)
+  obtain ⟨M,l,w,places,cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) norm (a+b)
   have each : ∀ i<M, ∃ K : ℕ, ∀ m : ℕ, K<m → ∀ n : ℕ, K<n →
       cmat.is_val_int (w i) r (cmat.mul r (X m (w i)) (Y n (w i)))
     intro i hi

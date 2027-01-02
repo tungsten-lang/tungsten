@@ -9,7 +9,7 @@ import frames.isotropic_correction_bound
     (h : cmat.is_hermitian N H) (tri : cmat.is_lower_tri m (cmat.cross_gram N H U R))
     (diag : ∀ i<m, cmat.cross_gram N H U R i i≠complex.zero)
     (z : ∀ i<m, ∀ j<m, P j → cmat.cross_gram N H U U i j=complex.zero) :
-    ∃ W, cmat.entry_bound N m W (B^(10+40*m)) ∧ cmat.eq_on m (cmat.cross_gram N H U W) cmat.id ∧
+    ∃ W, cmat.entry_bound N m W (B^(10+40m)) ∧ cmat.eq_on m (cmat.cross_gram N H U W) cmat.id ∧
       ∀ i<m, ∀ j<m, P i → P j → cmat.cross_gram N H W W i j=complex.zero
   obtain ⟨V,e,v⟩ := cmat.cross_gram.dual_bound N m H U R B big n mle hh u y tri diag low
   set L := cmat.gram_half P (cmat.cross_gram N H V V) with hl
@@ -18,8 +18,8 @@ import frames.isotropic_correction_bound
     rw [hw,hl]; exact cmat.cross_gram.preserve N m H U V _ P e z
   have b := cmat.cross_gram.reverse N m H U W h a
   have c := cmat.cross_gram.reverse N m H U V h e
-  have size := cmat.entry_bound.correction N m H U V P B (2+20*m) big n mle hh u v
-  have exp : 6+2*(2+20*m)=10+40*m := by ring
+  have size := cmat.entry_bound.correction N m H U V P B (2+20m) big n mle hh u v
+  have exp : 6+2*(2+20m)=10+40m := by ring
   rw [exp,←hl,←hw] at size
   refine ⟨W,size,a,?_⟩; intro i hi j hj p q
   have l : cmat.cross_gram N H V W j i=complex.sub (cmat.cross_gram N H V V j i) (L j i)

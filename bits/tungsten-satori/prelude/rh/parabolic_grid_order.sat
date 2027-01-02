@@ -6,7 +6,7 @@ import rh.parabolic_offset_rounding
 + bz.finite (C : SectionChart α σ) (P : UnitPencil α δ) (h : bz.base C P.U)
     (V : δ → α) (n : ℕ) (s : ℕ → ℕ) (X Y Z W : ℕ → α)
     (u : ℕ → ℝ) (a : bz.ordered C n X Y u)
-    (c e : ℝ) (p : 0<c) (b : 1≤c*e) (tab : bz.table C P V n s c)
+    (c e : ℝ) (p : 0<c) (b : 1≤ce) (tab : bz.table C P V n s c)
     (z : bz.rounded C n X Z c) (w : bz.rounded C n Y W c)
     (g k : δ) (r : bz.grad P n s Z g) (q : bz.grad P n s W k) :
     ∀ t v, C.H (V g) t v → C.H (V k) (t-((∑ i<n, u i)+(n:ℝ)*e)) v

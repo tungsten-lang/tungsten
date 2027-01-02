@@ -3,7 +3,7 @@
 import dyadic.book_comparison
 
 -> dbook.bits (d k b : ℕ) : ℕ :=
-  if d = 0 then b else min (d*k+b) (2*k)
+  if d = 0 then b else min (d*k+b) (2k)
 
 + dbook.minimum (d k b q : ℕ) :
     dbook.cuts d k b q 0 ↔ q ≤ dbook.bits d k b
@@ -11,15 +11,15 @@ import dyadic.book_comparison
   by_cases z : d = 0
   · rw [if_pos z,z,zero_mul.nat]; constructor <;> intro h <;> omega
   · rw [if_neg z]
-    obtain ⟨e,t⟩ | ⟨e,t⟩ := min_cases.nat (d*k+b) (2*k) <;> rw [e] <;> constructor <;> intro h <;> omega
+    obtain ⟨e,t⟩ | ⟨e,t⟩ := min_cases.nat (d*k+b) (2k) <;> rw [e] <;> constructor <;> intro h <;> omega
 
 + dbook.spare (d k b q t : ℕ) (cut : dbook.cuts d k b q t) (spare : t ≤ b) :
     dbook.room d k b q t
   by_cases z : d = 0
   · left; omega
   · right; right
-    have a : q ≤ 2*k := by obtain e | v := cut.2; omega; exact v
-    have f := mul_le_mul_left.nat (d-1) q (2*k) a; omega
+    have a : q ≤ 2k := by obtain e | v := cut.2; omega; exact v
+    have f := mul_le_mul_left.nat (d-1) q (2k) a; omega
 
 + db.book_bits (d k b q : ℕ) :
     db.oldBelow d (db.diagonal_wire q 0) (db.book d k b) ↔ q ≤ dbook.bits d k b
@@ -35,7 +35,7 @@ import dyadic.book_comparison
     obtain ⟨H,h,w,a⟩ := db.path_top 0 1 (by decide)
     exact ⟨H,h,by rw [dbook.source 0 k b 1 H h,w,a,cast_zero.real]; ring⟩
   · rw [if_neg z]
-    obtain ⟨e,t⟩ | ⟨e,t⟩ := min_cases.nat (d*k+b) (2*k)
+    obtain ⟨e,t⟩ | ⟨e,t⟩ := min_cases.nat (d*k+b) (2k)
     · obtain ⟨H,h,w,a⟩ := db.path_top d 1 (by decide)
       exact ⟨H,h,by rw [dbook.source d k b 1 H h,w,a,e,cast_add.real,cast_mul.real]; ring⟩
     · obtain ⟨H,h,w,a⟩ := db.path_bottom d (by omega) 1 (by decide)

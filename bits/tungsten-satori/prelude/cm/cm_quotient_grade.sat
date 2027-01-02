@@ -110,7 +110,7 @@ import cm.signed_cartan_flag_vanishing
 + cm_trace.quotient_grade_support (d N n r : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (five : 5≤d) (six : 6∣N)
     (Y : Mat n r) (ints : ∀ i<n, ∀ j<r, cm_int d N (Y i j)) (full : ∀ c<r, ∃ i<n, Y i c≠complex.zero) :
     let f := euler_totient N in let h := cm_trace.matrix_grade d N n r Y in
-    (2*h≤f*r → cm_trace.phase_columns N n r Y) ∧
+    (2h≤f*r → cm_trace.phase_columns N n r Y) ∧
     (∀ i<n, ∀ j<r, Y i j≠complex.zero → ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → w (Y i j)<1 →
       ((f*r:ℕ):ℝ)+log (p:ℝ)≤2*(h:ℝ))
   set f := euler_totient N with hf; set h := cm_trace.matrix_grade d N n r Y with hh
@@ -118,7 +118,7 @@ import cm.signed_cartan_flag_vanishing
     by_contra low; obtain ⟨c,cc,empty⟩ := cmat.missing_column_of_sparse n r Y (by omega)
     obtain ⟨i,ii,nz⟩ := full c cc; exact nz (empty i ii)
   have mass := mul_le_mul_left.nat f r (cmat.nonzero_entries n r Y) count
-  have at_entry : ∀ i<n, ∀ j<r, Y i j≠complex.zero → 2*cm_trace.norm_grade d N (Y i j)+f*r≤2*h+f
+  have at_entry : ∀ i<n, ∀ j<r, Y i j≠complex.zero → 2*cm_trace.norm_grade d N (Y i j)+f*r≤2h+f
     intro i ii j jj nz; have one := cm_trace.entry_surplus (d := d) (N := N) (n := n) (r := r) (field := field) (four := four) (Y := Y) (ints := ints) (i := i) (j := j) (ii := ii) (jj := jj) (nz := nz); rw [←hf,←hh] at one; omega
   constructor
   · intro edge; have bound := cm_trace.matrix_grade_support (d := d) (N := N) (n := n) (r := r) (field := field) (four := four) (Y := Y) (ints := ints); rw [←hf,←hh] at bound
@@ -130,7 +130,7 @@ import cm.signed_cartan_flag_vanishing
     have low := at_entry i ii c cc nz; rw [←hf]; omega
   · intro i ii j jj nz p w pw small; have low := at_entry i ii j jj nz
     have arch := cm_trace.prime_grade_lower d N field four (Y i j) (ints i ii j jj) nz p w pw small; rw [←hf] at arch
-    have cast := (cast_le.real (2*cm_trace.norm_grade d N (Y i j)+f*r) (2*h+f)).mpr low
+    have cast := (cast_le.real (2*cm_trace.norm_grade d N (Y i j)+f*r) (2h+f)).mpr low
     simp only [cast_add.real,cast_mul.real] at cast ⊢; norm_num at cast; linarith
 
 #axioms cm_trace.quotient_grade_support

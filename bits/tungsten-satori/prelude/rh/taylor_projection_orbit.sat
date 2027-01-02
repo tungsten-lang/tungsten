@@ -5,7 +5,7 @@ import rh.taylor_projection_diff
     (o : iz.model M E r)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
     (A : CommRing σ) (U V : σ → σ) (T : OrbitTriple α) (c : ℝ) (pc : 0<c)
-    (opp : (K.len (K.join T.down T.up))^2≤0) (l : ac.bz_linear C) (axes : sz.split C U V T c)
+    (opp : (K.len (K.join T.down T.up))²≤0) (l : ac.bz_linear C) (axes : sz.split C U V T c)
     (L : σ → α → α) (z : α) (p u n : ℕ) (f g : σ) (d : ℝ)
     (base : tz.base C A U V z d (sz.step A p u (n+1) f g) (sz.step A p u n f g))
     (pull : tz.pull C A U V L z) (hd : 0<d)
@@ -19,8 +19,8 @@ import rh.taylor_projection_diff
       bz.weights C.U 3 (yx.four (L s T.down) (L s T.y) (L s T.up) (L s T.up)) ∧
       ae.table M A U' I b w
   obtain ⟨U',init,step,ax,weights,back⟩ := ae.change M E r C K A U V T c L z p u n f g d I b s i j o h pc opp l axes base pull hd graph a A0 iso fix comp comm mid sp
-  have moved : (K.len (K.join (L s T.down) T.up))^2≤0
-    have e : (K.len (K.join (L s T.down) (L s T.up)))^2≤0
+  have moved : (K.len (K.join (L s T.down) T.up))²≤0
+    have e : (K.len (K.join (L s T.down) (L s T.up)))²≤0
       rw [←kz.sum K K (L s) h.1.1 h.1.1 iso,pz.length K h.1 _ iso];exact opp
     rw [fix] at e;exact e
   obtain ⟨k,plane,_⟩ := ae.coordinates M E r o C K h U V T c pc opp l axes _ moved
@@ -32,7 +32,7 @@ import rh.taylor_projection_diff
     (a : ℝ) (k : ℕ) (H G : α → α) (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k)
     (part : sz.partition A l r) (act : tz.action P.U A p (sz.mask A p a l r) F L)
     (prof : pz.profile P.U T v p u n a P.N d F (pz.system A p (sz.mask A p a l r)) H G)
-    (space : tx.space P.U) (np : 0<P.N) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (space : tx.space P.U) (np : 0<P.N) (opp : (P.U.len (P.U.join T.down T.up))²≤0)
     (eb : b=sz.generator A p u n (sz.piece u n l r)) (ee : e=tz.dual A p u n k (sz.piece u n l r))
     (data : ae.atlas D Y P A T v d p u n q l r F L x b e a) :
     ae.pair D (ad.install D Y P p) A T v d p u n q l r L x b e (sz.test A p u (n+1) a d (sz.mask A p a l r))
@@ -94,7 +94,7 @@ import rh.taylor_projection_diff
 + ae.align (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
     (T : OrbitTriple α) (v : α) (a d : ℝ) (p u n q k : ℕ) (l r : σ)
     (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (x : ℕ → α)
-    (space : tx.space P.U) (dist : yx.distinct T) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (space : tx.space P.U) (dist : yx.distinct T) (opp : (P.U.len (P.U.join T.down T.up))²≤0)
     (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
     (act : tz.action P.U A p (sz.mask A p a l r) F L)
     (strip : tz.strip A p u n a d (sz.mask A p a l r) F (P.U.scale d v))
@@ -141,10 +141,10 @@ import rh.taylor_projection_diff
   rw [eΛ,eb,ee] at eq;exact eq
 
 -> ae.frames (D : ρ → FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (P : UnitPencil α δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
-  nz.initial A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
-  tx.action A.S A.P A.Q (q^2) A.F ∧ 0<A.d ∧
+  nz.initial A.P (q²) ∧ tx.problem A.Q (q²) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q²) A.F ∧ 0<A.d ∧
   (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
-    ∃ T, yx.distinct T ∧ (A.P.U.len (A.P.U.join T.down T.up))^2≤0 ∧
+    ∃ T, yx.distinct T ∧ (A.P.U.len (A.P.U.join T.down T.up))²≤0 ∧
       hn.gradient A.P.B A.P.X (yx.sum A.P T) A.w ∧
       A.P.X.contact T.lo (A.P.U.scale A.P.N (A.P.U.scale a A.v)) A.w≤
         A.P.U.inner (A.P.fibre A.w) (A.P.U.scale A.P.N (A.P.U.scale a A.v)) ∧
@@ -157,7 +157,7 @@ import rh.taylor_projection_diff
 + ae.construct (D : ρ → FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (A : TaylorStage α β γ δ ε)
     (p u j q : ℕ) (a : ℝ) (x : ℕ → α) (hp : 0<p) (pa : 0<a)
     (h : ae.frames D Y A.P (ad.stage D Y A p) p u j q a x)
-    (mass : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j) :
+    (mass : (A.P.U.len A.v)²=wx.mass p u a (j+1)+wx.mass p u a j) :
     wx.orbit (ad.stage D Y A p) p u j q a x
   obtain ⟨init,b,v,k,d,f⟩ := h
   have out : ac.tz_frames (fun M : FlagSite σ τ η δ => M) (ad.stage D Y A p) p u j q a x

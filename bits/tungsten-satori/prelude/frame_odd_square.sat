@@ -3,26 +3,26 @@
 import frame_pairing_rational
 import frame_even_obstruction
 
-+ fsg.cut (m : ℕ) : ∃ j : ℕ, j^2 ≤ m ∧ m < (j+1)^2
++ fsg.cut (m : ℕ) : ∃ j : ℕ, j² ≤ m ∧ m < (j+1)²
   induction m with m ih
   · exact ⟨0,by decide,by decide⟩
   · obtain ⟨j,h,t⟩ := ih
-    by_cases g : m+1 < (j+1)^2
+    by_cases g : m+1 < (j+1)²
     · exact ⟨j,by omega,by omega⟩
-    · have w : (j+1)^2 < (j+1+1)^2 := by linarith
+    · have w : (j+1)² < (j+1+1)² := by linarith
       exact ⟨j+1,by omega,by omega⟩
 
-+ sqf.integer_ratio (k n : ℕ) (a : 3 < k) (y : 2*n = k*(k+1))
++ sqf.integer_ratio (k n : ℕ) (a : 3 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (d e : ℝ) (l : 0 < d) (g : 0 < e)
-    (p : sqf.frame k n A B d e) : ∃ j : ℕ, k+2 = j^2
+    (p : sqf.frame k n A B d e) : ∃ j : ℕ, k+2 = j²
   obtain ⟨j,b,h⟩ := fsg.cut (k+2)
   have t := sqf.regularize k n a y A B d e l g p
   refine ⟨j,?_⟩; by_contra bad
   exact sqf.obstruction k n (by omega) _ _ _ _ _ t j (by omega) h
 
-+ sqf.odd_square (k n : ℕ) (a : 3 < k) (y : 2*n = k*(k+1))
++ sqf.odd_square (k n : ℕ) (a : 3 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (d e : ℝ) (l : 0 < d) (g : 0 < e)
-    (p : sqf.frame k n A B d e) : ∃ u : ℕ, k+2 = (2*u+1)^2
+    (p : sqf.frame k n A B d e) : ∃ u : ℕ, k+2 = (2u+1)²
   obtain ⟨j,q⟩ := sqf.integer_ratio k n a y A B d e l g p
   have z := sqf.any_ratio k n (by omega) y A B d e l g p
   by_cases r : j = 2*(j/2)
@@ -30,20 +30,20 @@ import frame_even_obstruction
     have h := congrArg (fun i : ℕ => (i:ℝ)) q
     have w : ((2:ℕ):ℝ) = 2 := by decide
     rw [cast_add.real,cast_pow.real,cast_mul.real,w] at h
-    have m : d+e = (2*((j/2:ℕ):ℝ))^2*e := by rw [←h]; linarith
+    have m : d+e = (2*((j/2:ℕ):ℝ))²e := by rw [←h]; linarith
     have b := sqf.even_rank k n (fsg.large k n (by omega) y) A B d e p g (j/2) m
     have f := mul_le_mul_left.nat (k+1) 4 k (by omega)
     exfalso; linarith
   · have m : j = 2*(j/2)+1 := by omega
     exact ⟨j/2,by rw [←m,q]⟩
 
-+ sqf.sizes (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1))
++ sqf.sizes (k n : ℕ) (a : 1 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (d e : ℝ) (l : 0 < d) (g : 0 < e)
     (p : sqf.frame k n A B d e) : k = 2 ∨ k = 3 ∨ k = 7 ∨ k = 23 ∨ 47 ≤ k
   by_cases t : 3 < k
   · obtain ⟨u,h⟩ := sqf.odd_square k n t y A B d e l g p
     by_cases b : 3 ≤ u
-    · have v : 49 ≤ (2*u+1)^2 := by nlinarith
+    · have v : 49 ≤ (2u+1)² := by nlinarith
       right; right; right; right; omega
     · by_cases r : u = 0
       · rw [r] at h; exfalso; linarith

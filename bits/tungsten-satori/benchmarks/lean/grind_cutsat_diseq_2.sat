@@ -1,13 +1,13 @@
 -- Port of Lean v4.34.1 tests/elab/grind_cutsat_diseq_2.lean (Apache-2.0). Suffixes are source lines.
 
 -- ex₁
-+ grind_cutsat_diseq_2_5 (a b c : ℤ) : a + 2*b = 0 → c + b = -b → a = c := by intros; omega
++ grind_cutsat_diseq_2_5 (a b c : ℤ) : a + 2b = 0 → c + b = -b → a = c := by intros; omega
 -- ex₂
-+ grind_cutsat_diseq_2_8 (a b c : ℤ) : a + 2*b = 0 → a = c → c + b = -b := by intros; omega
++ grind_cutsat_diseq_2_8 (a b c : ℤ) : a + 2b = 0 → a = c → c + b = -b := by intros; omega
 -- ex₃
 + grind_cutsat_diseq_2_11 (a b c : ℤ) : a + b + c = 0 → a = c → b = 4 → c = -2 := by intros; omega
 -- ex₄
-+ grind_cutsat_diseq_2_25 (a b c d : ℤ) : a = 2*b + 2*c → a - 2*b - 2*d ≠ 0 → c ≠ d := by intros; omega
++ grind_cutsat_diseq_2_25 (a b c d : ℤ) : a = 2b + 2c → a - 2b - 2d ≠ 0 → c ≠ d := by intros; omega
 -- ex₅
 + grind_cutsat_diseq_2_28 (a b c : ℤ) : c = a → a + b ≤ 3 → 2 < b + c → a + b = 3 := by intros; omega
 -- ex₆

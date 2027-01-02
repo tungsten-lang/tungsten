@@ -32,7 +32,7 @@ import cm.bessel_kernel_decay
 + bframe.ambient.haar_l1 (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : Mat n n → ℂ) (Q : LaplacePair (Mat n n)) (h : bframe.model n d k a N p l K Q)
     (W : Mat n n) (g : bframe.ambient n d k N W K Q)
-    (size : n=d+(2*k+2)) (nz : complex.of_real N≠complex.zero) (ρ : ℝ) (pr : 0<ρ) :
+    (size : n=d+(2k+2)) (nz : complex.of_real N≠complex.zero) (ρ : ℝ) (pr : 0<ρ) :
     ∃ B : ℝ, 0<B ∧ uhaar.l1 n (bframe.metric d k N) ρ K B
   obtain ⟨pos,b,f,geom⟩ := bframe.model.geometry n d k a N p l K Q h
   have signs := (LaplacePair.factors.bounds Q l (dsnear.axis.test Q.m d a) f).hs

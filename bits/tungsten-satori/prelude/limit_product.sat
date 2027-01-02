@@ -72,7 +72,7 @@ import limit_order
 + tends_to.pow (a : ℕ → ℝ) (A : ℝ) (k : ℕ) (ha : tends_to a A) :
     tends_to (fun n => (a n) ^ k) (A ^ k)
   induction k with j ih
-  · have hf : (fun n => (a n) ^ 0) = (fun _ => (1 : ℝ)) := by funext n; rw [pow_zero.real]
+  · have hf : (fun n => (a n)⁰) = (fun _ => (1 : ℝ)) := by funext n; rw [pow_zero.real]
     rw [hf, pow_zero.real]
     exact tends_to.const 1
   · rw [succ_eq_add_one.nat, pow_succ.real]

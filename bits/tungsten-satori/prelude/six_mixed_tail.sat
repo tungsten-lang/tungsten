@@ -29,7 +29,7 @@ import six_integer_prices
 
 + mx.tail (h p r x y i j u v e f : ℕ)
     (a : 0 < x) (b : 0 < y) (c : 0 < i) (d : 0 < j)
-    (m : x+y ≤ x*h) (n : i+j ≤ i*h)
+    (m : x+y ≤ xh) (n : i+j ≤ ih)
     (s : v+e = p+r+r) (t : u+f = p+r+r)
     (g : (x+y)^p*(i+j)^r*(i+j)^r ≤ h^e*(x^p*j^r*j^r))
     (w : (x+y)^p*(i+j)^r*(i+j)^r ≤ h^f*(y^p*i^r*j^r))

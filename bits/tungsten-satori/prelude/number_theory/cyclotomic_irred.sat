@@ -1592,28 +1592,28 @@ private + zsum_swap (m n : ℕ) (F : ℕ → ℕ → ℤ) :
     have hc : c = -((n : ℤ)) := by omega
     rw [hc]
     by_cases hp2 : p = 2
-    · have hn2 : int_dvd 2 ((n : ℤ) ^ 2 - (n : ℤ)) := by rw [← hp2]; exact hnat n
+    · have hn2 : int_dvd 2 ((n : ℤ)² - (n : ℤ)) := by rw [← hp2]; exact hnat n
       have h2n : int_dvd 2 ((2 : ℤ) * (n : ℤ)) := ⟨(n : ℤ), by ring⟩
       rw [hp2]
-      have h2 : (-((n : ℤ))) ^ 2 - (-((n : ℤ))) = ((n : ℤ) ^ 2 - (n : ℤ)) + (2 : ℤ) * (n : ℤ) := by ring
+      have h2 : (-((n : ℤ)))² - (-((n : ℤ))) = ((n : ℤ)² - (n : ℤ)) + (2 : ℤ) * (n : ℤ) := by ring
       rw [h2]; exact int_dvd.add 2 _ _ hn2 h2n
     · have hodd : p % 2 = 1
         by_contra hev
         have h2p : 2 ∣ p := by unfold dvd; omega
         obtain ⟨k, hk⟩ := (dvd.iff_exists 2 p (by decide)).mp h2p
-        have hd : p ∣ (2 * k) := (dvd.iff_exists p (2 * k) (by omega)).mpr ⟨1, by omega⟩
+        have hd : p ∣ (2k) := (dvd.iff_exists p (2k) (by omega)).mpr ⟨1, by omega⟩
         obtain h1 | h2 := hprime.2 2 k hd
         · have hle := le_of_dvd.nat 2 p (by decide) h1; omega
         · have hkpos : 0 < k := by by_contra h0; have hz : k = 0 := by omega; rw [hz] at hk; omega
           have hle := le_of_dvd.nat k p hkpos h2; omega
-      have hneg_pow : ∀ t : ℕ, (-((n : ℤ))) ^ (2 * t + 1) = -((n : ℤ) ^ (2 * t + 1))
+      have hneg_pow : ∀ t : ℕ, (-((n : ℤ))) ^ (2t + 1) = -((n : ℤ) ^ (2t + 1))
         intro t; induction t with s ihs
         · have h1 : 2 * 0 + 1 = 1 := by omega
           rw [h1, pow_one.int, pow_one.int]
         · rw [succ_eq_add_one.nat]
-          have h2 : 2 * (s + 1) + 1 = ((2 * s + 1) + 1) + 1 := by omega
-          rw [h2, pow_succ.int (-((n : ℤ))) ((2 * s + 1) + 1), pow_succ.int (-((n : ℤ))) (2 * s + 1), ihs,
-              pow_succ.int (n : ℤ) ((2 * s + 1) + 1), pow_succ.int (n : ℤ) (2 * s + 1)]; ring
+          have h2 : 2 * (s + 1) + 1 = ((2s + 1) + 1) + 1 := by omega
+          rw [h2, pow_succ.int (-((n : ℤ))) ((2s + 1) + 1), pow_succ.int (-((n : ℤ))) (2s + 1), ihs,
+              pow_succ.int (n : ℤ) ((2s + 1) + 1), pow_succ.int (n : ℤ) (2s + 1)]; ring
       have hp_odd : p = 2 * (p / 2) + 1 := by omega
       rw [hp_odd, hneg_pow (p / 2), ← hp_odd]
       have h3 : -((n : ℤ) ^ p) - (-((n : ℤ))) = -((n : ℤ) ^ p - (n : ℤ)) := by ring
@@ -2168,7 +2168,7 @@ private + zsum_swap (m n : ℕ) (F : ℕ → ℕ → ℤ) :
   · exact hcase a b hab hb heq
   · exact hcase b a (by omega) ha heq.symm
 
-+ zeta_q.pow_divisor (n m d : ℕ) (hm : 1 ≤ m) (hd : 1 ≤ d) (hnd : n = m * d) :
++ zeta_q.pow_divisor (n m d : ℕ) (hm : 1 ≤ m) (hd : 1 ≤ d) (hnd : n = md) :
     cpow_nat (zeta_q n) d = zeta_q m
   unfold zeta_q
   rw [cexp_imag.cpow_nat]
@@ -3864,7 +3864,7 @@ private + ci.sqrt_mul_self (x : ℝ) (hx : 0 ≤ x) : sqrt x * sqrt x = x
     rw [hPb_def] at hPbq
     obtain ⟨hq1, pb, hpb⟩ := hPbq
     -- Integer relation `q² * (4 N - T²) = d * pb²`!
-    have hrel : ((q : ℤ) * (q : ℤ)) * (4 * N - T * T) = (d : ℤ) * (pb * pb)
+    have hrel : ((q : ℤ) * (q : ℤ)) * (4N - T * T) = (d : ℤ) * (pb * pb)
       apply c_of_int.inj
       rw [c_of_int.mul, c_of_int.mul, czint.c_of_int_sub, c_of_int.mul, c_of_int.mul, c_of_int.mul, c_of_int.mul,
           c_of_int.of_nat, c_of_int.of_nat, ← hN, ← hT, ← hpb, hc0_def]
@@ -3884,13 +3884,13 @@ private + ci.sqrt_mul_self (x : ℝ) (hx : 0 ≤ x) : sqrt x * sqrt x = x
         have hlq : int_dvd l (q : ℤ) := int_dvd.of_nat_dvd l q (by omega) hl_dvd_q
         obtain ⟨ql, hql⟩ := hlq
         have hdpb2 : int_dvd l ((d : ℤ) * (pb * pb))
-          refine ⟨(l : ℤ) * (ql * ql) * (4 * N - T * T), ?_⟩
+          refine ⟨(l : ℤ) * (ql * ql) * (4N - T * T), ?_⟩
           rw [← hrel, hql]; ring
         by_cases hld : l = d
         · -- `d² ∣ d * pb² ⇒ d ∣ pb² ⇒ d ∣ pb`!
           have hd_dvd_pb2 : int_dvd d (pb * pb)
-            refine ⟨(ql * ql) * (4 * N - T * T), ?_⟩
-            have hmul : (d : ℤ) * (pb * pb) = (d : ℤ) * ((d : ℤ) * (ql * ql) * (4 * N - T * T))
+            refine ⟨(ql * ql) * (4N - T * T), ?_⟩
+            have hmul : (d : ℤ) * (pb * pb) = (d : ℤ) * ((d : ℤ) * (ql * ql) * (4N - T * T))
               rw [← hrel, hql, hld]; ring
             have hdp : (0 : ℤ) < (d : ℤ) := (cast_pos.int d).mpr (by omega)
             nlinarith
@@ -3927,9 +3927,9 @@ private + ci.sqrt_mul_self (x : ℝ) (hx : 0 ≤ x) : sqrt x * sqrt x = x
     -- Now `q = 1`, so `2 b = pb ∈ ℤ` and `T² + d * pb² = 4 * N` with `d % 4 = 3` ⇒ `2 ∣ (T - pb)`!
     rw [hq_eq1, cast_one.real, complex.of_real_one, complex.one_mul] at hpb
     rw [hq_eq1, cast_one.int] at hrel
-    have h4N : T * T + (d : ℤ) * (pb * pb) = 4 * N := by linarith
-    have heven : ∃ k : ℤ, T - pb = 2 * k
-      have hd_mod : ∃ r : ℤ, (d : ℤ) = 4 * r + 3
+    have h4N : T * T + (d : ℤ) * (pb * pb) = 4N := by linarith
+    have heven : ∃ k : ℤ, T - pb = 2k
+      have hd_mod : ∃ r : ℤ, (d : ℤ) = 4r + 3
         use ((d / 4 : ℕ) : ℤ)
         have hdm := div_add_mod.nat d 4; rw [hd4] at hdm
         have hc : ((4 * (d / 4) + 3 : ℕ) : ℤ) = (d : ℤ) := by rw [hdm]
@@ -3951,7 +3951,7 @@ private + ci.sqrt_mul_self (x : ℝ) (hx : 0 ≤ x) : sqrt x * sqrt x = x
     have h2eq : complex.mul (c_of_int 2) z = complex.mul (c_of_int 2) (complex.add (c_of_int k) (complex.mul (c_of_int pb) (quad_c0 d)))
       have hL : complex.mul (c_of_int 2) z = complex.add (c_of_int T) (complex.mul (c_of_int pb) (quad_sqrt_neg d))
         rw [ez, ← hT, ← hpb]; ring
-      have hT_eq : T = 2 * k + pb := by linarith
+      have hT_eq : T = 2k + pb := by linarith
       have hc0_2 : complex.mul (c_of_int 2) (quad_c0 d) = complex.add complex.one (quad_sqrt_neg d)
         have h := quad_c0.two_mul_sub_one d; rw [← h]; ring
       rw [hL, hT_eq, c_of_int.add, c_of_int.mul]
@@ -4558,7 +4558,7 @@ private + ci.sqrt_mul_self (x : ℝ) (hx : 0 ≤ x) : sqrt x * sqrt x = x
       rw [cast_mul.int, cast_add.int, cast_mul.int, hg1, cast_one.int] at hc; linarith
   -- Build the composite subring `M := cspan L m (pow ζ_d)` where `L := cspan K k (pow ζ_{N1})` and `m = (d - 1) / 2`!
   set m : ℕ := (d - 1) / 2 with hm_def
-  have h2m : 2 * m = d - 1 := by omega
+  have h2m : 2m = d - 1 := by omega
   have hm_pos : 1 ≤ m := by omega
   set L : ℂ → Prop := cspan (quad_field d) k (fun i => cpow_nat (zeta_q N1) i) with hL_def
   obtain ⟨hL_sub, hKL, hzN_L, _⟩ :=
@@ -4698,7 +4698,7 @@ private + ci.sqrt_mul_self (x : ℝ) (hx : 0 ≤ x) : sqrt x * sqrt x = x
     by_contra hlt
     have hD_lt : D < euler_totient (N1 * d)
       rw [euler_totient.mul_coprime N1 d (by omega) (by omega) hcop, euler_totient.prime d hprime, hD_def]
-      have he1 : m * (k * 2) = k * (2 * m) := by ring
+      have he1 : m * (k * 2) = k * (2m) := by ring
       rw [he1, h2m]
       have h1 := mul_le_mul_of_nonneg_right.nat (k + 1) (euler_totient N1) (d - 1) (by omega) (by omega)
       have hexp : (k + 1) * (d - 1) = k * (d - 1) + (d - 1) := by ring

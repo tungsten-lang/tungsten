@@ -7,7 +7,7 @@ import finite.off_diagonal_sign
 
 + spn.pair (k : ℕ) (A C : ℕ → ℕ → ℝ) (a b : ℕ → ℝ) (i j : ℕ) :
     (finite_l2.dot k (spn.scale A a i) (spn.scale C b j))^2 =
-      |a i|*|b j|*(finite_l2.dot k (A i) (C j))^2
+      |a i|*|b j|*(finite_l2.dot k (A i) (C j))²
   have e : finite_l2.dot k (spn.scale A a i) (spn.scale C b j) =
       sqrt (|a i|)*sqrt (|b j|)*finite_l2.dot k (A i) (C j)
     unfold finite_l2.dot; rw [←sum_const_mul.real]
@@ -19,16 +19,16 @@ import finite.off_diagonal_sign
     (p : sdl.product k r x A B C D u v) (g : ∀ i < r, sfm.twin k (A i) (B i))
     (h : ∀ i < r, sfm.twin k (C i) (D i)) :
     ∃ a b : ℕ → ℝ, ∀ i < r, ∀ j < r,
-      u i*v j*((finite_l2.dot k (spn.scale A a i) (spn.scale C b j))^2-1) = 2*x*fp.unit j i
+      u i*v j*((finite_l2.dot k (spn.scale A a i) (spn.scale C b j))^2-1) = 2x*fp.unit j i
   let a := fun i => sdl.ratio k A B C i/u i
   let b := fun j => sdl.ratio k C D A j/v j
   have m : ∀ i < r, ∀ j < r,
-      u i*v j*(a i*b j*(finite_l2.dot k (A i) (C j))^2-1) = 2*x*fp.unit j i
+      u i*v j*(a i*b j*(finite_l2.dot k (A i) (C j))^2-1) = 2x*fp.unit j i
     intro i hi j hj
     have z : u i*v j*(a i*b j) = sdl.ratio k A B C i*sdl.ratio k C D A j
       have e : u i*v j*(a i*b j) = (a i*u i)*(b j*v j) := by ring
       rw [e,a_def,b_def,mul_div_cancel.real _ _ (p.1 i hi).1,mul_div_cancel.real _ _ (p.1 j hj).2]
-    linear_combination ((finite_l2.dot k (A i) (C j))^2)*z+(sdl.scalars k r (by omega) x A B C D u v p g h i j hi hj)
+    linear_combination ((finite_l2.dot k (A i) (C j))²)*z+(sdl.scalars k r (by omega) x A B C D u v p g h i j hi hj)
   have q : ∀ i < r, ∀ j < r, i ≠ j → 0 < a i*b j
     intro i hi j hj t
     have w := m i hi j hj; unfold fp.unit at w; rw [if_neg t] at w

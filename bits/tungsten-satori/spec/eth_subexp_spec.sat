@@ -40,11 +40,11 @@ import eth_subexp
 + spec_connected_pieces_and_discrepancy (B Mext n M_cut M_mono M2 k : ℕ) (BZ : ℤ) (v : ℕ → ℤ)
     (hB : 391 ≤ B) (hn : 1 ≤ n) (hbound : B * Mext ≤ (B + 2) * n)
     (hsum : Mext = M_cut + M_mono) (hcut : M_mono ≤ M_cut) (hM2 : M2 = M_cut + 2 * M_mono) :
-    Mext < 3 * n ∧
+    Mext < 3n ∧
     2 * (3 * BZ + 1) * (6 * BZ - 2) + 4 = 36 * BZ * BZ ∧
     3 * (10 * BZ - 2) + (2 * BZ + 2) * (20 * BZ + 4) = 40 * BZ * BZ + 78 * BZ + 2 ∧
-    5 * (40 * B * B + 78 * B + 2) < 201 * B * B ∧
-    2 * M2 ≤ 3 * Mext ∧
+    5 * (40B * B + 78B + 2) < 201B * B ∧
+    2M2 ≤ 3 * Mext ∧
     (∏ i < k, (1 - (1 - 2 * v i))) = (2 : ℤ) ^ k * (∏ i < k, v i) :=
   ⟨eth_connected_piece_merged_beats_3n B Mext n (by omega) hn hbound,
    eth_fable_discrepancy_id BZ,
@@ -56,7 +56,7 @@ import eth_subexp
 -- 4. Appendix D series, taper multiplicity, Newton cleared identity, popcount b>=32 & mode divisibility
 + spec_appendix_d_series (m k : ℕ) :
     eth_A m + (m + 2) = 2 * 2 ^ m ∧
-    eth_B m + (m * m + 4 * m + 6) = 6 * 2 ^ m ∧
+    eth_B m + (m * m + 4m + 6) = 6 * 2 ^ m ∧
     eth_B m < 6 * 2 ^ m ∧
     eth_taper_sum (k + 1) = k * 2 ^ (k + 1) + 1 :=
   ⟨eth_weighted_one_exact m,
@@ -79,9 +79,9 @@ import eth_subexp
     (eth_W0 0 = 1 ∧ eth_W1 0 = 0 ∧ eth_Wneg1 0 = 0) ∧
     (eth_W0 1 = 0 ∧ eth_Wneg1 1 = 0 ∧ eth_W1 1 = -3 ∧
      eth_W0 (-1) = 0 ∧ eth_W1 (-1) = 0 ∧ eth_Wneg1 (-1) = -1) ∧
-    (eth_W0 (1 + 4 * z) = 4 * (-3 * z - 10 * z * z - 8 * z * z * z) ∧
-     eth_Wneg1 (1 + 4 * z) = 2 * (-3 * z - 16 * z * z - 16 * z * z * z)) ∧
-    128 * a = eth_hermite_term_L2_deg5 1 a b c d e f + eth_hermite_term_L2_deg5 (-1) a b c d e f :=
+    (eth_W0 (1 + 4z) = 4 * (-3z - 10z * z - 8z * z * z) ∧
+     eth_Wneg1 (1 + 4z) = 2 * (-3z - 16z * z - 16z * z * z)) ∧
+    128a = eth_hermite_term_L2_deg5 1 a b c d e f + eth_hermite_term_L2_deg5 (-1) a b c d e f :=
   ⟨eth_W_restore_L2, eth_W_local_L2, eth_W_integral_scaled_L2 z, eth_hermite_L2_M1_deg5 a b c d e f⟩
 
 -- 6. Repaired baseline concrete certificates (without `digits`)
@@ -97,7 +97,7 @@ import eth_subexp
       (∀ k, 2 ≤ k → (∀ a b, 0 < a → 0 < b → bocc a b) → ∀ a b, 0 < a → 0 < b → ksat k a b) ∧
       (∀ a b, 0 < a → 0 < b → ksat 3 a b → dec a b) ∧
       ¬ eth_ETH_rel dec) ∧
-    eth_ETH_rel (fun a b => b ≤ 2 * a) ∧
+    eth_ETH_rel (fun a b => b ≤ 2a) ∧
     eth_poly_exp_bound 1 0 a b n m 1 ∧
     ¬ eth_poly_exp_bound 1 0 1 2 1 0 2 :=
   ⟨eth_transfer_nonvacuous,
@@ -109,12 +109,12 @@ import eth_subexp
 + spec_sharp_negative_controls :
     (eth_lhsq = 1 ∧ eth_rhsq = 0 ∧ eth_lhsq ≠ eth_rhsq) ∧
     ((∑ j < 2, (-2 : ℤ) ^ j * (choose 2 j : ℤ)) = -3 ∧
-     (∑ j < 2, (-2 : ℤ) ^ j * (choose 2 j : ℤ)) ≠ (-1 : ℤ) ^ 2) ∧
+     (∑ j < 2, (-2 : ℤ) ^ j * (choose 2 j : ℤ)) ≠ (-1 : ℤ)²) ∧
     (eth_hermite_eval_L2 1 1 24 240 + eth_hermite_eval_L2 (-1) 1 (-24) 240 = 128 ∧ (128 : ℤ) ≠ 0) ∧
     (eth_popcount 31 = 5 ∧ 8 * eth_popcount 31 + 7 = 47 ∧ ¬ (8 * eth_popcount 31 + 7 ≤ 31) ∧
      8 * eth_popcount 39 + 7 = 39 ∧ 8 * eth_popcount 47 + 7 = 47) ∧
     (eth_support_size [0, 0, 0] = 1 ∧ eth_off_count [0, 0, 0] = 0) ∧
-    (eth_B 5 = 141 ∧ eth_B 5 + 51 = 6 * 2 ^ 5) :=
+    (eth_B 5 = 141 ∧ eth_B 5 + 51 = 6 * 2⁵) :=
   ⟨eth_nc_truncation_needs_degree,
    eth_nc_interpolant_past_R,
    eth_nc_hermite_L2_deg6_fails,
@@ -130,13 +130,13 @@ import eth_subexp
 --    Universal Floor-Sawtooth, Cauchy Elimination Core, & Weighted BF (28)
 + spec_r2_popcount_and_cauchy_slopes (b_hi b m : ℕ) (hb : 16384 ≤ b_hi) :
     1024 * (eth_popcount b_hi + 1) + 5120 ≤ b_hi + 1 ∧
-    5 * (b + 1) + 4 * eth_popcount b ≤ 2 * (3 + 4 * b) ∧
-    (4 * 2 ^ m - 1) * (b + 1) + 2 ^ (m + 1) * eth_popcount b ≤ 2 ^ m * (2 * m + 4 + 4 * b) ∧
-    (4 * 2 ^ (m + 2) - 3) * (b + 1) + 2 ^ (m + 3) * eth_popcount b ≤ 2 ^ (m + 2) * (2 * m + 5 + 4 * b) ∧
+    5 * (b + 1) + 4 * eth_popcount b ≤ 2 * (3 + 4b) ∧
+    (4 * 2 ^ m - 1) * (b + 1) + 2 ^ (m + 1) * eth_popcount b ≤ 2 ^ m * (2m + 4 + 4b) ∧
+    (4 * 2 ^ (m + 2) - 3) * (b + 1) + 2 ^ (m + 3) * eth_popcount b ≤ 2 ^ (m + 2) * (2m + 5 + 4b) ∧
     (4 * 2 ^ m - 1) * ((2 ^ (m + 1) - 1) + 1) + 2 ^ (m + 1) * eth_popcount (2 ^ (m + 1) - 1) =
-      2 ^ m * (2 * m + 4 + 4 * (2 ^ (m + 1) - 1)) ∧
+      2 ^ m * (2m + 4 + 4 * (2 ^ (m + 1) - 1)) ∧
     (4 * 2 ^ (m + 2) - 3) * ((2 ^ (m + 2) - 1) + 1) + 2 ^ (m + 3) * eth_popcount (2 ^ (m + 2) - 1) =
-      2 ^ (m + 2) * (2 * m + 5 + 4 * (2 ^ (m + 2) - 1)) :=
+      2 ^ (m + 2) * (2m + 5 + 4 * (2 ^ (m + 2) - 1)) :=
   ⟨eth_newton_popcount_high b_hi hb,
    eth_r2_cauchy_slope_m2 b,
    eth_r2_cauchy_slope_odd m b,
@@ -147,13 +147,13 @@ import eth_subexp
 + spec_r2_owmp_and_oriented_wires (r a M e side K cap R : ℕ) (s src dst lab packet : ℕ → ℕ)
     (hcap : 1 ≤ cap)
     (hs : ∀ i < M, lab (src i) < r) (hd : ∀ i < M, lab (dst i) < r) :
-    eth_owmp_slots r a = r ^ (2 * a) ∧
+    eth_owmp_slots r a = r ^ (2a) ∧
     eth_owmp_orbits r a = eth_n_plus r ^ a ∧
     2 ^ a * eth_owmp_orbits r a = (r * (r + 1)) ^ a ∧
     ((∑ i < K, s i) ≤ cap * (∑ i < K, (s i + cap - 1) / cap) ∧
      cap * (∑ i < K, (s i + cap - 1) / cap) ≤ (∑ i < K, s i) + K * (cap - 1)) ∧
     R * (r * r) ≤ R * (r * (r + 1)) ∧
-    (∑ g < r, eth_r2_child_M src dst lab M g) = 2 * M ∧
+    (∑ g < r, eth_r2_child_M src dst lab M g) = 2M ∧
     (eth_r2_side (eth_r2_wire_left src dst e side) = 0 ∧
      eth_r2_side (eth_r2_wire_right packet e) = 1) ∧
     eth_r2_wire_left src dst e side ≠ eth_r2_wire_right packet e :=
@@ -167,15 +167,15 @@ import eth_subexp
    eth_r2_wire_bipartite src dst packet e side⟩
 
 + spec_r2_breakthrough_d_H (k r q M1 M2 : ℕ)
-    (hr : 2 ≤ r) (hq : 1 ≤ q) (h1a : M1 ≤ r) (h1b : r ≤ 2 * M1) (h2 : 2 * M2 < r) :
+    (hr : 2 ≤ r) (hq : 1 ≤ q) (h1a : M1 ≤ r) (h1b : r ≤ 2M1) (h2 : 2M2 < r) :
     3 * eth_r2_H (2 ^ k) + 2 = 2 * 4 ^ k ∧
     3 * eth_r2_H (3 * 2 ^ k) = 2 * (3 * 2 ^ k) * (3 * 2 ^ k) ∧
     3 * eth_r2_H (2 ^ k + 1) + 6 = 2 * (2 ^ k + 1) * (2 ^ k + 2) ∧
-    3 * eth_r2_H (2 * q) + 2 * q * q = 3 * eth_r2_H q + 2 * (2 * q) * (2 * q) ∧
-    2 * r * r ≤ 3 * eth_r2_H r + 2 ∧
-    3 * eth_r2_H r + 6 ≤ 2 * r * (r + 1) ∧
-    2 * r * r ≤ 6 * M1 * (r - M1) + 2 * M1 * M1 ∧
-    2 * r * r < 3 * (r * r - M2 * r) + 2 * M2 * M2 :=
+    3 * eth_r2_H (2q) + 2q * q = 3 * eth_r2_H q + 2 * (2q) * (2q) ∧
+    2r * r ≤ 3 * eth_r2_H r + 2 ∧
+    3 * eth_r2_H r + 6 ≤ 2r * (r + 1) ∧
+    2r * r ≤ 6M1 * (r - M1) + 2M1 * M1 ∧
+    2r * r < 3 * (r * r - M2 * r) + 2M2 * M2 :=
   ⟨eth_r2_H_pow2 k,
    eth_r2_H_3pow2 k,
    eth_r2_H_pow2_plus1_exact k,
@@ -196,14 +196,14 @@ import eth_subexp
     a * lam * umin ≤ (b * umin + (b - 1)) * ((a * lam) / b) ∧
     eth_div_pow2_int pt (∏ j < n, (av j) ^ (bv j)) ∧
     (T + x - z) * (T + z - y) - T * (T + x - y) = (x - z) * (z - y) ∧
-    h * (6 * D - (2 * k + 6) * R - k * (m + 2)) + (h * k - 1) * (m + 1) =
-      6 * h * D - h * (2 * k + 6) * R - h * k - (m + 1) ∧
+    h * (6D - (2k + 6) * R - k * (m + 2)) + (h * k - 1) * (m + 1) =
+      6h * D - h * (2k + 6) * R - h * k - (m + 1) ∧
     eth_r2_hermite_eq4_sum hk hR + (2 * hk + 6) * 2 ^ hR + hk * (hk + hR + 2) = 6 * 2 ^ (hk + hR) ∧
     1 + hh * (2 * hk + 6) * 2 ^ hR + hh * hk + (hk + hR + 1) ≤ 6 * hh * 2 ^ (hk + hR) ∧
     pu * pu + pu * pv + pv * pv - (pa + pb + pc) * (pu + pv) + (pa * pb + pb * pc + pc * pa) ≠ 0 ∧
-    (6 * B + (2 * B + 2) * (4 * B + 2) = 8 * B ^ 2 + 18 * B + 4 ∧
-     6 * (2 * B - 1) + (2 * B + 2) * (8 * B - 2) = 16 * B ^ 2 + 24 * B - 10 ∧
-     3 * (8 * B ^ 2 + 18 * B + 4) + (16 * B ^ 2 + 24 * B - 10) = 40 * B ^ 2 + 78 * B + 2) :=
+    (6B + (2B + 2) * (4B + 2) = 8B² + 18B + 4 ∧
+     6 * (2B - 1) + (2B + 2) * (8B - 2) = 16B² + 24B - 10 ∧
+     3 * (8B² + 18B + 4) + (16B² + 24B - 10) = 40B² + 78B + 2) :=
   ⟨eth_r2_floor_sawtooth a b lam umin hb hq,
    eth_r2_item10_mod_vanish n pt w bv av hdiv hpt,
    eth_r2_cauchy_elimination_core T x y z,

@@ -48,7 +48,7 @@ import cm.named_mode_factors
 + SplitPrincipalPlaces.square_point_entry (V : SplitPrincipalPlaces) (n r : ℕ) (X : ℕ → Mat n r) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k))
     (k i j a : ℕ) (kk : k<V.count) (ii : i<n) (jj : j<r) :
     let t := V.matrix_code n r X in let p := V.prime k in let w := V.place k in
-    t<V.matrix_count n r → V.represents n r X t → a<p*p → w (complex.sub (cmat.nat_entry a) (X k i j))≤(1/(p : ℝ))^2 → a=V.square_digit n r (V.square_point n r X) k i j
+    t<V.matrix_count n r → V.represents n r X t → a<p*p → w (complex.sub (cmat.nat_entry a) (X k i j))≤(1/(p : ℝ))² → a=V.square_digit n r (V.square_point n r X) k i j
   intro bound rep aa near; set p := V.prime k with hp; set w := V.place k with hw; set t := V.matrix_code n r X with ht; set b := V.square_point n r X with hb
   set v := V.square_digit n r b k i j with hv; set x := X k i j with hx
   have pos : ∀ l<V.count, 0<V.prime l := by intro l ll; have g := (valid l ll).1.1; omega

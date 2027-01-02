@@ -1487,7 +1487,7 @@ private + cg_flatten_3 (n m : ℕ) (F : ℕ → ℕ → ℕ → β) :
     · intro t iht; have hc : ((t + 1 : ℕ) : ℝ) = ((t : ℕ) : ℝ) + 1 := by simp; rw [hc]; linarith
   have hN_nn : 0 ≤ N := by rw [hN_def]; exact hnat_nn n
   have hK_nn : 0 ≤ K := by rw [hK_def]; exact hnat_nn (L + s)
-  have hpoly : (N * N) * (2 * N * K * (K + N) + (N * N * N) / 4) ≤
+  have hpoly : (N * N) * (2N * K * (K + N) + (N * N * N) / 4) ≤
       (((N + 1) * (N + 1)) * ((N + 1) * (N + 1)) * (K + 1)) *
       (((N + 1) * (N + 1)) * ((N + 1) * (N + 1)) * (K + 1))
     have hN2 : 0 ≤ N * N := cg_mul_nn _ _ hN_nn hN_nn
@@ -1501,32 +1501,32 @@ private + cg_flatten_3 (n m : ℕ) (F : ℕ → ℕ → ℕ → β) :
     -- Factor out `(N + 1)^8 * (K + 1)^2 - (2 N^3 K^2 + 2 N^4 K + N^5 / 4)` using exact binomial expansion:
     have hid : (((N + 1) * (N + 1)) * ((N + 1) * (N + 1)) * (K + 1)) *
                (((N + 1) * (N + 1)) * ((N + 1) * (N + 1)) * (K + 1)) -
-               (N * N) * (2 * N * K * (K + N) + (N * N * N) / 4) =
+               (N * N) * (2N * K * (K + N) + (N * N * N) / 4) =
         ((N * N * N * N * N * N * N * N) + 8 * (N * N * N * N * N * N * N) +
          28 * (N * N * N * N * N * N) + 56 * (N * N * N * N * N) + 70 * (N * N * N * N) +
-         56 * (N * N * N) + 28 * (N * N) + 8 * N + 1) * (K * K + 2 * K + 1) -
+         56 * (N * N * N) + 28 * (N * N) + 8N + 1) * (K * K + 2K + 1) -
         (2 * (N * N * N) * (K * K) + 2 * (N * N * N * N) * K + (N * N * N * N * N) / 4) := by ring
     have hA : 56 * (N * N * N) * (K * K) ≤
         ((N * N * N * N * N * N * N * N) + 8 * (N * N * N * N * N * N * N) +
          28 * (N * N * N * N * N * N) + 56 * (N * N * N * N * N) + 70 * (N * N * N * N) +
-         56 * (N * N * N) + 28 * (N * N) + 8 * N + 1) * (K * K)
+         56 * (N * N * N) + 28 * (N * N) + 8N + 1) * (K * K)
       have hrest : 0 ≤ (N * N * N * N * N * N * N * N) + 8 * (N * N * N * N * N * N * N) +
           28 * (N * N * N * N * N * N) + 56 * (N * N * N * N * N) + 70 * (N * N * N * N) +
-          28 * (N * N) + 8 * N + 1 := by linarith
+          28 * (N * N) + 8N + 1 := by linarith
       have hm := cg_mul_nn _ _ hrest hK2; linarith
     have hB_t : 140 * (N * N * N * N) * K ≤
         ((N * N * N * N * N * N * N * N) + 8 * (N * N * N * N * N * N * N) +
          28 * (N * N * N * N * N * N) + 56 * (N * N * N * N * N) + 70 * (N * N * N * N) +
-         56 * (N * N * N) + 28 * (N * N) + 8 * N + 1) * (2 * K)
+         56 * (N * N * N) + 28 * (N * N) + 8N + 1) * (2K)
       have hrest : 0 ≤ (N * N * N * N * N * N * N * N) + 8 * (N * N * N * N * N * N * N) +
           28 * (N * N * N * N * N * N) + 56 * (N * N * N * N * N) +
-          56 * (N * N * N) + 28 * (N * N) + 8 * N + 1 := by linarith
-      have h2K : 0 ≤ 2 * K := by linarith
+          56 * (N * N * N) + 28 * (N * N) + 8N + 1 := by linarith
+      have h2K : 0 ≤ 2K := by linarith
       have hm := cg_mul_nn _ _ hrest h2K; linarith
     have hC_t : 56 * (N * N * N * N * N) ≤
         ((N * N * N * N * N * N * N * N) + 8 * (N * N * N * N * N * N * N) +
          28 * (N * N * N * N * N * N) + 56 * (N * N * N * N * N) + 70 * (N * N * N * N) +
-         56 * (N * N * N) + 28 * (N * N) + 8 * N + 1) * 1 := by linarith
+         56 * (N * N * N) + 28 * (N * N) + 8N + 1) * 1 := by linarith
     have h3 : 0 ≤ (N * N * N) * (K * K) := cg_mul_nn _ _ hN3 hK2
     have h4 : 0 ≤ (N * N * N * N) * K := cg_mul_nn _ _ hN4 hK_nn
     linarith
@@ -1549,7 +1549,7 @@ private + cg_flatten_3 (n m : ℕ) (F : ℕ → ℕ → ℕ → β) :
     rw [hsum_swap] at hmat_cs
     have hN2M2_nn : 0 ≤ (N * N) * (M_X * M_X) := cg_mul_nn _ _ (cg_mul_nn _ _ hN_nn hN_nn) (cg_mul_nn _ _ hMX_nn hMX_nn)
     have hcomb1 : (ip (dsrig.mat_act n vzero vadd vsmul E X y) (dsrig.mat_act n vzero vadd vsmul E X y)).re ≤
-        ((N * N) * (2 * N * K * (K + N) + (N * N * N) / 4)) * (M_X * M_X) * (ip y y).re
+        ((N * N) * (2N * K * (K + N) + (N * N * N) / 4)) * (M_X * M_X) * (ip y y).re
       have hd : 0 ≤ (2 * K_bound + (N * N * N) / 4) * (ip y y).re - (∑ a < n, ∑ b < n, (ip (E b a y) (E b a y)).re) := by
         linarith [hsum_E_le]
       have hm := cg_mul_nn _ _ hN2M2_nn hd
@@ -1558,7 +1558,7 @@ private + cg_flatten_3 (n m : ℕ) (F : ℕ → ℕ → ℕ → β) :
     have hM2y_nn : 0 ≤ (M_X * M_X) * (ip y y).re := cg_mul_nn _ _ (cg_mul_nn _ _ hMX_nn hMX_nn) (hB.ip_self_nonneg y)
     have hhd : 0 ≤ (((N + 1) * (N + 1)) * ((N + 1) * (N + 1)) * (K + 1)) *
                    (((N + 1) * (N + 1)) * ((N + 1) * (N + 1)) * (K + 1)) -
-                   (N * N) * (2 * N * K * (K + N) + (N * N * N) / 4) := by linarith [hpoly]
+                   (N * N) * (2N * K * (K + N) + (N * N * N) / 4) := by linarith [hpoly]
     have hm2 := cg_mul_nn _ _ hhd hM2y_nn
     rw [hcast_n1, hcast_k1]; linarith
   -- Part 3: Take square roots cleanly:
@@ -1759,7 +1759,7 @@ private + cg_casimir_k_step_gap (n : ℕ) (vzero : α) (vadd : α → α → α)
     (E : ℕ → ℕ → α → α) (ip : α → α → ℂ)
     (hρ : GlMod n vzero vadd vsmul E) (hB : GlSemiInner vzero vadd vsmul ip)
     (ε l : ℕ → ℤ) (h_gap : ℕ) (hε : orb.is_signs n ε)
-    (hgap_ge : 500 * n * n * n ≤ h_gap) (hg : orb.has_gap n ε l h_gap)
+    (hgap_ge : 500n * n * n ≤ h_gap) (hg : orb.has_gap n ε l h_gap)
     (hadj : ∀ a < n, ∀ b < n, ∀ v w : α, ip (E a b v) w = complex.mul (complex.of_real (((ε a * ε b : ℤ) : ℝ))) (ip v (E b a w)))
     (wa wb : ℕ → ℕ) (ha : wa 0 < n) (hb : wb 0 < n) (hε_ne : ε (wa 0) ≠ ε (wb 0))
     (z : α)
@@ -1816,8 +1816,8 @@ private + cg_casimir_k_step_gap (n : ℕ) (vzero : α) (vadd : α → α → α)
   have hgap_ab := hg.2.2 a ha b hb hε_ne
   have hn_pos : (1 : ℤ) ≤ (n : ℤ) := by omega
   have hgap_z : (1000 : ℤ) * ((n : ℤ) * ((n : ℤ) * (n : ℤ))) ≤ |l a - l b|
-    have h1 : ((500 * n * n * n : ℕ) : ℤ) ≤ (h_gap : ℤ) := by omega
-    have hcast_n3 : ((500 * n * n * n : ℕ) : ℤ) = (500 : ℤ) * ((n : ℤ) * ((n : ℤ) * (n : ℤ)))
+    have h1 : ((500n * n * n : ℕ) : ℤ) ≤ (h_gap : ℤ) := by omega
+    have hcast_n3 : ((500n * n * n : ℕ) : ℤ) = (500 : ℤ) * ((n : ℤ) * ((n : ℤ) * (n : ℤ)))
       simp [cast_mul.int]; ring
     rw [hcast_n3] at h1; omega
   have hn3_ge_n : (n : ℤ) ≤ (n : ℤ) * ((n : ℤ) * (n : ℤ))
@@ -1876,7 +1876,7 @@ private + cg_comm_bound_zero (n : ℕ) (vzero : α) (vadd : α → α → α) (v
     (E : ℕ → ℕ → α → α) (ip : α → α → ℂ)
     (hρ : GlMod n vzero vadd vsmul E) (hB : GlSemiInner vzero vadd vsmul ip)
     (ε l : ℕ → ℤ) (h_gap : ℕ) (hε : orb.is_signs n ε)
-    (hgap_ge : 500 * n * n * n ≤ h_gap) (hg : orb.has_gap n ε l h_gap)
+    (hgap_ge : 500n * n * n ≤ h_gap) (hg : orb.has_gap n ε l h_gap)
     (x : α) (hx : glmod.is_k_highest n vzero vsmul E ε l (orb.lowest_k_type n ε l) x)
     (hU : dsrig.is_unitary_casimir_ge_on n vzero vadd E ip ε l (dsrig.generated_by n vzero vadd vsmul E x))
     (r0 : ℕ) (b0 : ℕ → α)
@@ -2182,7 +2182,7 @@ private + cg_comm_bound_zero (n : ℕ) (vzero : α) (vadd : α → α → α) (v
     (E : ℕ → ℕ → α → α) (ip : α → α → ℂ)
     (hρ : GlMod n vzero vadd vsmul E) (hB : GlSemiInner vzero vadd vsmul ip)
     (ε l : ℕ → ℤ) (h_gap : ℕ) (hε : orb.is_signs n ε)
-    (hgap_ge : 500 * n * n * n ≤ h_gap) (hg : orb.has_gap n ε l h_gap)
+    (hgap_ge : 500n * n * n ≤ h_gap) (hg : orb.has_gap n ε l h_gap)
     (x : α) (hx : glmod.is_k_highest n vzero vsmul E ε l (orb.lowest_k_type n ε l) x)
     (hU : dsrig.is_unitary_casimir_ge_on n vzero vadd E ip ε l (dsrig.generated_by n vzero vadd vsmul E x))
     (s : ℕ) (θ : ℝ) (a : α)

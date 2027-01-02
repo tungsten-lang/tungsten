@@ -30,7 +30,7 @@ import cm.bessel_graph_model
 
 + bframe.model.extend (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (size : n=d+(2*k+2)) :
+    (size : n=d+(2k+2)) :
     bframe.model n d k a N p l (unitary.extend n (bframe.metric d k N) K) Q
   apply bframe.model.replace n d k a N p l K (unitary.extend n (bframe.metric d k N) K) Q h (unitary.extend.ext n (bframe.metric d k N) K h.ext)
   intro S s; have t : cmat.is_unitary n (bframe.metric d k N) S := by rw [size]; exact s.unit

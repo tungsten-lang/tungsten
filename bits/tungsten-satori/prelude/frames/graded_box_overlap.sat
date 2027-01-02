@@ -2,12 +2,12 @@
 -- each frame. In particular it covers the change of basis.
 import frames.graded_overlap_gram
 
--> cuwa.column_radius (B : ℝ) (m : ℕ) : ℝ := B^(2*m^2+100*m)
+-> cuwa.column_radius (B : ℝ) (m : ℕ) : ℝ := B^(2m²+100m)
 
 + cuwa.column_radius.square (B : ℝ) (m : ℕ) (big : 1≤B) (large : 200≤m) :
     (cuwa.column_radius B m)^2≤cuwa.product_radius B m
   have w := mul_le_mul_left.nat m _ _ large
-  have e : (2*m^2+100*m)*2≤5*m^2 := by nlinarith
+  have e : (2m²+100m)*2≤5m² := by nlinarith
   unfold cuwa.column_radius cuwa.product_radius
   rw [←pow_mul.real]; exact pow_le_pow_right.real _ _ _ big e
 

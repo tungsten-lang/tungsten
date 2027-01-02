@@ -11,7 +11,7 @@ import shell_thirteen
     ∃ u v : ℕ, a = u ^ k ∧ b = v ^ k
   exact nat.coprime_mul_eq_pow k hk a ha b c hb hcop heq
 
-+ spec_flt_exp_four (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) : x ^ 4 + y ^ 4 ≠ z ^ 4
++ spec_flt_exp_four (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) : x⁴ + y⁴ ≠ z⁴
   exact flt.exp_four x y z hx hy
 
 -- 2. hurwitz_quaternion: 1/2-Euclidean division, #Cl(O_Hur) = 1, 24-unit norm, S_2^{quat}(B_{2,oo}) = 0
@@ -33,7 +33,7 @@ import shell_thirteen
   exact hurwitz.cusp_forms_level2_zero f h_inv h_cusp I hI hex
 
 -- 3. eisenstein: A_2 shell quotient, Gauss lambda-descent, Euler n = 3, and all-n reduction to p >= 5
-+ spec_flt_exp_three (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) : x ^ 3 + y ^ 3 ≠ z ^ 3
++ spec_flt_exp_three (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) : x³ + y³ ≠ z³
   exact flt.exp_three x y z hx hy
 
 + spec_flt_reduce_ge_5 (hp5 : ∀ p : ℕ, is_prime_nat p → 5 ≤ p → flt_at p) (n : ℕ) (hn : 3 ≤ n) :
@@ -45,7 +45,7 @@ import shell_thirteen
     ∃ q r : GoldenInt, x = gi5.add (gi5.mul y q) r ∧ 16 * |gi5.norm r| ≤ 5 * |gi5.norm y| ∧ |gi5.norm r| < |gi5.norm y|
   exact gi5.euclidean_div x y hy
 
-+ spec_flt_exp_five (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) : x ^ 5 + y ^ 5 ≠ z ^ 5
++ spec_flt_exp_five (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) : x⁵ + y⁵ ≠ z⁵
   exact flt.exp_five x y z hx hy
 
 + spec_flt_reduce_ge_7 (hp7 : ∀ p : ℕ, is_prime_nat p → 7 ≤ p → flt_at p) (n : ℕ) (hn : 3 ≤ n) :
@@ -54,11 +54,11 @@ import shell_thirteen
 
 -- 4. frey_elliptic: Weierstrass minimality, Frey global semistability, zero-Mazur Case I & 3 nmid abc, mod-2 S_3, Kummer Case I
 + spec_frey_three_ndvd_zero_mazur (p : ℕ) (hp5 : 5 ≤ p) (f_mod_3 : ℕ → ℕ)
-    (h_inj : 4 * p ≤ 1 + (∑ x < 3, ∑ y < 3, if (y * y) % 3 = (f_mod_3 x) % 3 then (1 : ℕ) else 0)) :
+    (h_inj : 4p ≤ 1 + (∑ x < 3, ∑ y < 3, if (y * y) % 3 = (f_mod_3 x) % 3 then (1 : ℕ) else 0)) :
     False
   exact frey.irreducible_of_three_ndvd p hp5 f_mod_3 h_inj
 + spec_frey_semistable_minimal (p : ℕ) (hp : 5 ≤ p) (a b c u v scale c4' disc' : ℤ)
-    (hsum : a ^ p + b ^ p + c ^ p = 0) (hA : a ^ p = 4 * u + 1) (hC : c ^ p = 16 * v)
+    (hsum : a ^ p + b ^ p + c ^ p = 0) (hA : a ^ p = 4u + 1) (hC : c ^ p = 16v)
     (hcab : nat.coprime_primes (nat_of_int (|a|)) (nat_of_int (|b|)))
     (hcac : nat.coprime_primes (nat_of_int (|a|)) (nat_of_int (|c|)))
     (hcbc : nat.coprime_primes (nat_of_int (|b|)) (nat_of_int (|c|)))
@@ -71,7 +71,7 @@ import shell_thirteen
   exact wc.minimal_of_semistable (wc.c4 (frey.curve u v (a ^ p))) c4' (wc.disc (frey.curve u v (a ^ p))) disc' scale hsc hc4nz hdnz hc4s hds hsemi
 
 + spec_frey_case1_zero_mazur (p : ℕ) (hp5 : 5 ≤ p) (f_mod_p : ℕ → ℕ) (hp_pr : is_prime_nat p)
-    (h_inj : 4 * p ≤ 1 + (∑ x < p, ∑ y < p, if (y * y) % p = (f_mod_p x) % p then (1 : ℕ) else 0)) :
+    (h_inj : 4p ≤ 1 + (∑ x < p, ∑ y < p, if (y * y) % p = (f_mod_p x) % p then (1 : ℕ) else 0)) :
     False
   exact frey.case1_irreducible_zero_mazur p hp5 f_mod_p hp_pr h_inj
 
@@ -89,19 +89,19 @@ import shell_thirteen
     (hp : is_prime_nat p) (hp5 : 5 ≤ p)
     (hx : x % (p : ℤ) ≠ 0) (hy : y % (p : ℤ) ≠ 0) (hz : z % (p : ℤ) ≠ 0)
     (hsum : (x + y + z) % (p : ℤ) = 0)
-    (hxy : ∀ j : ℕ, j < p → ((if j = 1 then x else (0 : ℤ)) + (if j = 2 then y else (0 : ℤ)) - (if j = (2 * r1) % p then y else (0 : ℤ)) - (if j = (2 * r1 + 1) % p then x else (0 : ℤ))) % (p : ℤ) = c1 % (p : ℤ))
-    (hxz : ∀ j : ℕ, j < p → ((if j = 1 then x else (0 : ℤ)) + (if j = 2 then z else (0 : ℤ)) - (if j = (2 * r2) % p then z else (0 : ℤ)) - (if j = (2 * r2 + 1) % p then x else (0 : ℤ))) % (p : ℤ) = c2 % (p : ℤ)) :
+    (hxy : ∀ j : ℕ, j < p → ((if j = 1 then x else (0 : ℤ)) + (if j = 2 then y else (0 : ℤ)) - (if j = (2r1) % p then y else (0 : ℤ)) - (if j = (2r1 + 1) % p then x else (0 : ℤ))) % (p : ℤ) = c1 % (p : ℤ))
+    (hxz : ∀ j : ℕ, j < p → ((if j = 1 then x else (0 : ℤ)) + (if j = 2 then z else (0 : ℤ)) - (if j = (2r2) % p then z else (0 : ℤ)) - (if j = (2r2 + 1) % p then x else (0 : ℤ))) % (p : ℤ) = c2 % (p : ℤ)) :
     False
   exact kummer.shell_case1_contradiction p r1 r2 x y z c1 c2 hp hp5 hx hy hz hsum hxy hxz
 
 + spec_frey_shell_A2_bridge (A B C u v : ℤ)
-    (hsum : A + B + C = 0) (hA : A = 4 * u + 1) (hC : C = 16 * v) :
+    (hsum : A + B + C = 0) (hA : A = 4u + 1) (hC : C = 16v) :
     eis.norm (eis.shell_proj A B C) = 3 * wc.c4 (frey.curve u v A) ∧
-    2304 * wc.disc (frey.curve u v A) = (A ^ 3 + B ^ 3 + C ^ 3) ^ 2
+    2304 * wc.disc (frey.curve u v A) = (A³ + B³ + C³)²
   exact frey.shell_A2_invariants_bridge A B C u v hsum hA hC
 
 + spec_frey_nonsplit_tamagawa (p ell : ℕ) (hp : is_prime_nat p) (hp5 : 5 ≤ p)
-    (hcase : ell = 2 ∨ (3 ≤ ell ∧ ell % 2 = 1 ∧ ell ≤ 2 * p - 3)) :
+    (hcase : ell = 2 ∨ (3 ≤ ell ∧ ell % 2 = 1 ∧ ell ≤ 2p - 3)) :
     ¬ (p ∣ (2 * (ell + 1)))
   exact frey.nonsplit_odd_or_two_kills_p p ell hp hp5 hcase
 
@@ -112,7 +112,7 @@ import shell_thirteen
     (hcxz : nat.coprime_primes (nat_of_int (|x|)) (nat_of_int (|z|)))
     (hcyz : nat.coprime_primes (nat_of_int (|y|)) (nat_of_int (|z|))) :
     ∃ a b c u v : ℤ,
-      a ^ p + b ^ p + c ^ p = 0 ∧ a ^ p = 4 * u + 1 ∧ c ^ p = 16 * v ∧ v % 2 = 0 ∧
+      a ^ p + b ^ p + c ^ p = 0 ∧ a ^ p = 4u + 1 ∧ c ^ p = 16v ∧ v % 2 = 0 ∧
       nat.coprime_primes (nat_of_int (|a|)) (nat_of_int (|b|)) ∧
       nat.coprime_primes (nat_of_int (|a|)) (nat_of_int (|c|)) ∧
       nat.coprime_primes (nat_of_int (|b|)) (nat_of_int (|c|)) ∧
@@ -138,7 +138,7 @@ import shell_thirteen
 
 + spec_coupled_shell_hensel_barrier (t w : ℤ) :
     cshell.coupled_poly7 t (-t) 0 = 0 ∧
-    cshell.coupled_poly7 t (-t) w = 896 * t ^ 6 * w + w ^ 3 * (1120 * t ^ 4 + 168 * t ^ 2 * w ^ 2 + w ^ 4)
+    cshell.coupled_poly7 t (-t) w = 896t⁶ * w + w³ * (1120t⁴ + 168t² * w² + w⁴)
   exact cshell.case2_coupled_hensel_barrier t w
 
 -- 6. kubert_torsion: Z[(1+sqrt(-7))/2] 11/16-Euclidean division & X_1(14)(Q) all-cusps classification
@@ -148,14 +148,14 @@ import shell_thirteen
 
 + spec_kubert_x1_14_cusps (nx ny : ℤ) (dx dy : ℕ)
     (hdx : 0 < dx) (hdy : 0 < dy) (hcop : nat.coprime_primes (nat_of_int (|nx|)) dx)
-    (hcurve : (dx : ℤ) ^ 3 * ny ^ 2 + (dx : ℤ) ^ 2 * nx * ny * (dy : ℤ) + (dx : ℤ) ^ 3 * ny * (dy : ℤ) =
-              (dy : ℤ) ^ 2 * (nx ^ 3 - nx * (dx : ℤ) ^ 2)) :
+    (hcurve : (dx : ℤ)³ * ny ^ 2 + (dx : ℤ)² * nx * ny * (dy : ℤ) + (dx : ℤ)³ * ny * (dy : ℤ) =
+              (dy : ℤ) ^ 2 * (nx ^ 3 - nx * (dx : ℤ)²)) :
     dx = 1 ∧ (nx = -1 ∨ nx = 0 ∨ nx = 1)
   exact kubert.x1_14_affine_points_all_cusps nx ny dx dy hdx hdy hcop hcurve
 
 -- 7. shell_seven: pure-Z coupled 7-sided shell -> E_49 infinite descent (0-axiom FLT(7) & all-n >= 11),
 --    single-shell p=7 Gram-eigenvalue Mordell curve & semistability, coupled deg-11 S_11, genus-1 wall, deficit law
-+ spec_flt_exp_seven (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) : x ^ 7 + y ^ 7 ≠ z ^ 7
++ spec_flt_exp_seven (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) : x⁷ + y⁷ ≠ z⁷
   exact flt.exp_seven x y z hx hy
 
 + spec_flt_reduce_ge_11 (hp11 : ∀ p : ℕ, is_prime_nat p → 11 ≤ p → flt_at p) (n : ℕ) (hn : 3 ≤ n) :
@@ -163,13 +163,13 @@ import shell_thirteen
   exact flt.reduce_to_primes_ge_11 hp11 n hn
 
 + spec_coupled_deg3_case1 (x y z a0 b0 c0 : ℤ) (ha : a0 ≠ 0) (hb : b0 ≠ 0) (hc : c0 ≠ 0)
-    (heq : x ^ 3 + y ^ 3 + z ^ 3 = 0) (hu : y + z = a0 ^ 3) (hv : z + x = b0 ^ 3) (hw : x + y = c0 ^ 3) :
+    (heq : x³ + y³ + z³ = 0) (hu : y + z = a0³) (hv : z + x = b0³) (hw : x + y = c0³) :
     False
   exact shell7.coupled_deg3_case1 x y z a0 b0 c0 ha hb hc heq hu hv hw
 
 + spec_gram_mordell_p7 (R L : ℤ) :
-    28 * (shell7.gram_f4 R L) ^ 3 - (shell7.gram_p6 R L) ^ 2 = 27 * (shell7.Q7 R L) ^ 2 ∧
-    (112 * shell7.gram_f4 R L) ^ 3 - (224 * shell7.gram_p6 R L) ^ 2 = 1728 * (784 * (shell7.Q7 R L) ^ 2)
+    28 * (shell7.gram_f4 R L)³ - (shell7.gram_p6 R L)² = 27 * (shell7.Q7 R L)² ∧
+    (112 * shell7.gram_f4 R L) ^ 3 - (224 * shell7.gram_p6 R L)² = 1728 * (784 * (shell7.Q7 R L)²)
   exact shell7.gram_eigenvalue_mordell_identity R L
 
 + spec_gram_coprime_away_7 (ell : ℕ) (hell : is_prime_nat ell) (hne7 : ell ≠ 7)
@@ -193,7 +193,7 @@ import shell_thirteen
     (x * y * z) ^ a * (x ^ (a * a - a + 1) + y ^ (a * a - a + 1) + z ^ (a * a - a + 1))
   exact shell13.cyclic_shell_identity a ha x y z
 
-+ spec_flt13_to_Q13 (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) (heq : x ^ 13 + y ^ 13 = z ^ 13) :
++ spec_flt13_to_Q13 (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) (heq : x¹³ + y¹³ = z¹³) :
     ∃ p_s q_s Y : ℤ,
       p_s ≠ 0 ∧ 0 < q_s ∧
       nat.coprime_primes (nat_of_int (|p_s|)) (nat_of_int q_s) ∧
@@ -205,7 +205,7 @@ import shell_thirteen
     shell13.Q13_poly p_s q_s ≠ 0
   exact shell13.Q13_no_rational_weierstrass_root p_s q_s hq hcop
 
-+ spec_Q13_mod2_disks (p_s q_s Y : ℤ) (hcurve : Y ^ 2 = q_s * shell13.Q13_poly p_s q_s) :
++ spec_Q13_mod2_disks (p_s q_s Y : ℤ) (hcurve : Y² = q_s * shell13.Q13_poly p_s q_s) :
     int_dvd 2 p_s ∨ int_dvd 2 q_s
   exact shell13.Q13_mod2_only_even_or_infty p_s q_s Y hcurve
 
@@ -217,7 +217,7 @@ import shell_thirteen
   exact shell13.gram_curve_p7_semistable_away_14 ell hell hne2 hne7 R L hcop hc4 hdisc
 
 + spec_frey_split_char (ell : ℕ) (hell : is_prime_nat ell) (hell3 : 3 ≤ ell)
-    (A B C u v : ℤ) (hsum : A + B + C = 0) (hA : A = 4 * u + 1) (hC : C = 16 * v) :
+    (A B C u v : ℤ) (hsum : A + B + C = 0) (hA : A = 4u + 1) (hC : C = 16v) :
     (int_dvd ell C → int_dvd ell (-wc.c6 (frey.curve u v A) - A * wc.c4 (frey.curve u v A))) ∧
     (int_dvd ell A → int_dvd ell (-wc.c6 (frey.curve u v A) - B * wc.c4 (frey.curve u v A))) ∧
     (int_dvd ell B → int_dvd ell (-wc.c6 (frey.curve u v A) + A * wc.c4 (frey.curve u v A)))
@@ -225,7 +225,7 @@ import shell_thirteen
 
 + spec_frey_mod8_split_pm1 (p : ℕ) (hp : is_prime_nat p) (hp5 : 5 ≤ p)
     (a b c u v : ℤ) (hsum : a ^ p + b ^ p + c ^ p = 0)
-    (hA : a ^ p = 4 * u + 1) (hC : c ^ p = 16 * v) (hu_ev : u % 2 = 0) :
+    (hA : a ^ p = 4u + 1) (hC : c ^ p = 16v) (hu_ev : u % 2 = 0) :
     (a % 8 = 1) ∧ (b % 8 = 7)
   exact shell13.split_at_2_forces_odd_pm1_mod8 p hp hp5 a b c u v hsum hA hC hu_ev
 

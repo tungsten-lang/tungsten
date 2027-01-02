@@ -38,7 +38,7 @@ import finite.gram_cubic
     rw [stq.quadratic,fp.pair d P p]; exact fp.norm _ _
   have u := ftr.cauchy d (smq.dyad x) (fov.shift 9 W P)
   rw [smq.dyad_inner] at u
-  have l := mul_nonneg.real ((finite_l2.dot d x x)^2) (64-smq.inner d (fov.shift 9 W P) (fov.shift 9 W P)) (by nlinarith) (by linarith)
+  have l := mul_nonneg.real ((finite_l2.dot d x x)²) (64-smq.inner d (fov.shift 9 W P) (fov.shift 9 W P)) (by nlinarith) (by linarith)
   have m : smq.inner d (smq.dyad x) (fov.shift 9 W P) ≤ 8*finite_l2.dot d x x
     nlinarith [fp.norm d x]
   rw [fov.shift,stq.linear,stq.linear,stq.identity,stq.dyad,smq.swap d (smq.dyad x) W,smq.swap d (smq.dyad x) P] at m

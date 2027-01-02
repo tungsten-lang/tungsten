@@ -29,7 +29,7 @@ import cm.small_section_comparison
     (fz : ∀ i<n, ∀ j<r, cm_finite_phase.represented (cm_field d N) (fun w => Z w i j)) :
     ∃ Y : Mat n r, cmat.bounded_matrix (cm_field d N) n r Y ∧
       ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i<n, ∀ j<r,
-        w (complex.sub (cmat.mul r (cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y) (R w) i j) (Z w i j))≤(w (ccm_box.den D))^2
+        w (complex.sub (cmat.mul r (cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y) (R w) i j) (Z w i j))≤(w (ccm_box.den D))²
   set E := cm_field d N with hE; have nf := cm_field.cnf d N dp d4 np nd; rw [←hE] at nf
   set U := cmat.place_product r Z J with hU
   have fu : ∀ i<n, ∀ j<r, cm_finite_phase.represented E (fun w => U w i j)
@@ -39,7 +39,7 @@ import cm.small_section_comparison
   intro p w pw i ii j jj; set b := w (ccm_box.den D) with hb
   have nn := cpadic_place.nonneg p w pw (ccm_box.den D); rw [←hb] at nn
   have inv : cmat.mul r (U w) (R w) i j=Z w i j := by rw [hU]; unfold cmat.place_product; exact cmat.cancel_right_entries r (Z w) (J w) (R w) (inverse w) i j jj
-  rw [←inv]; apply cmat.right_error_bound r p w pw _ (U w) (R w) i j (b^2) (by nlinarith)
+  rw [←inv]; apply cmat.right_error_bound r p w pw _ (U w) (R w) i j (b²) (by nlinarith)
   · intro k kk; unfold cmat.scalar_multiple; rw [near w ⟨p,pw⟩ i ii k kk,cpadic_place.mul p w pw,cpadic_place.mul p w pw,←hb]; have it := inside w ⟨p,pw⟩ i ii k kk; nlinarith
   · intro k kk; exact compact w ⟨p,pw⟩ k kk j jj
 
@@ -51,7 +51,7 @@ import cm.small_section_comparison
     (Z : (ℂ → ℝ) → Mat n r) (fz : ∀ i<n, ∀ j<r, cm_finite_phase.represented (cm_field d N) (fun w => Z w i j)) :
     let g := V.right_shift d N r z (V.compact_lift d N r y) in ∃ Y : Mat n r, cmat.bounded_matrix (cm_field d N) n r Y ∧
       ∀ (p : ℕ) (w : ℂ → ℝ), cpadic_place p w → ∀ i<n, ∀ j<r,
-        w (complex.sub (cmat.mul r (cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y) (g w) i j) (Z w i j))≤(w (ccm_box.den D))^2
+        w (complex.sub (cmat.mul r (cmat.scalar_multiple (complex.inv (cm_weil_alpha_at d N w)) Y) (g w) i j) (Z w i j))≤(w (ccm_box.den D))²
   set E := cm_field d N with hE; have nf := cm_field.cnf d N dp d4 np nd; have closed := cm_field.conj_closed d N dp d4 np nd; rw [←hE] at nf closed
   set R := V.compact_lift d N r with hR; set I := V.compact_inv d N r with hI
   have unit := fun (t : ℕ) => SplitPrincipalPlaces.lift_unitary V d N r t piG d4 np split ip; rw [←hR,←hI] at unit
@@ -73,7 +73,7 @@ import cm.small_section_comparison
   · rw [←hE]; exact fz
 
 + cpadic_place.square_den_of_dvd (p D : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (mult : p∣D) :
-    (w (ccm_box.den D))^2≤(1/(p : ℝ))^2
+    (w (ccm_box.den D))^2≤(1/(p : ℝ))²
   obtain ⟨k,eq⟩ := (dvd.iff_exists p D (by have prime := pw.1.1; omega)).mp mult
   have product : ccm_box.den D=complex.mul (ccm_box.den p) (ccm_box.den k) := by rw [eq]; unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]
   have a := cpadic_place.nonneg p w pw (ccm_box.den p); have b := cpadic_place.nonneg p w pw (ccm_box.den k); have h : w (ccm_box.den k)≤1 := cpadic_place.nat_le_one p w pw k

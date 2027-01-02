@@ -7,20 +7,20 @@ import cm.triangular_dual_columns
 
 -> cuwa.top_rows (b : ℕ) (A : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ := A (b+i) (b+j)
 
-+ cuwa.frame_product.agree (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.frame_product.agree (n b k : ℕ) (len : n=b+(2k+1))
     (H A B Z : ℕ → ℕ → ℂ) (sig : cuwa.paired_flag n b k H)
     (a : cmat.eq_on (k+1) (cuwa.frame_product n b H A) Z)
     (c : cmat.eq_on (k+1) (cuwa.frame_product n b H B) Z) :
     ∀ i<n, b+k≤i → ∀ j<k+1, A i (b+j)=B i (b+j)
   intro i hi lo j hj
-  have index : 2*(b+k)-(b+(b+2*k-i))=i := by omega
-  obtain ⟨z,nz,row⟩ := sig (b+(b+2*k-i)) (by omega) (by omega)
+  have index : 2*(b+k)-(b+(b+2k-i))=i := by omega
+  obtain ⟨z,nz,row⟩ := sig (b+(b+2k-i)) (by omega) (by omega)
   rw [index] at row
-  have read : ∀ T, cuwa.frame_product n b H T (b+2*k-i) j=complex.mul z (T i (b+j))
+  have read : ∀ T, cuwa.frame_product n b H T (b+2k-i) j=complex.mul z (T i (b+j))
     intro T
-    exact cuwa.row_apply n H (b+(b+2*k-i)) i hi z row (cmat.col T (b+j))
+    exact cuwa.row_apply n H (b+(b+2k-i)) i hi z row (cmat.col T (b+j))
   apply sfe.mul_left_cancel z _ _ nz
-  rw [←read A,←read B,a (b+2*k-i) (by omega) j hj,c (b+2*k-i) (by omega) j hj]
+  rw [←read A,←read B,a (b+2k-i) (by omega) j hj,c (b+2k-i) (by omega) j hj]
 
 + cuwa.top_rows.pair (n b k : ℕ) (room : b+k≤n) (H A B C Z : ℕ → ℕ → ℂ)
     (off : ∀ i<n, ¬(b≤i ∧ i<b+k) → ∀ j<k+1, A i (b+j)=B i (b+j))
@@ -42,7 +42,7 @@ import cm.triangular_dual_columns
   rw [eq,csum.support_interval n b k f room away]
   unfold cmat.mul; apply csum.congr; intro t ht
   rw [hf,←a t (by omega) j hj]; unfold cuwa.frame_product cuwa.top_rows cmat.adj cuwa.msub; trivial
-+ cuwa.top_rows.skew (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.top_rows.skew (n b k : ℕ) (len : n=b+(2k+1))
     (H A B Z : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (sig : cuwa.paired_flag n b k H)
     (ua : cmat.is_unitary n H A) (ub : cmat.is_unitary n H B)
     (a : cmat.eq_on (k+1) (cuwa.frame_product n b H A) Z)

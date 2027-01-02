@@ -14,7 +14,7 @@ import rh.parabolic_fibre_stability
     (s : hn.gradient P.B P.X A g) (t : hn.gradient P.B P.X B w)
     (l : A g-B g-(A w-B w)≤r*P.B.dist g w) : P.B.dist g w≤r
   have u := h.2.1.1.1
-  have q : (P.B.dist g w)^2≤r*P.B.dist g w
+  have q : (P.B.dist g w)²≤r*P.B.dist g w
     rw [u.2.2.1];linarith [s.2.1,t.2.1,s.2.2 w t.1,t.2.2 g s.1,u.1 g w]
   exact tx.cancel 1 (P.B.dist g w) _ _ (by linarith) p (by linarith) (by linarith)
 

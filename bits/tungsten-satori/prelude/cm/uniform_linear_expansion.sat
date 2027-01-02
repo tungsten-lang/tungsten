@@ -46,7 +46,7 @@ import cm.compact_first_variation
 
 + expansion.point.mul (t : ℂ) (A B : ℝ) (z a d w b f : ℂ)
     (x : expansion.point t A z a d) (y : expansion.point t B w b f) :
-    expansion.point t (3*A*B) (complex.mul z w) (complex.mul a b) (complex.add (complex.mul d b) (complex.mul a f))
+    expansion.point t (3A*B) (complex.mul z w) (complex.mul a b) (complex.add (complex.mul d b) (complex.mul a f))
   obtain ⟨pz,pa,u,v,pu,pv,r,s⟩ := x
   obtain ⟨pw,pb,U,V,pU,pV,R,S⟩ := y
   have nn : 0≤A*B := mul_nonneg.real _ _ (by linarith [complex.abs_nonneg a]) (by linarith [complex.abs_nonneg b])

@@ -32,8 +32,8 @@ import cm.marked_fourier_phase
   · rw [if_neg eq,if_neg eq,cast_zero.real,complex.of_real_zero]
 
 + cmat.stack_uniformizer_test (e n p : ℕ) (s X I : ℕ → ℕ → ℂ) (pi : ℂ) (w : ℂ → ℝ) (ok : cpadic_place p w) (wp : w pi=1/(p : ℝ)) (j : ℕ) :
-    let q := 1/(p : ℝ) in cmat.congruent_products (e+n) n w (q^2) (cmat.stack_uniformizer e s pi) X I j ↔
-    (∀ i<e, w (complex.sub (cmat.mul n s X i j) (cmat.mul n s I i j))≤q^2) ∧ (∀ i<n, w (complex.sub (X i j) (I i j))≤q)
+    let q := 1/(p : ℝ) in cmat.congruent_products (e+n) n w (q²) (cmat.stack_uniformizer e s pi) X I j ↔
+    (∀ i<e, w (complex.sub (cmat.mul n s X i j) (cmat.mul n s I i j))≤q²) ∧ (∀ i<n, w (complex.sub (X i j) (I i j))≤q)
   set A := cmat.stack_uniformizer e s pi with hA; set q := 1/(p : ℝ) with hq
   have ge := ok.1.1; have qp : 0<q := by rw [hq]; exact one_div_pos.real _ ((cast_pos.real p).mpr (by omega))
   have top : ∀ i<e, ∀ M : ℕ → ℕ → ℂ, cmat.mul n A M i j=cmat.mul n s M i j := by intro i ii M; apply cmat.mul_congr_left; intro l ll; rw [hA]; unfold cmat.stack_uniformizer; rw [if_pos ii]
@@ -43,7 +43,7 @@ import cm.marked_fourier_phase
     rw [row]; unfold cmat.mul cmat.scalar_multiple; rw [eq]
     have mul : ∀ l<n, complex.mul (complex.mul pi (cmat.id i l)) (M l j)=complex.mul pi (complex.mul (cmat.id i l) (M l j)) := by intro l ll; ring
     rw [csum.congr n _ _ mul,csum.scale_left]; congr 1; exact cmat.mul_id_left n M i j ii
-  have lower : ∀ i<n, w (complex.sub (cmat.mul n A X (e+i) j) (cmat.mul n A I (e+i) j))≤q^2 ↔ w (complex.sub (X i j) (I i j))≤q
+  have lower : ∀ i<n, w (complex.sub (cmat.mul n A X (e+i) j) (cmat.mul n A I (e+i) j))≤q² ↔ w (complex.sub (X i j) (I i j))≤q
     intro i ii; rw [bottom i ii X,bottom i ii I]; have eq : complex.sub (complex.mul pi (X i j)) (complex.mul pi (I i j))=complex.mul pi (complex.sub (X i j) (I i j)) := by ring
     rw [eq,cpadic_place.mul p w ok,wp]; constructor <;> intro h <;> nlinarith
   constructor
@@ -74,7 +74,7 @@ import cm.marked_fourier_phase
     have lt : cmat.inclusion_digit B.fixed i j<V.prime k := by unfold cmat.inclusion_digit; by_cases hit : i=B.fixed j; (rw [if_pos hit]; omega); (rw [if_neg hit]; omega)
     rw [hX,hI,←cmat.inclusion_digit_cast,hlow]; exact cpadic_place.first_digit (V.prime k) (A k i j) (cmat.inclusion_digit B.fixed i j) (V.place k) (split.valid k kk) lt
   have upper : Fit → ∀ k<V.count, ∀ i<e, ∀ j<B.columns, let w := V.place k in let q := 1/(V.prime k : ℝ) in
-      w (complex.sub (cmat.mul B.large (s w) (X k) i j) (cmat.mul B.large (s w) I i j))≤q^2 ↔ w (cmat.mul B.large (s w) (D k) i j)≤q
+      w (complex.sub (cmat.mul B.large (s w) (X k) i j) (cmat.mul B.large (s w) I i j))≤q² ↔ w (cmat.mul B.large (s w) (D k) i j)≤q
     intro fit k kk i ii j jj; rw [hfit] at fit; set p := V.prime k with hp; set w := V.place k with hw; set P := cmat.nat_entry p with hP; set q := 1/(p : ℝ) with hq
     have ok := split.valid k kk; rw [←hw,←hp] at ok
     have ge := ok.1.1; have qp : 0<q := by rw [hq]; exact one_div_pos.real _ ((cast_pos.real p).mpr (by omega))
@@ -85,8 +85,8 @@ import cm.marked_fourier_phase
       rw [←cmat.mul_difference]; unfold cmat.mul; rw [←csum.scale_left]; apply csum.congr; intro l ll; rw [cols l ll]; ring
     have wp : w P=q := by rw [hP,hq]; exact cm_prime_ideal.val_p_eq p w ok
     rw [eq,cpadic_place.mul p w ok,wp]; constructor <;> intro h <;> nlinarith
-  have test : ∀ k<V.count, ∀ j<B.columns, cmat.congruent_products (e+B.large) B.large (V.place k) ((1/(V.prime k : ℝ))^2) (cmat.stack_uniformizer e (s (V.place k)) (complex.conj piG)) (X k) I j ↔
-      (∀ i<e, V.place k (complex.sub (cmat.mul B.large (s (V.place k)) (X k) i j) (cmat.mul B.large (s (V.place k)) I i j))≤(1/(V.prime k : ℝ))^2) ∧
+  have test : ∀ k<V.count, ∀ j<B.columns, cmat.congruent_products (e+B.large) B.large (V.place k) ((1/(V.prime k : ℝ))²) (cmat.stack_uniformizer e (s (V.place k)) (complex.conj piG)) (X k) I j ↔
+      (∀ i<e, V.place k (complex.sub (cmat.mul B.large (s (V.place k)) (X k) i j) (cmat.mul B.large (s (V.place k)) I i j))≤(1/(V.prime k : ℝ))²) ∧
       (∀ i<B.large, V.place k (complex.sub (X k i j) (I i j))≤1/(V.prime k : ℝ))
     intro k kk j jj; exact cmat.stack_uniformizer_test e B.large (V.prime k) (s (V.place k)) (X k) I (complex.conj piG) (V.place k) (split.valid k kk) (split.uniformizer k kk) j
   unfold SplitPrincipalPlaces.column_rows; rw [←hI]; constructor

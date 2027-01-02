@@ -22,6 +22,6 @@ import lean_integer
 + simp_arith_nonlinear_parent_78 (x : ℤ) : (x / 2 + 0) + 1 = x / 2 + 1 := by simp
 + simp_arith_nonlinear_parent_81 (x : ℤ) : (x % 2 + 0) + 1 = x % 2 + 1 := by simp
 + simp_arith_nonlinear_parent_86 (x : ℤ) : (x + 0) + 1 = x + 1 := by simp
-+ simp_arith_nonlinear_parent_89 (x : ℤ) : 2 * (x + 0) = 2 * x := by simp
-+ simp_arith_nonlinear_parent_92 (x : ℤ) : (x + 0) * 2 = 2 * x := by ring
-+ simp_arith_nonlinear_parent_96 (x : ℤ) : (-2) * (x + 0) = -2 * x := by simp
++ simp_arith_nonlinear_parent_89 (x : ℤ) : 2 * (x + 0) = 2x := by simp
++ simp_arith_nonlinear_parent_92 (x : ℤ) : (x + 0) * 2 = 2x := by ring
++ simp_arith_nonlinear_parent_96 (x : ℤ) : (-2) * (x + 0) = -2x := by simp

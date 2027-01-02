@@ -9,14 +9,14 @@ import simple.pairing_window
   obtain ⟨U,V,A,B,C,D,t,_⟩ := h
   exact ⟨U,V,A,B,C,D,t⟩
 
-+ spn.over_rat (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
++ spn.over_rat (k r : ℕ) (l : 3 < k) (y : 2r = k*(k+1))
     (x : ℝ) (g : fsl.rational x) (h : spn.exists_at k r) :
     sfm.rational_formula k r x x
   obtain ⟨A,B,f⟩ := h
   obtain ⟨C,D,a,b,t,_⟩ := spn.rationalize k r l y A B f
   exact spn.formula k r y x g C D t a b
 
-+ sfm.over_rat (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
++ sfm.over_rat (k r : ℕ) (l : 3 < k) (y : 2r = k*(k+1))
     (x z : ℝ) (p : x ≠ 0) (g : fsl.rational x) :
     sfm.realizes k r x z ↔ sfm.rational_formula k r x z
   constructor
@@ -27,7 +27,7 @@ import simple.pairing_window
 
 + spn.rational_window :
     (∃ k r x z, 1 < k ∧ x ≠ 0 ∧ spn.beats k r x z) ↔
-      ∃ k r, 24 ≤ k ∧ k ≤ 30 ∧ 2*r = k*(k+1) ∧ sfm.rational_formula k r 1 1
+      ∃ k r, 24 ≤ k ∧ k ≤ 30 ∧ 2r = k*(k+1) ∧ sfm.rational_formula k r 1 1
   constructor
   · intro t; obtain ⟨k,r,A,B,a,b,y,f,_⟩ := spn.window.mp t
     refine ⟨k,r,a,b,y,?_⟩

@@ -131,10 +131,10 @@ import rh.taylor_moving_bz_linear
     (w : jz.after P p d) (h : ac.ez_valid P C K X (jz.scale p d) L n)
     (S : SectionRanks τ) (e : S=jz.coarse P E C X (jz.scale p d) L n) (a : cz.system S) :
     jz.supports P E (jz.rows P E C X L n p d) (jz.seq P E S p d) d ∧
-    ∀ k, d≤k → jz.self E (jz.seq P E S p d k)=(jz.ratio p d k:ℝ)^2*cz.read S S.span (cz.pair S S.span)
+    ∀ k, d≤k → jz.self E (jz.seq P E S p d k)=(jz.ratio p d k:ℝ)²*cz.read S S.span (cz.pair S S.span)
   have y : 2≤p := g.1.1.1
   have t : ∀ k, d≤k → jz.best P E (jz.rows P E C X L n p d k) (jz.seq P E S p d k) ∧
-      jz.self E (jz.seq P E S p d k)=(jz.ratio p d k:ℝ)^2*cz.read S S.span (cz.pair S S.span)
+      jz.self E (jz.seq P E S p d k)=(jz.ratio p d k:ℝ)²*cz.read S S.span (cz.pair S S.span)
     intro k i
     have f := jz.cover P E r b p g (fact k-fact d) n m (w k i)
     have u : 0<jz.ratio p d k := pow_pos.nat p (fact k-fact d) (by omega)
@@ -153,7 +153,7 @@ import rh.taylor_moving_bz_linear
     (w : jz.after P p d) (h : ac.ez_valid P C U.U X (jz.scale p d) L n)
     (S : SectionRanks τ) (e : S=jz.coarse P E C X (jz.scale p d) L n) (a : cz.system S) :
     ∃ y, Z.rep (jz.seq P E S p d) y ∧ bz.grad U n s X y ∧
-      (jz.scale p d)^2*(U.B.len y)^2=cz.read S S.span (cz.pair S S.span)
+      (jz.scale p d)^2*(U.B.len y)²=cz.read S S.span (cz.pair S S.span)
   have hp : 2≤p := g.1.1.1
   obtain ⟨f,j,t,v⟩ := l
   obtain ⟨steps,deg⟩ := jz.sequence P E r b p g C X _ L n S e a d
@@ -163,7 +163,7 @@ import rh.taylor_moving_bz_linear
   have gr := jz.gradient P E p hp Z U f o t v (jz.rows P E C X L n p d) (cz.contacts U n s X) q _ d best steps y z
   have j1 := v _ _ _ _ steps steps z z
   rw [rc.diag U.B o.1.1 o.1.2.1] at j1
-  exact ⟨y,z,gr,jz.norm E p d hp Z f (jz.seq P E S p d) (cz.read S S.span (cz.pair S S.span)) ((U.B.len y)^2) j1 norm⟩
+  exact ⟨y,z,gr,jz.norm E p d hp Z f (jz.seq P E S p d) (cz.read S S.span (cz.pair S S.span)) ((U.B.len y)²) j1 norm⟩
 
 + ac.jz_cut (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
     (o : iz.model P E r) (C : SectionChart α σ) (K : ResidueCone α) (z : C.span=iz.span P E r)

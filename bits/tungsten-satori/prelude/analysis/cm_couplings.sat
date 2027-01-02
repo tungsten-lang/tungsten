@@ -1705,7 +1705,7 @@ prop_structure cpl_family (nP : ℕ) (pr : ℕ → ℕ → ℕ) (P0 : ℕ → Pr
     intro h0
     linarith
   rw [varpi_val.of_inert d p hd h]
-  have e : (p : ℝ) ^ 2 - 1 = ((p : ℝ) - 1) * ((p : ℝ) + 1) := by ring
+  have e : (p : ℝ)² - 1 = ((p : ℝ) - 1) * ((p : ℝ) + 1) := by ring
   rw [e]
   field_simp
 

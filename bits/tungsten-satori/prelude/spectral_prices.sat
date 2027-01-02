@@ -104,7 +104,7 @@ prop_structure spectral.Point (D : spectral.Data α) (H : α → ℝ) :=
   rw [hb] at vb; rw [hc] at vc
   constructor <;> linarith [va.1,ve.2]
 
-+ spectral.close_eq (a b : ℝ) (h : ∀ e : ℝ, 0 < e → 0 - 4*e ≤ a-b ∧ a-b ≤ 4*e) :
++ spectral.close_eq (a b : ℝ) (h : ∀ e : ℝ, 0 < e → 0 - 4e ≤ a-b ∧ a-b ≤ 4e) :
     a = b
   by_cases le : a ≤ b
   · by_contra ne

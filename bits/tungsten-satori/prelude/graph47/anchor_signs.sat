@@ -13,17 +13,17 @@ import graph47.probe
     linear_combination -(sqrt 8)*w i*(h i t)
   · simp only [if_neg t]; ring
 
-+ g47.sign_cases (a : ℝ) (h : a^2 = 1) : a = 1 ∨ a = -1
++ g47.sign_cases (a : ℝ) (h : a² = 1) : a = 1 ∨ a = -1
   have p : (a-1)*(a+1) = 0 := by linarith
   obtain f | f := (mul_eq_zero.real _ _).mp p
   · left; linarith
   · right; linarith
 
-+ g47.orient (w : ℕ → ℝ) (h : ∀ i < 3, (finite_l2.dot 47 (g47.top i) w)^2 = 1)
-    (e : (finite_l2.dot 47 g47.probe w)^2 ≤ 2) :
++ g47.orient (w : ℕ → ℝ) (h : ∀ i < 3, (finite_l2.dot 47 (g47.top i) w)² = 1)
+    (e : (finite_l2.dot 47 g47.probe w)² ≤ 2) :
     ∃ v, finite_l2.dot 47 g47.probe v = -1 ∧
-      ∀ x, (finite_l2.dot 47 x v)^2 = (finite_l2.dot 47 x w)^2
-  have g : (finite_l2.dot 47 g47.probe w)^2 = 1
+      ∀ x, (finite_l2.dot 47 x v)² = (finite_l2.dot 47 x w)²
+  have g : (finite_l2.dot 47 g47.probe w)² = 1
     have u := g47.probe_add w
     obtain a | a := g47.sign_cases _ (h 0 (by decide)) <;>
       obtain b | b := g47.sign_cases _ (h 1 (by decide)) <;>
@@ -35,7 +35,7 @@ import graph47.probe
     · intro x; rw [finite_l2.dot_comm,fdj.left,finite_l2.dot_comm]; ring
   · exact ⟨w,u,by intro x; rfl⟩
 
-+ g47.marked (v : ℕ → ℝ) (h : ∀ i < 3, (finite_l2.dot 47 (g47.top i) v)^2 = 1)
++ g47.marked (v : ℕ → ℝ) (h : ∀ i < 3, (finite_l2.dot 47 (g47.top i) v)² = 1)
     (e : finite_l2.dot 47 g47.probe v = -1) :
     ∃ c < 3, ∀ i < 3, finite_l2.dot 47 (g47.top i) v = g47.sign_at i c
   have u := g47.probe_add v

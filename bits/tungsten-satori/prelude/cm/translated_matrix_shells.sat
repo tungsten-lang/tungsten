@@ -12,11 +12,11 @@ import cm.separated_graph_mass
   exact ⟨div_nonneg.real _ _ (by linarith [sqrt_nonneg (n : ℝ)]) (by linarith),mul_div_cancel.real _ _ (by linarith)⟩
 
 + fcoord.orbit.shells (n N : ℕ) (s : ℕ → ℝ) (C : α → Prop) (F H : α → Mat n n) (move : α → α → α)
-    (hn : 1≤n) (hs : cmat.is_sign_vec n s) (dim : (fcoord.layers n F).d≤2*N)
+    (hn : 1≤n) (hs : cmat.is_sign_vec n s) (dim : (fcoord.layers n F).d≤2N)
     (unit : ∀ x, C x → cmat.is_indef_unitary n s (F x))
     (act : ∀ x y, C x → C y → cmat.eq_on n (F y) (cmat.mul n (H (move x y)) (F x))) :
     (∀ x, C x → 0≤fcoord.envelope n (F x) ∧ fcoord.envelope n (F x)≤2/2^((fcoord.layers n F).level x)) ∧
-    ∀ k, rule_packing C (fun x => (fcoord.layers n F).level x=k) (fun x y => fcoord.ball n H (move x y)) (2^(8*N+4*N*k))
+    ∀ k, rule_packing C (fun x => (fcoord.layers n F).level x=k) (fun x y => fcoord.ball n H (move x y)) (2^(8N+4N*k))
   have low : ∀ x, C x → 1≤(fcoord.layers n F).size x
     intro x c; exact fcoord.layers.low n F hn s hs x (unit x c)
   constructor
@@ -44,8 +44,8 @@ import cm.separated_graph_mass
     (act : ∀ x y, C x → C y → cmat.eq_on (P.d+P.r) (F y) (cmat.mul (P.d+P.r) (P.first j (move x y)) (F x))) :
     S.mean (fun x => (fcoord.envelope (P.d+P.r) (F x))^(8*P.N))≤2*16^(8*P.N)*1
   obtain ⟨m,n,A,B,v,e⟩ := u; rw [e]
-  have tr := LaplacePair.geometry.translations P l l2 C j move h g cl (200*(P.extent t)^5)
+  have tr := LaplacePair.geometry.translations P l l2 C j move h g cl (200*(P.extent t)⁵)
   obtain ⟨R,U,avg,w⟩ := h.average
   have dim : (fcoord.layers (P.d+P.r) F).d≤2*P.N := (LaplacePair.geometry.dim P l l2 C j move h g).2
   have a := fcoord.orbit.shells (P.d+P.r) P.N P.sign C F (P.first j) move avg.dim avg.sign dim unit act
-  exact packing.windows.upper C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)^5)) m n A B v move tr (fcoord.layers (P.d+P.r) F).level (fun x => fcoord.envelope (P.d+P.r) (F x)) P.N pos a.1 a.2
+  exact packing.windows.upper C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)⁵)) m n A B v move tr (fcoord.layers (P.d+P.r) F).level (fun x => fcoord.envelope (P.d+P.r) (F x)) P.N pos a.1 a.2

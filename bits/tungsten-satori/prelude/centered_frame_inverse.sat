@@ -10,7 +10,7 @@ import symmetric_frame_identity
 + fcp.delta (k n : ℕ) (a b : ℕ → ℕ) (h : symc.basis k n a b)
     (x : ℝ) (s t : ℕ) (l : s < n) (m : t < n) :
     symc.mult (a s) (b s)*sfm.kernel x x (a s) (b s) (a t) (b t) =
-      2*x*(if s = t then 1 else 0)
+      2x*(if s = t then 1 else 0)
   have g := h.1.1 s l; have q := h.1.1 t m
   unfold symc.mult; unfold sfm.kernel
   by_cases z : s = t
@@ -24,7 +24,7 @@ import symmetric_frame_identity
 
 + fcp.extract (k n : ℕ) (a b : ℕ → ℕ) (h : symc.basis k n a b)
     (A B : ℕ → ℕ → ℝ) (c x : ℝ) (p : sqf.centered k n A B c x) :
-    fcp.columns n (sqf.P a b A) (sqf.Q a b B) c (2*x)
+    fcp.columns n (sqf.P a b A) (sqf.Q a b B) c (2x)
   intro s l t m
   have g := h.1.1 s l; have q := h.1.1 t m
   have f : fbi.total n (sqf.P a b A) s = symc.mult (a s) (b s)*sqf.form n A (a s) (b s)
@@ -38,15 +38,15 @@ import symmetric_frame_identity
   rw [f,w,z,←fcp.delta k n a b h x s t l m,←p (a s) (by omega) (b s) (by omega) (a t) (by omega) (b t) (by omega)]
   unfold sqf.value; ring
 
-+ sqf.inverse_levels (k n : ℕ) (y : 2*n = k*(k+1)) (a : 1 < n)
++ sqf.inverse_levels (k n : ℕ) (y : 2n = k*(k+1)) (a : 1 < n)
     (A B : ℕ → ℕ → ℝ) (c x : ℝ) (h : x ≠ 0) (p : sqf.centered k n A B c x) :
-    ∃ d e : ℝ, 0 < c ∧ d ≠ 0 ∧ 0 < e ∧ c*d = 2*x ∧ c*e = d+(n:ℝ)*e ∧ sqf.frame k n A B d e
+    ∃ d e : ℝ, 0 < c ∧ d ≠ 0 ∧ 0 < e ∧ c*d = 2x ∧ c*e = d+(n:ℝ)*e ∧ sqf.frame k n A B d e
   obtain ⟨m,u,v,eq,t⟩ := symc.exists k
   have z : m = n := by omega
   rw [z] at t
   have w := fcp.extract k n u v t A B c x p
   let M := fun i j => finite_l2.dot n (sqf.P u v A i) (sqf.Q u v B j)
-  have b : fcp.rows n M c (2*x)
+  have b : fcp.rows n M c (2x)
     intro i hi j hj; rw [M_def]
     exact fcp.row n _ _ _ _ w (by linarith) i j hi hj
   have g : ∀ i < n, 0 ≤ M 0 i

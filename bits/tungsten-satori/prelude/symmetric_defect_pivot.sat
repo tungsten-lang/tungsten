@@ -32,14 +32,14 @@ import symmetric_sparse_contraction
   intro i hi j hj; rw [←e t a i hi j hj,←e t a j hj i hi,q i hi j hj t (by omega)]
 
 -> sdl.offset (k : ℕ) (x : ℝ) (X : ℕ → ℕ → ℕ → ℝ) (C D : ℕ → ℕ → ℝ) (t : ℕ) : ℕ → ℝ :=
-  fun i => alt.eval k X (C t) (D t) i-2*x*fp.unit t i
+  fun i => alt.eval k X (C t) (D t) i-2x*fp.unit t i
 
 + sdl.null (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
     (h : sdl.fit k r x X Y) (C D : ℕ → ℕ → ℝ)
     (e : alt.split k r Y C D) (q : sdl.sym k r Y) (t : ℕ) (a : t < r) :
     alt.null k (r+1) Y (sdl.offset k x X C D t)
   intro i hi j hj
-  change finite_l2.dot (r+1) (fun l => alt.eval k X (C t) (D t) l-2*x*fp.unit t l) (Y i j) = 0
+  change finite_l2.dot (r+1) (fun l => alt.eval k X (C t) (D t) l-2x*fp.unit t l) (Y i j) = 0
   rw [fp.subtract,sfm.contract _ _ _ _ _ _ h.2.2 (C t) (D t) i j hi hj]
   rw [finite_l2.dot_comm (r+1) (fp.unit t) _,fp.read _ t _ (by omega),e t a i hi j hj]
   linear_combination -(x)*(sdl.twin k r Y C D e q t a i hi j hj)
@@ -48,6 +48,6 @@ import symmetric_sparse_contraction
     (h : sdl.fit k r x X Y) (A B C D : ℕ → ℕ → ℝ)
     (g : alt.split k r X A B) (e : alt.split k r Y C D) (q : sdl.sym k r Y)
     (s : ℕ) (b : s < r) (u : ∀ w, alt.null k (r+1) Y w → w s = 0) :
-    ∀ t < r, finite_l2.dot k (A s) (C t)*finite_l2.dot k (B s) (D t) = 2*x*fp.unit t s
+    ∀ t < r, finite_l2.dot k (A s) (C t)*finite_l2.dot k (B s) (D t) = 2x*fp.unit t s
   intro t ht; have z := u _ (sdl.null k r x X Y h C D e q t ht)
   unfold sdl.offset at z; rw [alt.entry k r X A B g (C t) (D t) s b] at z; linarith

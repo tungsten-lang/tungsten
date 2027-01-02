@@ -72,10 +72,10 @@ import frames.finite_paired_chains
 + ctch.chain2.entries (D C : ℕ → ℕ) (R : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ))
     (N : ℕ → ℕ) (w : ℕ → ℕ → ℂ) (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → (ℕ → ℕ → ℂ)) (φ : (ℕ → ℕ → ℂ)) (q l a : ℕ) :
     ctch.chain2 D C (fun _ _ => 1) R N w J φ q l a=
-      csum (prod_below (2*q) C) (fun k => csum (prod_below (2*q) D) (fun t =>
-        csum (prod_below q N) (fun u => complex.mul (admissible.product N w q u) (ctch.walk R (fun j => J j (nfmk.digit N q u (j/2))) φ (2*q) (ctch.coord C (2*q) l k) (ctch.coord D (2*q) a t)))))
+      csum (prod_below (2q) C) (fun k => csum (prod_below (2q) D) (fun t =>
+        csum (prod_below q N) (fun u => complex.mul (admissible.product N w q u) (ctch.walk R (fun j => J j (nfmk.digit N q u (j/2))) φ (2q) (ctch.coord C (2q) l k) (ctch.coord D (2q) a t)))))
   rw [ctch.chain2.expand]
-  have swap := csum.weighted_rect (prod_below q N) (prod_below (2*q) C) (prod_below (2*q) D) (admissible.product N w q) (fun u k t => ctch.walk R (fun j => J j (nfmk.digit N q u (j/2))) φ (2*q) (ctch.coord C (2*q) l k) (ctch.coord D (2*q) a t))
+  have swap := csum.weighted_rect (prod_below q N) (prod_below (2q) C) (prod_below (2q) D) (admissible.product N w q) (fun u k t => ctch.walk R (fun j => J j (nfmk.digit N q u (j/2))) φ (2q) (ctch.coord C (2q) l k) (ctch.coord D (2q) a t))
   rw [←swap]
   apply csum.congr; intro u hu
   rw [ctch.chain.entries]

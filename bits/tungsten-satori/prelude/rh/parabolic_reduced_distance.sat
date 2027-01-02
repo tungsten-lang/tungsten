@@ -5,16 +5,16 @@ import rh.parabolic_normalized_mean
 
 -> hn.bounds (D : GaussianDigits α) (K : ResidueCone β) (A : α → β)
     (G : FibrePencil β) (m : ℕ) (t : ℝ) (Y : ℕ → α) : Prop :=
-  (m:ℝ)*t*(K.len (G.fibre 0))^2≤(∑ i<m, t*(bp.len D (Y i))^2) ∧
+  (m:ℝ)*t*(K.len (G.fibre 0))²≤(∑ i<m, t*(bp.len D (Y i))²) ∧
   ∀ x, (∑ i<m, t*D.inner (Y i) x)≤(m:ℝ)*t*G.base (A x)
 
 + hn.distance (D : GaussianDigits α) (K : ResidueCone β) (A : α → β)
     (G : FibrePencil β) (m : ℕ) (t : ℝ) (Y : ℕ → α) (hm : 0<m) (ht : 0<t)
     (d : bp.radial D) (k : rc.metric K) (map : rc.map D K A)
     (f : pl.fibres G K) (bounds : hn.bounds D K A G m t Y) (x : α) :
-    (m:ℝ)*t*(K.dist (G.fibre 0) (A x))^2≤(∑ i<m, t*(D.space.dist (Y i) x)^2)
+    (m:ℝ)*t*(K.dist (G.fibre 0) (A x))²≤(∑ i<m, t*(D.space.dist (Y i) x)²)
   have l := mul_le_mul_of_nonneg_left.real _ _ ((m:ℝ)*t) (f.2.1 (A x) 0) (by linarith [(hn.weight m t hm ht).1])
-  have e : ∀ i, t*(D.space.dist (Y i) x)^2=t*(bp.len D (Y i))^2+t*(bp.len D x)^2-2*(t*D.inner (Y i) x)
+  have e : ∀ i, t*(D.space.dist (Y i) x)²=t*(bp.len D (Y i))²+t*(bp.len D x)^2-2*(t*D.inner (Y i) x)
     intro i;rw [d.2.2.2.2.2];ring
   simp only [e]
   rw [sum_sub.real,sum_add.real,sum_const.real,sum_const_mul.real 2,k.2.2.1,map.1]

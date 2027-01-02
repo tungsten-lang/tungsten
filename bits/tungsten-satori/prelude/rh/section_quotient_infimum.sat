@@ -10,7 +10,7 @@ structure StepLimit τ δ :=
   (rep : (ℕ → WeightedSteps τ) → δ → Prop)
 
 -> jz.below (F : (ℕ → Prop) → Prop) (p : ℕ) (f : ℕ → ℝ) (d : ℝ) : Prop :=
-  ∀ e : ℝ, 0<e → F (fun k => f k≤(jz.scale p k)^2*(d+e))
+  ∀ e : ℝ, 0<e → F (fun k => f k≤(jz.scale p k)²*(d+e))
 
 -> jz.valid (P : JetGeometry σ η) (E : SectionFamily τ η) (Y : ℕ → WeightedSteps τ) : Prop :=
   ∀ k, jz.steps P E (Y k)
@@ -36,7 +36,7 @@ structure StepLimit τ δ :=
     (Z : StepLimit τ δ) (U : UnitPencil α δ) (h : jz.degrees P E p Z U)
     (y : δ) (f : U.X.finite y) (e : ℝ) (l : 0<e) :
     ∃ Y, jz.valid P E Y ∧ Z.rep Y y ∧
-      Z.F (fun k => jz.eval E (Y k) (ez.quotient P E)≤(jz.scale p k)^2*(U.X.deg y+e))
+      Z.F (fun k => jz.eval E (Y k) (ez.quotient P E)≤(jz.scale p k)²*(U.X.deg y+e))
   have t : ∃ d, jz.admits P E p Z y d ∧ d<U.X.deg y+e
     by_contra bad
     have w : U.X.deg y+e≤U.X.deg y

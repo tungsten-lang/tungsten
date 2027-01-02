@@ -11163,8 +11163,8 @@ private + ffh_block_mat_apply (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ
     (hf : FinField q fadd fneg fmul finv) (P : ℕ → ℕ) (d : ℕ) (hPir : fpoly.is_irred q fadd fmul P d)
     (m : ℕ) (N : ℕ → ℕ → ℕ) (w : ℕ → ℕ)
     (hN : fmat.valid (q ^ d) m N) (hw : fvec.valid (q ^ d) m w)
-    (idx : ℕ) (hidx : idx < m * d) :
-    fmat.apply fadd fmul (m * d) (ffh_block_mat q fadd fneg fmul P d N) (ffh_flat_vec q d w) idx =
+    (idx : ℕ) (hidx : idx < md) :
+    fmat.apply fadd fmul (md) (ffh_block_mat q fadd fneg fmul P d N) (ffh_flat_vec q d w) idx =
     ffh_flat_vec q d (fmat.apply (ff.quot_add q fadd d) (ff.quot_mul q fadd fneg fmul P d) m N w) idx
   have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
   have hd1 := hPir.1
@@ -11211,13 +11211,13 @@ private + ffh_block_mat_apply (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ
 
 private + ffh_block_mat_valid (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ)
     (hf : FinField q fadd fneg fmul finv) (P : ℕ → ℕ) (d m : ℕ) (N : ℕ → ℕ → ℕ) :
-    fmat.valid q (m * d) (ffh_block_mat q fadd fneg fmul P d N)
+    fmat.valid q (md) (ffh_block_mat q fadd fneg fmul P d N)
   intro i _ j _; unfold ffh_block_mat fmat.coxeter_mat
   exact ff.base_decode_lt q _ _ (FinField.zero_lt q fadd fneg fmul finv hf)
 
 private + ffh_block_mat_id (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ)
     (hf : FinField q fadd fneg fmul finv) (P : ℕ → ℕ) (d : ℕ) (hPir : fpoly.is_irred q fadd fmul P d) (m : ℕ) :
-    fmat.eq_on (m * d) (ffh_block_mat q fadd fneg fmul P d fmat.id) fmat.id
+    fmat.eq_on (md) (ffh_block_mat q fadd fneg fmul P d fmat.id) fmat.id
   have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
   have hd1 := hPir.1
   have hL := FinField.quot_is_field q fadd fneg fmul finv hf P d hPir
@@ -11239,9 +11239,9 @@ private + ffh_block_mat_id (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ �
 private + ffh_block_mat_mul (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ)
     (hf : FinField q fadd fneg fmul finv) (P : ℕ → ℕ) (d : ℕ) (hPir : fpoly.is_irred q fadd fmul P d)
     (m : ℕ) (N1 N2 : ℕ → ℕ → ℕ) (h1 : fmat.valid (q ^ d) m N1) (h2 : fmat.valid (q ^ d) m N2) :
-    fmat.eq_on (m * d)
+    fmat.eq_on (md)
       (ffh_block_mat q fadd fneg fmul P d (fmat.mul (ff.quot_add q fadd d) (ff.quot_mul q fadd fneg fmul P d) m N1 N2))
-      (fmat.mul fadd fmul (m * d) (ffh_block_mat q fadd fneg fmul P d N1) (ffh_block_mat q fadd fneg fmul P d N2))
+      (fmat.mul fadd fmul (md) (ffh_block_mat q fadd fneg fmul P d N1) (ffh_block_mat q fadd fneg fmul P d N2))
   have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
   have hd1 := hPir.1
   set Ladd := ff.quot_add q fadd d
@@ -11324,7 +11324,7 @@ private + ffh_block_mat_mul (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ �
 private + ffh_block_mat_inj (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ)
     (hf : FinField q fadd fneg fmul finv) (P : ℕ → ℕ) (d : ℕ) (hPir : fpoly.is_irred q fadd fmul P d)
     (m : ℕ) (N1 N2 : ℕ → ℕ → ℕ) (h1 : fmat.valid (q ^ d) m N1) (h2 : fmat.valid (q ^ d) m N2)
-    (heq : fmat.eq_on (m * d) (ffh_block_mat q fadd fneg fmul P d N1) (ffh_block_mat q fadd fneg fmul P d N2)) :
+    (heq : fmat.eq_on (md) (ffh_block_mat q fadd fneg fmul P d N1) (ffh_block_mat q fadd fneg fmul P d N2)) :
     fmat.eq_on m N1 N2
   have hd1 := hPir.1
   intro a ha b hb
@@ -11340,8 +11340,8 @@ private + ffh_block_mat_inj (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ �
 private + ffh_block_scalar_eval_poly (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ)
     (hf : FinField q fadd fneg fmul finv) (P : ℕ → ℕ) (d : ℕ) (hPir : fpoly.is_irred q fadd fmul P d)
     (m x : ℕ) (hx : x < q ^ d) (Q : ℕ → ℕ) (nQ : ℕ) (hQv : fpoly.valid q Q) :
-    fmat.eq_on (m * d)
-      (fmat.eval_poly fadd fmul (m * d) Q nQ (ffh_block_mat q fadd fneg fmul P d (ffh_scalar_mat x)))
+    fmat.eq_on (md)
+      (fmat.eval_poly fadd fmul (md) Q nQ (ffh_block_mat q fadd fneg fmul P d (ffh_scalar_mat x)))
       (ffh_block_mat q fadd fneg fmul P d (ffh_scalar_mat (fpoly.eval (ff.quot_add q fadd d) (ff.quot_mul q fadd fneg fmul P d) nQ Q x)))
   have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
   have hd1 := hPir.1
@@ -11474,8 +11474,8 @@ private + ffh_ann_sub_quot (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ �
 + hall.mul_of_ann_irred (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ)
     (hf : FinField q fadd fneg fmul finv) (P : ℕ → ℕ) (d : ℕ) (hPir : fpoly.is_irred q fadd fmul P d)
     (F H : ℕ → ℕ → ℂ) (hF : hall.is_class_fn q fadd fmul F) (hH : hall.is_class_fn q fadd fmul H)
-    (m : ℕ) (A : ℕ → ℕ → ℕ) (hA : fmat.valid q (m * d) A)
-    (hPA0 : fmat.eq_on (m * d) (fmat.eval_poly fadd fmul (m * d) P d A) fmat.zero) :
+    (m : ℕ) (A : ℕ → ℕ → ℕ) (hA : fmat.valid q (md) A)
+    (hPA0 : fmat.eq_on (md) (fmat.eval_poly fadd fmul (md) P d A) fmat.zero) :
     ∃ (model : ℕ → ℕ → ℕ → ℕ),
       (∀ k, fmat.valid q (k * d) (model k) ∧ fmat.eq_on (k * d) (fmat.eval_poly fadd fmul (k * d) P d (model k)) fmat.zero) ∧
       hall.mul q fadd fneg fmul F H (m * d) (fmat.encode q (m * d) A) =
@@ -12101,9 +12101,9 @@ private + ffh_ann_sub_quot (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ �
     (hf : FinField q fadd fneg fmul finv) (hK : FinField Q Kadd Kneg Kmul Kinv)
     (ι : ℕ → ℕ) (hι : FinFieldHom q fadd fneg fmul finv Q Kadd Kneg Kmul Kinv ι)
     (η : ℕ → ℂ) (P : ℕ → ℕ) (d : ℕ) (hPir : fpoly.is_irred q fadd fmul P d)
-    (m : ℕ) (hm : 1 ≤ m) (A : ℕ → ℕ → ℕ) (hA : fmat.valid q (m * d) A)
-    (hPA0 : fmat.eq_on (m * d) (fmat.eval_poly fadd fmul (m * d) P d A) fmat.zero) :
-    hall.green_cuspidal q fadd fneg fmul Q Kadd Kneg Kmul ι η (m * d) (fmat.encode q (m * d) A) =
+    (m : ℕ) (hm : 1 ≤ m) (A : ℕ → ℕ → ℕ) (hA : fmat.valid q (md) A)
+    (hPA0 : fmat.eq_on (md) (fmat.eval_poly fadd fmul (md) P d A) fmat.zero) :
+    hall.green_cuspidal q fadd fneg fmul Q Kadd Kneg Kmul ι η (md) (fmat.encode q (md) A) =
     complex.mul (hall.sign m)
       (complex.mul (complex.of_real ((ff.nat_prod (m - 1) (fun i => (q ^ d) ^ (i + 1) - 1) : ℕ) : ℝ))
         (hall.poly_root_sum Q Kadd Kneg Kmul ι η P d))
@@ -12308,9 +12308,9 @@ private + ffh_mul_congr_right (fadd fmul : ℕ → ℕ → ℕ) (n : ℕ) (A B1 
 -- FLAGSHIP: Centralizer size of any `P`-annihilated `(m * d) × (m * d)` matrix equals `|GL_m(k[X]/(P))|`!
 + hall.centralizer_card_of_ann_irred (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ)
     (hf : FinField q fadd fneg fmul finv) (P : ℕ → ℕ) (d : ℕ) (hPir : fpoly.is_irred q fadd fmul P d)
-    (m : ℕ) (A : ℕ → ℕ → ℕ) (hA : fmat.valid q (m * d) A)
-    (hPA0 : fmat.eq_on (m * d) (fmat.eval_poly fadd fmul (m * d) P d A) fmat.zero) :
-    hall.centralizer_card q fadd fneg fmul (m * d) A =
+    (m : ℕ) (A : ℕ → ℕ → ℕ) (hA : fmat.valid q (md) A)
+    (hPA0 : fmat.eq_on (md) (fmat.eval_poly fadd fmul (md) P d A) fmat.zero) :
+    hall.centralizer_card q fadd fneg fmul (md) A =
     fmat.gl_card (q ^ d) (ff.quot_add q fadd d) (ff.quot_neg q fneg d) (ff.quot_mul q fadd fneg fmul P d) m
   have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
   have hd1 := hPir.1; have hPv := hPir.2.1
@@ -12743,9 +12743,9 @@ private + ffh_mul_congr_right (fadd fmul : ℕ → ℕ → ℕ) (n : ℕ) (A B1 
 -- Corollary: Closed-form product formula for `|Cent_{GL_{m*d}(k)}(A)|` when `P(A) = 0`!
 + hall.centralizer_card_of_ann_irred_prod (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ)
     (hf : FinField q fadd fneg fmul finv) (P : ℕ → ℕ) (d : ℕ) (hPir : fpoly.is_irred q fadd fmul P d)
-    (m : ℕ) (A : ℕ → ℕ → ℕ) (hA : fmat.valid q (m * d) A)
-    (hPA0 : fmat.eq_on (m * d) (fmat.eval_poly fadd fmul (m * d) P d A) fmat.zero) :
-    hall.centralizer_card q fadd fneg fmul (m * d) A =
+    (m : ℕ) (A : ℕ → ℕ → ℕ) (hA : fmat.valid q (md) A)
+    (hPA0 : fmat.eq_on (md) (fmat.eval_poly fadd fmul (md) P d A) fmat.zero) :
+    hall.centralizer_card q fadd fneg fmul (md) A =
     (q ^ d) ^ (hall.tri m) * ff.nat_prod m (fun i => (q ^ d) ^ (i + 1) - 1)
   rw [hall.centralizer_card_of_ann_irred q fadd fneg fmul finv hf P d hPir m A hA hPA0]
   have hL := FinField.quot_is_field q fadd fneg fmul finv hf P d hPir

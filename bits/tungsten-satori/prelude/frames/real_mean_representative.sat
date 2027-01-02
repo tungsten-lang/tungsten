@@ -29,7 +29,7 @@ import frames.normalized_power_symmetry
   rw [amp.normal_length.square m A W C _ t.2,fixed _ t.1]
 
 + amp.normal_length.square_live (m : ℕ) (A : ℕ → ℕ → ℂ) (W : β → ℕ → ℂ) (C : β → Prop)
-    (y : β) (nz : complex.of_real ((amp.normal_length m A W C y)^2)≠complex.zero) :
+    (y : β) (nz : complex.of_real ((amp.normal_length m A W C y)²)≠complex.zero) :
     C y ∧ amp.normal_power m A W y≠0
   have c : C y
     by_contra no; apply nz; unfold amp.normal_length amp.cell_length

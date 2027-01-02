@@ -1,14 +1,14 @@
 -- An arbitrary right translate in the Bessel subgroup.
 import cm.uniform_matrix_tests
 
-+ bframe.member.product (n d k : ℕ) (N : ℝ) (size : n=d+(2*k+2)) (S A : ℕ → ℕ → ℂ)
++ bframe.member.product (n d k : ℕ) (N : ℝ) (size : n=d+(2k+2)) (S A : ℕ → ℕ → ℂ)
     (s : bframe.member d k N S) (a : bframe.member d k N A) :
     bframe.member d k N (cmat.mul n S A)
   rw [size]; exact bframe.member.mul d k N S A s a
 
 + bframe.samples.invariant (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (size : n=d+(2*k+2)) (A : ℕ → ℕ → ℂ) (a0 : bframe.member d k N A)
+    (size : n=d+(2k+2)) (A : ℕ → ℕ → ℂ) (a0 : bframe.member d k N A)
     (u : (ℕ → ℕ → ℂ) → ℂ) (test : Q.test_function (bframe.member d k N) (chsp.trunc n) (bframe.move n) u) :
     ctends_to (fun t => complex.sub ((bframe.samples n d k N Q t).sum u)
       ((bframe.samples n d k N Q t).sum (fun S => u (cmat.mul n S A)))) complex.zero
@@ -30,7 +30,7 @@ import cm.uniform_matrix_tests
 
 + BesselGraphSum.stable.of_windows (G : BesselGraphSum) (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (size : n=d+(2*k+2)) (rank : G.n=n) (samp : G.sample=bframe.samples n d k N Q)
+    (size : n=d+(2k+2)) (rank : G.n=n) (samp : G.sample=bframe.samples n d k N Q)
     (test : G.regular_tests n d k N Q)
     (A : ℕ → ℕ → ℂ) (mem : bframe.member d k N A) :
     G.stable A

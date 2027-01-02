@@ -3,7 +3,7 @@
 import finite.projection_equality
 import finite.parity_signs
 
-+ fpc.signs (v : ℕ → ℝ) : ∀ m, (∀ i < m, (v i)^2 = 1) →
++ fpc.signs (v : ℕ → ℝ) : ∀ m, (∀ i < m, (v i)² = 1) →
     ∃ a : ℤ, fpc.total m v = (m:ℝ)+2*(a:ℝ)
   intro m; induction m with h m ih h
   · refine ⟨0,?_⟩; unfold fpc.total; unfold finite_l2.dot; decide
@@ -16,7 +16,7 @@ import finite.parity_signs
     · refine ⟨a,?_⟩; rw [z,g]; ring
     · refine ⟨a-1,?_⟩; rw [z,g,int_cast_sub.real,int_cast_one.real]; ring
 
-+ fpc.discrete (v : ℕ → ℝ) (s : ∀ i < 14, (v i)^2 = 1) :
++ fpc.discrete (v : ℕ → ℝ) (s : ∀ i < 14, (v i)² = 1) :
     fpc.total 14 v = 0 ∨ 2 ≤ fpc.total 14 v ∨ fpc.total 14 v ≤ -2
   obtain ⟨a,t⟩ := fpc.signs v 14 s
   have c : ((14:ℕ):ℝ) = 14 := by decide
@@ -31,8 +31,8 @@ import finite.parity_signs
     · right; have e := int_cast_nonneg.real (0-(a+7)-1) (by omega)
       rw [int_cast_sub.real,int_cast_sub.real,int_cast_add.real,int_cast_one.real,int_cast_zero.real,q] at e; linarith
 
-+ fpc.lower (s t : ℝ) (a : s^2 = 1) (g : t = 0 ∨ 2 ≤ t ∨ t ≤ -2) :
-    16 ≤ (t+4*s)^2+3*t^2
++ fpc.lower (s t : ℝ) (a : s² = 1) (g : t = 0 ∨ 2 ≤ t ∨ t ≤ -2) :
+    16 ≤ (t+4s)²+3t²
   obtain p | p := fpar.split _ a
   · rw [p]; obtain b | b := g
     · rw [b]; decide

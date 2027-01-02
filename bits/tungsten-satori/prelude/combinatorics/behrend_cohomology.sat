@@ -152,17 +152,17 @@ import combinatorics.path_quadric
 
 -> behrend.sphere_set (d M R x : ℕ) : Prop :=
   ∃ u < M ^ d, behrend.norm_sq_nat d (behrend.decode_grid M u) = R ∧
-    x = behrend.encode (2 * M) d (behrend.decode_grid M u)
+    x = behrend.encode (2M) d (behrend.decode_grid M u)
 
 + behrend.sphere_set_lt (d M R x : ℕ) (hM : 1 ≤ M) (hx : behrend.sphere_set d M R x) :
-    x < (2 * M) ^ d
+    x < (2M) ^ d
   unfold behrend.sphere_set at hx; obtain ⟨u, _, _, hxeq⟩ := hx; rw [hxeq]
-  apply behrend.encode_lt (2 * M) d (by omega)
+  apply behrend.encode_lt (2M) d (by omega)
   intro i _; have hlt := behrend.decode_grid_lt M u i hM; omega
 
 + behrend.sphere_set_ap_free (d M R x y z : ℕ) (hM : 1 ≤ M)
     (hx : behrend.sphere_set d M R x) (hy : behrend.sphere_set d M R y) (hz : behrend.sphere_set d M R z)
-    (hap : x + z = 2 * y) : x = y ∧ y = z
+    (hap : x + z = 2y) : x = y ∧ y = z
   unfold behrend.sphere_set at hx hy hz
   obtain ⟨ux, _, hRx, hxe⟩ := hx; obtain ⟨uy, _, hRy, hye⟩ := hy; obtain ⟨uz, _, hRz, hze⟩ := hz
   rw [hxe, hye, hze] at hap ⊢
@@ -176,43 +176,43 @@ import combinatorics.path_quadric
   · exact hap
 
 + behrend.sphere_set_card_eq (d M R : ℕ) (hM : 1 ≤ M) :
-    (∑ x < (2 * M) ^ d, if behrend.sphere_set d M R x then (1 : ℕ) else 0) = behrend.sphere_count d M R
-  have hpt : (∑ x < (2 * M) ^ d, if behrend.sphere_set d M R x then (1 : ℕ) else 0) =
-      ∑ x < (2 * M) ^ d, (∑ u < M ^ d, if behrend.norm_sq_nat d (behrend.decode_grid M u) = R ∧ x = behrend.encode (2 * M) d (behrend.decode_grid M u) then (1 : ℕ) else 0)
+    (∑ x < (2M) ^ d, if behrend.sphere_set d M R x then (1 : ℕ) else 0) = behrend.sphere_count d M R
+  have hpt : (∑ x < (2M) ^ d, if behrend.sphere_set d M R x then (1 : ℕ) else 0) =
+      ∑ x < (2M) ^ d, (∑ u < M ^ d, if behrend.norm_sq_nat d (behrend.decode_grid M u) = R ∧ x = behrend.encode (2M) d (behrend.decode_grid M u) then (1 : ℕ) else 0)
     apply sum_below.congr; intro x _
     unfold behrend.sphere_set
-    apply sum_indicator_unique_m41 (M ^ d) (fun u => behrend.norm_sq_nat d (behrend.decode_grid M u) = R ∧ x = behrend.encode (2 * M) d (behrend.decode_grid M u))
+    apply sum_indicator_unique_m41 (M ^ d) (fun u => behrend.norm_sq_nat d (behrend.decode_grid M u) = R ∧ x = behrend.encode (2M) d (behrend.decode_grid M u))
     intro u1 u2 hu1 hu2 h1 h2
-    have hcoord := behrend.encode_unique (2 * M) d (behrend.decode_grid M u1) (behrend.decode_grid M u2) (by intro i _; have h := behrend.decode_grid_lt M u1 i hM; omega) (by intro i _; have h := behrend.decode_grid_lt M u2 i hM; omega) (by rw [← h1.2, ← h2.2])
+    have hcoord := behrend.encode_unique (2M) d (behrend.decode_grid M u1) (behrend.decode_grid M u2) (by intro i _; have h := behrend.decode_grid_lt M u1 i hM; omega) (by intro i _; have h := behrend.decode_grid_lt M u2 i hM; omega) (by rw [← h1.2, ← h2.2])
     exact behrend.decode_grid_inj M d hM u1 u2 hu1 hu2 hcoord
-  rw [hpt, sum_swap.nat (fun x u => if behrend.norm_sq_nat d (behrend.decode_grid M u) = R ∧ x = behrend.encode (2 * M) d (behrend.decode_grid M u) then 1 else 0) ((2 * M) ^ d) (M ^ d)]
+  rw [hpt, sum_swap.nat (fun x u => if behrend.norm_sq_nat d (behrend.decode_grid M u) = R ∧ x = behrend.encode (2M) d (behrend.decode_grid M u) then 1 else 0) ((2M) ^ d) (M ^ d)]
   unfold behrend.sphere_count
   apply sum_below.congr; intro u _
   by_cases hR : behrend.norm_sq_nat d (behrend.decode_grid M u) = R
   · rw [if_pos hR]
-    have hcon : (∑ x < (2 * M) ^ d, if behrend.norm_sq_nat d (behrend.decode_grid M u) = R ∧ x = behrend.encode (2 * M) d (behrend.decode_grid M u) then (1 : ℕ) else 0) =
-        ∑ x < (2 * M) ^ d, if behrend.encode (2 * M) d (behrend.decode_grid M u) = x then (1 : ℕ) else 0
+    have hcon : (∑ x < (2M) ^ d, if behrend.norm_sq_nat d (behrend.decode_grid M u) = R ∧ x = behrend.encode (2M) d (behrend.decode_grid M u) then (1 : ℕ) else 0) =
+        ∑ x < (2M) ^ d, if behrend.encode (2M) d (behrend.decode_grid M u) = x then (1 : ℕ) else 0
       apply sum_below.congr; intro x _
-      by_cases hx_eq : behrend.encode (2 * M) d (behrend.decode_grid M u) = x
+      by_cases hx_eq : behrend.encode (2M) d (behrend.decode_grid M u) = x
       · rw [if_pos hx_eq]; exact if_pos ⟨hR, hx_eq.symm⟩
-      · have hnc : ¬ (behrend.norm_sq_nat d (behrend.decode_grid M u) = R ∧ x = behrend.encode (2 * M) d (behrend.decode_grid M u)) := by intro h; exact hx_eq h.2.symm
+      · have hnc : ¬ (behrend.norm_sq_nat d (behrend.decode_grid M u) = R ∧ x = behrend.encode (2M) d (behrend.decode_grid M u)) := by intro h; exact hx_eq h.2.symm
         rw [if_neg hx_eq]; exact if_neg hnc
     rw [hcon]
-    have helt := behrend.encode_lt (2 * M) d (by omega) (behrend.decode_grid M u) (by intro i _; have h := behrend.decode_grid_lt M u i hM; omega)
-    exact sum_single_nat_m41 ((2 * M) ^ d) (behrend.encode (2 * M) d (behrend.decode_grid M u)) helt
+    have helt := behrend.encode_lt (2M) d (by omega) (behrend.decode_grid M u) (by intro i _; have h := behrend.decode_grid_lt M u i hM; omega)
+    exact sum_single_nat_m41 ((2M) ^ d) (behrend.encode (2M) d (behrend.decode_grid M u)) helt
   · rw [if_neg hR]
-    have h0 : ∀ t : ℕ, (∑ x < t, if behrend.norm_sq_nat d (behrend.decode_grid M u) = R ∧ x = behrend.encode (2 * M) d (behrend.decode_grid M u) then (1 : ℕ) else 0) = 0
+    have h0 : ∀ t : ℕ, (∑ x < t, if behrend.norm_sq_nat d (behrend.decode_grid M u) = R ∧ x = behrend.encode (2M) d (behrend.decode_grid M u) then (1 : ℕ) else 0) = 0
       intro t; induction t with s ihs
       · rw [sum_below_zero]
-      · have hnc : ¬ (behrend.norm_sq_nat d (behrend.decode_grid M u) = R ∧ s = behrend.encode (2 * M) d (behrend.decode_grid M u)) := by intro h; exact hR h.1
+      · have hnc : ¬ (behrend.norm_sq_nat d (behrend.decode_grid M u) = R ∧ s = behrend.encode (2M) d (behrend.decode_grid M u)) := by intro h; exact hR h.1
         rw [succ_eq_add_one.nat, sum_below_succ, ihs, if_neg hnc]; omega
-    exact h0 ((2 * M) ^ d)
+    exact h0 ((2M) ^ d)
 
 + behrend.large_ap_free_set_exists (d M : ℕ) (hM : 1 ≤ M) :
     ∃ R < d * M * M + 1,
-      (∀ x : ℕ, behrend.sphere_set d M R x → x < (2 * M) ^ d) ∧
-      (∀ x y z : ℕ, behrend.sphere_set d M R x → behrend.sphere_set d M R y → behrend.sphere_set d M R z → x + z = 2 * y → x = y ∧ y = z) ∧
-      M ^ d ≤ (d * M * M + 1) * (∑ x < (2 * M) ^ d, if behrend.sphere_set d M R x then (1 : ℕ) else 0)
+      (∀ x : ℕ, behrend.sphere_set d M R x → x < (2M) ^ d) ∧
+      (∀ x y z : ℕ, behrend.sphere_set d M R x → behrend.sphere_set d M R y → behrend.sphere_set d M R z → x + z = 2y → x = y ∧ y = z) ∧
+      M ^ d ≤ (d * M * M + 1) * (∑ x < (2M) ^ d, if behrend.sphere_set d M R x then (1 : ℕ) else 0)
   have hsum_nat := behrend.sphere_count_sum d M hM
   have hsum_real : (∑ R < d * M * M + 1, ((behrend.sphere_count d M R : ℕ) : ℝ)) = ((M ^ d : ℕ) : ℝ)
     have hcast : ∀ t : ℕ, ∀ f : ℕ → ℕ, ((∑ i < t, f i : ℕ) : ℝ) = ∑ i < t, ((f i : ℕ) : ℝ)
@@ -232,7 +232,7 @@ import combinatorics.path_quadric
 + behrend.density_exp_sqrt_log (N : ℕ) (hN : 256 ≤ N) :
     ∃ S : ℕ → Prop,
       (∀ x : ℕ, S x → x < N) ∧
-      (∀ x y z : ℕ, S x → S y → S z → x + z = 2 * y → x = y ∧ y = z) ∧
+      (∀ x y z : ℕ, S x → S y → S z → x + z = 2y → x = y ∧ y = z) ∧
       (N : ℝ) * exp (-6 * sqrt (log (N : ℝ))) ≤ ((∑ x < N, if S x then (1 : ℕ) else 0 : ℕ) : ℝ)
   have hN_pos : (0 : ℝ) < (N : ℝ) := (cast_pos.real N).mpr (by omega)
   have hexp_half : exp (1 / 2) ≤ 2
@@ -261,15 +261,15 @@ import combinatorics.path_quadric
   have hexp_Ld_ge5 : 5 ≤ exp (L / (d : ℝ)) := by nlinarith [quadratic_le_exp_of_nonneg (L / (d : ℝ)) (by linarith)]
   obtain ⟨M, hM_le, hM_gt⟩ := behrend.nat_floor_exists xM (by linarith)
   have hM_ge2 : 2 ≤ M := by by_contra hlt; have h := (cast_le.real (M + 1) 2).mpr (by omega); linarith
-  have h2M_le : ((2 * M : ℕ) : ℝ) ≤ exp (L / (d : ℝ)) := by rw [cast_mul.real 2 M]; rw [hxM_def] at hM_le; linarith
+  have h2M_le : ((2M : ℕ) : ℝ) ≤ exp (L / (d : ℝ)) := by rw [cast_mul.real 2 M]; rw [hxM_def] at hM_le; linarith
   have hpow_mono : ∀ (a b : ℝ) (k : ℕ), 0 ≤ a → a ≤ b → a ^ k ≤ b ^ k
     intro a b k ha hab; induction k with r ihr
     · rw [pow_zero.real, pow_zero.real]; linarith
     · rw [succ_eq_add_one.nat, pow_succ.real, pow_succ.real]; nlinarith [pow_nonneg.real a ha r, pow_nonneg.real b (by linarith) r]
-  have h2Md_le_N : (2 * M) ^ d ≤ N
-    apply (cast_le.real ((2 * M) ^ d) N).mp
+  have h2Md_le_N : (2M) ^ d ≤ N
+    apply (cast_le.real ((2M) ^ d) N).mp
     rw [cast_pow.real]
-    have h1 := hpow_mono ((2 * M : ℕ) : ℝ) (exp (L / (d : ℝ))) d (cast_nonneg.real (2 * M)) h2M_le
+    have h1 := hpow_mono ((2M : ℕ) : ℝ) (exp (L / (d : ℝ))) d (cast_nonneg.real (2M)) h2M_le
     rw [← exp_nat_mul] at h1
     have hcancel : (d : ℝ) * (L / (d : ℝ)) = L := by field_simp
     rw [hcancel, hL_def, exp_log (N : ℝ) hN_pos] at h1; exact h1
@@ -279,74 +279,74 @@ import combinatorics.path_quadric
   · intro x hx; have hlt := hS_lt x hx; omega
   · constructor
     · exact hS_ap
-    · have hcard_eq : (∑ x < N, if behrend.sphere_set d M R x then (1 : ℕ) else 0) = ∑ x < (2 * M) ^ d, if behrend.sphere_set d M R x then (1 : ℕ) else 0
-        have hpad : ∀ k : ℕ, (∑ x < (2 * M) ^ d + k, if behrend.sphere_set d M R x then (1 : ℕ) else 0) = ∑ x < (2 * M) ^ d, if behrend.sphere_set d M R x then (1 : ℕ) else 0
+    · have hcard_eq : (∑ x < N, if behrend.sphere_set d M R x then (1 : ℕ) else 0) = ∑ x < (2M) ^ d, if behrend.sphere_set d M R x then (1 : ℕ) else 0
+        have hpad : ∀ k : ℕ, (∑ x < (2M) ^ d + k, if behrend.sphere_set d M R x then (1 : ℕ) else 0) = ∑ x < (2M) ^ d, if behrend.sphere_set d M R x then (1 : ℕ) else 0
           intro k; induction k with r ihr
-          · have h0 : (2 * M) ^ d + 0 = (2 * M) ^ d := by omega; rw [h0]
+          · have h0 : (2M) ^ d + 0 = (2M) ^ d := by omega; rw [h0]
           · rw [succ_eq_add_one.nat]
-            have h1 : (2 * M) ^ d + (r + 1) = ((2 * M) ^ d + r) + 1 := by omega
-            have hns : ¬ behrend.sphere_set d M R ((2 * M) ^ d + r) := by intro hs; have hlt := hS_lt ((2 * M) ^ d + r) hs; omega
+            have h1 : (2M) ^ d + (r + 1) = ((2M) ^ d + r) + 1 := by omega
+            have hns : ¬ behrend.sphere_set d M R ((2M) ^ d + r) := by intro hs; have hlt := hS_lt ((2M) ^ d + r) hs; omega
             rw [h1, sum_below_succ, ihr, if_neg hns]; omega
-        have hdiff : (2 * M) ^ d + (N - (2 * M) ^ d) = N := by omega
-        rw [← hdiff]; exact hpad (N - (2 * M) ^ d)
+        have hdiff : (2M) ^ d + (N - (2M) ^ d) = N := by omega
+        rw [← hdiff]; exact hpad (N - (2M) ^ d)
       rw [hcard_eq]
-      set C_nat := ∑ x < (2 * M) ^ d, if behrend.sphere_set d M R x then (1 : ℕ) else 0 with hC_def
+      set C_nat := ∑ x < (2M) ^ d, if behrend.sphere_set d M R x then (1 : ℕ) else 0 with hC_def
       have hM_lo : exp (L / (d : ℝ)) / 4 ≤ (M : ℝ) := by rw [hxM_def] at hM_gt; linarith
       have hMd_lo : (N : ℝ) / (4 : ℝ) ^ d ≤ (M : ℝ) ^ d
         have h1 := hpow_mono (exp (L / (d : ℝ)) / 4) (M : ℝ) d (by linarith [exp_pos (L / (d : ℝ))]) hM_lo
         rw [div_pow.real (exp (L / (d : ℝ))) 4 d, ← exp_nat_mul] at h1
         have hcancel : (d : ℝ) * (L / (d : ℝ)) = L := by field_simp
         rw [hcancel, hL_def, exp_log (N : ℝ) hN_pos] at h1; exact h1
-      have h4d_le : (4 : ℝ) ^ d ≤ exp (2 * s)
+      have h4d_le : (4 : ℝ) ^ d ≤ exp (2s)
         have hlog4 : log 4 ≤ 2 := by have h1 : (4 : ℝ) = 2 * 2 := by ring; rw [h1, log_mul 2 2 (by linarith) (by linarith)]; linarith [log_le_sub_one 2 (by linarith)]
         rw [← exp_log 4 (by linarith), ← exp_nat_mul]
-        exact (exp_le_exp ((d : ℝ) * log 4) (2 * s)).mpr (by nlinarith [log_pos 4 (by linarith)])
+        exact (exp_le_exp ((d : ℝ) * log 4) (2s)).mpr (by nlinarith [log_pos 4 (by linarith)])
       have hd_ge2r : (2 : ℝ) ≤ (d : ℝ) := (cast_le.real 2 d).mpr hd_ge2
-      have hdM2_le : ((d * M * M + 1 : ℕ) : ℝ) ≤ exp (4 * s)
+      have hdM2_le : ((d * M * M + 1 : ℕ) : ℝ) ≤ exp (4s)
         rw [cast_add.real, cast_mul.real, cast_mul.real, cast_one.real]
-        have hM2_le : (M : ℝ) * (M : ℝ) ≤ exp (2 * L / (d : ℝ)) / 4
+        have hM2_le : (M : ℝ) * (M : ℝ) ≤ exp (2L / (d : ℝ)) / 4
           have hsq : (M : ℝ) * (M : ℝ) ≤ xM * xM := by nlinarith
-          have hxM2 : xM * xM = exp (2 * L / (d : ℝ)) / 4
+          have hxM2 : xM * xM = exp (2L / (d : ℝ)) / 4
             rw [hxM_def]
-            have he2 : exp (L / (d : ℝ)) * exp (L / (d : ℝ)) = exp (2 * L / (d : ℝ))
+            have he2 : exp (L / (d : ℝ)) * exp (L / (d : ℝ)) = exp (2L / (d : ℝ))
               rw [← exp_add]
-              have harg : L / (d : ℝ) + L / (d : ℝ) = 2 * L / (d : ℝ) := by rw [div_def.real L (d : ℝ), div_def.real (2 * L) (d : ℝ)]; ring
+              have harg : L / (d : ℝ) + L / (d : ℝ) = 2L / (d : ℝ) := by rw [div_def.real L (d : ℝ), div_def.real (2L) (d : ℝ)]; ring
               rw [harg]
             linarith
           linarith
-        have h2Ld_le : 2 * L / (d : ℝ) ≤ 3 * s
+        have h2Ld_le : 2L / (d : ℝ) ≤ 3s
           rw [cast_add.real d 1, cast_one.real] at hd_gt
-          exact (div_le_iff.real (2 * L) (3 * s) (d : ℝ) hd_pos).mpr (by nlinarith)
-        have hexp_ge1 : 1 ≤ exp (2 * L / (d : ℝ)) := (one_le_exp_iff (2 * L / (d : ℝ))).mpr (by linarith [div_pos.real (2 * L) (d : ℝ) (by linarith) hd_pos])
-        have hstep1 : (d : ℝ) * (M : ℝ) * (M : ℝ) + 1 ≤ (d : ℝ) * exp (2 * L / (d : ℝ))
-          have h1 := mul_le_mul_of_nonneg_left.real ((M : ℝ) * (M : ℝ)) (exp (2 * L / (d : ℝ)) / 4) (d : ℝ) hM2_le (by linarith)
-          have h3 := mul_le_mul_of_nonneg_right.real 2 (d : ℝ) (exp (2 * L / (d : ℝ))) hd_ge2r (by linarith)
+          exact (div_le_iff.real (2L) (3s) (d : ℝ) hd_pos).mpr (by nlinarith)
+        have hexp_ge1 : 1 ≤ exp (2L / (d : ℝ)) := (one_le_exp_iff (2L / (d : ℝ))).mpr (by linarith [div_pos.real (2L) (d : ℝ) (by linarith) hd_pos])
+        have hstep1 : (d : ℝ) * (M : ℝ) * (M : ℝ) + 1 ≤ (d : ℝ) * exp (2L / (d : ℝ))
+          have h1 := mul_le_mul_of_nonneg_left.real ((M : ℝ) * (M : ℝ)) (exp (2L / (d : ℝ)) / 4) (d : ℝ) hM2_le (by linarith)
+          have h3 := mul_le_mul_of_nonneg_right.real 2 (d : ℝ) (exp (2L / (d : ℝ))) hd_ge2r (by linarith)
           linarith
         have hd_exp : (d : ℝ) ≤ exp s := by linarith [quadratic_le_exp_of_nonneg s (by linarith)]
-        have hexp3s : exp (2 * L / (d : ℝ)) ≤ exp (3 * s) := (exp_le_exp (2 * L / (d : ℝ)) (3 * s)).mpr h2Ld_le
-        have h1 := mul_le_mul_of_nonneg_right.real (d : ℝ) (exp s) (exp (2 * L / (d : ℝ))) hd_exp (exp_nonneg (2 * L / (d : ℝ)))
-        have h2 := mul_le_mul_of_nonneg_left.real (exp (2 * L / (d : ℝ))) (exp (3 * s)) (exp s) hexp3s (exp_nonneg s)
-        have h4s : exp s * exp (3 * s) = exp (4 * s) := by rw [← exp_add]; have ha : s + 3 * s = 4 * s := by ring; rw [ha]
+        have hexp3s : exp (2L / (d : ℝ)) ≤ exp (3s) := (exp_le_exp (2L / (d : ℝ)) (3s)).mpr h2Ld_le
+        have h1 := mul_le_mul_of_nonneg_right.real (d : ℝ) (exp s) (exp (2L / (d : ℝ))) hd_exp (exp_nonneg (2L / (d : ℝ)))
+        have h2 := mul_le_mul_of_nonneg_left.real (exp (2L / (d : ℝ))) (exp (3s)) (exp s) hexp3s (exp_nonneg s)
+        have h4s : exp s * exp (3s) = exp (4s) := by rw [← exp_add]; have ha : s + 3s = 4s := by ring; rw [ha]
         linarith
       have hcard_r : (M : ℝ) ^ d ≤ ((d * M * M + 1 : ℕ) : ℝ) * (C_nat : ℝ)
         have h := (cast_le.real (M ^ d) ((d * M * M + 1) * C_nat)).mpr hS_card
         rw [cast_pow.real, cast_mul.real] at h; exact h
       have h4d_pos : (0 : ℝ) < (4 : ℝ) ^ d := pow_pos.real 4 d (by linarith)
       have hN_le_4Md : (N : ℝ) ≤ (4 : ℝ) ^ d * (M : ℝ) ^ d := by linarith [(div_le_iff.real (N : ℝ) ((M : ℝ) ^ d) ((4 : ℝ) ^ d) h4d_pos).mp hMd_lo]
-      have hprod_le : (4 : ℝ) ^ d * ((d * M * M + 1 : ℕ) : ℝ) ≤ exp (6 * s)
-        have ha := mul_le_mul_of_nonneg_right.real ((4 : ℝ) ^ d) (exp (2 * s)) ((d * M * M + 1 : ℕ) : ℝ) h4d_le (cast_nonneg.real (d * M * M + 1))
-        have hb := mul_le_mul_of_nonneg_left.real ((d * M * M + 1 : ℕ) : ℝ) (exp (4 * s)) (exp (2 * s)) hdM2_le (exp_nonneg (2 * s))
-        have h6 : exp (2 * s) * exp (4 * s) = exp (6 * s) := by rw [← exp_add]; have h : 2 * s + 4 * s = 6 * s := by ring; rw [h]
+      have hprod_le : (4 : ℝ) ^ d * ((d * M * M + 1 : ℕ) : ℝ) ≤ exp (6s)
+        have ha := mul_le_mul_of_nonneg_right.real ((4 : ℝ) ^ d) (exp (2s)) ((d * M * M + 1 : ℕ) : ℝ) h4d_le (cast_nonneg.real (d * M * M + 1))
+        have hb := mul_le_mul_of_nonneg_left.real ((d * M * M + 1 : ℕ) : ℝ) (exp (4s)) (exp (2s)) hdM2_le (exp_nonneg (2s))
+        have h6 : exp (2s) * exp (4s) = exp (6s) := by rw [← exp_add]; have h : 2s + 4s = 6s := by ring; rw [h]
         linarith
-      have hN_le_expC : (N : ℝ) ≤ exp (6 * s) * (C_nat : ℝ)
+      have hN_le_expC : (N : ℝ) ≤ exp (6s) * (C_nat : ℝ)
         have h1 := mul_le_mul_of_nonneg_left.real ((M : ℝ) ^ d) (((d * M * M + 1 : ℕ) : ℝ) * (C_nat : ℝ)) ((4 : ℝ) ^ d) hcard_r (by linarith)
-        have h3 := mul_le_mul_of_nonneg_right.real ((4 : ℝ) ^ d * ((d * M * M + 1 : ℕ) : ℝ)) (exp (6 * s)) (C_nat : ℝ) hprod_le (cast_nonneg.real C_nat)
+        have h3 := mul_le_mul_of_nonneg_right.real ((4 : ℝ) ^ d * ((d * M * M + 1 : ℕ) : ℝ)) (exp (6s)) (C_nat : ℝ) hprod_le (cast_nonneg.real C_nat)
         linarith
-      have hmul_neg := mul_le_mul_of_nonneg_right.real (N : ℝ) (exp (6 * s) * (C_nat : ℝ)) (exp (-6 * s)) hN_le_expC (exp_nonneg (-6 * s))
-      have hcancel : exp (6 * s) * (C_nat : ℝ) * exp (-6 * s) = (C_nat : ℝ)
-        have hneg : -6 * s = -(6 * s) := by ring
-        rw [hneg]; have hc := exp_neg_mul' (6 * s)
-        calc exp (6 * s) * (C_nat : ℝ) * exp (-(6 * s)) = (exp (6 * s) * exp (-(6 * s))) * (C_nat : ℝ) := by ring
+      have hmul_neg := mul_le_mul_of_nonneg_right.real (N : ℝ) (exp (6s) * (C_nat : ℝ)) (exp (-6s)) hN_le_expC (exp_nonneg (-6s))
+      have hcancel : exp (6s) * (C_nat : ℝ) * exp (-6s) = (C_nat : ℝ)
+        have hneg : -6s = -(6s) := by ring
+        rw [hneg]; have hc := exp_neg_mul' (6s)
+        calc exp (6s) * (C_nat : ℝ) * exp (-(6s)) = (exp (6s) * exp (-(6s))) * (C_nat : ℝ) := by ring
           _ = (C_nat : ℝ) := by rw [hc]; ring
       linarith
 
@@ -623,7 +623,7 @@ import combinatorics.path_quadric
 
 + cohom.involution_parity_split (r : ℕ) (q u2 : ℤ) (tau : (ℕ → ℤ) → (ℕ → ℤ))
     (htau : cohom.is_cyclic_action r 2 q tau)
-    (hodd : ∃ k : ℤ, 2 * u2 - 1 = q * k) (x : ℕ → ℤ) :
+    (hodd : ∃ k : ℤ, 2u2 - 1 = q * k) (x : ℕ → ℤ) :
     cohom.mod_eq r q x (fun i => cohom.proj_plus u2 tau x i + cohom.proj_minus u2 tau x i) ∧
     cohom.mod_eq r q (tau (cohom.proj_plus u2 tau x)) (cohom.proj_plus u2 tau x) ∧
     cohom.mod_eq r q (tau (cohom.proj_minus u2 tau x)) (fun i => -(cohom.proj_minus u2 tau x i))
@@ -633,7 +633,7 @@ import combinatorics.path_quadric
   constructor
   · unfold cohom.mod_eq cohom.proj_plus cohom.proj_minus
     intro i _; use -k2 * x i
-    have halg : x i - (u2 * (x i + tau x i) + u2 * (x i - tau x i)) = -(2 * u2 - 1) * x i := by ring
+    have halg : x i - (u2 * (x i + tau x i) + u2 * (x i - tau x i)) = -(2u2 - 1) * x i := by ring
     rw [halg, hk2]; ring
   · constructor
     · rw [hp_eq]
@@ -696,7 +696,7 @@ import combinatorics.path_quadric
     (hact : cohom.is_cyclic_action r m q sigma)
     (htau : cohom.is_cyclic_action r 2 q tau)
     (hcomm : ∀ x : ℕ → ℤ, cohom.mod_eq r q (sigma (tau x)) (tau (sigma x)))
-    (hodd : ∃ k : ℤ, 2 * u2 - 1 = q * k) :
+    (hodd : ∃ k : ℤ, 2u2 - 1 = q * k) :
     (∀ c : ℕ → ℕ → ℤ, cohom.is_1cocycle r 2 q tau c → cohom.is_1coboundary r q tau c) ∧
     (∀ c : ℕ → ℕ → ℤ, cohom.is_1cocycle r m q sigma c →
       cohom.is_1cocycle r m q sigma (fun g => cohom.proj_plus u2 tau (c g)) ∧
@@ -836,16 +836,16 @@ import combinatorics.path_quadric
   have hT2_nn : 0 ≤ T2 := by rw [hT2_def]; exact sum_nonneg.real _ q (by intro y _; exact complex.norm_sq_nonneg (t y))
   have hpar := path_tail.iterated_parseval_bound q h zeta t B hprime hprim hunit hh1 hh2 hB htB k
   rw [← hT2_def] at hpar
-  have hsq : complex.norm_sq (path_freq q zeta t h (k + 1)) ≤ (sqrt ((q : ℝ) ^ (k + 1)) * B ^ k * T2) ^ 2
+  have hsq : complex.norm_sq (path_freq q zeta t h (k + 1)) ≤ (sqrt ((q : ℝ) ^ (k + 1)) * B ^ k * T2)²
     have hq_nn := pow_nonneg.real (q : ℝ) (cast_nonneg.real q) (k + 1)
-    have hB_sq : ∀ r : ℕ, (B * B) ^ r = (B ^ r) ^ 2
+    have hB_sq : ∀ r : ℕ, (B * B) ^ r = (B ^ r)²
       intro r; induction r with s ihs
       · rw [pow_zero.real, pow_zero.real]; ring
       · rw [succ_eq_add_one.nat, pow_succ.real, pow_succ.real, ihs]; ring
-    have hrhs : (sqrt ((q : ℝ) ^ (k + 1)) * B ^ k * T2) ^ 2 = (q : ℝ) ^ (k + 1) * (B * B) ^ k * (T2 * T2)
+    have hrhs : (sqrt ((q : ℝ) ^ (k + 1)) * B ^ k * T2)² = (q : ℝ) ^ (k + 1) * (B * B) ^ k * (T2 * T2)
       have hs := sq_sqrt ((q : ℝ) ^ (k + 1)) hq_nn
-      rw [hB_sq k]; calc (sqrt ((q : ℝ) ^ (k + 1)) * B ^ k * T2) ^ 2 = (sqrt ((q : ℝ) ^ (k + 1)) ^ 2) * ((B ^ k) ^ 2) * (T2 * T2) := by ring
-        _ = (q : ℝ) ^ (k + 1) * (B ^ k) ^ 2 * (T2 * T2) := by rw [hs]
+      rw [hB_sq k]; calc (sqrt ((q : ℝ) ^ (k + 1)) * B ^ k * T2) ^ 2 = (sqrt ((q : ℝ) ^ (k + 1)) ^ 2) * ((B ^ k)²) * (T2 * T2) := by ring
+        _ = (q : ℝ) ^ (k + 1) * (B ^ k)² * (T2 * T2) := by rw [hs]
     rw [hrhs]; linarith [mul_le_mul_of_nonneg_left.real _ _ T2 hpar hT2_nn]
   unfold complex.abs
   have hr_nn := mul_nonneg.real (sqrt ((q : ℝ) ^ (k + 1)) * B ^ k) T2 (mul_nonneg.real (sqrt ((q : ℝ) ^ (k + 1))) (B ^ k) (sqrt_nonneg ((q : ℝ) ^ (k + 1))) (pow_nonneg.real B hB k)) hT2_nn

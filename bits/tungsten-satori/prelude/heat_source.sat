@@ -25,12 +25,12 @@ import gronwall
     (flow : heat_interval.forced u q r f (Icc c d) (Icc a b)) :
     interval.deriv (heat_interval.energy u a b) (fun t => 2*(u t b*q t b-u t a*q t a-heat_interval.energy q a b t+heat_interval.work u f a b t)) c d
   unfold heat_interval.forced at flow
-  have density : has_continuous_time_deriv (fun t x => (u t x)^2) (fun t x => 2*(u t x*(r t x+f t x))) (Icc c d) (Icc a b)
+  have density : has_continuous_time_deriv (fun t x => (u t x)²) (fun t x => 2*(u t x*(r t x+f t x))) (Icc c d) (Icc a b)
     apply has_continuous_time_deriv.sq u (fun s x => r s x+f s x)
     intro t ht x hx; obtain ⟨uc,rc,fc,ux,qx,ut⟩ := flow t ht x hx
     exact ⟨uc,continuous_within_box.add r f (Icc c d) (Icc a b) t x rc fc,ut⟩
   unfold interval.deriv; intro t ct td
-  have deriv := darboux.integral.time_deriv (fun s x => (u s x)^2) (fun s x => 2*(u s x*(r s x+f s x))) a b c d t ab ct td density
+  have deriv := darboux.integral.time_deriv (fun s x => (u s x)²) (fun s x => 2*(u s x*(r s x+f s x))) a b c d t ab ct td density
   have spatial := flow t ⟨ct,td⟩
   have mixed := darboux.integral.box_slice (fun s x => u s x*r s x) (Icc c d) a b t ⟨ct,td⟩ ab (by intro x hx; obtain ⟨uc,rc,rest⟩ := spatial x hx; auto)
   have work := darboux.integral.box_slice (fun s x => u s x*f s x) (Icc c d) a b t ⟨ct,td⟩ ab (by intro x hx; obtain ⟨uc,rc,fc,rest⟩ := spatial x hx; auto)
@@ -64,24 +64,24 @@ import gronwall
 @[auto] + heat_interval.forced.dissipative (u q r f : ℝ → ℝ → ℝ) (a b c d : ℝ) (ab : a ≤ b) (cd : c ≤ d)
     (flow : heat_interval.forced u q r f (Icc c d) (Icc a b))
     (ends : ∀ t, c ≤ t → t ≤ d → q t a = 0 ∧ q t b = 0)
-    (density : ∀ t, c ≤ t → t ≤ d → ∀ x, a ≤ x → x ≤ b → u t x*f t x ≤ (q t x)^2) :
+    (density : ∀ t, c ≤ t → t ≤ d → ∀ x, a ≤ x → x ≤ b → u t x*f t x ≤ (q t x)²) :
     heat_interval.energy u a b d ≤ heat_interval.energy u a b c
   apply heat_interval.forced.insulated u q r f a b c d ab cd flow ends
   unfold heat_interval.forced at flow; intro t lo hi
   have row := flow t ⟨lo,hi⟩
   have work := darboux.integral.box_slice (fun s x => u s x*f s x) (Icc c d) a b t ⟨lo,hi⟩ ab (by intro x hx; obtain ⟨uc,rc,fc,rest⟩ := row x hx; auto)
   have sq := darboux.integral.sq_of_deriv (q t) (r t) a b ab (by intro x hx; have h := row x hx; exact h.2.2.2.2.1)
-  exact darboux.mono (fun x => u t x*f t x) (fun x => (q t x)^2) a b (heat_interval.work u f a b t) (heat_interval.energy q a b t) work sq (density t lo hi)
+  exact darboux.mono (fun x => u t x*f t x) (fun x => (q t x)²) a b (heat_interval.work u f a b t) (heat_interval.energy q a b t) work sq (density t lo hi)
 
 + heat_interval.work_le (u f : ℝ → ℝ → ℝ) (T : set ℝ) (a b t : ℝ) (ab : a ≤ b) (ht : t ∈ T)
     (cont : ∀ x ∈ (Icc a b), continuous_within_box u T (Icc a b) t x ∧ continuous_within_box f T (Icc a b) t x) :
     2*heat_interval.work u f a b t ≤ heat_interval.energy u a b t+heat_interval.energy f a b t
   have mixed := darboux.integral.box_slice (fun s x => u s x*f s x) T a b t ht ab (by intro x hx; obtain ⟨uc,fc⟩ := cont x hx; auto)
-  have left := darboux.integral.continuous_within (fun x => (u t x)^2) a b ab (by intro x lo hi; exact continuous_at.comp_within (fun z => z^2) (u t) (Icc a b) x (by auto) (continuous_within_box.slice u T (Icc a b) t x ht (cont x ⟨lo,hi⟩).1))
-  have right := darboux.integral.continuous_within (fun x => (f t x)^2) a b ab (by intro x lo hi; exact continuous_at.comp_within (fun z => z^2) (f t) (Icc a b) x (by auto) (continuous_within_box.slice f T (Icc a b) t x ht (cont x ⟨lo,hi⟩).2))
+  have left := darboux.integral.continuous_within (fun x => (u t x)²) a b ab (by intro x lo hi; exact continuous_at.comp_within (fun z => z²) (u t) (Icc a b) x (by auto) (continuous_within_box.slice u T (Icc a b) t x ht (cont x ⟨lo,hi⟩).1))
+  have right := darboux.integral.continuous_within (fun x => (f t x)²) a b ab (by intro x lo hi; exact continuous_at.comp_within (fun z => z²) (f t) (Icc a b) x (by auto) (continuous_within_box.slice f T (Icc a b) t x ht (cont x ⟨lo,hi⟩).2))
   have twice := darboux.scale (fun x => u t x*f t x) a b (heat_interval.work u f a b t) 2 mixed
-  have sum := darboux.add (fun x => (u t x)^2) (fun x => (f t x)^2) a b (heat_interval.energy u a b t) (heat_interval.energy f a b t) left right
-  exact darboux.mono (fun x => 2*(u t x*f t x)) (fun x => (u t x)^2+(f t x)^2) a b (2*heat_interval.work u f a b t) (heat_interval.energy u a b t+heat_interval.energy f a b t) twice sum (by intro x lo hi; linarith [sq_nonneg.real (u t x-f t x)])
+  have sum := darboux.add (fun x => (u t x)²) (fun x => (f t x)²) a b (heat_interval.energy u a b t) (heat_interval.energy f a b t) left right
+  exact darboux.mono (fun x => 2*(u t x*f t x)) (fun x => (u t x)²+(f t x)²) a b (2*heat_interval.work u f a b t) (heat_interval.energy u a b t+heat_interval.energy f a b t) twice sum (by intro x lo hi; linarith [sq_nonneg.real (u t x-f t x)])
 
 @[auto] + heat_interval.forced.bound (u q r f : ℝ → ℝ → ℝ) (a b c d K : ℝ) (ab : a ≤ b) (cd : c ≤ d)
     (flow : heat_interval.forced u q r f (Icc c d) (Icc a b))
@@ -93,7 +93,7 @@ import gronwall
   unfold heat_interval.forced at flow; intro t lo hi
   have slice := flow t ⟨lo,hi⟩
   have sq := darboux.integral.sq_of_deriv (q t) (r t) a b ab (by intro x hx; have h := slice x hx; exact h.2.2.2.2.1)
-  have pos := darboux.nonneg (fun x => (q t x)^2) a b (heat_interval.energy q a b t) sq (by intro x ax xb; exact sq_nonneg.real (q t x))
+  have pos := darboux.nonneg (fun x => (q t x)²) a b (heat_interval.energy q a b t) sq (by intro x ax xb; exact sq_nonneg.real (q t x))
   have work := heat_interval.work_le u f (Icc c d) a b t ab ⟨lo,hi⟩ (by intro x hx; obtain ⟨uc,rc,fc,rest⟩ := slice x hx; exact ⟨uc,fc⟩)
   linarith [boundary t lo hi,source t lo hi]
 

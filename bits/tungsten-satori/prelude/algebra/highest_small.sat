@@ -34,7 +34,7 @@ import algebra.highest_tables
   intro i hi j hj; rw [p.2.2 i hi j hj,q.2.2 i hi j hj]
 
 + hw.odd (l : ℕ) (a : (ℕ → ℕ → ℝ)) (hi : l ≤ 4) (p : signed.standard l 1 a) :
-    hw.table l a 1 (2*l+1)
+    hw.table l a 1 (2l+1)
   have lo := p.1
   by_cases two : l = 2
   · rw [two] at p ⊢
@@ -47,7 +47,7 @@ import algebra.highest_tables
   exact hw.standard 4 1 a small.B4.a 1 9 p (by unfold signed.standard; decide) small.B4.table
 
 + hw.symplectic (l : ℕ) (a : (ℕ → ℕ → ℝ)) (hi : l ≤ 4) (p : signed.standard l 2 a) :
-    hw.table l a 2 (2*l)
+    hw.table l a 2 (2l)
   have lo := p.1
   by_cases two : l = 2
   · rw [two] at p ⊢
@@ -60,7 +60,7 @@ import algebra.highest_tables
   exact hw.standard 4 2 a small.C4.a 2 8 p (by unfold signed.standard; decide) small.C4.table
 
 + hw.even (l : ℕ) (a : (ℕ → ℕ → ℝ)) (lo : 4 ≤ l) (hi : l ≤ 5) (p : signed.standard l 0 a) :
-    hw.table l a 1 (2*l)
+    hw.table l a 1 (2l)
   by_cases four : l = 4
   · rw [four] at p ⊢
     exact hw.standard 4 0 a small.D4.a 1 8 p (by unfold signed.standard; decide) small.D4.table

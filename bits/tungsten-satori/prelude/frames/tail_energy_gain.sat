@@ -61,19 +61,19 @@ import frames.cell_cut_weight
 
 
 + amp.square_average.penalty (B M E : ℝ) (r : ℕ) (b : 1≤B) (hr : 20≤r)
-    (h : E*(B^(18*r^7)*B^(18*r^7))≤M*M*(B^(200*r^5)*B^(200*r^5)*(B^(200*r^5)*B^(200*r^5)))) :
-    E*B^(34*r^7)≤M*M
-  have v : 400≤r^2
+    (h : E*(B^(18r⁷)*B^(18r⁷))≤M*M*(B^(200r⁵)*B^(200r⁵)*(B^(200r⁵)*B^(200r⁵)))) :
+    E*B^(34r⁷)≤M*M
+  have v : 400≤r²
     have q := pow_le_pow_left.nat 20 r 2 (by omega) hr;exact q
-  have p : 400*r^5≤r^7
-    have q := mul_le_mul_of_nonneg_right.nat _ _ (r^5) v (by omega)
+  have p : 400r⁵≤r⁷
+    have q := mul_le_mul_of_nonneg_right.nat _ _ (r⁵) v (by omega)
     rw [←pow_add.nat] at q;exact q
-  have le := pow_le_pow_right.real B (200*r^5+200*r^5+(200*r^5+200*r^5)) (2*r^7) b (by omega)
+  have le := pow_le_pow_right.real B (200r⁵+200r⁵+(200r⁵+200r⁵)) (2r⁷) b (by omega)
   have z := mul_le_mul_of_nonneg_left.real _ _ (M*M) le (by nlinarith)
   rw [←pow_add.real,←pow_add.real,←pow_add.real] at h
-  have s : 18*r^7+18*r^7=34*r^7+2*r^7 := by omega
+  have s : 18r⁷+18r⁷=34r⁷+2r⁷ := by omega
   have a := le_trans.real _ _ _ h z
   rw [s,pow_add.real,←mul_assoc.real] at a
   by_contra no
-  have c := mul_pos.real (E*B^(34*r^7)-M*M) (B^(2*r^7)) (by linarith) (pow_pos.real B _ (by linarith))
+  have c := mul_pos.real (E*B^(34r⁷)-M*M) (B^(2r⁷)) (by linarith) (pow_pos.real B _ (by linarith))
   linarith

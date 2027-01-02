@@ -128,9 +128,9 @@ import number_theory.hecke_selfsim_defs
   obtain ⟨hcI, hcS, hc0⟩ := hc
   have hN0int := cnf_int.of_nat E hE N0
   have hNy : cdiv_ideal E N0 D (complex.mul (complex.of_real (N0 : ℝ)) y) :=
-    cdiv_ideal.mul_int E (2 * g) hnf N0 hN1 D y (complex.of_real (N0 : ℝ)) hy hN0int
+    cdiv_ideal.mul_int E (2g) hnf N0 hN1 D y (complex.of_real (N0 : ℝ)) hy hN0int
   have hxI : cdiv_ideal E N0 D x
-    rw [hxy]; exact hcs.ideal_add E (2 * g) hnf N0 hN1 D c _ hcI hNy
+    rw [hxy]; exact hcs.ideal_add E (2g) hnf N0 hN1 D c _ hcI hNy
   have hxS : cs_unit E N0 x
     intro v hv hb
     obtain ⟨l, hl⟩ := hv
@@ -263,7 +263,7 @@ import number_theory.hecke_selfsim_defs
   have hnf := h.nf
   have hE := hnf.1
   have hR := cnf_int.subring E hE
-  have hNpos := cdiv_norm.pos E (2 * g) hnf N0 hN0 D hD
+  have hNpos := cdiv_norm.pos E (2g) hnf N0 hN0 D hD
   have hNint := cnf_int.of_nat E hE (cdiv_norm E D)
   have hgam : cnf_int E (complex.mul mu (complex.of_real (cdiv_norm E D : ℝ))) :=
     hR.2.2.2.2 _ _ hmu hNint
@@ -274,7 +274,7 @@ import number_theory.hecke_selfsim_defs
   obtain ⟨c1, hc1⟩ := choice.function (hcs.pick E P (complex.mul mu (complex.of_real (cdiv_norm E D : ℝ))) c0)
       (hcs.pick.total E P (complex.mul mu (complex.of_real (cdiv_norm E D : ℝ))) c0)
   obtain ⟨R, c, hcP, hcov, hirr⟩ := hcs.prune P (hcs.cos E N0 D mu)
-      (hcs.cos.refl E (2 * g) hnf N0 D mu) (hcs.cos.symm E (2 * g) hnf N0 hN0 D mu) K c1
+      (hcs.cos.refl E (2g) hnf N0 D mu) (hcs.cos.symm E (2g) hnf N0 hN0 D mu) K c1
   refine ⟨R, c, hcP, ?_, hirr⟩
   intro x hx
   obtain ⟨i, hi, hxc⟩ := hcov0 x (hP x hx)
@@ -287,12 +287,12 @@ import number_theory.hecke_selfsim_defs
   obtain ⟨t, ht, hxt⟩ := hcg2
   have hcos : hcs.cos E N0 D mu (c1 i) x
     refine ⟨complex.mul (complex.of_real (cdiv_norm E D : ℝ)) t,
-      cdiv_ideal.norm_mul E (2 * g) hnf N0 hN0 D hD t ht, ?_⟩
+      cdiv_ideal.norm_mul E (2g) hnf N0 hN0 D hD t ht, ?_⟩
     rw [hxt]; ring
   obtain ⟨j, hj, hcj⟩ := hcov i hi hP1
   refine ⟨j, hj, ?_⟩
-  exact hcs.cos.trans E (2 * g) hnf N0 hN0 D mu (c j) (c1 i) x
-      (hcs.cos.symm E (2 * g) hnf N0 hN0 D mu (c1 i) (c j) hcj) hcos
+  exact hcs.cos.trans E (2g) hnf N0 hN0 D mu (c j) (c1 i) x
+      (hcs.cos.symm E (2g) hnf N0 hN0 D mu (c1 i) (c j) hcj) hcos
 
 + cdiv_coset.reps (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
     (h : ccm_lattice E r J phi g b) (N0 : ℕ) (hN0 : 2 ≤ N0) (m : ℕ) (Jg : ℕ → Prop)
@@ -316,8 +316,8 @@ import number_theory.hecke_selfsim_defs
     have h1' := (hcs.coset_iff E N0 D (c i) x).mp h1
     have h2' := (hcs.coset_iff E N0 D (c j) x).mp h2
     have h3 : hcs.cos E N0 D (complex.of_real (N0 : ℝ)) (c i) (c j) :=
-      hcs.cos.trans E (2 * g) hnf N0 hN1 D _ (c i) x (c j) h1'
-          (hcs.cos.symm E (2 * g) hnf N0 hN1 D _ (c j) x h2')
+      hcs.cos.trans E (2g) hnf N0 hN1 D _ (c i) x (c j) h1'
+          (hcs.cos.symm E (2g) hnf N0 hN1 D _ (c j) x h2')
     exact hij (hirr i hi j hj h3)
 
 #axioms cdiv_coset.reps
@@ -351,7 +351,7 @@ import number_theory.hecke_selfsim_defs
   have hX := cdiv_coset.in_X E r J phi g b h N0 hN0 m Jg G hG D hD c hc x hx
   have hX' := cdiv_coset.in_X E r J phi g b h N0 hN0 m Jg G hG D hD c hc x' hx'
   have hcg := hcs.coset_cong E hnf.1 N0 D c x x' hx hx'
-  exact checke_tau.cong E (2 * g) hnf r J phi h.cm e Cc nu psi hchar N0 hN1 hC Mb wb hwb hwbbad
+  exact checke_tau.cong E (2g) hnf r J phi h.cm e Cc nu psi hchar N0 hN1 hC Mb wb hwb hwbbad
       hwbcov x x' hX.1.1 hX'.1.1 hX.2.2 hX'.2.2 hX.2.1 hX'.2.1 hcg
 
 #axioms cdiv_coset.tau_const
@@ -371,8 +371,8 @@ import number_theory.hecke_selfsim_defs
   have hX := cdiv_coset.in_X E r J phi g b h N0 hN0 m Jg G hG D hD c hc x hx
   obtain ⟨y, hy, hxy⟩ := hx
   obtain ⟨t, ht, hut⟩ := hu1
-  have htx := cdiv_ideal.mul_int E (2 * g) hnf N0 hN1 D x t hX.1 ht
-  refine ⟨complex.add y (complex.mul t x), hcs.ideal_add E (2 * g) hnf N0 hN1 D y _ hy htx, ?_⟩
+  have htx := cdiv_ideal.mul_int E (2g) hnf N0 hN1 D x t hX.1 ht
+  refine ⟨complex.add y (complex.mul t x), hcs.ideal_add E (2g) hnf N0 hN1 D y _ hy htx, ?_⟩
   rw [hut, hxy]; ring
 
 -- Integers `≡ 1 (mod N0)`.
@@ -529,7 +529,7 @@ import number_theory.hecke_selfsim_defs
     have h1 := hcs.add_cancel_l c _ _ heq
     have h2 := hcs.mul_cancel (complex.of_real (N0 : ℝ)) _ _ hN00 h1
     have hcji : hcs.cos E N0 D gam (rr j) (rr i)
-      refine ⟨complex.sub z' z, cdiv_ideal.sub E (2 * g) hnf N0 hN1 D z' z hz' hz, ?_⟩
+      refine ⟨complex.sub z' z, cdiv_ideal.sub E (2g) hnf N0 hN1 D z' z hz' hz, ?_⟩
       have e1 : rr i = complex.add (complex.add (complex.mul gam z) (rr i)) (complex.neg (complex.mul gam z)) := by
         ring
       rw [e1, h2]; ring
@@ -541,9 +541,9 @@ import number_theory.hecke_selfsim_defs
     rw [hxz, hxz', h4]
   · intro i hi x hx
     obtain ⟨z, hz, hxz⟩ := hx
-    have hgz := cdiv_ideal.mul_int E (2 * g) hnf N0 hN1 D z gam hz hgam
+    have hgz := cdiv_ideal.mul_int E (2g) hnf N0 hN1 D z gam hz hgam
     refine ⟨complex.add (complex.mul gam z) (rr i),
-      hcs.ideal_add E (2 * g) hnf N0 hN1 D _ (rr i) hgz (hrI i hi), ?_⟩
+      hcs.ideal_add E (2g) hnf N0 hN1 D _ (rr i) hgz (hrI i hi), ?_⟩
     rw [hxz, key i z]
 
 #axioms cdiv_coset.selfsim_data

@@ -6,7 +6,7 @@ import cm.cm_denominator_gap
 import cm.bessel_orbit_separation
 
 -> bframe.near (d k : ℕ) (N ε : ℝ) (X : ℕ → ℕ → ℂ) : Prop :=
-  let n := d+(2*k+2) in
+  let n := d+(2k+2) in
   ∃ A B, bframe.member d k N A ∧ bframe.member d k N B ∧
     ∀ i<n, ∀ j<n, complex.abs (complex.sub (cuwa.position n A B X i j) (cmat.id i j))≤ε
 
@@ -28,7 +28,7 @@ import cm.bessel_orbit_separation
   intro X ent x i hi j hj b
   exact ctp.emb.gap d N ok m pos (X i j) (ent i hi j hj) (u X x i hi j hj) i j _ q b
 
-+ fgl.level.separate (d N n r k : ℕ) (M : ℝ) (size : n=r+(2*k+2)) (ok : ctp.field_ok d N)
++ fgl.level.separate (d N n r k : ℕ) (M : ℝ) (size : n=r+(2k+2)) (ok : ctp.field_ok d N)
     (J T : (ℂ → ℝ) → Mat n n)
     (left : fher.rep (cm_field d N) n n J) (right : fher.rep (cm_field d N) n n T)
     (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id) :

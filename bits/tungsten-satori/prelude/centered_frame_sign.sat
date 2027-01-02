@@ -3,7 +3,7 @@
 import frame_binary_levels
 import centered_frame_criterion
 
-+ sqf.negative (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1))
++ sqf.negative (k n : ℕ) (a : 1 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (c x : ℝ) (l : x < 0) :
     sqf.centered k n A B c x ↔
       k = 2 ∧ n = 3 ∧ c = 2 ∧ sqf.frame 2 3 A B x (-x)

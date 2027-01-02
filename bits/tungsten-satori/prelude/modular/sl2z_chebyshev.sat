@@ -88,8 +88,8 @@ import number_theory.quadratic_reciprocity
       linarith
     have hsp := nat_floor.spec ((C : ℝ) * (|x| + 1) + 2) hD_nn
     rw [hD_def, cast_add.real, cast_one.real]; linarith [hsp.2]
-  set Wc := 2 * C + 1 with hWc_def
-  set Wd := 2 * D + 1 with hWd_def
+  set Wc := 2C + 1 with hWc_def
+  set Wd := 2D + 1 with hWd_def
   set M := Wc * Wd with hM_def
   have hM_pos : 1 ≤ M := by have h1 := mul_pos.nat Wc Wd (by omega) (by omega); omega
   set c_of : ℕ → ℤ := fun idx => ((idx / Wd : ℕ) : ℤ) - (C : ℤ) with hcof_def
@@ -273,67 +273,67 @@ import number_theory.quadratic_reciprocity
     have hshift : 1 + (∑ k < m + 1, choose m (k + 1)) = ∑ k < m + 1, choose m k := by rw [sum_below_succ m (fun k => choose m (k + 1)), choose_eq_zero_of_lt m (m + 1) (by omega), sum_range_succ'.nat (fun k => choose m k) m, choose_zero_m51 m]; omega
     omega
 
-+ pow_two_mul_two_m51 (k : ℕ) : 2 ^ (2 * k) = 4 ^ k
++ pow_two_mul_two_m51 (k : ℕ) : 2 ^ (2k) = 4 ^ k
   induction k with r ihr
   · have h0 : 2 * 0 = 0 := by decide; rw [h0, pow_zero.nat, pow_zero.nat]
   · rw [succ_eq_add_one.nat]
-    have h2 : 2 * (r + 1) = (2 * r) + 1 + 1 := by omega
+    have h2 : 2 * (r + 1) = (2r) + 1 + 1 := by omega
     rw [h2, pow_succ.nat, pow_succ.nat, pow_succ.nat, ihr]; ring
 
-+ choose.central_le_pow4 (n : ℕ) : choose (2 * n) n ≤ 4 ^ n
-  have hsum := choose.sum_eq_pow2 (2 * n)
-  have hle : ∀ t : ℕ, n < t → choose (2 * n) n ≤ ∑ k < t, choose (2 * n) k
++ choose.central_le_pow4 (n : ℕ) : choose (2n) n ≤ 4 ^ n
+  have hsum := choose.sum_eq_pow2 (2n)
+  have hle : ∀ t : ℕ, n < t → choose (2n) n ≤ ∑ k < t, choose (2n) k
     intro t; induction t with h r ihr h
     · omega
     · rw [succ_eq_add_one.nat] at h ⊢; rw [sum_below_succ]
       by_cases e : r = n
       · rw [e]; omega
       · have h1 := ihr (by omega); omega
-  have h1 := hle (2 * n + 1) (by omega)
+  have h1 := hle (2n + 1) (by omega)
   have h4 := pow_two_mul_two_m51 n; omega
 
-+ choose.odd_mid_le_pow4 (m : ℕ) : choose (2 * m + 1) m ≤ 4 ^ m
-  have hsum := choose.sum_eq_pow2 (2 * m + 1)
-  have hsymm : choose (2 * m + 1) (m + 1) = choose (2 * m + 1) m
-    have h := choose.add_symm m (m + 1); have h1 : m + (m + 1) = 2 * m + 1 := by omega
++ choose.odd_mid_le_pow4 (m : ℕ) : choose (2m + 1) m ≤ 4 ^ m
+  have hsum := choose.sum_eq_pow2 (2m + 1)
+  have hsymm : choose (2m + 1) (m + 1) = choose (2m + 1) m
+    have h := choose.add_symm m (m + 1); have h1 : m + (m + 1) = 2m + 1 := by omega
     rw [h1] at h; exact h.symm
-  have hle : ∀ t : ℕ, m + 1 < t → choose (2 * m + 1) m + choose (2 * m + 1) (m + 1) ≤ ∑ k < t, choose (2 * m + 1) k
+  have hle : ∀ t : ℕ, m + 1 < t → choose (2m + 1) m + choose (2m + 1) (m + 1) ≤ ∑ k < t, choose (2m + 1) k
     intro t; induction t with h r ihr h
     · omega
     · rw [succ_eq_add_one.nat] at h ⊢; rw [sum_below_succ]
       by_cases e : r = m + 1
       · rw [e, sum_below_succ m]; omega
       · have h1 := ihr (by omega); omega
-  have h1 := hle (2 * m + 1 + 1) (by omega)
-  have h4 : 2 ^ (2 * m + 1) = 2 * 4 ^ m := by rw [pow_succ.nat, pow_two_mul_two_m51 m]; ring
+  have h1 := hle (2m + 1 + 1) (by omega)
+  have h4 : 2 ^ (2m + 1) = 2 * 4 ^ m := by rw [pow_succ.nat, pow_two_mul_two_m51 m]; ring
   omega
 
-+ choose.central_max (n : ℕ) : ∀ k ≤ 2 * n, choose (2 * n) k ≤ choose (2 * n) n
-  have hinc : ∀ k < n, choose (2 * n) k ≤ choose (2 * n) (k + 1)
++ choose.central_max (n : ℕ) : ∀ k ≤ 2n, choose (2n) k ≤ choose (2n) n
+  have hinc : ∀ k < n, choose (2n) k ≤ choose (2n) (k + 1)
     intro k hk
-    have hrel : (k + 1) * choose (2 * n) (k + 1) = (2 * n - k) * choose (2 * n) k
-      have h1 := choose_mul_fact (2 * n) k (by omega)
-      have h2 := choose_mul_fact (2 * n) (k + 1) (by omega)
-      have hs : 2 * n - k = (2 * n - (k + 1)) + 1 := by omega
-      rw [fact_succ k] at h2; rw [hs, fact_succ (2 * n - (k + 1))] at h1
-      have hpos := mul_pos.nat _ _ (fact_pos k) (fact_pos (2 * n - (k + 1)))
-      have heq : ((k + 1) * choose (2 * n) (k + 1)) * (fact k * fact (2 * n - (k + 1))) =
-          ((2 * n - k) * choose (2 * n) k) * (fact k * fact (2 * n - (k + 1)))
-        have hL : ((k + 1) * choose (2 * n) (k + 1)) * (fact k * fact (2 * n - (k + 1))) = choose (2 * n) (k + 1) * ((k + 1) * fact k) * fact (2 * n - (k + 1)) := by ring
-        have hR : ((2 * n - k) * choose (2 * n) k) * (fact k * fact (2 * n - (k + 1))) = choose (2 * n) k * fact k * (((2 * n - (k + 1)) + 1) * fact (2 * n - (k + 1))) := by rw [← hs]; ring
+    have hrel : (k + 1) * choose (2n) (k + 1) = (2n - k) * choose (2n) k
+      have h1 := choose_mul_fact (2n) k (by omega)
+      have h2 := choose_mul_fact (2n) (k + 1) (by omega)
+      have hs : 2n - k = (2n - (k + 1)) + 1 := by omega
+      rw [fact_succ k] at h2; rw [hs, fact_succ (2n - (k + 1))] at h1
+      have hpos := mul_pos.nat _ _ (fact_pos k) (fact_pos (2n - (k + 1)))
+      have heq : ((k + 1) * choose (2n) (k + 1)) * (fact k * fact (2n - (k + 1))) =
+          ((2n - k) * choose (2n) k) * (fact k * fact (2n - (k + 1)))
+        have hL : ((k + 1) * choose (2n) (k + 1)) * (fact k * fact (2n - (k + 1))) = choose (2n) (k + 1) * ((k + 1) * fact k) * fact (2n - (k + 1)) := by ring
+        have hR : ((2n - k) * choose (2n) k) * (fact k * fact (2n - (k + 1))) = choose (2n) k * fact k * (((2n - (k + 1)) + 1) * fact (2n - (k + 1))) := by rw [← hs]; ring
         rw [hL, h2, hR, h1]
       by_contra hne
-      by_cases hlt : (k + 1) * choose (2 * n) (k + 1) < (2 * n - k) * choose (2 * n) k
-      · have hm := mul_le_mul_of_nonneg_right.nat ((k + 1) * choose (2 * n) (k + 1) + 1) ((2 * n - k) * choose (2 * n) k) (fact k * fact (2 * n - (k + 1))) (by omega) (by omega)
-        have hd : ((k + 1) * choose (2 * n) (k + 1) + 1) * (fact k * fact (2 * n - (k + 1))) = ((k + 1) * choose (2 * n) (k + 1)) * (fact k * fact (2 * n - (k + 1))) + (fact k * fact (2 * n - (k + 1))) := by ring; omega
-      · have hm := mul_le_mul_of_nonneg_right.nat ((2 * n - k) * choose (2 * n) k + 1) ((k + 1) * choose (2 * n) (k + 1)) (fact k * fact (2 * n - (k + 1))) (by omega) (by omega)
-        have hd : ((2 * n - k) * choose (2 * n) k + 1) * (fact k * fact (2 * n - (k + 1))) = ((2 * n - k) * choose (2 * n) k) * (fact k * fact (2 * n - (k + 1))) + (fact k * fact (2 * n - (k + 1))) := by ring; omega
-    have hge := mul_le_mul_of_nonneg_right.nat (k + 1) (2 * n - k) (choose (2 * n) k) (by omega) (by omega)
+      by_cases hlt : (k + 1) * choose (2n) (k + 1) < (2n - k) * choose (2n) k
+      · have hm := mul_le_mul_of_nonneg_right.nat ((k + 1) * choose (2n) (k + 1) + 1) ((2n - k) * choose (2n) k) (fact k * fact (2n - (k + 1))) (by omega) (by omega)
+        have hd : ((k + 1) * choose (2n) (k + 1) + 1) * (fact k * fact (2n - (k + 1))) = ((k + 1) * choose (2n) (k + 1)) * (fact k * fact (2n - (k + 1))) + (fact k * fact (2n - (k + 1))) := by ring; omega
+      · have hm := mul_le_mul_of_nonneg_right.nat ((2n - k) * choose (2n) k + 1) ((k + 1) * choose (2n) (k + 1)) (fact k * fact (2n - (k + 1))) (by omega) (by omega)
+        have hd : ((2n - k) * choose (2n) k + 1) * (fact k * fact (2n - (k + 1))) = ((2n - k) * choose (2n) k) * (fact k * fact (2n - (k + 1))) + (fact k * fact (2n - (k + 1))) := by ring; omega
+    have hge := mul_le_mul_of_nonneg_right.nat (k + 1) (2n - k) (choose (2n) k) (by omega) (by omega)
     rw [← hrel] at hge
     by_contra hgt
-    have hm := mul_le_mul_of_nonneg_left.nat (choose (2 * n) (k + 1) + 1) (choose (2 * n) k) (k + 1) (by omega) (by omega)
-    have hd : (k + 1) * (choose (2 * n) (k + 1) + 1) = (k + 1) * choose (2 * n) (k + 1) + (k + 1) := by ring; omega
-  have hd : ∀ d : ℕ, d ≤ n → choose (2 * n) (n - d) ≤ choose (2 * n) n
+    have hm := mul_le_mul_of_nonneg_left.nat (choose (2n) (k + 1) + 1) (choose (2n) k) (k + 1) (by omega) (by omega)
+    have hd : (k + 1) * (choose (2n) (k + 1) + 1) = (k + 1) * choose (2n) (k + 1) + (k + 1) := by ring; omega
+  have hd : ∀ d : ℕ, d ≤ n → choose (2n) (n - d) ≤ choose (2n) n
     intro d; induction d with h r ihr h
     · have h0 : n - 0 = n := by omega; rw [h0]; omega
     · rw [succ_eq_add_one.nat] at h ⊢
@@ -343,19 +343,19 @@ import number_theory.quadratic_reciprocity
   intro k hk
   by_cases hkn : k ≤ n
   · have hsub : n - (n - k) = k := by omega; rw [← hsub]; exact hd (n - k) (by omega)
-  · rw [← choose_symm (2 * n) k hk]
-    have hsub : n - (n - (2 * n - k)) = 2 * n - k := by omega
-    rw [← hsub]; exact hd (n - (2 * n - k)) (by omega)
+  · rw [← choose_symm (2n) k hk]
+    have hsub : n - (n - (2n - k)) = 2n - k := by omega
+    rw [← hsub]; exact hd (n - (2n - k)) (by omega)
 
-+ choose.central_ge_pow4_div (n : ℕ) : 4 ^ n ≤ (2 * n + 1) * choose (2 * n) n
-  have hsum := choose.sum_eq_pow2 (2 * n); have h4 := pow_two_mul_two_m51 n
-  have hle : ∀ t ≤ 2 * n + 1, (∑ k < t, choose (2 * n) k) ≤ t * choose (2 * n) n
++ choose.central_ge_pow4_div (n : ℕ) : 4 ^ n ≤ (2n + 1) * choose (2n) n
+  have hsum := choose.sum_eq_pow2 (2n); have h4 := pow_two_mul_two_m51 n
+  have hle : ∀ t ≤ 2n + 1, (∑ k < t, choose (2n) k) ≤ t * choose (2n) n
     intro t; induction t with h r ihr h
     · rw [sum_below_zero]; omega
     · rw [succ_eq_add_one.nat] at h ⊢; rw [sum_below_succ]
       have h1 := ihr (by omega); have h2 := choose.central_max n r (by omega)
-      have hd : (r + 1) * choose (2 * n) n = r * choose (2 * n) n + choose (2 * n) n := by ring; omega
-  have htot := hle (2 * n + 1) (by omega); omega
+      have hd : (r + 1) * choose (2n) n = r * choose (2n) n + choose (2n) n := by ring; omega
+  have htot := hle (2n + 1) (by omega); omega
 
 -> chebyshev.theta (N : ℕ) : ℝ := ∑ p < N + 1, if is_prime_nat p then log (p : ℝ) else 0
 
@@ -366,11 +366,11 @@ import number_theory.quadratic_reciprocity
   have hge := mul_le_mul_of_nonneg_left.nat 1 q d hq1 (by omega)
   have hd1 : d * 1 = d := by ring; rw [← hq, hd1] at hge; exact hge
 
-+ prime_dvd_odd_mid_choose (m p : ℕ) (hprime : is_prime_nat p) (hlo : m + 1 < p) (hhi : p ≤ 2 * m + 1) :
-    p ∣ choose (2 * m + 1) m
++ prime_dvd_odd_mid_choose (m p : ℕ) (hprime : is_prime_nat p) (hlo : m + 1 < p) (hhi : p ≤ 2m + 1) :
+    p ∣ choose (2m + 1) m
   have hp : 2 ≤ p := hprime.1
   have hcf := choose.factorial m (m + 1)
-  have hm_eq : m + (m + 1) = 2 * m + 1 := by omega; rw [hm_eq] at hcf
+  have hm_eq : m + (m + 1) = 2m + 1 := by omega; rw [hm_eq] at hcf
   have hdvd_fact : ∀ N : ℕ, p ≤ N → p ∣ fact N
     intro N; induction N with h r ihr h
     · omega
@@ -385,9 +385,9 @@ import number_theory.quadratic_reciprocity
       obtain h1 | h2 := hprime.2 (r + 1) (fact r) hd
       · have hle := nat.le_of_dvd_pos p (r + 1) (by omega) (by omega) h1; omega
       · exact ihr (by omega) h2
-  have hd_tot : p ∣ (choose (2 * m + 1) m * fact m * fact (m + 1)) := by rw [hcf]; exact hdvd_fact (2 * m + 1) hhi
-  obtain h1 | h2 := hprime.2 (choose (2 * m + 1) m * fact m) (fact (m + 1)) hd_tot
-  · obtain ha | hb := hprime.2 (choose (2 * m + 1) m) (fact m) h1
+  have hd_tot : p ∣ (choose (2m + 1) m * fact m * fact (m + 1)) := by rw [hcf]; exact hdvd_fact (2m + 1) hhi
+  obtain h1 | h2 := hprime.2 (choose (2m + 1) m * fact m) (fact (m + 1)) hd_tot
+  · obtain ha | hb := hprime.2 (choose (2m + 1) m) (fact m) h1
     · exact ha
     · exfalso; exact hnd_fact m (by omega) hb
   · exfalso; exact hnd_fact (m + 1) (by omega) h2
@@ -460,12 +460,12 @@ import number_theory.quadratic_reciprocity
 + chebyshev.theta_upper_bound (N : ℕ) : chebyshev.theta N ≤ (N : ℝ) * log 4
   have hlog4_pos : 0 < log 4 := log_pos 4 (by linarith)
   have hlog2_le4 : log 2 ≤ log 4 := (log_le_log 2 4 (by linarith) (by linarith)).mpr (by linarith)
-  have hstep : ∀ m : ℕ, 1 ≤ m → chebyshev.theta (2 * m + 1) - chebyshev.theta (m + 1) ≤ (m : ℝ) * log 4
+  have hstep : ∀ m : ℕ, 1 ≤ m → chebyshev.theta (2m + 1) - chebyshev.theta (m + 1) ≤ (m : ℝ) * log 4
     intro m hm
-    set M := choose (2 * m + 1) m with hM_def
-    have hM_pos : 0 < M := by rw [hM_def]; exact choose.positive (2 * m + 1) m (by omega)
-    have hdvd := prime_range_prod_dvd (m + 1) M hM_pos (2 * m + 1) (by intro p h1 h2 hp; rw [hM_def]; exact prime_dvd_odd_mid_choose m p hp h1 h2)
-    set P := nat_prod (2 * m + 1 + 1) (fun p => if m + 1 < p ∧ is_prime_nat p then p else 1) with hP_def
+    set M := choose (2m + 1) m with hM_def
+    have hM_pos : 0 < M := by rw [hM_def]; exact choose.positive (2m + 1) m (by omega)
+    have hdvd := prime_range_prod_dvd (m + 1) M hM_pos (2m + 1) (by intro p h1 h2 hp; rw [hM_def]; exact prime_dvd_odd_mid_choose m p hp h1 h2)
+    set P := nat_prod (2m + 1 + 1) (fun p => if m + 1 < p ∧ is_prime_nat p then p else 1) with hP_def
     have hP_pos_n : 0 < P
       have hpos : ∀ t : ℕ, 0 < nat_prod t (fun p => if m + 1 < p ∧ is_prime_nat p then p else 1)
         intro t; induction t with s ihs
@@ -474,7 +474,7 @@ import number_theory.quadratic_reciprocity
           by_cases hc : m + 1 < s ∧ is_prime_nat s
           · rw [if_pos hc]; exact mul_pos.nat _ s ihs (by have h2 := hc.2.1; omega)
           · rw [if_neg hc]; omega
-      rw [hP_def]; exact hpos (2 * m + 1 + 1)
+      rw [hP_def]; exact hpos (2m + 1 + 1)
     have hP_le_M : P ≤ M := nat.le_of_dvd_pos P M hP_pos_n (by omega) hdvd
     have hP_le_4m : P ≤ 4 ^ m := by have h1 := choose.odd_mid_le_pow4 m; rw [hM_def] at hP_le_M; omega
     have hP_pos : 0 < (P : ℝ)
@@ -484,12 +484,12 @@ import number_theory.quadratic_reciprocity
       have hlog1 := (log_le_log (P : ℝ) ((4 ^ m : ℕ) : ℝ) hP_pos (by linarith)).mpr ((cast_le.real P (4 ^ m)).mpr hP_le_4m)
       have h := pow_eq_exp_mul_log 4 m (by decide); have h4r : ((4 : ℕ) : ℝ) = 4 := by decide
       rw [h4r] at h; rw [h, log_exp] at hlog1; exact hlog1
-    have hlogP_eq : log (P : ℝ) = chebyshev.theta (2 * m + 1) - chebyshev.theta (m + 1)
-      have hpos_f : ∀ i < 2 * m + 1 + 1, 1 ≤ (if m + 1 < i ∧ is_prime_nat i then i else 1)
+    have hlogP_eq : log (P : ℝ) = chebyshev.theta (2m + 1) - chebyshev.theta (m + 1)
+      have hpos_f : ∀ i < 2m + 1 + 1, 1 ≤ (if m + 1 < i ∧ is_prime_nat i then i else 1)
         intro i hi; by_cases hc : m + 1 < i ∧ is_prime_nat i
         · rw [if_pos hc]; have h2 := hc.2.1; omega
         · rw [if_neg hc]; omega
-      rw [hP_def, log_nat_prod_eq_sum (2 * m + 1 + 1) _ hpos_f]
+      rw [hP_def, log_nat_prod_eq_sum (2m + 1 + 1) _ hpos_f]
       have hsplit : ∀ t : ℕ, m + 1 + 1 ≤ t →
             (∑ p < t, log ((if m + 1 < p ∧ is_prime_nat p then p else 1 : ℕ) : ℝ)) =
             (∑ p < t, if is_prime_nat p then log (p : ℝ) else 0) - (∑ p < m + 1 + 1, if is_prime_nat p then log (p : ℝ) else 0)
@@ -512,7 +512,7 @@ import number_theory.quadratic_reciprocity
               rw [if_pos hboth, if_pos hp]; ring
             · have hnf : ¬ (m + 1 < r ∧ is_prime_nat r) := by intro hh; exact hp hh.2
               rw [if_neg hnf, if_neg hp, cast_one.real, log_one]; ring
-      unfold chebyshev.theta; exact hsplit (2 * m + 1 + 1) (by omega)
+      unfold chebyshev.theta; exact hsplit (2m + 1 + 1) (by omega)
     linarith
   have hnp0 : ¬ is_prime_nat 0 := by intro h; have h2 := h.1; omega
   have hnp1 : ¬ is_prime_nat 1 := by intro h; have h2 := h.1; omega
@@ -550,11 +550,11 @@ import number_theory.quadratic_reciprocity
               have hmul := mul_le_mul_of_nonneg_right.real ((n - 1 : ℕ) : ℝ) (n : ℝ) (log 4) ((cast_le.real (n - 1) n).mpr (by omega)) (by linarith)
               linarith
             · set m := n / 2 with hm_def
-              have hn_odd : n = 2 * m + 1 := by omega
+              have hn_odd : n = 2m + 1 := by omega
               have hst := hstep m (by omega); have hprev := ihM (m + 1) (by omega)
               rw [hn_odd]
-              have hcast : ((2 * m + 1 : ℕ) : ℝ) = ((m + 1 : ℕ) : ℝ) + (m : ℝ)
-                rw [← cast_add.real]; have he : (m + 1) + m = 2 * m + 1 := by omega; rw [he]
+              have hcast : ((2m + 1 : ℕ) : ℝ) = ((m + 1 : ℕ) : ℝ) + (m : ℝ)
+                rw [← cast_add.real]; have he : (m + 1) + m = 2m + 1 := by omega; rw [he]
               rw [hcast]; linarith
   exact hstrong N N (by omega)
 
@@ -633,7 +633,7 @@ import number_theory.quadratic_reciprocity
       have hN'_pos : 1 ≤ N' := by by_contra h0; have hz : N' = 0 := by omega; rw [hz] at hN'; omega
       have hN'_lt : N' < N
         have hge := mul_le_mul_of_nonneg_right.nat 2 q N' hq2 (by omega)
-        have h2N : 2 * N' = N' + N' := by ring; omega
+        have h2N : 2N' = N' + N' := by ring; omega
       have hrec := ihM N' hN'_pos (by omega)
       have hext : nat_prod (N + 1) (fun p => if is_prime_nat p then p ^ vp p N' else 1) =
           nat_prod (N' + 1) (fun p => if is_prime_nat p then p ^ vp p N' else 1)
@@ -700,23 +700,23 @@ import number_theory.quadratic_reciprocity
 
 -- THEOREM 2D: CHEBYSHEV'S LOWER BOUND VIA KUMMER'S CARRY THEOREM (0 CUSTOM AXIOMS!)
 + chebyshev.psi_lower_bound (n : ℕ) (hn : 1 ≤ n) :
-    (n : ℝ) * log 4 - log ((2 * n + 1 : ℕ) : ℝ) ≤ chebyshev.psi (2 * n)
-  set C := choose (2 * n) n with hC_def
-  have hC_pos : 0 < C := by rw [hC_def]; exact choose.positive (2 * n) n (by omega)
-  have hvp_le : ∀ p : ℕ, is_prime_nat p → vp p C ≤ max_pow p (2 * n)
+    (n : ℝ) * log 4 - log ((2n + 1 : ℕ) : ℝ) ≤ chebyshev.psi (2n)
+  set C := choose (2n) n with hC_def
+  have hC_pos : 0 < C := by rw [hC_def]; exact choose.positive (2n) n (by omega)
+  have hvp_le : ∀ p : ℕ, is_prime_nat p → vp p C ≤ max_pow p (2n)
     intro p hpr; have hp2 : 2 ≤ p := hpr.1
-    have hlt_pow : 2 * n < p ^ (2 * n + 1)
-      have h1 := lt_pow_self.nat p (2 * n) hp2
-      have h2 := mul_le_mul_of_nonneg_left.nat 1 p (p ^ (2 * n)) (by omega) (by omega)
+    have hlt_pow : 2n < p ^ (2n + 1)
+      have h1 := lt_pow_self.nat p (2n) hp2
+      have h2 := mul_le_mul_of_nonneg_left.nat 1 p (p ^ (2n)) (by omega) (by omega)
       rw [pow_succ.nat]; omega
-    have hkum := kummer.vp_choose_eq_carries p (2 * n) n n hpr (by have h : n + n = 2 * n := by omega; rw [h]; exact hlt_pow)
-    have hnn : n + n = 2 * n := by omega
+    have hkum := kummer.vp_choose_eq_carries p (2n) n n hpr (by have h : n + n = 2n := by omega; rw [h]; exact hlt_pow)
+    have hnn : n + n = 2n := by omega
     rw [hnn, ← hC_def] at hkum; rw [hkum]
     have hcar_le : ∀ L : ℕ, carries p L n n ≤ ∑ k < L, if p ^ (k + 1) ≤ 2 * n then (1 : ℕ) else 0
       intro L; induction L with r ihr
       · simp [carries]
       · rw [succ_eq_add_one.nat]; simp [carries]
-        by_cases hle : p ^ (r + 1) ≤ 2 * n
+        by_cases hle : p ^ (r + 1) ≤ 2n
         · rw [if_pos hle]
           by_cases hcarry : p ^ (r + 1) ≤ n % p ^ (r + 1) + n % p ^ (r + 1)
           · rw [if_pos hcarry]; omega
@@ -724,10 +724,10 @@ import number_theory.quadratic_reciprocity
         · have hmod : n % p ^ (r + 1) = n := (div_mod_of_lt.nat n (p ^ (r + 1)) (by omega)).2
           have hnc : ¬ (p ^ (r + 1) ≤ n % p ^ (r + 1) + n % p ^ (r + 1)) := by rw [hmod]; omega
           rw [if_neg hle, if_neg hnc]; omega
-    unfold max_pow; exact hcar_le (2 * n)
-  have hC_prod : C = nat_prod (2 * n + 1) (fun p => if is_prime_nat p then p ^ vp p C else 1)
+    unfold max_pow; exact hcar_le (2n)
+  have hC_prod : C = nat_prod (2n + 1) (fun p => if is_prime_nat p then p ^ vp p C else 1)
     have hfull := nat.eq_prime_power_prod C C (by omega) (by omega)
-    have hvp0_gt : ∀ p : ℕ, 2 * n < p → is_prime_nat p → vp p C = 0
+    have hvp0_gt : ∀ p : ℕ, 2n < p → is_prime_nat p → vp p C = 0
       intro p hgt hpr; have hle := hvp_le p hpr
       have hz : ∀ t : ℕ, (∑ k < t, if p ^ (k + 1) ≤ 2 * n then (1 : ℕ) else 0) = 0
         intro t; induction t with r ihr
@@ -736,33 +736,33 @@ import number_theory.quadratic_reciprocity
           have h1 := pow_pos.nat p r (by have h := hpr.1; omega)
           have h2 := mul_le_mul_of_nonneg_left.nat 1 (p ^ r) p (by omega) (by omega)
           have hpr1 : p ^ (r + 1) = p ^ r * p := pow_succ.nat p r
-          have hnf : ¬ (p ^ (r + 1) ≤ 2 * n) := by omega
+          have hnf : ¬ (p ^ (r + 1) ≤ 2n) := by omega
           rw [if_neg hnf]; omega
-      unfold max_pow at hle; rw [hz (2 * n)] at hle; omega
-    have hC_ge : 2 * n ≤ C
+      unfold max_pow at hle; rw [hz (2n)] at hle; omega
+    have hC_ge : 2n ≤ C
       have h1 := choose.central_max n 1 (by omega)
-      have h := choose.mul_factorial (2 * n - 1) 1
-      have hs : (2 * n - 1) + 1 = 2 * n := by omega; have hf1 : fact 1 = 1 := by decide
+      have h := choose.mul_factorial (2n - 1) 1
+      have hs : (2n - 1) + 1 = 2n := by omega; have hf1 : fact 1 = 1 := by decide
       rw [hs, hf1] at h; simp [asc_factorial] at h; rw [hC_def]; omega
-    have hshrink : ∀ t : ℕ, 2 * n + 1 ≤ t →
+    have hshrink : ∀ t : ℕ, 2n + 1 ≤ t →
         nat_prod t (fun p => if is_prime_nat p then p ^ vp p C else 1) =
-        nat_prod (2 * n + 1) (fun p => if is_prime_nat p then p ^ vp p C else 1)
+        nat_prod (2n + 1) (fun p => if is_prime_nat p then p ^ vp p C else 1)
       intro t; induction t with h r ihr h
       · omega
       · rw [succ_eq_add_one.nat] at h ⊢
-        by_cases e : r + 1 = 2 * n + 1
+        by_cases e : r + 1 = 2n + 1
         · rw [e]
         · rw [nat_prod.succ, ihr (by omega)]
           by_cases hpr : is_prime_nat r
           · rw [if_pos hpr, hvp0_gt r (by omega) hpr, pow_zero.nat]; ring
           · rw [if_neg hpr]; ring
     rw [← hshrink (C + 1) (by omega)]; exact hfull
-  have hlogC_le_psi : log (C : ℝ) ≤ chebyshev.psi (2 * n)
-    have hpos_f : ∀ p < 2 * n + 1, 1 ≤ (if is_prime_nat p then p ^ vp p C else 1)
+  have hlogC_le_psi : log (C : ℝ) ≤ chebyshev.psi (2n)
+    have hpos_f : ∀ p < 2n + 1, 1 ≤ (if is_prime_nat p then p ^ vp p C else 1)
       intro p hp; by_cases hpr : is_prime_nat p
       · rw [if_pos hpr]; have h1 := pow_pos.nat p (vp p C) (by have h := hpr.1; omega); omega
       · rw [if_neg hpr]; omega
-    rw [hC_prod, log_nat_prod_eq_sum (2 * n + 1) _ hpos_f]; unfold chebyshev.psi
+    rw [hC_prod, log_nat_prod_eq_sum (2n + 1) _ hpos_f]; unfold chebyshev.psi
     have hsum_le : ∀ (M : ℕ) (f g : ℕ → ℝ), (∀ k < M, f k ≤ g k) → (∑ k < M, f k) ≤ ∑ k < M, g k
       intro M; induction M with f g h r ihr f g h
       · rw [sum_below_zero, sum_below_zero]; linarith
@@ -773,18 +773,18 @@ import number_theory.quadratic_reciprocity
     · rw [if_pos hpr, if_pos hpr, pow_eq_exp_mul_log p (vp p C) (by have h := hpr.1; omega), log_exp]
       have hp2 : (2 : ℝ) ≤ (p : ℝ) := by have h := (cast_le.real 2 p).mpr hpr.1; have h2r : ((2 : ℕ) : ℝ) = 2 := by decide; rw [h2r] at h; exact h
       have hlog_nn : 0 ≤ log (p : ℝ) := by linarith [log_pos (p : ℝ) (by linarith)]
-      exact mul_le_mul_of_nonneg_right.real _ _ (log (p : ℝ)) ((cast_le.real (vp p C) (max_pow p (2 * n))).mpr (hvp_le p hpr)) hlog_nn
+      exact mul_le_mul_of_nonneg_right.real _ _ (log (p : ℝ)) ((cast_le.real (vp p C) (max_pow p (2n))).mpr (hvp_le p hpr)) hlog_nn
     · rw [if_neg hpr, if_neg hpr, cast_one.real, log_one]; linarith
   have hge := choose.central_ge_pow4_div n; rw [← hC_def] at hge
   have h4_pos : 0 < ((4 ^ n : ℕ) : ℝ)
     have h1 := pow_pos.nat 4 n (by decide)
     have h2 : (1 : ℝ) ≤ ((4 ^ n : ℕ) : ℝ) := by rw [← cast_one.real]; exact (cast_le.real 1 (4 ^ n)).mpr (by omega)
     linarith
-  have h2n1_pos : 0 < ((2 * n + 1 : ℕ) : ℝ)
-    have h2 : (1 : ℝ) ≤ ((2 * n + 1 : ℕ) : ℝ) := by rw [← cast_one.real]; exact (cast_le.real 1 (2 * n + 1)).mpr (by omega)
+  have h2n1_pos : 0 < ((2n + 1 : ℕ) : ℝ)
+    have h2 : (1 : ℝ) ≤ ((2n + 1 : ℕ) : ℝ) := by rw [← cast_one.real]; exact (cast_le.real 1 (2n + 1)).mpr (by omega)
     linarith
   have hC_rpos : 0 < (C : ℝ) := by linarith
-  have hlog_ge := (log_le_log ((4 ^ n : ℕ) : ℝ) (((2 * n + 1) * C : ℕ) : ℝ) h4_pos (by have hm := mul_pos.real _ _ h2n1_pos hC_rpos; rw [cast_mul.real]; linarith)).mpr ((cast_le.real (4 ^ n) ((2 * n + 1) * C)).mpr hge)
+  have hlog_ge := (log_le_log ((4 ^ n : ℕ) : ℝ) (((2n + 1) * C : ℕ) : ℝ) h4_pos (by have hm := mul_pos.real _ _ h2n1_pos hC_rpos; rw [cast_mul.real]; linarith)).mpr ((cast_le.real (4 ^ n) ((2n + 1) * C)).mpr hge)
   have hpow4 : ((4 ^ n : ℕ) : ℝ) = exp ((n : ℝ) * log 4)
     have h := pow_eq_exp_mul_log 4 n (by decide); have h4r : ((4 : ℕ) : ℝ) = 4 := by decide; rw [h4r] at h; exact h
   rw [hpow4, log_exp, cast_mul.real, log_mul _ _ h2n1_pos hC_rpos] at hlog_ge

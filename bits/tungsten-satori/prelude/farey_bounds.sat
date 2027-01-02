@@ -3,14 +3,14 @@
 import arith
 
 + farey.gap (a b c d n z : ℕ) (u : c*b = a*d+1)
-    (l : a*z < b*n) (r : d*n < c*z) : b+d ≤ z
+    (l : a*z < bn) (r : d*n < c*z) : b+d ≤ z
   have x := mul_le_mul_left.nat d (a*z+1) (b*n) (by omega)
   have y := mul_le_mul_left.nat b (d*n+1) (c*z) (by omega)
   have w := congrArg (fun t => t*z) u
   linarith
 
 + farey.best (a b c d n z : ℕ) (u : c*b = a*d+1)
-    (l : a*z < b*n) (v : z < b+d) : c*z ≤ d*n
+    (l : a*z < bn) (v : z < b+d) : c*z ≤ d*n
   by_contra h
   have w := farey.gap a b c d n z u l (by omega)
   omega

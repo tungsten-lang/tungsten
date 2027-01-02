@@ -15,15 +15,15 @@ import power_tangent
 
 -- 1. Conformal volume-curvature exponent cancellation: -(n/2)(n+2)/(n-2) + 2n/(n-2) = -n/2 (cleared by 2(n-2)).
 + scalar_simplicial.conformal_exponent (n : ℝ) :
-    0 - n * (n + 2) + 4 * n = 0 - n * (n - 2) := by ring
+    0 - n * (n + 2) + 4n = 0 - n * (n - 2) := by ring
 
 -- 2. Linear Bernoulli deficit coefficient (n/2)*c_n = 2n(n-1)/(n-2) (cleared by 2(n-2)).
 + scalar_simplicial.deficit_coefficient (n : ℝ) :
-    n * (4 * (n - 1)) = 2 * (2 * n * (n - 1)) := by ring
+    n * (4 * (n - 1)) = 2 * (2n * (n - 1)) := by ring
 
 -- 3. Pointwise Dirichlet conformal weight: |d(u^{-1})|_g^2 dV_g = |grad_h log u|_h^2 dV_h (cleared by n-2).
 + scalar_simplicial.dirichlet_conformal_weight (n : ℝ) :
-    0 - (4 * n - 4) + 2 * n = 0 - 2 * (n - 2) := by ring
+    0 - (4n - 4) + 2n = 0 - 2 * (n - 2) := by ring
 
 -- 4. Positive-part Bernoulli for all integer powers p ≥ 1 (all even dimensions n = 2p).
 + scalar_simplicial.pos_part_bernoulli_all_p (x : ℝ) (p : ℕ) (hp : 0 < p) :
@@ -32,45 +32,45 @@ import power_tangent
 
 -- 5. Exact Bregman recursion & sharp lower bound for p = 3 (n = 6).
 + scalar_simplicial.bregman_recursion_p3 (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) :
-    (a ^ 3 - b ^ 3 - 3 * b ^ 2 * (a - b) = 2 * b * (a - b) ^ 2 + a * (a - b) ^ 2) ∧
-    (2 * b * (a - b) ^ 2 ≤ a ^ 3 - b ^ 3 - 3 * b ^ 2 * (a - b))
-  have id : a ^ 3 - b ^ 3 - 3 * b ^ 2 * (a - b) = 2 * b * (a - b) ^ 2 + a * (a - b) ^ 2 := by ring
-  have rem : 0 ≤ a * (a - b) ^ 2 := mul_nonneg.real a ((a - b) ^ 2) ha (sq_nonneg.real (a - b))
+    (a³ - b³ - 3b² * (a - b) = 2b * (a - b)² + a * (a - b)²) ∧
+    (2b * (a - b)² ≤ a³ - b³ - 3b² * (a - b))
+  have id : a³ - b³ - 3b² * (a - b) = 2b * (a - b)² + a * (a - b)² := by ring
+  have rem : 0 ≤ a * (a - b)² := mul_nonneg.real a ((a - b)²) ha (sq_nonneg.real (a - b))
   constructor
   · exact id
   · linarith
 
 -- 6. Exact Bregman recursion & sharp lower bound for p = 4 (n = 8).
 + scalar_simplicial.bregman_recursion_p4 (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) :
-    (a ^ 4 - b ^ 4 - 4 * b ^ 3 * (a - b) = 3 * b ^ 2 * (a - b) ^ 2 + a * (a ^ 3 - b ^ 3 - 3 * b ^ 2 * (a - b))) ∧
-    (3 * b ^ 2 * (a - b) ^ 2 ≤ a ^ 4 - b ^ 4 - 4 * b ^ 3 * (a - b))
-  have id : a ^ 4 - b ^ 4 - 4 * b ^ 3 * (a - b) = 3 * b ^ 2 * (a - b) ^ 2 + a * (a ^ 3 - b ^ 3 - 3 * b ^ 2 * (a - b)) := by ring
+    (a⁴ - b⁴ - 4b³ * (a - b) = 3b² * (a - b)² + a * (a³ - b³ - 3b² * (a - b))) ∧
+    (3b² * (a - b)² ≤ a⁴ - b⁴ - 4b³ * (a - b))
+  have id : a⁴ - b⁴ - 4b³ * (a - b) = 3b² * (a - b)² + a * (a³ - b³ - 3b² * (a - b)) := by ring
   have d3 := (scalar_simplicial.bregman_recursion_p3 a b ha hb).2
-  have d3_nn : 0 ≤ a ^ 3 - b ^ 3 - 3 * b ^ 2 * (a - b)
-    have s := mul_nonneg.real (2 * b) ((a - b) ^ 2) (by linarith) (sq_nonneg.real (a - b))
+  have d3_nn : 0 ≤ a³ - b³ - 3b² * (a - b)
+    have s := mul_nonneg.real (2b) ((a - b)²) (by linarith) (sq_nonneg.real (a - b))
     linarith
-  have rem := mul_nonneg.real a (a ^ 3 - b ^ 3 - 3 * b ^ 2 * (a - b)) ha d3_nn
+  have rem := mul_nonneg.real a (a³ - b³ - 3b² * (a - b)) ha d3_nn
   constructor
   · exact id
   · linarith
 
 -- 7. Two-sided |a - b|^3 ≤ D_3(a, b) superadditivity bound for a, b ≥ 0.
 + scalar_simplicial.bregman_superadd_p3 (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) :
-    ((a - b) ^ 3 ≤ a ^ 3 - b ^ 3 - 3 * b ^ 2 * (a - b)) ∧
-    ((b - a) ^ 3 ≤ a ^ 3 - b ^ 3 - 3 * b ^ 2 * (a - b))
-  have e1 : a ^ 3 - b ^ 3 - 3 * b ^ 2 * (a - b) - (a - b) ^ 3 = 3 * b * (a - b) ^ 2 := by ring
-  have e2 : a ^ 3 - b ^ 3 - 3 * b ^ 2 * (a - b) - (b - a) ^ 3 = (2 * a + b) * (a - b) ^ 2 := by ring
-  have r1 := mul_nonneg.real (3 * b) ((a - b) ^ 2) (by linarith) (sq_nonneg.real (a - b))
-  have r2 := mul_nonneg.real (2 * a + b) ((a - b) ^ 2) (by linarith) (sq_nonneg.real (a - b))
+    ((a - b)³ ≤ a³ - b³ - 3b² * (a - b)) ∧
+    ((b - a)³ ≤ a³ - b³ - 3b² * (a - b))
+  have e1 : a³ - b³ - 3b² * (a - b) - (a - b)³ = 3b * (a - b)² := by ring
+  have e2 : a³ - b³ - 3b² * (a - b) - (b - a)³ = (2a + b) * (a - b)² := by ring
+  have r1 := mul_nonneg.real (3b) ((a - b)²) (by linarith) (sq_nonneg.real (a - b))
+  have r2 := mul_nonneg.real (2a + b) ((a - b)²) (by linarith) (sq_nonneg.real (a - b))
   constructor <;> linarith
 
 -- 8. Support-conditioned Bernoulli boost: θ^{1-p} ≥ 1 + (p-1)(1-θ)/θ for p = 3 (cleared by θ^2).
 + scalar_simplicial.support_bernoulli_boost_p3 (t : ℝ) (ht : 0 ≤ t) :
-    (1 - t ^ 2 * (3 - 2 * t) = (1 - t) ^ 2 * (1 + 2 * t)) ∧
-    (t ^ 2 * (1 + 2 * (1 - t)) ≤ 1)
-  have id : 1 - t ^ 2 * (3 - 2 * t) = (1 - t) ^ 2 * (1 + 2 * t) := by ring
-  have rem := mul_nonneg.real ((1 - t) ^ 2) (1 + 2 * t) (sq_nonneg.real (1 - t)) (by linarith)
-  have e : t ^ 2 * (1 + 2 * (1 - t)) = t ^ 2 * (3 - 2 * t) := by ring
+    (1 - t² * (3 - 2t) = (1 - t)² * (1 + 2t)) ∧
+    (t² * (1 + 2 * (1 - t)) ≤ 1)
+  have id : 1 - t² * (3 - 2t) = (1 - t)² * (1 + 2t) := by ring
+  have rem := mul_nonneg.real ((1 - t)²) (1 + 2t) (sq_nonneg.real (1 - t)) (by linarith)
+  have e : t² * (1 + 2 * (1 - t)) = t² * (3 - 2t) := by ring
   constructor
   · exact id
   · linarith
@@ -81,107 +81,107 @@ import power_tangent
 
 -- 9. Exact 3D Bregman factorization: 2 D_{3/2}(x^2, y^2) = (x - y)^2 (2x + y) ≥ 0.
 + scalar_simplicial.d32_factorization (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) :
-    (2 * x ^ 3 + y ^ 3 - 3 * x ^ 2 * y = (x - y) ^ 2 * (2 * x + y)) ∧
-    (0 ≤ 2 * x ^ 3 + y ^ 3 - 3 * x ^ 2 * y)
-  have id : 2 * x ^ 3 + y ^ 3 - 3 * x ^ 2 * y = (x - y) ^ 2 * (2 * x + y) := by ring
-  have rem := mul_nonneg.real ((x - y) ^ 2) (2 * x + y) (sq_nonneg.real (x - y)) (by linarith)
+    (2x³ + y³ - 3x² * y = (x - y)² * (2x + y)) ∧
+    (0 ≤ 2x³ + y³ - 3x² * y)
+  have id : 2x³ + y³ - 3x² * y = (x - y)² * (2x + y) := by ring
+  have rem := mul_nonneg.real ((x - y)²) (2x + y) (sq_nonneg.real (x - y)) (by linarith)
   constructor
   · exact id
   · linarith
 
 -- 10. Exact 3D SOS lower bound: (x + y) * 2 D_{3/2}(x^2, y^2) - (x^2 - y^2)^2 = x(x + y)(x - y)^2 ≥ 0.
 + scalar_simplicial.d32_sos_lower (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) :
-    ((x + y) * (2 * x ^ 3 + y ^ 3 - 3 * x ^ 2 * y) - (x ^ 2 - y ^ 2) ^ 2 = x * (x + y) * (x - y) ^ 2) ∧
-    ((x ^ 2 - y ^ 2) ^ 2 ≤ (x + y) * (2 * x ^ 3 + y ^ 3 - 3 * x ^ 2 * y))
-  have id : (x + y) * (2 * x ^ 3 + y ^ 3 - 3 * x ^ 2 * y) - (x ^ 2 - y ^ 2) ^ 2 = x * (x + y) * (x - y) ^ 2 := by ring
+    ((x + y) * (2x³ + y³ - 3x² * y) - (x² - y²)² = x * (x + y) * (x - y)²) ∧
+    ((x² - y²)² ≤ (x + y) * (2x³ + y³ - 3x² * y))
+  have id : (x + y) * (2x³ + y³ - 3x² * y) - (x² - y²)² = x * (x + y) * (x - y)² := by ring
   have xy := mul_nonneg.real x (x + y) hx (by linarith)
-  have rem := mul_nonneg.real (x * (x + y)) ((x - y) ^ 2) xy (sq_nonneg.real (x - y))
+  have rem := mul_nonneg.real (x * (x + y)) ((x - y)²) xy (sq_nonneg.real (x - y))
   constructor
   · exact id
   · linarith
 
 -- 11. 6x sharper 3D L^1-L^infty certificate: (2t^2 + 10)(2t + 1) - 9(t + 1)^2 = (t - 1)^2(4t + 1) ≥ 0.
 + scalar_simplicial.d32_l1_sharp (t : ℝ) (ht : 0 ≤ t) :
-    ((2 * t ^ 2 + 10) * (2 * t + 1) - 9 * (t + 1) ^ 2 = (t - 1) ^ 2 * (4 * t + 1)) ∧
-    (9 * (t + 1) ^ 2 ≤ (2 * t ^ 2 + 10) * (2 * t + 1))
-  have id : (2 * t ^ 2 + 10) * (2 * t + 1) - 9 * (t + 1) ^ 2 = (t - 1) ^ 2 * (4 * t + 1) := by ring
-  have rem := mul_nonneg.real ((t - 1) ^ 2) (4 * t + 1) (sq_nonneg.real (t - 1)) (by linarith)
+    ((2t² + 10) * (2t + 1) - 9 * (t + 1)² = (t - 1)² * (4t + 1)) ∧
+    (9 * (t + 1)² ≤ (2t² + 10) * (2t + 1))
+  have id : (2t² + 10) * (2t + 1) - 9 * (t + 1)² = (t - 1)² * (4t + 1) := by ring
+  have rem := mul_nonneg.real ((t - 1)²) (4t + 1) (sq_nonneg.real (t - 1)) (by linarith)
   constructor
   · exact id
   · linarith
 
 -- 12. Both-ends-sharp 3D L^{3/2} degree-6 polynomial certificate.
 + scalar_simplicial.d32_l32_degree6_sharp (t : ℝ) (ht : 0 ≤ t) :
-    ((2 * t + 1) ^ 3 * (54 * t ^ 3 + 431 * t ^ 2 + 539) - 432 * (t + 1) ^ 6 =
-      (t - 1) ^ 2 * (1504 * t ^ 3 + 2024 * t ^ 2 + 856 * t + 107)) ∧
-    (432 * (t + 1) ^ 6 ≤ (2 * t + 1) ^ 3 * (54 * t ^ 3 + 431 * t ^ 2 + 539))
-  have id : (2 * t + 1) ^ 3 * (54 * t ^ 3 + 431 * t ^ 2 + 539) - 432 * (t + 1) ^ 6 =
-      (t - 1) ^ 2 * (1504 * t ^ 3 + 2024 * t ^ 2 + 856 * t + 107) := by ring
-  have t2 : 0 ≤ t ^ 2 := sq_nonneg.real t
-  have t3 : 0 ≤ t ^ 3 := by
-    have e : t ^ 3 = t * t ^ 2 := by ring
+    ((2t + 1)³ * (54t³ + 431t² + 539) - 432 * (t + 1)⁶ =
+      (t - 1) ^ 2 * (1504t³ + 2024t² + 856t + 107)) ∧
+    (432 * (t + 1)⁶ ≤ (2t + 1)³ * (54t³ + 431t² + 539))
+  have id : (2t + 1)³ * (54t³ + 431t² + 539) - 432 * (t + 1)⁶ =
+      (t - 1) ^ 2 * (1504t³ + 2024t² + 856t + 107) := by ring
+  have t2 : 0 ≤ t² := sq_nonneg.real t
+  have t3 : 0 ≤ t³ := by
+    have e : t³ = t * t² := by ring
     rw [e]
-    exact mul_nonneg.real t (t ^ 2) ht t2
-  have p_nn : 0 ≤ 1504 * t ^ 3 + 2024 * t ^ 2 + 856 * t + 107 := by linarith
-  have rem := mul_nonneg.real ((t - 1) ^ 2) (1504 * t ^ 3 + 2024 * t ^ 2 + 856 * t + 107) (sq_nonneg.real (t - 1)) p_nn
+    exact mul_nonneg.real t (t²) ht t2
+  have p_nn : 0 ≤ 1504t³ + 2024t² + 856t + 107 := by linarith
+  have rem := mul_nonneg.real ((t - 1)²) (1504t³ + 2024t² + 856t + 107) (sq_nonneg.real (t - 1)) p_nn
   constructor
   · exact id
   · linarith
 
 -- 13. Explicit 3D inversion solving out Q^{1/3}: q^3 = a^3 + c ∧ D^3(D + c) ≥ a^12 ⇒ D*q ≥ a^4.
 + scalar_simplicial.d32_explicit_inversion (a c q D : ℝ) (ha : 0 ≤ a) (hc : 0 ≤ c) (hq : 0 < q) (hD : 0 ≤ D)
-    (hqc : q ^ 3 = a ^ 3 + c) (hineq : a ^ 12 ≤ D ^ 3 * (D + c)) :
+    (hqc : q³ = a³ + c) (hineq : a¹² ≤ D³ * (D + c)) :
     a ^ 4 ≤ D * q
   have haq : a ≤ q
     by_contra hlt
     have hqa : q < a := by linarith
-    have e : a ^ 3 - q ^ 3 = (a - q) * (a ^ 2 + a * q + q ^ 2) := by ring
+    have e : a³ - q³ = (a - q) * (a² + a * q + q²) := by ring
     have pos1 : 0 < a - q := by linarith
-    have pos2 : 0 < a ^ 2 + a * q + q ^ 2 := by nlinarith
-    have pos3 := mul_pos.real (a - q) (a ^ 2 + a * q + q ^ 2) pos1 pos2
+    have pos2 : 0 < a² + a * q + q² := by nlinarith
+    have pos3 := mul_pos.real (a - q) (a² + a * q + q²) pos1 pos2
     linarith
-  have h1 : a ^ 4 + c * q ≤ q ^ 4
-    have id : q ^ 4 - (a ^ 4 + c * q) = q * (q ^ 3 - a ^ 3 - c) + a ^ 3 * (q - a) := by ring
-    have a3_nn : 0 ≤ a ^ 3 := by
-      have e : a ^ 3 = a * a ^ 2 := by ring
+  have h1 : a⁴ + c * q ≤ q⁴
+    have id : q⁴ - (a⁴ + c * q) = q * (q³ - a³ - c) + a³ * (q - a) := by ring
+    have a3_nn : 0 ≤ a³ := by
+      have e : a³ = a * a² := by ring
       rw [e]
-      exact mul_nonneg.real a (a ^ 2) ha (sq_nonneg.real a)
-    have rem := mul_nonneg.real (a ^ 3) (q - a) a3_nn (by linarith)
-    have z : q ^ 3 - a ^ 3 - c = 0 := by linarith
+      exact mul_nonneg.real a (a²) ha (sq_nonneg.real a)
+    have rem := mul_nonneg.real (a³) (q - a) a3_nn (by linarith)
+    have z : q³ - a³ - c = 0 := by linarith
     rw [z] at id
     linarith
   by_contra hbad
-  have hDq : D * q < a ^ 4 := by linarith
+  have hDq : D * q < a⁴ := by linarith
   have hDq_nn : 0 ≤ D * q := mul_nonneg.real D q hD (by linarith)
-  have hpow3 : (D * q) ^ 3 < (a ^ 4) ^ 3
-    have e : (a ^ 4) ^ 3 - (D * q) ^ 3 = (a ^ 4 - D * q) * ((a ^ 4) ^ 2 + a ^ 4 * (D * q) + (D * q) ^ 2) := by ring
-    have p1 : 0 < a ^ 4 - D * q := by linarith
-    have a4_pos : 0 < a ^ 4 := by linarith
-    have p2 : 0 < (a ^ 4) ^ 2 + a ^ 4 * (D * q) + (D * q) ^ 2 := by nlinarith
-    have p3 := mul_pos.real (a ^ 4 - D * q) ((a ^ 4) ^ 2 + a ^ 4 * (D * q) + (D * q) ^ 2) p1 p2
+  have hpow3 : (D * q)³ < (a⁴)³
+    have e : (a⁴)³ - (D * q)³ = (a⁴ - D * q) * ((a⁴)² + a⁴ * (D * q) + (D * q)²) := by ring
+    have p1 : 0 < a⁴ - D * q := by linarith
+    have a4_pos : 0 < a⁴ := by linarith
+    have p2 : 0 < (a⁴)² + a⁴ * (D * q) + (D * q)² := by nlinarith
+    have p3 := mul_pos.real (a⁴ - D * q) ((a⁴)² + a⁴ * (D * q) + (D * q)²) p1 p2
     linarith
-  have h4 : D * q + c * q < q ^ 4 := by linarith
-  have h5 : (D * q) ^ 3 * (D * q + c * q) < (a ^ 4) ^ 3 * q ^ 4
-    have d3_nn : 0 ≤ (D * q) ^ 3 := by
-      have e : (D * q) ^ 3 = (D * q) * (D * q) ^ 2 := by ring
+  have h4 : D * q + c * q < q⁴ := by linarith
+  have h5 : (D * q)³ * (D * q + c * q) < (a⁴)³q⁴
+    have d3_nn : 0 ≤ (D * q)³ := by
+      have e : (D * q)³ = (D * q) * (D * q)² := by ring
       rw [e]
-      exact mul_nonneg.real (D * q) ((D * q) ^ 2) hDq_nn (sq_nonneg.real (D * q))
-    have q4_pos : 0 < q ^ 4 := by
-      have e : q ^ 4 = (q ^ 2) ^ 2 := by ring
+      exact mul_nonneg.real (D * q) ((D * q)²) hDq_nn (sq_nonneg.real (D * q))
+    have q4_pos : 0 < q⁴ := by
+      have e : q⁴ = (q²)² := by ring
       rw [e]
-      have q2_pos : 0 < q ^ 2 := mul_pos.real q q hq hq
-      exact mul_pos.real (q ^ 2) (q ^ 2) q2_pos q2_pos
-    have s1 := mul_le_mul_of_nonneg_left.real (D * q + c * q) (q ^ 4) ((D * q) ^ 3) (by linarith) d3_nn
-    have s2 := mul_lt_mul_of_pos_right.real ((D * q) ^ 3) ((a ^ 4) ^ 3) (q ^ 4) hpow3 q4_pos
+      have q2_pos : 0 < q² := mul_pos.real q q hq hq
+      exact mul_pos.real (q²) (q²) q2_pos q2_pos
+    have s1 := mul_le_mul_of_nonneg_left.real (D * q + c * q) (q⁴) ((D * q)³) (by linarith) d3_nn
+    have s2 := mul_lt_mul_of_pos_right.real ((D * q)³) ((a⁴)³) (q⁴) hpow3 q4_pos
     linarith
-  have h6 : (D * q) ^ 3 * (D * q + c * q) = (D ^ 3 * (D + c)) * q ^ 4 := by ring
-  have h7 : (a ^ 4) ^ 3 * q ^ 4 = a ^ 12 * q ^ 4 := by ring
-  have q4_pos : 0 < q ^ 4 := by
-    have e : q ^ 4 = (q ^ 2) ^ 2 := by ring
+  have h6 : (D * q)³ * (D * q + c * q) = (D³ * (D + c)) * q⁴ := by ring
+  have h7 : (a⁴)³q⁴ = a¹² * q⁴ := by ring
+  have q4_pos : 0 < q⁴ := by
+    have e : q⁴ = (q²)² := by ring
     rw [e]
-    have q2_pos : 0 < q ^ 2 := mul_pos.real q q hq hq
-    exact mul_pos.real (q ^ 2) (q ^ 2) q2_pos q2_pos
-  have h8 := mul_le_mul_of_nonneg_right.real (a ^ 12) (D ^ 3 * (D + c)) (q ^ 4) hineq (by linarith)
+    have q2_pos : 0 < q² := mul_pos.real q q hq hq
+    exact mul_pos.real (q²) (q²) q2_pos q2_pos
+  have h8 := mul_le_mul_of_nonneg_right.real (a¹²) (D³ * (D + c)) (q⁴) hineq (by linarith)
   linarith
 
 -- ================================================================
@@ -190,7 +190,7 @@ import power_tangent
 
 -- 14. General single-edge Green identity (cleared by a*b): b(b - a) + a(a - b) = (a - b)^2.
 + scalar_simplicial.edge_green_pair (a b : ℝ) :
-    b * (b - a) + a * (a - b) = (a - b) ^ 2 := by ring
+    b * (b - a) + a * (a - b) = (a - b)² := by ring
 
 -- 15. Weighted 3-cycle Green identity & nonnegativity (arbitrary symmetric conductances a12, a23, a31 ≥ 0).
 + scalar_simplicial.green_c3_weighted (u1 u2 u3 a12 a23 a31 : ℝ)
@@ -199,17 +199,17 @@ import power_tangent
     ((a12 * (u2 - u1) + a31 * (u3 - u1)) * (u2 * u3) +
      (a12 * (u1 - u2) + a23 * (u3 - u2)) * (u1 * u3) +
      (a23 * (u2 - u3) + a31 * (u1 - u3)) * (u1 * u2) =
-     a12 * u3 * (u1 - u2) ^ 2 + a23 * u1 * (u2 - u3) ^ 2 + a31 * u2 * (u1 - u3) ^ 2) ∧
+     a12 * u3 * (u1 - u2)² + a23 * u1 * (u2 - u3)² + a31 * u2 * (u1 - u3)²) ∧
     (0 ≤ (a12 * (u2 - u1) + a31 * (u3 - u1)) * (u2 * u3) +
          (a12 * (u1 - u2) + a23 * (u3 - u2)) * (u1 * u3) +
          (a23 * (u2 - u3) + a31 * (u1 - u3)) * (u1 * u2))
   have id : (a12 * (u2 - u1) + a31 * (u3 - u1)) * (u2 * u3) +
             (a12 * (u1 - u2) + a23 * (u3 - u2)) * (u1 * u3) +
             (a23 * (u2 - u3) + a31 * (u1 - u3)) * (u1 * u2) =
-            a12 * u3 * (u1 - u2) ^ 2 + a23 * u1 * (u2 - u3) ^ 2 + a31 * u2 * (u1 - u3) ^ 2 := by ring
-  have t1 := mul_nonneg.real (a12 * u3) ((u1 - u2) ^ 2) (mul_nonneg.real a12 u3 h12 (by linarith)) (sq_nonneg.real (u1 - u2))
-  have t2 := mul_nonneg.real (a23 * u1) ((u2 - u3) ^ 2) (mul_nonneg.real a23 u1 h23 (by linarith)) (sq_nonneg.real (u2 - u3))
-  have t3 := mul_nonneg.real (a31 * u2) ((u1 - u3) ^ 2) (mul_nonneg.real a31 u2 h31 (by linarith)) (sq_nonneg.real (u1 - u3))
+            a12 * u3 * (u1 - u2)² + a23 * u1 * (u2 - u3)² + a31 * u2 * (u1 - u3)² := by ring
+  have t1 := mul_nonneg.real (a12 * u3) ((u1 - u2)²) (mul_nonneg.real a12 u3 h12 (by linarith)) (sq_nonneg.real (u1 - u2))
+  have t2 := mul_nonneg.real (a23 * u1) ((u2 - u3)²) (mul_nonneg.real a23 u1 h23 (by linarith)) (sq_nonneg.real (u2 - u3))
+  have t3 := mul_nonneg.real (a31 * u2) ((u1 - u3)²) (mul_nonneg.real a31 u2 h31 (by linarith)) (sq_nonneg.real (u1 - u3))
   constructor
   · exact id
   · linarith
@@ -237,14 +237,14 @@ import power_tangent
 -- 17. Exact 3-node weighted variance identity (division-free, gives support-conditioned variance ≥ 0).
 + scalar_simplicial.discrete_variance_id_3 (w1 w2 w3 z1 z2 z3 : ℝ)
     (hw1 : 0 ≤ w1) (hw2 : 0 ≤ w2) (hw3 : 0 ≤ w3) :
-    ((w1 + w2 + w3) * (w1 * z1 ^ 2 + w2 * z2 ^ 2 + w3 * z3 ^ 2) - (w1 * z1 + w2 * z2 + w3 * z3) ^ 2 =
-      w1 * w2 * (z1 - z2) ^ 2 + w1 * w3 * (z1 - z3) ^ 2 + w2 * w3 * (z2 - z3) ^ 2) ∧
-    ((w1 * z1 + w2 * z2 + w3 * z3) ^ 2 ≤ (w1 + w2 + w3) * (w1 * z1 ^ 2 + w2 * z2 ^ 2 + w3 * z3 ^ 2))
-  have id : (w1 + w2 + w3) * (w1 * z1 ^ 2 + w2 * z2 ^ 2 + w3 * z3 ^ 2) - (w1 * z1 + w2 * z2 + w3 * z3) ^ 2 =
-            w1 * w2 * (z1 - z2) ^ 2 + w1 * w3 * (z1 - z3) ^ 2 + w2 * w3 * (z2 - z3) ^ 2 := by ring
-  have t1 := mul_nonneg.real (w1 * w2) ((z1 - z2) ^ 2) (mul_nonneg.real w1 w2 hw1 hw2) (sq_nonneg.real (z1 - z2))
-  have t2 := mul_nonneg.real (w1 * w3) ((z1 - z3) ^ 2) (mul_nonneg.real w1 w3 hw1 hw3) (sq_nonneg.real (z1 - z3))
-  have t3 := mul_nonneg.real (w2 * w3) ((z2 - z3) ^ 2) (mul_nonneg.real w2 w3 hw2 hw3) (sq_nonneg.real (z2 - z3))
+    ((w1 + w2 + w3) * (w1 * z1² + w2 * z2² + w3 * z3²) - (w1 * z1 + w2 * z2 + w3 * z3)² =
+      w1 * w2 * (z1 - z2)² + w1 * w3 * (z1 - z3)² + w2 * w3 * (z2 - z3)²) ∧
+    ((w1 * z1 + w2 * z2 + w3 * z3)² ≤ (w1 + w2 + w3) * (w1 * z1² + w2 * z2² + w3 * z3²))
+  have id : (w1 + w2 + w3) * (w1 * z1² + w2 * z2² + w3 * z3²) - (w1 * z1 + w2 * z2 + w3 * z3)² =
+            w1 * w2 * (z1 - z2)² + w1 * w3 * (z1 - z3)² + w2 * w3 * (z2 - z3)² := by ring
+  have t1 := mul_nonneg.real (w1 * w2) ((z1 - z2)²) (mul_nonneg.real w1 w2 hw1 hw2) (sq_nonneg.real (z1 - z2))
+  have t2 := mul_nonneg.real (w1 * w3) ((z1 - z3)²) (mul_nonneg.real w1 w3 hw1 hw3) (sq_nonneg.real (z1 - z3))
+  have t3 := mul_nonneg.real (w2 * w3) ((z2 - z3)²) (mul_nonneg.real w2 w3 hw2 hw3) (sq_nonneg.real (z2 - z3))
   constructor
   · exact id
   · linarith
@@ -253,7 +253,7 @@ import power_tangent
 --     strictly improves linear Bernoulli 3 + 2(x+y+z) to (3 + (x+y+z) + Y)^2 / 3.
 + scalar_simplicial.discrete_conformal_jensen_p2 (x y z : ℚ) (hsum : 0 ≤ x + y + z) :
     (3 + x + y + z) ^ 2 ≤ 3 * (scalar_simplicial.posq x + scalar_simplicial.posq y + scalar_simplicial.posq z) ∧
-    3 * (3 + 2 * (x + y + z)) ≤ (3 + x + y + z) ^ 2
+    3 * (3 + 2 * (x + y + z)) ≤ (3 + x + y + z)²
   set px : ℚ := if 0 ≤ 1 + x then 1 + x else 0
   set py : ℚ := if 0 ≤ 1 + y then 1 + y else 0
   set pz : ℚ := if 0 ≤ 1 + z then 1 + z else 0
@@ -275,21 +275,21 @@ import power_tangent
     by_cases h : 0 ≤ 1 + y <;> simp [scalar_simplicial.posq, py_def, h]
   have eqz : scalar_simplicial.posq z = pz * pz := by
     by_cases h : 0 ≤ 1 + z <;> simp [scalar_simplicial.posq, pz_def, h]
-  have cs : (px + py + pz) ^ 2 ≤ 3 * (px * px + py * py + pz * pz)
-    have id : 3 * (px * px + py * py + pz * pz) - (px + py + pz) ^ 2 =
-              (px - py) ^ 2 + (px - pz) ^ 2 + (py - pz) ^ 2 := by ring
+  have cs : (px + py + pz)² ≤ 3 * (px * px + py * py + pz * pz)
+    have id : 3 * (px * px + py * py + pz * pz) - (px + py + pz)² =
+              (px - py) ^ 2 + (px - pz)² + (py - pz)² := by ring
     have q1 := sq_nonneg.rat (px - py)
     have q2 := sq_nonneg.rat (px - pz)
     have q3 := sq_nonneg.rat (py - pz)
     linarith
   have s_le : 3 + x + y + z ≤ px + py + pz := by linarith
   have s_nn : 0 ≤ 3 + x + y + z := by linarith
-  have sq_le : (3 + x + y + z) ^ 2 ≤ (px + py + pz) ^ 2
-    have e : (px + py + pz) ^ 2 - (3 + x + y + z) ^ 2 = (px + py + pz - (3 + x + y + z)) * (px + py + pz + (3 + x + y + z)) := by ring
+  have sq_le : (3 + x + y + z)² ≤ (px + py + pz)²
+    have e : (px + py + pz)² - (3 + x + y + z)² = (px + py + pz - (3 + x + y + z)) * (px + py + pz + (3 + x + y + z)) := by ring
     have r := mul_nonneg.rat (px + py + pz - (3 + x + y + z)) (px + py + pz + (3 + x + y + z)) (by linarith) (by linarith)
     linarith
-  have lin_le : 3 * (3 + 2 * (x + y + z)) ≤ (3 + x + y + z) ^ 2
-    have e : (3 + x + y + z) ^ 2 - 3 * (3 + 2 * (x + y + z)) = (x + y + z) ^ 2 := by ring
+  have lin_le : 3 * (3 + 2 * (x + y + z)) ≤ (3 + x + y + z)²
+    have e : (3 + x + y + z)² - 3 * (3 + 2 * (x + y + z)) = (x + y + z)² := by ring
     have q := sq_nonneg.rat (x + y + z)
     linarith
   constructor
@@ -309,8 +309,8 @@ import power_tangent
 
 -- 20. Balanced join identity for square x Delta^m (c_{2,m} ≤ C(m+2,2) - floor((m+1)^2/4)/2).
 + scalar_simplicial.balanced_join_identity (a b : ℝ) :
-    (2 * a * b + a * (a + 1) + b * (b + 1) = (a + b) * (a + b + 1)) ∧
-    (2 * (a * b + a * (a + 1) + b * (b + 1)) = 2 * (a + b) * (a + b + 1) - 2 * a * b) := by
+    (2a * b + a * (a + 1) + b * (b + 1) = (a + b) * (a + b + 1)) ∧
+    (2 * (a * b + a * (a + 1) + b * (b + 1)) = 2 * (a + b) * (a + b + 1) - 2a * b) := by
   constructor <;> ring
 
 -- 21. Alternating cup-product weight ratios (m=2,3,4) and pairing bounds for (H^2)^3, (H^2)^4.
@@ -389,16 +389,16 @@ import power_tangent
 
 -- 25. Sweep mean-variance polynomial identity (03-graphs.tex eq:sweep-mean-identity, cleared of halves).
 + scalar_simplicial.sweep_mean_identity (th r ubar : ℝ) (hth0 : 0 ≤ th) (hth1 : 16 * th ≤ 1) :
-    (((1 / 2 + th) * (1 - r) + ubar / 2) ^ 2 +
-      ubar * (2 * (1 / 2 + th) - 4 * (1 / 2 + th) ^ 2 + 2 * (1 / 2 + th) * r - 1) =
+    (((1 / 2 + th) * (1 - r) + ubar / 2)² +
+      ubar * (2 * (1 / 2 + th) - 4 * (1 / 2 + th)² + 2 * (1 / 2 + th) * r - 1) =
       ((1 / 2 + th) * (1 - r) - ubar / 2) ^ 2 - 4 * th ^ 2 * ubar) ∧
-    (3 * (1 / 2 + th) - 4 * (1 / 2 + th) ^ 2 = 2 * (1 / 2 + th) * (1 / 2 - 2 * th)) ∧
-    (7 * th ≤ 4 * (1 / 4 - (1 / 2 - 2 * th) ^ 2))
-  have id1 : ((1 / 2 + th) * (1 - r) + ubar / 2) ^ 2 +
-             ubar * (2 * (1 / 2 + th) - 4 * (1 / 2 + th) ^ 2 + 2 * (1 / 2 + th) * r - 1) =
+    (3 * (1 / 2 + th) - 4 * (1 / 2 + th)² = 2 * (1 / 2 + th) * (1 / 2 - 2 * th)) ∧
+    (7 * th ≤ 4 * (1 / 4 - (1 / 2 - 2 * th)²))
+  have id1 : ((1 / 2 + th) * (1 - r) + ubar / 2)² +
+             ubar * (2 * (1 / 2 + th) - 4 * (1 / 2 + th)² + 2 * (1 / 2 + th) * r - 1) =
              ((1 / 2 + th) * (1 - r) - ubar / 2) ^ 2 - 4 * th ^ 2 * ubar := by ring
-  have id2 : 3 * (1 / 2 + th) - 4 * (1 / 2 + th) ^ 2 = 2 * (1 / 2 + th) * (1 / 2 - 2 * th) := by ring
-  have id3 : 4 * (1 / 4 - (1 / 2 - 2 * th) ^ 2) - 7 * th = th * (1 - 16 * th) := by ring
+  have id2 : 3 * (1 / 2 + th) - 4 * (1 / 2 + th)² = 2 * (1 / 2 + th) * (1 / 2 - 2 * th) := by ring
+  have id3 : 4 * (1 / 4 - (1 / 2 - 2 * th)²) - 7 * th = th * (1 - 16 * th) := by ring
   have r3 := mul_nonneg.real th (1 - 16 * th) hth0 (by linarith)
   exact ⟨id1, id2, by linarith⟩
 
@@ -407,13 +407,13 @@ import power_tangent
     (hnu : nu1 + nu2 + nu3 = 1)
     (hsig : nu1 * s1 + nu2 * s2 + nu3 * s3 = 1)
     (hu : nu1 * u1 + nu2 * u2 + nu3 * u3 = ubar) :
-    nu1 * (a * (s1 - r) + 3 * u1 / 2) +
-    nu2 * (a * (s2 - r) + 3 * u2 / 2) +
-    nu3 * (a * (s3 - r) + 3 * u3 / 2) =
+    nu1 * (a * (s1 - r) + 3u1 / 2) +
+    nu2 * (a * (s2 - r) + 3u2 / 2) +
+    nu3 * (a * (s3 - r) + 3u3 / 2) =
     (a * (1 - r) - ubar / 2) + 2 * ubar
-  have e : nu1 * (a * (s1 - r) + 3 * u1 / 2) +
-           nu2 * (a * (s2 - r) + 3 * u2 / 2) +
-           nu3 * (a * (s3 - r) + 3 * u3 / 2) =
+  have e : nu1 * (a * (s1 - r) + 3u1 / 2) +
+           nu2 * (a * (s2 - r) + 3u2 / 2) +
+           nu3 * (a * (s3 - r) + 3u3 / 2) =
            a * (nu1 * s1 + nu2 * s2 + nu3 * s3) - a * r * (nu1 + nu2 + nu3) +
            3 / 2 * (nu1 * u1 + nu2 * u2 + nu3 * u3) := by ring
   rw [e, hsig, hnu, hu]
@@ -421,94 +421,94 @@ import power_tangent
 
 -- 27. Fable's exact coercivity square: (n + 2)((n + 1) y^2 + (2m + y)^2) - 4(n + 1) m^2 = ((n + 2) y + 2m)^2 ≥ 0.
 + scalar_simplicial.coercivity_min_square (n m y : ℝ) :
-    ((n + 2) * ((n + 1) * y ^ 2 + (2 * m + y) ^ 2) - 4 * (n + 1) * m ^ 2 = ((n + 2) * y + 2 * m) ^ 2) ∧
-    (4 * (n + 1) * m ^ 2 ≤ (n + 2) * ((n + 1) * y ^ 2 + (2 * m + y) ^ 2))
-  have id : (n + 2) * ((n + 1) * y ^ 2 + (2 * m + y) ^ 2) - 4 * (n + 1) * m ^ 2 = ((n + 2) * y + 2 * m) ^ 2 := by ring
-  have q := sq_nonneg.real ((n + 2) * y + 2 * m)
+    ((n + 2) * ((n + 1) * y² + (2m + y)²) - 4 * (n + 1) * m² = ((n + 2) * y + 2m)²) ∧
+    (4 * (n + 1) * m² ≤ (n + 2) * ((n + 1) * y² + (2m + y)²))
+  have id : (n + 2) * ((n + 1) * y² + (2m + y)²) - 4 * (n + 1) * m² = ((n + 2) * y + 2m)² := by ring
+  have q := sq_nonneg.real ((n + 2) * y + 2m)
   constructor
   · exact id
   · linarith
 
 -- 28. Bootstrap reset uniqueness (gamma = 2/(n-1)) and C_0 ≤ B n cancellation core (Theorem C.1).
 + scalar_simplicial.bootstrap_reset_uniqueness (n c0 m A3 l e : ℝ) (hn : 3 ≤ n) :
-    (4 * (n - 1) ^ 2 - 4 * (n - 1) * (n - 2) = 4 * (n - 1)) ∧
-    (2 * n ≤ 3 * (n - 1)) ∧
-    (2 * (c0 * m) * (A3 * n * l * e) ≤ (c0 * m) ^ 2 + (A3 * n * l * e) ^ 2)
-  have id1 : 4 * (n - 1) ^ 2 - 4 * (n - 1) * (n - 2) = 4 * (n - 1) := by ring
-  have h2 : 2 * n ≤ 3 * (n - 1) := by linarith
-  have h3 : 2 * (c0 * m) * (A3 * n * l * e) ≤ (c0 * m) ^ 2 + (A3 * n * l * e) ^ 2
+    (4 * (n - 1)² - 4 * (n - 1) * (n - 2) = 4 * (n - 1)) ∧
+    (2n ≤ 3 * (n - 1)) ∧
+    (2 * (c0 * m) * (A3 * n * l * e) ≤ (c0 * m)² + (A3 * n * l * e)²)
+  have id1 : 4 * (n - 1)² - 4 * (n - 1) * (n - 2) = 4 * (n - 1) := by ring
+  have h2 : 2n ≤ 3 * (n - 1) := by linarith
+  have h3 : 2 * (c0 * m) * (A3 * n * l * e) ≤ (c0 * m)² + (A3 * n * l * e)²
     have sq := sq_nonneg.real (c0 * m - A3 * n * l * e)
-    have id3 : (c0 * m) ^ 2 + (A3 * n * l * e) ^ 2 - 2 * (c0 * m) * (A3 * n * l * e) = (c0 * m - A3 * n * l * e) ^ 2 := by ring
+    have id3 : (c0 * m)² + (A3 * n * l * e)² - 2 * (c0 * m) * (A3 * n * l * e) = (c0 * m - A3 * n * l * e)² := by ring
     linarith
   exact ⟨id1, h2, h3⟩
 
 -- 29. Section 6 transfer '-1' threshold core (Theorem C.2):
 --     2 b r s - r^2 - 2 k ≤ k (b^2 U - 2) ≤ max(0, n b^2 U - 2 n) for 0 ≤ k ≤ n, s^2 ≤ k U.
 + scalar_simplicial.transfer_threshold_minus_one (b r s U k n : ℝ)
-    (hk0 : 0 ≤ k) (hkn : k ≤ n) (hcs : s ^ 2 ≤ k * U) :
-    (2 * b * r * s - r ^ 2 - 2 * k ≤ k * (b ^ 2 * U - 2)) ∧
-    (2 * b * r * s - r ^ 2 - 2 * k ≤ (if 0 ≤ n * (b ^ 2 * U - 2) then n * (b ^ 2 * U - 2) else 0))
-  have hsq : 2 * b * r * s - r ^ 2 ≤ b ^ 2 * s ^ 2
+    (hk0 : 0 ≤ k) (hkn : k ≤ n) (hcs : s² ≤ k * U) :
+    (2b * r * s - r² - 2k ≤ k * (b² * U - 2)) ∧
+    (2b * r * s - r² - 2k ≤ (if 0 ≤ n * (b² * U - 2) then n * (b² * U - 2) else 0))
+  have hsq : 2b * r * s - r² ≤ b² * s²
     have q := sq_nonneg.real (r - b * s)
-    have id : b ^ 2 * s ^ 2 - (2 * b * r * s - r ^ 2) = (r - b * s) ^ 2 := by ring
+    have id : b² * s² - (2b * r * s - r²) = (r - b * s)² := by ring
     linarith
-  have hbs := mul_le_mul_of_nonneg_left.real (s ^ 2) (k * U) (b ^ 2) hcs (sq_nonneg.real b)
-  have e1 : b ^ 2 * (k * U) - 2 * k = k * (b ^ 2 * U - 2) := by ring
-  have step1 : 2 * b * r * s - r ^ 2 - 2 * k ≤ k * (b ^ 2 * U - 2) := by linarith
+  have hbs := mul_le_mul_of_nonneg_left.real (s²) (k * U) (b²) hcs (sq_nonneg.real b)
+  have e1 : b² * (k * U) - 2k = k * (b² * U - 2) := by ring
+  have step1 : 2b * r * s - r² - 2k ≤ k * (b² * U - 2) := by linarith
   constructor
   · exact step1
-  · by_cases hpos : 0 ≤ b ^ 2 * U - 2
+  · by_cases hpos : 0 ≤ b² * U - 2
     · have hn0 : 0 ≤ n := by linarith
-      have hnpos : 0 ≤ n * (b ^ 2 * U - 2) := mul_nonneg.real n (b ^ 2 * U - 2) hn0 hpos
+      have hnpos : 0 ≤ n * (b² * U - 2) := mul_nonneg.real n (b² * U - 2) hn0 hpos
       simp [hnpos]
-      have mk := mul_le_mul_of_nonneg_right.real k n (b ^ 2 * U - 2) hkn hpos
+      have mk := mul_le_mul_of_nonneg_right.real k n (b² * U - 2) hkn hpos
       linarith
-    · have hneg : b ^ 2 * U - 2 < 0 := by linarith
-      have hk_neg : k * (b ^ 2 * U - 2) ≤ 0 := by
-        have p := mul_nonneg.real k (0 - (b ^ 2 * U - 2)) hk0 (by linarith)
+    · have hneg : b² * U - 2 < 0 := by linarith
+      have hk_neg : k * (b² * U - 2) ≤ 0 := by
+        have p := mul_nonneg.real k (0 - (b² * U - 2)) hk0 (by linarith)
         linarith
-      by_cases hnpos : 0 ≤ n * (b ^ 2 * U - 2)
+      by_cases hnpos : 0 ≤ n * (b² * U - 2)
       · simp [hnpos]; linarith
       · simp [hnpos]; linarith
 
 -- 30. Termwise Beta(n/2, (q-n)/2) ≤ chi^2_n moment domination factor (cleared by q + 2r).
 + scalar_simplicial.beta_moment_factor (q n r : ℝ) (hn : 0 ≤ n) (hr : 0 ≤ r) :
-    q * (n + 2 * r) ≤ (q + 2 * r) * (n + 2 * r)
-  have e : (q + 2 * r) * (n + 2 * r) - q * (n + 2 * r) = 2 * r * (n + 2 * r) := by ring
-  have rem := mul_nonneg.real (2 * r) (n + 2 * r) (by linarith) (by linarith)
+    q * (n + 2r) ≤ (q + 2r) * (n + 2r)
+  have e : (q + 2r) * (n + 2r) - q * (n + 2r) = 2r * (n + 2r) := by ring
+  have rem := mul_nonneg.real (2r) (n + 2r) (by linarith) (by linarith)
   linarith
 
 -- 31. Maclaurin / multinomial elementary symmetric bounds: 2! e_2 ≤ (sum)^2 and 3! e_3 ≤ (sum)^3.
 + scalar_simplicial.maclaurin_e2_e3 (x1 x2 x3 x4 : ℝ) (h1 : 0 ≤ x1) (h2 : 0 ≤ x2) (h3 : 0 ≤ x3) (h4 : 0 ≤ x4) :
-    (2 * (x1 * x2 + x1 * x3 + x2 * x3) ≤ (x1 + x2 + x3) ^ 2) ∧
-    (6 * (x1 * x2 * x3 + x1 * x2 * x4 + x1 * x3 * x4 + x2 * x3 * x4) ≤ (x1 + x2 + x3 + x4) ^ 3)
-  have d2 : (x1 + x2 + x3) ^ 2 - 2 * (x1 * x2 + x1 * x3 + x2 * x3) = x1 ^ 2 + x2 ^ 2 + x3 ^ 2 := by ring
+    (2 * (x1 * x2 + x1 * x3 + x2 * x3) ≤ (x1 + x2 + x3)²) ∧
+    (6 * (x1 * x2 * x3 + x1 * x2 * x4 + x1 * x3 * x4 + x2 * x3 * x4) ≤ (x1 + x2 + x3 + x4)³)
+  have d2 : (x1 + x2 + x3)² - 2 * (x1 * x2 + x1 * x3 + x2 * x3) = x1² + x2² + x3² := by ring
   have q1 := sq_nonneg.real x1
   have q2 := sq_nonneg.real x2
   have q3 := sq_nonneg.real x3
-  have d3 : (x1 + x2 + x3 + x4) ^ 3 - 6 * (x1 * x2 * x3 + x1 * x2 * x4 + x1 * x3 * x4 + x2 * x3 * x4) =
-            x1 ^ 3 + x2 ^ 3 + x3 ^ 3 + x4 ^ 3 +
-            3 * (x1 ^ 2 * (x2 + x3 + x4) + x2 ^ 2 * (x1 + x3 + x4) +
-                 x3 ^ 2 * (x1 + x2 + x4) + x4 ^ 2 * (x1 + x2 + x3)) := by ring
-  have c1 : 0 ≤ x1 ^ 3 := by have e : x1 ^ 3 = x1 * x1 ^ 2 := by ring; rw [e]; exact mul_nonneg.real x1 (x1 ^ 2) h1 q1
-  have c2 : 0 ≤ x2 ^ 3 := by have e : x2 ^ 3 = x2 * x2 ^ 2 := by ring; rw [e]; exact mul_nonneg.real x2 (x2 ^ 2) h2 q2
-  have c3 : 0 ≤ x3 ^ 3 := by have e : x3 ^ 3 = x3 * x3 ^ 2 := by ring; rw [e]; exact mul_nonneg.real x3 (x3 ^ 2) h3 q3
+  have d3 : (x1 + x2 + x3 + x4)³ - 6 * (x1 * x2 * x3 + x1 * x2 * x4 + x1 * x3 * x4 + x2 * x3 * x4) =
+            x1 ^ 3 + x2³ + x3³ + x4³ +
+            3 * (x1² * (x2 + x3 + x4) + x2² * (x1 + x3 + x4) +
+                 x3 ^ 2 * (x1 + x2 + x4) + x4² * (x1 + x2 + x3)) := by ring
+  have c1 : 0 ≤ x1³ := by have e : x1³ = x1 * x1² := by ring; rw [e]; exact mul_nonneg.real x1 (x1²) h1 q1
+  have c2 : 0 ≤ x2³ := by have e : x2³ = x2 * x2² := by ring; rw [e]; exact mul_nonneg.real x2 (x2²) h2 q2
+  have c3 : 0 ≤ x3³ := by have e : x3³ = x3 * x3² := by ring; rw [e]; exact mul_nonneg.real x3 (x3²) h3 q3
   have q4 := sq_nonneg.real x4
-  have c4 : 0 ≤ x4 ^ 3 := by have e : x4 ^ 3 = x4 * x4 ^ 2 := by ring; rw [e]; exact mul_nonneg.real x4 (x4 ^ 2) h4 q4
-  have m1 := mul_nonneg.real (x1 ^ 2) (x2 + x3 + x4) q1 (by linarith)
-  have m2 := mul_nonneg.real (x2 ^ 2) (x1 + x3 + x4) q2 (by linarith)
-  have m3 := mul_nonneg.real (x3 ^ 2) (x1 + x2 + x4) q3 (by linarith)
-  have m4 := mul_nonneg.real (x4 ^ 2) (x1 + x2 + x3) q4 (by linarith)
+  have c4 : 0 ≤ x4³ := by have e : x4³ = x4 * x4² := by ring; rw [e]; exact mul_nonneg.real x4 (x4²) h4 q4
+  have m1 := mul_nonneg.real (x1²) (x2 + x3 + x4) q1 (by linarith)
+  have m2 := mul_nonneg.real (x2²) (x1 + x3 + x4) q2 (by linarith)
+  have m3 := mul_nonneg.real (x3²) (x1 + x2 + x4) q3 (by linarith)
+  have m4 := mul_nonneg.real (x4²) (x1 + x2 + x3) q4 (by linarith)
   constructor <;> linarith
 
 -- 32. Exact Bianchi cyclic identity & n=3 4th-moment closure (Fable §3.2):
 --     r1 + r2 + r3 = 0 ⇒ 2(r1(-r3) + r2(-r1) + r3(-r2)) = r1^2 + r2^2 + r3^2,
 --     and 3 N^2 + 18 T210 + 6 T111 ≤ 10 N^2 when 3 T210 ≤ N^2 and 2 T111 ≤ T210.
 + scalar_simplicial.wick_n3_curvature_core (r1 r2 r3 N2 T210 T111 : ℝ)
-    (hbianchi : r1 + r2 + r3 = 0) (ht210 : 3 * T210 ≤ N2) (ht111 : 2 * T111 ≤ T210) :
-    (2 * (r1 * (0 - r3) + r2 * (0 - r1) + r3 * (0 - r2)) = r1 ^ 2 + r2 ^ 2 + r3 ^ 2) ∧
-    (3 * N2 + 18 * T210 + 6 * T111 ≤ 10 * N2)
-  have id1 : r1 ^ 2 + r2 ^ 2 + r3 ^ 2 - 2 * (r1 * (0 - r3) + r2 * (0 - r1) + r3 * (0 - r2)) = (r1 + r2 + r3) ^ 2 := by ring
+    (hbianchi : r1 + r2 + r3 = 0) (ht210 : 3T210 ≤ N2) (ht111 : 2T111 ≤ T210) :
+    (2 * (r1 * (0 - r3) + r2 * (0 - r1) + r3 * (0 - r2)) = r1² + r2² + r3²) ∧
+    (3N2 + 18T210 + 6T111 ≤ 10N2)
+  have id1 : r1² + r2² + r3² - 2 * (r1 * (0 - r3) + r2 * (0 - r1) + r3 * (0 - r2)) = (r1 + r2 + r3)² := by ring
   rw [hbianchi] at id1
   constructor
   · linarith
@@ -522,22 +522,22 @@ import power_tangent
 -- 33. Exact finite-theta orthogonal coercivity square (3-row cleared form, R2 Rungs 1-2):
 --     sum ((1+2*th)*r*t_i + (1-2*th)*m*f_i)^2 = r * ((1+2*th)^2 * S2 + 4 * m^2) and S2 ≥ 0.
 + scalar_simplicial.ortho_square_finite_theta (f1 f2 f3 t1 t2 t3 th r m S2 : ℝ)
-    (hr : r = f1 ^ 2 + f2 ^ 2 + f3 ^ 2)
+    (hr : r = f1² + f2² + f3²)
     (hm : m = f1 * t1 + f2 * t2 + f3 * t3)
-    (hS : S2 = r * (t1 ^ 2 + t2 ^ 2 + t3 ^ 2) - m ^ 2) :
-    (((1 + 2 * th) * r * t1 + (1 - 2 * th) * m * f1) ^ 2 +
+    (hS : S2 = r * (t1² + t2² + t3²) - m²) :
+    (((1 + 2 * th) * r * t1 + (1 - 2 * th) * m * f1)² +
      ((1 + 2 * th) * r * t2 + (1 - 2 * th) * m * f2) ^ 2 +
      ((1 + 2 * th) * r * t3 + (1 - 2 * th) * m * f3) ^ 2 =
-     r * ((1 + 2 * th) ^ 2 * S2 + 4 * m ^ 2)) ∧
+     r * ((1 + 2 * th)²S2 + 4m²)) ∧
     (0 ≤ S2)
-  have id1 : ((1 + 2 * th) * (f1 ^ 2 + f2 ^ 2 + f3 ^ 2) * t1 + (1 - 2 * th) * (f1 * t1 + f2 * t2 + f3 * t3) * f1) ^ 2 +
-             ((1 + 2 * th) * (f1 ^ 2 + f2 ^ 2 + f3 ^ 2) * t2 + (1 - 2 * th) * (f1 * t1 + f2 * t2 + f3 * t3) * f2) ^ 2 +
-             ((1 + 2 * th) * (f1 ^ 2 + f2 ^ 2 + f3 ^ 2) * t3 + (1 - 2 * th) * (f1 * t1 + f2 * t2 + f3 * t3) * f3) ^ 2 =
-             (f1 ^ 2 + f2 ^ 2 + f3 ^ 2) *
-               ((1 + 2 * th) ^ 2 * ((f1 ^ 2 + f2 ^ 2 + f3 ^ 2) * (t1 ^ 2 + t2 ^ 2 + t3 ^ 2) - (f1 * t1 + f2 * t2 + f3 * t3) ^ 2) +
-                4 * (f1 * t1 + f2 * t2 + f3 * t3) ^ 2) := by ring
-  have id2 : (f1 ^ 2 + f2 ^ 2 + f3 ^ 2) * (t1 ^ 2 + t2 ^ 2 + t3 ^ 2) - (f1 * t1 + f2 * t2 + f3 * t3) ^ 2 =
-             (f1 * t2 - f2 * t1) ^ 2 + (f1 * t3 - f3 * t1) ^ 2 + (f2 * t3 - f3 * t2) ^ 2 := by ring
+  have id1 : ((1 + 2 * th) * (f1² + f2² + f3²) * t1 + (1 - 2 * th) * (f1 * t1 + f2 * t2 + f3 * t3) * f1)² +
+             ((1 + 2 * th) * (f1² + f2² + f3²) * t2 + (1 - 2 * th) * (f1 * t1 + f2 * t2 + f3 * t3) * f2) ^ 2 +
+             ((1 + 2 * th) * (f1² + f2² + f3²) * t3 + (1 - 2 * th) * (f1 * t1 + f2 * t2 + f3 * t3) * f3) ^ 2 =
+             (f1² + f2² + f3²) *
+               ((1 + 2 * th)² * ((f1² + f2² + f3²) * (t1² + t2² + t3²) - (f1 * t1 + f2 * t2 + f3 * t3)²) +
+                4 * (f1 * t1 + f2 * t2 + f3 * t3)²) := by ring
+  have id2 : (f1² + f2² + f3²) * (t1² + t2² + t3²) - (f1 * t1 + f2 * t2 + f3 * t3)² =
+             (f1 * t2 - f2 * t1) ^ 2 + (f1 * t3 - f3 * t1)² + (f2 * t3 - f3 * t2)² := by ring
   have q1 := sq_nonneg.real (f1 * t2 - f2 * t1)
   have q2 := sq_nonneg.real (f1 * t3 - f3 * t1)
   have q3 := sq_nonneg.real (f2 * t3 - f3 * t2)
@@ -551,8 +551,8 @@ import power_tangent
 + scalar_simplicial.m0_strict_margin (d a eps r m : ℝ)
     (hd : 0 ≤ d) (ha : 0 ≤ a) (heps : 0 ≤ eps) (hr : 0 ≤ r)
     (hcap : 2 * (1 + d) * a * eps ≤ m) :
-    2 * (1 + d) * a * eps * r + d * m ≤ (1 + d) * (2 * a * eps * r + m - 2 * a * eps)
-  have diff : (1 + d) * (2 * a * eps * r + m - 2 * a * eps) - (2 * (1 + d) * a * eps * r + d * m) =
+    2 * (1 + d) * a * eps * r + d * m ≤ (1 + d) * (2a * eps * r + m - 2a * eps)
+  have diff : (1 + d) * (2a * eps * r + m - 2a * eps) - (2 * (1 + d) * a * eps * r + d * m) =
               m - 2 * (1 + d) * a * eps := by ring
   linarith
 
@@ -569,17 +569,17 @@ import power_tangent
 --     sum_{j < i} x_i x_j / (1 - x_j) ≤ m^2 (cleared by d1*d2 = (1-x1)*(1-x2)).
 + scalar_simplicial.fubini_weight_gradient_sum_3 (x1 x2 x3 : ℝ)
     (h1 : 0 ≤ x1) (h2 : 0 ≤ x2) (h3 : 0 ≤ x3) (hm : x1 + x2 + x3 ≤ 1) :
-    ((x1 + x2 + x3) ^ 2 * (1 - x1) * (1 - x2) -
+    ((x1 + x2 + x3)² * (1 - x1) * (1 - x2) -
        (x2 * (x1 * (1 - x2)) + x3 * (x1 * (1 - x2) + x2 * (1 - x1))) =
      (x1 + x2 + x3) * x3 * (1 - x1) * (1 - x2) +
-     (1 - (x1 + x2 + x3)) * x1 ^ 2 * (1 - x2) +
+     (1 - (x1 + x2 + x3)) * x1² * (1 - x2) +
      x2 * (x1 + (1 - (x1 + x2 + x3)) * x2) * (1 - x1)) ∧
     (x2 * (x1 * (1 - x2)) + x3 * (x1 * (1 - x2) + x2 * (1 - x1)) ≤
      (x1 + x2 + x3) ^ 2 * (1 - x1) * (1 - x2))
-  have id : (x1 + x2 + x3) ^ 2 * (1 - x1) * (1 - x2) -
+  have id : (x1 + x2 + x3)² * (1 - x1) * (1 - x2) -
             (x2 * (x1 * (1 - x2)) + x3 * (x1 * (1 - x2) + x2 * (1 - x1))) =
             (x1 + x2 + x3) * x3 * (1 - x1) * (1 - x2) +
-            (1 - (x1 + x2 + x3)) * x1 ^ 2 * (1 - x2) +
+            (1 - (x1 + x2 + x3)) * x1² * (1 - x2) +
             x2 * (x1 + (1 - (x1 + x2 + x3)) * x2) * (1 - x1) := by ring
   have hd1 : 0 ≤ 1 - x1 := by linarith
   have hd2 : 0 ≤ 1 - x2 := by linarith
@@ -590,8 +590,8 @@ import power_tangent
     have e : (x1 + x2 + x3) * x3 * (1 - x1) * (1 - x2) = ((x1 + x2 + x3) * x3) * ((1 - x1) * (1 - x2)) := by ring
     rw [e]
     exact mul_nonneg.real ((x1 + x2 + x3) * x3) ((1 - x1) * (1 - x2)) t1a t1b
-  have t2a := mul_nonneg.real (1 - (x1 + x2 + x3)) (x1 ^ 2) h1m (sq_nonneg.real x1)
-  have t2 := mul_nonneg.real ((1 - (x1 + x2 + x3)) * x1 ^ 2) (1 - x2) t2a hd2
+  have t2a := mul_nonneg.real (1 - (x1 + x2 + x3)) (x1²) h1m (sq_nonneg.real x1)
+  have t2 := mul_nonneg.real ((1 - (x1 + x2 + x3)) * x1²) (1 - x2) t2a hd2
   have t3a := mul_nonneg.real (1 - (x1 + x2 + x3)) x2 h1m h2
   have t3b := mul_nonneg.real x2 (x1 + (1 - (x1 + x2 + x3)) * x2) h2 (by linarith)
   have t3 := mul_nonneg.real (x2 * (x1 + (1 - (x1 + x2 + x3)) * x2)) (1 - x1) t3b hd1
@@ -602,15 +602,15 @@ import power_tangent
 -- 37. Current-C_0 Riccati bootstrap step (Fable R2 §1(c)(iii), slashes C_n to 3.20 * 5^n):
 --     Y^+ = Y + g*h*Y^2 ⇒ g*h*Y*Y^+ - (Y^+ - Y) = g^2*h^2*Y^3 ≥ 0 (i.e. 1/Y - 1/Y^+ ≤ g*h).
 + scalar_simplicial.bootstrap_current_c0_step (Y g h Yp : ℝ)
-    (hY : 0 ≤ Y) (hg : 0 ≤ g) (hh : 0 ≤ h) (hstep : Yp = Y + g * Y ^ 2 * h) :
-    (g * h * Y * Yp - (Yp - Y) = g ^ 2 * h ^ 2 * Y ^ 3) ∧ (Yp - Y ≤ g * h * Y * Yp)
-  have id : g * h * Y * (Y + g * Y ^ 2 * h) - (Y + g * Y ^ 2 * h - Y) = g ^ 2 * h ^ 2 * Y ^ 3 := by ring
-  have y3 : 0 ≤ Y ^ 3 := by
-    have e : Y ^ 3 = Y * Y ^ 2 := by ring
+    (hY : 0 ≤ Y) (hg : 0 ≤ g) (hh : 0 ≤ h) (hstep : Yp = Y + g * Y² * h) :
+    (g * h * Y * Yp - (Yp - Y) = g² * h² * Y³) ∧ (Yp - Y ≤ g * h * Y * Yp)
+  have id : g * h * Y * (Y + g * Y² * h) - (Y + g * Y² * h - Y) = g² * h² * Y³ := by ring
+  have y3 : 0 ≤ Y³ := by
+    have e : Y³ = Y * Y² := by ring
     rw [e]
-    exact mul_nonneg.real Y (Y ^ 2) hY (sq_nonneg.real Y)
-  have gh2 := mul_nonneg.real (g ^ 2) (h ^ 2) (sq_nonneg.real g) (sq_nonneg.real h)
-  have rem := mul_nonneg.real (g ^ 2 * h ^ 2) (Y ^ 3) gh2 y3
+    exact mul_nonneg.real Y (Y²) hY (sq_nonneg.real Y)
+  have gh2 := mul_nonneg.real (g²) (h²) (sq_nonneg.real g) (sq_nonneg.real h)
+  have rem := mul_nonneg.real (g² * h²) (Y³) gh2 y3
   rw [hstep]
   constructor
   · exact id
@@ -619,18 +619,18 @@ import power_tangent
 -- 38. Decoupled (b_T, b_N) transfer penalty core (om = 1 - b_T^2 ≥ 0, removes +1 from b_N^{-2}):
 --     om*(2*bN*r*s - om*r^2 - 2*k) ≤ k*(bN^2*U - 2*om) ≤ max(0, n*(bN^2*U - 2*om)).
 + scalar_simplicial.decoupled_transfer_penalty_core (bN r s U k n om : ℝ)
-    (hom : 0 ≤ om) (hk0 : 0 ≤ k) (hkn : k ≤ n) (hcs : s ^ 2 ≤ k * U) :
-    (om * (2 * bN * r * s - om * r ^ 2 - 2 * k) ≤ k * (bN ^ 2 * U - 2 * om)) ∧
-    (om * (2 * bN * r * s - om * r ^ 2 - 2 * k) ≤
+    (hom : 0 ≤ om) (hk0 : 0 ≤ k) (hkn : k ≤ n) (hcs : s² ≤ k * U) :
+    (om * (2 * bN * r * s - om * r² - 2k) ≤ k * (bN ^ 2 * U - 2 * om)) ∧
+    (om * (2 * bN * r * s - om * r² - 2k) ≤
       (if 0 ≤ n * (bN ^ 2 * U - 2 * om) then n * (bN ^ 2 * U - 2 * om) else 0))
-  have hsq : om * (2 * bN * r * s - om * r ^ 2) ≤ bN ^ 2 * s ^ 2
+  have hsq : om * (2 * bN * r * s - om * r²) ≤ bN ^ 2 * s²
     have q := sq_nonneg.real (om * r - bN * s)
-    have id : bN ^ 2 * s ^ 2 - om * (2 * bN * r * s - om * r ^ 2) = (om * r - bN * s) ^ 2 := by ring
+    have id : bN ^ 2 * s² - om * (2 * bN * r * s - om * r²) = (om * r - bN * s)² := by ring
     linarith
-  have hbs := mul_le_mul_of_nonneg_left.real (s ^ 2) (k * U) (bN ^ 2) hcs (sq_nonneg.real bN)
-  have e1 : om * (2 * bN * r * s - om * r ^ 2 - 2 * k) = om * (2 * bN * r * s - om * r ^ 2) - 2 * om * k := by ring
+  have hbs := mul_le_mul_of_nonneg_left.real (s²) (k * U) (bN ^ 2) hcs (sq_nonneg.real bN)
+  have e1 : om * (2 * bN * r * s - om * r² - 2k) = om * (2 * bN * r * s - om * r²) - 2 * om * k := by ring
   have e2 : bN ^ 2 * (k * U) - 2 * om * k = k * (bN ^ 2 * U - 2 * om) := by ring
-  have step1 : om * (2 * bN * r * s - om * r ^ 2 - 2 * k) ≤ k * (bN ^ 2 * U - 2 * om) := by linarith
+  have step1 : om * (2 * bN * r * s - om * r² - 2k) ≤ k * (bN ^ 2 * U - 2 * om) := by linarith
   constructor
   · exact step1
   · by_cases hpos : 0 ≤ bN ^ 2 * U - 2 * om
@@ -651,20 +651,20 @@ import power_tangent
 --     0 ≤ u_a, n*u_a ≤ S1, 2*E4 ≤ n*(n+1)*(S1^2 + 2*S2) ⇒ n*S2 ≤ S1^2 ∧ 2*E4 ≤ (n+1)*(n+2)*S1^2.
 + scalar_simplicial.wick_all_n_conditioning_step (n u1 u2 u3 u4 S1 S2 E4 : ℝ)
     (hn : 0 ≤ n + 1) (h1 : 0 ≤ u1) (h2 : 0 ≤ u2) (h3 : 0 ≤ u3) (h4 : 0 ≤ u4)
-    (hS1 : S1 = u1 + u2 + u3 + u4) (hS2 : S2 = u1 ^ 2 + u2 ^ 2 + u3 ^ 2 + u4 ^ 2)
+    (hS1 : S1 = u1 + u2 + u3 + u4) (hS2 : S2 = u1² + u2² + u3² + u4²)
     (hb1 : n * u1 ≤ S1) (hb2 : n * u2 ≤ S1) (hb3 : n * u3 ≤ S1) (hb4 : n * u4 ≤ S1)
-    (hE4 : 2 * E4 ≤ n * (n + 1) * (S1 ^ 2 + 2 * S2)) :
-    (n * S2 ≤ S1 ^ 2) ∧ (2 * E4 ≤ (n + 1) * (n + 2) * S1 ^ 2)
-  have id_s : S1 ^ 2 - n * S2 = u1 * (S1 - n * u1) + u2 * (S1 - n * u2) + u3 * (S1 - n * u3) + u4 * (S1 - n * u4) := by
+    (hE4 : 2E4 ≤ n * (n + 1) * (S1² + 2S2)) :
+    (n * S2 ≤ S1²) ∧ (2E4 ≤ (n + 1) * (n + 2) * S1²)
+  have id_s : S1² - n * S2 = u1 * (S1 - n * u1) + u2 * (S1 - n * u2) + u3 * (S1 - n * u3) + u4 * (S1 - n * u4) := by
     rw [hS1, hS2]; ring
   have p1 := mul_nonneg.real u1 (S1 - n * u1) h1 (by linarith)
   have p2 := mul_nonneg.real u2 (S1 - n * u2) h2 (by linarith)
   have p3 := mul_nonneg.real u3 (S1 - n * u3) h3 (by linarith)
   have p4 := mul_nonneg.real u4 (S1 - n * u4) h4 (by linarith)
-  have hns2 : n * S2 ≤ S1 ^ 2 := by linarith
-  have diff : (n + 1) * (n + 2) * S1 ^ 2 - n * (n + 1) * (S1 ^ 2 + 2 * S2) =
-              2 * (n + 1) * (S1 ^ 2 - n * S2) := by ring
-  have rem := mul_nonneg.real (2 * (n + 1)) (S1 ^ 2 - n * S2) (by linarith) (by linarith)
+  have hns2 : n * S2 ≤ S1² := by linarith
+  have diff : (n + 1) * (n + 2) * S1² - n * (n + 1) * (S1² + 2S2) =
+              2 * (n + 1) * (S1² - n * S2) := by ring
+  have rem := mul_nonneg.real (2 * (n + 1)) (S1² - n * S2) (by linarith) (by linarith)
   constructor
   · exact hns2
   · linarith
@@ -674,54 +674,54 @@ import power_tangent
 + scalar_simplicial.top2_spectral_bound (x1 x2 R T Srem : ℝ)
     (hx2 : 0 ≤ x2) (h12 : x2 ≤ x1) (hR : 0 ≤ R)
     (hsum : x1 + x2 + R = T) (htop : 3 * (x1 + x2) ≤ T) (hrem : Srem ≤ x2 * R) :
-    6 * (x1 ^ 2 + x2 ^ 2 + Srem) ≤ T ^ 2
-  have hstep : x1 ^ 2 + x2 ^ 2 + Srem ≤ x1 ^ 2 + x2 * (T - x1)
-    have e : x2 ^ 2 + x2 * R = x2 * (T - x1) := by
+    6 * (x1² + x2² + Srem) ≤ T²
+  have hstep : x1² + x2² + Srem ≤ x1² + x2 * (T - x1)
+    have e : x2² + x2 * R = x2 * (T - x1) := by
       have hR' : R = T - x1 - x2 := by linarith
       rw [hR']; ring
     linarith
   have hTx1 : 0 ≤ T - x1 := by linarith
-  by_cases hcase : 6 * x1 ≤ T
+  by_cases hcase : 6x1 ≤ T
   · have hmul : x2 * (T - x1) ≤ x1 * (T - x1) :=
       mul_le_mul_of_nonneg_right.real x2 x1 (T - x1) h12 hTx1
     have hT0 : 0 ≤ T := by linarith
     have hx10 : 0 ≤ x1 := by linarith
-    have h6 : 6 * (x1 * T) ≤ T ^ 2
-      have e : T ^ 2 - 6 * (x1 * T) = T * (T - 6 * x1) := by ring
-      have nn := mul_nonneg.real T (T - 6 * x1) hT0 (by linarith)
+    have h6 : 6 * (x1 * T) ≤ T²
+      have e : T² - 6 * (x1 * T) = T * (T - 6x1) := by ring
+      have nn := mul_nonneg.real T (T - 6x1) hT0 (by linarith)
       linarith
-    have e2 : x1 ^ 2 + x1 * (T - x1) = x1 * T := by ring
+    have e2 : x1² + x1 * (T - x1) = x1 * T := by ring
     linarith
-  · have h6big : T ≤ 6 * x1 := by linarith
-    have h2x1 : 2 * x1 ≤ T := by linarith
-    have h3x2 : 3 * x2 ≤ T - 3 * x1 := by linarith
-    have hmul := mul_le_mul_of_nonneg_right.real (3 * x2) (T - 3 * x1) (T - x1) h3x2 hTx1
-    have id : T ^ 2 - (6 * x1 ^ 2 + 2 * (T - 3 * x1) * (T - x1)) = (6 * x1 - T) * (T - 2 * x1) := by ring
-    have rem := mul_nonneg.real (6 * x1 - T) (T - 2 * x1) (by linarith) (by linarith)
+  · have h6big : T ≤ 6x1 := by linarith
+    have h2x1 : 2x1 ≤ T := by linarith
+    have h3x2 : 3x2 ≤ T - 3x1 := by linarith
+    have hmul := mul_le_mul_of_nonneg_right.real (3x2) (T - 3x1) (T - x1) h3x2 hTx1
+    have id : T² - (6x1² + 2 * (T - 3x1) * (T - x1)) = (6x1 - T) * (T - 2x1) := by ring
+    have rem := mul_nonneg.real (6x1 - T) (T - 2x1) (by linarith) (by linarith)
     linarith
 
 -- 41. Exact q = 6 skew-normal spectral gap (Tr2^2 - 6*Tr4 = 48*e2 ≥ 0) & exact 4D Wick line.
 + scalar_simplicial.q6_skew_normal_and_line (a b c s2 e2 Tr2 Tr4 N2 T310 T220 T211 : ℝ)
-    (hs2 : s2 = a ^ 2 + b ^ 2 + c ^ 2)
-    (he2 : e2 = a ^ 2 * b ^ 2 + a ^ 2 * c ^ 2 + b ^ 2 * c ^ 2)
-    (hTr2 : Tr2 = 6 * s2)
-    (hTr4 : Tr4 = 6 * s2 ^ 2 - 8 * e2)
-    (hN2 : N2 = 24 * s2)
-    (h310 : T310 = 144 * (s2 ^ 2 - e2))
+    (hs2 : s2 = a² + b² + c²)
+    (he2 : e2 = a² * b² + a² * c² + b² * c²)
+    (hTr2 : Tr2 = 6s2)
+    (hTr4 : Tr4 = 6s2² - 8e2)
+    (hN2 : N2 = 24s2)
+    (h310 : T310 = 144 * (s2² - e2))
     (h220 : T220 = 16 * Tr4)
-    (h211 : T211 = 48 * s2 ^ 2 - 80 * e2) :
-    (Tr2 ^ 2 - 6 * Tr4 = 48 * e2) ∧
+    (h211 : T211 = 48s2² - 80e2) :
+    (Tr2 ^ 2 - 6 * Tr4 = 48e2) ∧
     (0 ≤ Tr2 ^ 2 - 6 * Tr4) ∧
-    (4 * (3 * N2 ^ 2 + 24 * T310 + 18 * T220 + 36 * T211) = 15 * N2 ^ 2 + 270 * T220)
+    (4 * (3N2² + 24T310 + 18T220 + 36T211) = 15N2² + 270T220)
   rw [hTr2, hTr4, hN2, h310, h220, h211, hTr4]
-  have id1 : (6 * s2) ^ 2 - 6 * (6 * s2 ^ 2 - 8 * e2) = 48 * e2 := by ring
-  have p1 := mul_nonneg.real (a ^ 2) (b ^ 2) (sq_nonneg.real a) (sq_nonneg.real b)
-  have p2 := mul_nonneg.real (a ^ 2) (c ^ 2) (sq_nonneg.real a) (sq_nonneg.real c)
-  have p3 := mul_nonneg.real (b ^ 2) (c ^ 2) (sq_nonneg.real b) (sq_nonneg.real c)
+  have id1 : (6s2)² - 6 * (6s2² - 8e2) = 48e2 := by ring
+  have p1 := mul_nonneg.real (a²) (b²) (sq_nonneg.real a) (sq_nonneg.real b)
+  have p2 := mul_nonneg.real (a²) (c²) (sq_nonneg.real a) (sq_nonneg.real c)
+  have p3 := mul_nonneg.real (b²) (c²) (sq_nonneg.real b) (sq_nonneg.real c)
   have he2_nn : 0 ≤ e2 := by rw [he2]; linarith
-  have id2 : 4 * (3 * (24 * s2) ^ 2 + 24 * (144 * (s2 ^ 2 - e2)) +
-                  18 * (16 * (6 * s2 ^ 2 - 8 * e2)) + 36 * (48 * s2 ^ 2 - 80 * e2)) =
-             15 * (24 * s2) ^ 2 + 270 * (16 * (6 * s2 ^ 2 - 8 * e2)) := by ring
+  have id2 : 4 * (3 * (24s2)² + 24 * (144 * (s2² - e2)) +
+                  18 * (16 * (6s2² - 8e2)) + 36 * (48s2² - 80e2)) =
+             15 * (24s2)² + 270 * (16 * (6s2² - 8e2)) := by ring
   exact ⟨id1, by linarith, id2⟩
 
 -- 42. Exact 1/10 cone reduction for Alt(vol_2 cup W) on Delta^5 (refutes R2 Rung 2's 1/15):
@@ -732,8 +732,8 @@ import power_tangent
     (hw2 : w1345 = v345 - v145 + v135 - v134)
     (hw3 : w1235 = v235 - v135 + v125 - v123)
     (hw4 : w1234 = v234 - v134 + v124 - v123) :
-    2 * w2345 - w1345 + w1235 - 2 * w1234 +
-    2 * v345 - v245 + v234 + 2 * v145 - v135 + 2 * v125 - v124 + 2 * v123 =
+    2w2345 - w1345 + w1235 - 2w1234 +
+    2v345 - v245 + v234 + 2v145 - v135 + 2v125 - v124 + 2v123 =
     3 * (v123 - v124 + v125 + v134 - v135 + v145 - v234 + v235 - v245 + v345)
   rw [hw1, hw2, hw3, hw4]
   ring
@@ -742,8 +742,8 @@ import power_tangent
 --     for any alternating 3-cochain v, the 12 nonzero weights equal the 6 alternating Bloch-Wigner triads.
 + scalar_simplicial.cup_delta5_six_triad_regroup
     (w0123 w0124 w0125 w0135 w0145 w0234 w0245 w0345 w1234 w1235 w1345 w2345 : ℝ) :
-    2 * w2345 - w1345 + w1235 - 2 * w1234 +
-    2 * w0345 - w0245 + w0234 + 2 * w0145 - w0135 + 2 * w0125 - w0124 + 2 * w0123 =
+    2w2345 - w1345 + w1235 - 2w1234 +
+    2w0345 - w0245 + w0234 + 2w0145 - w0135 + 2w0125 - w0124 + 2w0123 =
     (w0123 + w0125 - w0135) +
     (0 - w1234 + w0123 - w0124) +
     (w2345 - w1234 + w1235) +
@@ -754,12 +754,12 @@ import power_tangent
 -- 44. Triad concavity Cauchy-Schwarz margin & exact critical cubic bracket (c_{2,3} > 1.7605):
 --     8c^3 - 8c + 1 < 0 at 93/100 and > 0 at 931/1000; 5(3u^2 + 2w^2) ≥ 6(u + w)^2.
 + scalar_simplicial.triad_cubic_and_cs (u w : ℝ) :
-    (8 * (93 / 100 : ℚ) ^ 3 - 8 * (93 / 100) + 1 < 0) ∧
-    (0 < 8 * (931 / 1000 : ℚ) ^ 3 - 8 * (931 / 1000) + 1) ∧
-    (5 * (3 * u ^ 2 + 2 * w ^ 2) - 6 * (u + w) ^ 2 = (3 * u - 2 * w) ^ 2) ∧
-    (6 * (u + w) ^ 2 ≤ 5 * (3 * u ^ 2 + 2 * w ^ 2))
-  have h1 : 8 * (93 / 100 : ℚ) ^ 3 - 8 * (93 / 100) + 1 < 0 := by norm_num
-  have h2 : 0 < 8 * (931 / 1000 : ℚ) ^ 3 - 8 * (931 / 1000) + 1 := by norm_num
-  have id : 5 * (3 * u ^ 2 + 2 * w ^ 2) - 6 * (u + w) ^ 2 = (3 * u - 2 * w) ^ 2 := by ring
-  have q := sq_nonneg.real (3 * u - 2 * w)
+    (8 * (93 / 100 : ℚ)³ - 8 * (93 / 100) + 1 < 0) ∧
+    (0 < 8 * (931 / 1000 : ℚ)³ - 8 * (931 / 1000) + 1) ∧
+    (5 * (3u² + 2w²) - 6 * (u + w)² = (3u - 2w)²) ∧
+    (6 * (u + w)² ≤ 5 * (3u² + 2w²))
+  have h1 : 8 * (93 / 100 : ℚ)³ - 8 * (93 / 100) + 1 < 0 := by norm_num
+  have h2 : 0 < 8 * (931 / 1000 : ℚ)³ - 8 * (931 / 1000) + 1 := by norm_num
+  have id : 5 * (3u² + 2w²) - 6 * (u + w)² = (3u - 2w)² := by ring
+  have q := sq_nonneg.real (3u - 2w)
   exact ⟨h1, h2, id, by linarith⟩

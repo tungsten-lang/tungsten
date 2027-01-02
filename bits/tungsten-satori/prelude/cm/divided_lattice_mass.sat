@@ -143,7 +143,7 @@ import cm.origin_vacuum_integral
 #axioms cm_adelic.origin_vacuum_value
 #axioms cm_adelic.divided_vacuum_on_unit
 
-+ complex.weil_overlap_scalar (k : ℕ) (beta : ℂ) (positive : 0<k) (index : (k : ℝ)=(complex.abs beta)^2) :
++ complex.weil_overlap_scalar (k : ℕ) (beta : ℂ) (positive : 0<k) (index : (k : ℝ)=(complex.abs beta)²) :
     complex.mul beta (complex.of_real (1/(k : ℝ)))=complex.inv (complex.conj beta)
   have kp := (cast_pos.real k).mpr positive
   have one : complex.mul (cmat.nat_entry k) (complex.of_real (1/(k : ℝ)))=complex.one := by unfold cmat.nat_entry; rw [←complex.of_real_mul]; have eq : (k : ℝ)*(1/(k : ℝ))=1 := by field_simp; rw [eq]; rfl
@@ -163,7 +163,7 @@ import cm.origin_vacuum_integral
     V.at_split d N piG → E (complex.conj piG) → (∀ k<V.count, ∀ i<e, ∀ j<B.large, E (s (V.place k) i j)) →
     (∀ w, cm_split.divided_support piG w → V.supported d N w) → (∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ j<B.large, w (s w i j)≤1) →
     (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) → V.coset_integral_rule B d N cm_adelic.zero_matrix J →
-    ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)^2 → ∀ X, P X →
+    ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)² → ∀ X, P X →
       L.integrated_pull d N r beta J (fun Y => vac (cm_adelic.flatten r Y)) X=complex.mul (complex.inv (complex.conj beta)) (vac (cm_adelic.flatten r X))
   intro split ep entries cover ints inv unit index X cx; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
   set L := B.lattice e piG s with hL; set P := cm_adelic.matrix_coset E n r cm_adelic.zero_matrix with hP; set vac := cm_adelic.vacuum d N m with hv; set K := cm_adelic.translated_vacuum_kernel d N n r with hK

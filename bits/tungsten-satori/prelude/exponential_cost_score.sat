@@ -21,7 +21,7 @@ import real_bounds
   constructor <;> intro h <;> linarith
 
 + mxp.swap (a b c d : ℝ) (u : 0 < b) (v : 0 < d) :
-    a/b < c/d ↔ d*a < c*b
+    a/b < c/d ↔ da < c*b
   rw [div_lt_iff.real _ _ b u]
   have h : c/d*b = c*b/d
     rw [mul_comm.real c b,mul_div_assoc.real,mul_comm.real b]

@@ -21,10 +21,10 @@ import dyadic.square_bound
   have p : dhx.edge H 0 3+dhx.edge H 1 2 ≤ s*log 2 := by linarith
   exact db.square_partner 2 (by decide) s hs H h (fun i => i) (by decide) (by decide) p c e t
 
-+ xzt.correct : (1751:ℝ)^22 < 55^41
++ xzt.correct : (1751:ℝ)²² < 55⁴¹
   decide
 
-+ xzt.threshold : (55:ℝ)^41 < 1752^22
++ xzt.threshold : (55:ℝ)⁴¹ < 1752²²
   decide
 
 + xzt.cheap : ¬xz.test 55 xz.whole xz.whole xz.half xz.half 1750 22 41

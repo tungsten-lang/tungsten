@@ -1,31 +1,31 @@
 + problem.gaussian_pair :
-    ∃ f g : ℚ → ℚ, ∀ x : ℚ, (f x)^2 + (g x)^2 = x^4 + 5*x^2 + 4
+    ∃ f g : ℚ → ℚ, ∀ x : ℚ, (f x)² + (g x)² = x⁴ + 5x² + 4
 
 + problem.real_contact :
     ∃ f g : ℝ → ℝ, ∀ x : ℝ,
-      (f x)^2 + (g x)^2 = x^6 - 2*x^5 + 6*x^4 - 10*x^3 + 9*x^2 - 8*x + 4
+      (f x)^2 + (g x)² = x⁶ - 2x⁵ + 6x⁴ - 10x³ + 9x² - 8x + 4
 
 + problem.shifted_pair :
-    ∃ f g : ℚ → ℚ, ∀ x : ℚ, (f x)^2 + 3*(g x)^2 = x^2 - 4*x + 7
+    ∃ f g : ℚ → ℚ, ∀ x : ℚ, (f x)² + 3*(g x)² = x² - 4x + 7
 
 + problem.extension :
-    ∃ d : ℚ, ∃ f g : ℚ → ℚ, 0 < d ∧ (∀ x : ℚ, (f x)^2 + d*(g x)^2 = x^4 + 10*x^2 + 16)
+    ∃ d : ℚ, ∃ f g : ℚ → ℚ, 0 < d ∧ (∀ x : ℚ, (f x)² + d*(g x)² = x⁴ + 10x² + 16)
 
 + problem.affine_sos :
-    ∃ f g : ℚ → ℚ → ℚ, ∀ x y : ℚ, (f x y)^2 + (g x y)^2 = x^4 + y^4 + 1 - x^2*y^2 - 2*x*y
+    ∃ f g : ℚ → ℚ → ℚ, ∀ x y : ℚ, (f x y)² + (g x y)² = x⁴ + y⁴ + 1 - x²*y² - 2x*y
 
 + problem.sign_sos :
     ∃ f g : ℝ → ℝ → ℝ → ℝ, ∀ x y z : ℝ,
-      (f x y z)^2 + (g x y z)^2 = x^4 + y^4 + z^4 - x^2*y^2 + 2*x*y*z^2
+      (f x y z)^2 + (g x y z)² = x⁴ + y⁴ + z⁴ - x²*y² + 2x*y*z²
 
 + problem.margin_sos :
     ∃ f g h : ℚ → ℚ → ℚ, ∀ x y : ℚ,
-      (f x y)^2 + (g x y)^2 + (h x y)^2 = x^2 + 2*x*y + 2*y^2 + 1/4
+      (f x y)^2 + (g x y)² + (h x y)² = x² + 2x*y + 2y² + 1/4
 
 + problem.rational_center :
     ∃ d : ℚ, ∃ f g : ℚ → ℚ, 0 < d ∧
-      (∀ x : ℚ, (f x)^2 + d*(g x)^2 = x^2 - 11*x + 87/2)
+      (∀ x : ℚ, (f x)² + d*(g x)² = x² - 11x + 87/2)
 
 + problem.binary_norm :
     ∃ d : ℝ, ∃ f g : ℝ → ℝ → ℝ, 0 < d ∧
-      (∀ x y : ℝ, (f x y)^2 + d*(g x y)^2 = x^2 + 6*x*y + 38*y^2)
+      (∀ x y : ℝ, (f x y)² + d*(g x y)² = x² + 6x*y + 38y²)

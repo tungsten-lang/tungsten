@@ -32,7 +32,7 @@ import walsh
     have a : fwt.width (d+1) 2 = fwt.width d 2 + (fwt.width d 1+1) := fwt.step d 1
     rw [a,fwt.linear]; linarith
 
-+ fwt.cubic (d : ℕ) : 6*fwt.width d 3 = d*d*d+5*d
++ fwt.cubic (d : ℕ) : 6*fwt.width d 3 = d*d*d+5d
   induction d with d ih
   · decide
   · rw [succ_eq_add_one.nat]

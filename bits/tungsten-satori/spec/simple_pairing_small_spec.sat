@@ -8,7 +8,7 @@ import simple.pairing_small
 + tqc.limit : 2*6 = 3*(3+1) ∧ 2*7 > 3*(3+1)
   decide
 
-+ tqc.labels : 2^3 < 9
++ tqc.labels : 2³ < 9
   decide
 
 + tqc.empty : ¬spn.exists_at 4 10

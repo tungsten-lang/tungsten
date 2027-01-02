@@ -3,7 +3,7 @@
 import simple.pairing_hyperplane
 import simple.walsh_support
 
-+ spn.spans (k r m : ℕ) (y : 2*r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ spn.spans (k r m : ℕ) (y : 2r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (h : spn.frame k r A B) (S : ℕ → ℕ) (b : sws.listing m r S) (v : m < r) (a : r < m+k) :
     fsb.sees k (fsb.pick B S) (fun i => i < m)
   intro w p hp q; by_contra bad
@@ -15,9 +15,9 @@ import simple.walsh_support
   have t := spn.hyperplane d r m A B h S b.1 b.2 v w p (by omega) q g
   linarith
 
-+ sws.spanning (k r m t : ℕ) (l : 3 < k) (y : 2*r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ sws.spanning (k r m t : ℕ) (l : 3 < k) (y : 2r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (h : spn.frame k r A B) (S : ℕ → ℕ) (g : sws.listing m r S) (x : ℕ → ℝ)
-    (a : ∀ i < m, (x i)^2 = 1) (e : m+t = r) (b : t+2 < k) :
+    (a : ∀ i < m, (x i)² = 1) (e : m+t = r) (b : t+2 < k) :
     fsb.robust k m (sws.part B S x)
   have z : k ≤ r
     have p := mul_le_mul_left.nat k 2 (k+1) (by omega); linarith

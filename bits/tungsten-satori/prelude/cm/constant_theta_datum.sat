@@ -7,7 +7,7 @@ import cm.weighted_vacuum_period
 
 -> SplitPrincipalPlaces.singleton_near (V : SplitPrincipalPlaces) (Q : TamePlaceList) (n r : ℕ)
     (Z : ℕ → ℕ → ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) : Prop :=
-  (∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (X (V.place k) i j) (cmat.nat_entry (Z i j)))≤(1/(V.prime k : ℝ))^2) ∧
+  (∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (X (V.place k) i j) (cmat.nat_entry (Z i j)))≤(1/(V.prime k : ℝ))²) ∧
   (∀ k<Q.count, ∀ i<n, ∀ j<r, nfres.cong (Q.place k) (X (Q.place k) i j) (cmat.nat_entry (Z i j)))
 
 -> SplitPrincipalPlaces.singleton_datum (V : SplitPrincipalPlaces) (Q : TamePlaceList) (n r : ℕ)
@@ -25,7 +25,7 @@ import cm.weighted_vacuum_period
   have spec := SplitPrincipalPlaces.field_digits_spec V d N n r piG prime d4 np nd split X mem integral
   have one : ∀ k<V.count, ∀ i<n, ∀ j<r,
       let p := V.prime k in let w := V.place k in let b := Z i j in let a := b%(p*p) in
-      w (complex.sub (X w i j) (cmat.nat_entry b))≤(1/(p : ℝ))^2 ↔ V.field_digits n r X k i j=a
+      w (complex.sub (X w i j) (cmat.nat_entry b))≤(1/(p : ℝ))² ↔ V.field_digits n r X k i j=a
     intro k kk i ii j jj; set p := V.prime k with hp; set w := V.place k with hw
     set b := Z i j with hb; set a := b%(p*p) with ha; set x := X w i j with hx
     set rad := (1/(p : ℝ))^2 with hrad

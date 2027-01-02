@@ -32,11 +32,11 @@ import number_theory.padic_places_exist
 
 + cm_trace.dyadic_paired_grade (d N n r : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (W : Mat n r)
     (ints : ∀ i<n, ∀ j<r, cm_int d N (W i j)) (w : ℂ → ℝ) (pw : cpadic_place 2 w) (small : ∀ i<n, ∀ j<r, w (W i j)<1)
-    (occupied : 2*r≤cmat.nonzero_entries n r W) : (euler_totient N+2)*r≤cm_trace.matrix_grade d N n r W
+    (occupied : 2r≤cmat.nonzero_entries n r W) : (euler_totient N+2)*r≤cm_trace.matrix_grade d N n r W
   set f := euler_totient N with hf; have even := cm_trace.phase_edge d N 1 field four; rw [←hf,mul_one.nat] at even
   have step := cm_trace.dyadic_support_grade (d := d) (N := N) (n := n) (r := r) (field := field) (four := four) (W := W) (ints := ints) (w := w) (pw := pw) (small := small); rw [←hf] at step
-  have le := mul_le_mul_left.nat (f/2+1) (2*r) (cmat.nonzero_entries n r W) occupied
-  have eq : (f/2+1)*(2*r)=(2*(f/2)+2)*r := by ring
+  have le := mul_le_mul_left.nat (f/2+1) (2r) (cmat.nonzero_entries n r W) occupied
+  have eq : (f/2+1)*(2r)=(2*(f/2)+2)*r := by ring
   rw [eq,even] at le; omega
 
 #axioms cm_trace.dyadic_support_grade
@@ -45,7 +45,7 @@ import number_theory.padic_places_exist
 + cm_trace.dyadic_occupancy_cutoff (d N n r q : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (W : Mat n r)
     (ints : ∀ i<n, ∀ j<r, cm_int d N (W i j)) (w : ℂ → ℝ) (pw : cpadic_place 2 w) (small : ∀ i<n, ∀ j<r, w (W i j)<1)
     (room : 4*((euler_totient N+2)*r)<q*euler_totient N)
-    (occupied : 4*cm_trace.matrix_grade d N n r W<q*euler_totient N → 2*r≤cmat.nonzero_entries n r W) :
+    (occupied : 4*cm_trace.matrix_grade d N n r W<q*euler_totient N → 2r≤cmat.nonzero_entries n r W) :
     (euler_totient N+2)*r≤cm_trace.matrix_grade d N n r W
   by_contra low; have size := occupied (by omega)
   have gr := cm_trace.dyadic_paired_grade (d := d) (N := N) (n := n) (r := r) (field := field) (four := four) (W := W) (ints := ints) (w := w) (pw := pw) (small := small) (occupied := size)

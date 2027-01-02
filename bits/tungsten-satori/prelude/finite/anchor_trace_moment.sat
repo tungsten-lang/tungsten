@@ -12,12 +12,12 @@ import finite.anchor_trace
     (a : ∀ i < n, T i = smq.dyad (A i)) (w : ℕ → ℝ) (m r : ℝ)
     (P Q : ℕ → ℕ → ℝ) (e : Q = stq.mix 1 (-1) fp.unit P)
     (h : fsv.synth k n T w (stq.mix r m Q fp.unit)) (v : ℕ → ℝ) (f : fov.fix k P v) :
-    (∑ i < n, w i*(finite_l2.dot k (A i) v)^2) = m*finite_l2.dot k v v
+    (∑ i < n, w i*(finite_l2.dot k (A i) v)²) = m*finite_l2.dot k v v
   have u : smq.inner k (smq.dyad v) Q = 0
     rw [e,stq.linear,stq.identity,stq.dyad,smq.swap,fov.fixed k P v f]; ring
   have z := fsv.pair k n T w _ h (smq.dyad v)
   rw [stq.linear,u,stq.identity,stq.dyad] at z
-  have b : ∀ i < n, w i*(finite_l2.dot k (A i) v)^2 = w i*smq.inner k (smq.dyad v) (T i)
+  have b : ∀ i < n, w i*(finite_l2.dot k (A i) v)² = w i*smq.inner k (smq.dyad v) (T i)
     intro i hi; rw [a i hi,smq.dyad_inner,finite_l2.dot_comm]
   rw [sum_below.congr _ _ n b,z]; ring
 
@@ -35,9 +35,9 @@ import finite.anchor_trace
     (f : ∀ i < n, ∀ j < d, fov.fix k P (U i j))
     (b : ℝ) (g : fsv.synth d n (fun i => fhn.gram k (U i)) w (stq.mix m 0 (fva.simplex b) (fva.simplex b)))
     (z : ℕ → ℝ) :
-    (∑ i < n, w i*(∑ j < n, w j*(finite_l2.dot d z (fbt.B k M (A i) (A j)))^2)) =
-      m*m*(b*finite_l2.dot d z z+(finite_l2.dot d z fov.one)^2)
-  have l : ∀ i < n, w i*(∑ j < n, w j*(finite_l2.dot d z (fbt.B k M (A i) (A j)))^2) =
+    (∑ i < n, w i*(∑ j < n, w j*(finite_l2.dot d z (fbt.B k M (A i) (A j)))²)) =
+      m*m*(b*finite_l2.dot d z z+(finite_l2.dot d z fov.one)²)
+  have l : ∀ i < n, w i*(∑ j < n, w j*(finite_l2.dot d z (fbt.B k M (A i) (A j)))²) =
       m*(w i*smq.inner d (smq.dyad z) (fhn.gram k (U i)))
     intro i hi
     have q := fjn.square k n T A a w m r P Q e h _ (fjn.fixed k d P (U i) z (f i hi))

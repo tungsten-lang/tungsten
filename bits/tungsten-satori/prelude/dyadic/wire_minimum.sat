@@ -17,16 +17,16 @@ import dyadic.ordinary_slice
     exact p
 
 + ordinary.four (d k w : ℕ) (pd : 0 < d) (pk : 0 < k) :
-    ¬db.closed_order d (db.repeat db.unit (4*k)) (db.repeat (dw.cell w) k)
+    ¬db.closed_order d (db.repeat db.unit (4k)) (db.repeat (dw.cell w) k)
   intro p
-  obtain ⟨h,N,f⟩ := p 1 (by decide) (4*k+2) (by omega)
-  obtain ⟨n,hn,pn,g⟩ := dx.growth (h*d+4*k+(h*d+4*k)+2) N
+  obtain ⟨h,N,f⟩ := p 1 (by decide) (4k+2) (by omega)
+  obtain ⟨n,hn,pn,g⟩ := dx.growth (h*d+4k+(h*d+4k)+2) N
   obtain ⟨m,pm,pay,D,A,B,t,u,v⟩ := f n hn
   rw [one_mul.real,exp_nat_mul,exp_log 2 (by decide)] at pay
   have cap := (dq.cast m n).mpr pay
   rw [db.len_repeat] at v
-  have a := ordinary.price d (4*k) k w h n m pd (by omega) pk pn D A B t v
-  have b := mul_le_mul_left.nat ((h*d+4*k+(h*d+4*k)+2)*n) _ _ (mul_le_mul_right.nat (k^n) _ _ cap)
+  have a := ordinary.price d (4k) k w h n m pd (by omega) pk pn D A B t v
+  have b := mul_le_mul_left.nat ((h*d+4k+(h*d+4k)+2)*n) _ _ (mul_le_mul_right.nat (k^n) _ _ cap)
   have c := dx.large k _ n pk g
   omega
 
@@ -38,11 +38,11 @@ import dyadic.ordinary_slice
   have a := sc.expand db.old _ h (seg.power db.old db.wire w) (k-1)
   have e : k-1+1 = k := by omega
   rw [e] at a
-  have u := h.trans _ _ _ (h.laws.unit (sc.num db.old (4*k))).2 (h.laws.times db.old.one (sc.num db.old (4*k)))
-  have v : db.oldBelow d (sc.num db.old (4*k)) (db.old.mul (sc.num db.old (4*k)) (seg.power db.old db.old.one w))
-    exact h.trans _ _ _ u (sc.mul_left db.old _ h (sc.num db.old (4*k)) db.old.one (seg.power db.old db.old.one w) (h.laws.bottom _))
+  have u := h.trans _ _ _ (h.laws.unit (sc.num db.old (4k))).2 (h.laws.times db.old.one (sc.num db.old (4k)))
+  have v : db.oldBelow d (sc.num db.old (4k)) (db.old.mul (sc.num db.old (4k)) (seg.power db.old db.old.one w))
+    exact h.trans _ _ _ u (sc.mul_left db.old _ h (sc.num db.old (4k)) db.old.one (seg.power db.old db.old.one w) (h.laws.bottom _))
   have x := sc.chain db.old _ h _ _ _ _ v p a.1
-  exact ordinary.four d k w pd pk (dm.align d _ _ _ _ (dx.rep (4*k) (by omega)) (dw.rep k w pk) x)
+  exact ordinary.four d k w pd pk (dm.align d _ _ _ _ (dx.rep (4k) (by omega)) (dw.rep k w pk) x)
 
 + db.ordinary_valuation (d : ℕ) (pd : 0 < d) :
     ∃ V, sc.Val db.old (db.oldBelow d) V ∧ V db.wire = 1

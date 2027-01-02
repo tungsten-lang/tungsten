@@ -1,13 +1,13 @@
 import matching_frame_window
 import matching_multilinear
 
-+ frt.diagonal : (finite_l2.dot 23 (fr23.a 275) (fr23.b 275))^2 = 900
++ frt.diagonal : (finite_l2.dot 23 (fr23.a 275) (fr23.b 275))² = 900
   decide
 
-+ frt.wrap : (finite_l2.dot 23 (fr23.a 275) (fr23.b 253))^2 = 36
++ frt.wrap : (finite_l2.dot 23 (fr23.a 275) (fr23.b 253))² = 36
   decide
 
-+ frt.distinct : (finite_l2.dot 23 (fr23.a 1) (fr23.b 202))^2 = 36
++ frt.distinct : (finite_l2.dot 23 (fr23.a 1) (fr23.b 202))² = 36
   decide
 
 + frt.sharp (x y : ℝ) (p : x ≠ 0) (r : ℕ) (U V A B C D : ℕ → ℕ → ℝ)

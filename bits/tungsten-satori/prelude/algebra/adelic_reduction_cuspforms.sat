@@ -184,7 +184,7 @@ private theorem arc_rsum_const (c : ℝ) (n : ℕ) :
     (x : ℕ → ℤ)
     (inCompact : ℤ → α → Prop)
     (h01 : zeroE ≠ oneE)
-    (h2t : 2 * t ≤ c)
+    (h2t : 2t ≤ c)
     (hvanish : ∀ e : ℤ, ∀ a : α, e < c → inCompact e a → a = zeroE)
     (hgram_mem : ∀ i j, inCompact (x i + x j) (gram i j)) :
     ∀ i j,
@@ -531,14 +531,14 @@ private theorem arc_rsum_const (c : ℝ) (n : ℕ) :
     (hF_bdd : ∀ g, Fabs g ≤ B)
     (hht_pos : ∀ g, 0 < ht g)
     (hdecay : ∀ M : ℝ, (∀ g, Fabs g ≤ M) → ∀ g, Fabs g * ht g ≤ M * R)
-    (hmahler : ∀ g, ht g ≤ 2 * R → ∃ i : ℕ, i < m ∧
+    (hmahler : ∀ g, ht g ≤ 2R → ∃ i : ℕ, i < m ∧
       ∀ M : ℝ, 0 ≤ M → (∀ x, Fabs x ≤ M) → Fabs g ≤ Fabs (samplePt i) + M / 2)
     (hvanish_pts : ∀ i, i < m → Fabs (samplePt i) = 0) :
     ∀ g, Fabs g = 0 := by
   have hhalve : ∀ M : ℝ, 0 ≤ M → (∀ x, Fabs x ≤ M) → ∀ g, Fabs g ≤ 0 ∨ Fabs g ≤ M / 2 := by
     intro M hM hbdd g
     right
-    by_cases hgt : ht g ≤ 2 * R
+    by_cases hgt : ht g ≤ 2R
     · obtain ⟨i, hi, hcov⟩ := hmahler g hgt
       have h1 := hcov M hM hbdd
       rw [hvanish_pts i hi] at h1
@@ -570,19 +570,19 @@ private theorem arc_rsum_const (c : ℝ) (n : ℕ) :
     (hR : 0 ≤ R)
     (hv0 : 0 < v0)
     (hvol_pack : (N : ℝ) * ((m / 2) ^ d * v0) ≤ (R + m / 2) ^ d * v0) :
-    (N : ℝ) ≤ (1 + 2 * R / m) ^ d := by
+    (N : ℝ) ≤ (1 + 2R / m) ^ d := by
   have hN_vol : (N : ℝ) * (m / 2) ^ d ≤ (R + m / 2) ^ d := by nlinarith
   have hm2_pos : 0 < m / 2 := by linarith
   have hm2d_pos : 0 < (m / 2) ^ d := arc_rpow_pos (m / 2) hm2_pos d
-  have hratio : R + m / 2 = (1 + 2 * R / m) * (m / 2) := by
-    have h1 := mul_div_cancel.real (2 * R) m (by linarith)
-    have hdiff : (R + m / 2 - (1 + 2 * R / m) * (m / 2)) * m = 0 := by
-      have hl : (1 + 2 * R / m) * (m / 2) * m = m * (m / 2) + ((2 * R / m) * m) * (m / 2) := by ring
-      have hd : (R + m / 2 - (1 + 2 * R / m) * (m / 2)) * m =
-          (R + m / 2) * m - (1 + 2 * R / m) * (m / 2) * m := by ring
+  have hratio : R + m / 2 = (1 + 2R / m) * (m / 2) := by
+    have h1 := mul_div_cancel.real (2R) m (by linarith)
+    have hdiff : (R + m / 2 - (1 + 2R / m) * (m / 2)) * m = 0 := by
+      have hl : (1 + 2R / m) * (m / 2) * m = m * (m / 2) + ((2R / m) * m) * (m / 2) := by ring
+      have hd : (R + m / 2 - (1 + 2R / m) * (m / 2)) * m =
+          (R + m / 2) * m - (1 + 2R / m) * (m / 2) * m := by ring
       rw [hd, hl, h1]; ring
     nlinarith
-  rw [hratio, arc_rpow_mul (1 + 2 * R / m) (m / 2) d] at hN_vol
+  rw [hratio, arc_rpow_mul (1 + 2R / m) (m / 2) d] at hN_vol
   nlinarith
 
 -- 4.2: FLAGSHIP 25.8 — `tsum_inv_pow_le_of_separated` Layer Sum Bound

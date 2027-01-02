@@ -42,7 +42,7 @@ import dyadic.block_forms
 + dq.blocks (d : ℕ) (X Y : db.New) (k j t m g h b : ℕ) (pk : 0 < k)
     (p : dc.trial d (seg.power db.new X j) (seg.more db.new (seg.power db.new Y j) (k-1)) t m g h b) :
     da.Cert (da.arity d 1) (m*k^t) ((g+h)*t) (b*t)
-      (da.pow (dq.form d X) (j*t)) (da.pow (dq.form d Y) (j*t))
+      (da.pow (dq.form d X) (jt)) (da.pow (dq.form d Y) (jt))
   have a := dq.read d _ _ _ _ _ _ _ p
   have x := da.finite_pow _ (dq.finite d (seg.power db.new X j)) t
   have y := dq.finite_copies (k^t) _ (da.finite_pow _ (dq.finite d Y) (j*t))

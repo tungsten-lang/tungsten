@@ -32,11 +32,11 @@ import cm.split_vacuum_complement
 
 + cm_split.square_box_residue (p a : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (u z : ℂ) (unit : w u=1) :
     let q := p*p in cm_conj_place w (complex.add z (cm_split.dual_frequency u q a))≤1 ↔
-      w (complex.sub (cm_split.conjugate_coordinate u q z) (cmat.nat_entry a))≤(1/(p : ℝ))^2
+      w (complex.sub (cm_split.conjugate_coordinate u q z) (cmat.nat_entry a))≤(1/(p : ℝ))²
   have pos : 0<p := by have h:=ok.1.1; omega
   have hit := cm_split.dual_box_at_level p (p*p) a w ok (mul_pos.nat p p pos pos) u z unit
   have val := cm_prime_ideal.val_p_eq p w ok
-  have sq : w (complex.of_real ((p*p : ℕ) : ℝ))=(1/(p : ℝ))^2 := by rw [cast_mul.real,complex.of_real_mul,cpadic_place.mul p w ok,val]; ring
+  have sq : w (complex.of_real ((p*p : ℕ) : ℝ))=(1/(p : ℝ))² := by rw [cast_mul.real,complex.of_real_mul,cpadic_place.mul p w ok,val]; ring
   rw [sq] at hit; exact hit
 
 -> SplitPrincipalPlaces.conjugate_matrix (V : SplitPrincipalPlaces) (d N : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (k i j : ℕ) : ℂ :=
@@ -46,7 +46,7 @@ import cm.split_vacuum_complement
     let N := cm_N1 N0 s in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in let m := n*r in let x := cm_adelic.flatten r X in
     V.at_split d N piG → E piG → (∀ k<V.count, ∀ l<V.count, cnf_same E (V.place k) (V.place l) → k=l) → (∀ i<m, cm_finite_phase.represented E (fun w => x w i)) →
     (V.pair_box d N m h x ↔ ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (X (V.place k) i j)≤1 ∧
-      V.place k (complex.sub (V.conjugate_matrix d N X k i j) (cmat.nat_entry (V.square_digit n r h k i j)))≤(1/(V.prime k : ℝ))^2)
+      V.place k (complex.sub (V.conjugate_matrix d N X k i j) (cmat.nat_entry (V.square_digit n r h k i j)))≤(1/(V.prime k : ℝ))²)
   intro split ep distinct fx; set N := cm_N1 N0 s with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm
   set x := cm_adelic.flatten r X with hx; set y := V.refined_center d N m h with hy; set z := cm_adelic.shift x y with hz
   have d4 := cm_params.d_mod4 N0 d par; have np := cm_params.N1_pos N0 d s par; have nd := cm_params.not_dvd_N1_d N0 d s par; rw [←hN] at np nd
@@ -59,7 +59,7 @@ import cm.split_vacuum_complement
   have local := SplitPrincipalPlaces.split_integral_iff V N0 d s m piG par; rw [←hN,←hE] at local; have raw := local split z fz
   have first := SplitPrincipalPlaces.refined_center_chosen_zero V d N m h piG split (by rw [←hE]; exact ep); rw [←hy] at first
   have entry : ∀ k<V.count, ∀ i<n, ∀ j<r, let w := V.place k in let v := cm_conj_place w in let t := i*r+j in
-      (w (z w t)≤1 ∧ v (z v t)≤1 ↔ w (X w i j)≤1 ∧ w (complex.sub (V.conjugate_matrix d N X k i j) (cmat.nat_entry (V.square_digit n r h k i j)))≤(1/(V.prime k : ℝ))^2)
+      (w (z w t)≤1 ∧ v (z v t)≤1 ↔ w (X w i j)≤1 ∧ w (complex.sub (V.conjugate_matrix d N X k i j) (cmat.nat_entry (V.square_digit n r h k i j)))≤(1/(V.prime k : ℝ))²)
     intro k kk i ii j jj; have slot := div_mod_unique.nat (i*r+j) r i j (by ring) jj
     have star := SplitPrincipalPlaces.refined_center_at_star V B d N k h i j kk (by rw [←hE]; exact distinct); rw [←hn,←hr,←hm,←hy] at star
     have digit : V.refined_digit B h k i j=V.square_digit n r h k i j := by rw [hn,hr]; rfl
@@ -110,7 +110,7 @@ import cm.split_vacuum_complement
       have ok : cpadic_place p w := by rw [hp,hw]; exact split.valid k kk
       have wp := cm_prime_ideal.val_p_eq p w ok; have lt := nfres.val_l_lt_one p w ok; have wp0 := cpadic_place.nonneg p w ok (complex.of_real (p : ℝ)); rw [wp] at lt wp0
       have dist := both.2
-      have small : (1/(p : ℝ))^2≤1 := by have q := mul_le_mul_of_nonneg_left.real (1/(p : ℝ)) 1 (1/(p : ℝ)) (by linarith) wp0; nlinarith
+      have small : (1/(p : ℝ))²≤1 := by have q := mul_le_mul_of_nonneg_left.real (1/(p : ℝ)) 1 (1/(p : ℝ)) (by linarith) wp0; nlinarith
       have bound := nfres.add_le p w ok (complex.sub (A k i j) (cmat.nat_entry a)) (cmat.nat_entry a) 1 (by linarith) (cpadic_place.nat_le_one p w ok a)
       have id : complex.add (complex.sub (A k i j) (cmat.nat_entry a)) (cmat.nat_entry a)=A k i j := by ring
       rw [id] at bound; exact bound

@@ -19,19 +19,19 @@ import rh.integer_taylor_trace
 + vx.interpolate (A : TaylorStage α β γ δ ε) (q : ℕ) (t Δ d e : ℝ)
     (x : ℕ → α) (y : ℕ → β) (c : vx.curve A q t Δ d x)
     (hq : 0<q) (nd : 0≤d) (ne : 0≤e) (near : vx.near (vx.probe A) e)
-    (along : ∀ i<q^2, tx.along A.S (x i) (A.Q.U.scale t (y i))) :
-    ∃ i, i<q^2 ∧ (A.P.U.len A.v)^2≤(A.Q.U.len (y i))^2+e+d/(q:ℝ)
+    (along : ∀ i<q², tx.along A.S (x i) (A.Q.U.scale t (y i))) :
+    ∃ i, i<q² ∧ (A.P.U.len A.v)²≤(A.Q.U.len (y i))²+e+d/(q:ℝ)
   have err := vx.fibre A q t Δ d x c hq nd
   have reg := c.2.1;have ht := c.2.2.1
   obtain ⟨p,r,_,s,act,_⟩ := c.1
   have m := pow_pos.nat q 2 hq
   obtain ⟨i,l,short⟩ := vx.longest A.Q _ r _ ht m y
   set z := fun j => A.Q.U.scale t (y j) with eq
-  set u := 1/(((q^2:ℕ):ℝ)*t) with eu
+  set u := 1/(((q²:ℕ):ℝ)*t) with eu
   have hit := tx.pass A.S A.P A.Q _ A.F act x z (by rw [eq];exact along)
   have k : 0≤u := by rw [eu];exact (hn.weight _ t m ht).2.1
   have both := tx.scale A.P.U A.Q.U A.G A.S s _ _ hit u k
-  have low : (A.P.U.len A.v)^2≤(A.Q.U.len (A.Q.U.scale u (A.Q.read z)))^2+e+
+  have low : (A.P.U.len A.v)²≤(A.Q.U.len (A.Q.U.scale u (A.Q.read z)))²+e+
       2*A.P.U.len A.v*A.P.U.dist A.v (A.P.U.scale u (A.P.read x)) :=
     vx.transfer (vx.probe A) reg e ne near (A.P.U.scale u (A.P.read x)) (A.Q.U.scale u (A.Q.read z)) both
   have a := r.1.2.1 (A.Q.U.scale u (A.Q.read z))
@@ -39,11 +39,11 @@ import rh.integer_taylor_trace
 
 + vx.shear (A : TaylorStage α β γ δ ε) (q : ℕ) (t Δ d e : ℝ) (x : ℕ → α)
     (c : vx.curve A q t Δ d x) (hq : 0<q) (nd : 0≤d) (ne : 0≤e) (near : vx.near (vx.probe A) e) :
-    ∃ i, i<q^2 ∧ ∀ y, tx.along A.S (x i) (A.Q.U.scale t y) →
-      (A.P.U.len A.v)^2≤(A.Q.U.len y)^2+e+d/(q:ℝ)
+    ∃ i, i<q² ∧ ∀ y, tx.along A.S (x i) (A.Q.U.scale t y) →
+      (A.P.U.len A.v)^2≤(A.Q.U.len y)²+e+d/(q:ℝ)
   by_contra bad
-  have fail : ∀ i<q^2, ∃ y, tx.along A.S (x i) (A.Q.U.scale t y) ∧
-      ¬(A.P.U.len A.v)^2≤(A.Q.U.len y)^2+e+d/(q:ℝ)
+  have fail : ∀ i<q², ∃ y, tx.along A.S (x i) (A.Q.U.scale t y) ∧
+      ¬(A.P.U.len A.v)^2≤(A.Q.U.len y)²+e+d/(q:ℝ)
     intro i hi;by_contra missing
     apply bad;refine ⟨i,hi,?_⟩;intro y a;by_contra h;exact missing ⟨y,a,h⟩
   obtain ⟨y,w⟩ := tx.select _ _ A.S.zero fail

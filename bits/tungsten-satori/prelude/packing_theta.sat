@@ -151,7 +151,7 @@ import series_realization
   rw [e, theta.of_real_power, ← exp_nat_mul]
   unfold theta.squares jacobi_psi_term
   rw [cast_pow.real]
-  have h : ((n+1 : ℕ) : ℝ)^2 * (-pi*t) = -pi * ((n+1 : ℕ) : ℝ) * ((n+1 : ℕ) : ℝ) * t := by ring
+  have h : ((n+1 : ℕ) : ℝ)² * (-pi*t) = -pi * ((n+1 : ℕ) : ℝ) * ((n+1 : ℕ) : ℝ) * t := by ring
   rw [h]
 
 + theta.imag_sum (t : ℝ) (N : ℕ) :
@@ -171,7 +171,7 @@ import series_realization
 
 + theta.t00_S_imag (t : ℝ) (ht : 0 < t) :
     cpow_nat (theta.t00 (complex.mk 0 (1/t))) 4 =
-    complex.smul (t^2) (cpow_nat (theta.t00 (complex.mk 0 t)) 4)
+    complex.smul (t²) (cpow_nat (theta.t00 (complex.mk 0 t)) 4)
   rw [theta.t00_imag _ (div_pos.real 1 t (by decide) ht), theta.t00_imag t ht,
       theta.of_real_power, theta.of_real_power, packing.theta00_fourth t ht]
   ring

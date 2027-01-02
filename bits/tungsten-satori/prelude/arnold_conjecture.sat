@@ -625,7 +625,7 @@ import realx
     ring
   omega
 
-+ ac_single_prime_no_gap (B b k l : ℕ) (p : list ℕ) (hsurf : 2 * k + l = b + 2) :
++ ac_single_prime_no_gap (B b k l : ℕ) (p : list ℕ) (hsurf : 2k + l = b + 2) :
     ac_Fix B b k l [p] = ac_SM B b [p] ∧ ac_Fix B b k l [p] = ac_Cyc B b [p]
   unfold ac_Fix ac_SM ac_Cyc ac_Cadj ac_Dsurf ac_Smax ac_Pmax ac_mapConv ac_lmaxAll
   rw [ac_lmax_nil_right, ac_lmax_nil_right, ac_lmax_nil_right, ac_nmax_zero_right]
@@ -635,7 +635,7 @@ import realx
     simp [ac_lsum]
     omega
   rw [s2, sb]
-  have e1 : k * (2 * ac_lsum p) + l * ac_lsum p = (2 * k + l) * ac_lsum p := by ring
+  have e1 : k * (2 * ac_lsum p) + l * ac_lsum p = (2k + l) * ac_lsum p := by ring
   rw [e1, hsurf]
   constructor
   · rfl
@@ -645,30 +645,30 @@ import realx
 -- §3. Block C: Discrepancy, Slack Identity, Strict Ceilings, Thm 13.1'' & Peaked Pinching
 -- ============================================================================
 
-+ ac_balance (B S C D k l b : ℝ) (h : 2 * k + l = b + 2) :
-    ((b + 2) * B + 4 * D) - ((b + 2) * B + 4 * (k * C + l * S)) = 4 * (k * (2 * S - C) - ((b + 2) * S - D))
-  have hl : l = b + 2 - 2 * k := by linarith
++ ac_balance (B S C D k l b : ℝ) (h : 2k + l = b + 2) :
+    ((b + 2) * B + 4D) - ((b + 2) * B + 4 * (k * C + l * S)) = 4 * (k * (2S - C) - ((b + 2) * S - D))
+  have hl : l = b + 2 - 2k := by linarith
   rw [hl]
   ring
 
-+ ac_gap_ceiling (B S C D k l b : ℝ) (h : 2 * k + l = b + 2) (hD : D ≤ 2 * C + (b - 2) * S) :
-    ((b + 2) * B + 4 * D) - ((b + 2) * B + 4 * (k * C + l * S)) ≤ 4 * (k - 2) * (2 * S - C)
-  have hl : l = b + 2 - 2 * k := by linarith
++ ac_gap_ceiling (B S C D k l b : ℝ) (h : 2k + l = b + 2) (hD : D ≤ 2C + (b - 2) * S) :
+    ((b + 2) * B + 4D) - ((b + 2) * B + 4 * (k * C + l * S)) ≤ 4 * (k - 2) * (2S - C)
+  have hl : l = b + 2 - 2k := by linarith
   rw [hl]
-  have e : 4 * (k - 2) * (2 * S - C) - (((b + 2) * B + 4 * D) - ((b + 2) * B + 4 * (k * C + (b + 2 - 2 * k) * S)))
-      = 4 * (2 * C + (b - 2) * S - D) := by ring
+  have e : 4 * (k - 2) * (2S - C) - (((b + 2) * B + 4D) - ((b + 2) * B + 4 * (k * C + (b + 2 - 2k) * S)))
+      = 4 * (2C + (b - 2) * S - D) := by ring
   linarith
 
-+ ac_slack_identity (B S C D k l b : ℝ) (h : 2 * k + l = b + 2) :
-    (k - 2) * ((b + 2) * B + 4 * D) - b * (((b + 2) * B + 4 * D) - ((b + 2) * B + 4 * (k * C + l * S)))
-      = (k - 2) * (b + 2) * B + 4 * (k - 2) * (b + 2) * (C - S) + 4 * (k + l) * (2 * C + (b - 2) * S - D)
-  have hl : l = b + 2 - 2 * k := by linarith
++ ac_slack_identity (B S C D k l b : ℝ) (h : 2k + l = b + 2) :
+    (k - 2) * ((b + 2) * B + 4D) - b * (((b + 2) * B + 4D) - ((b + 2) * B + 4 * (k * C + l * S)))
+      = (k - 2) * (b + 2) * B + 4 * (k - 2) * (b + 2) * (C - S) + 4 * (k + l) * (2C + (b - 2) * S - D)
+  have hl : l = b + 2 - 2k := by linarith
   rw [hl]
   ring
 
-+ ac_relative_ceiling (B S C D k l b : ℝ) (h : 2 * k + l = b + 2) (hk : 2 ≤ k) (hl : 0 ≤ l)
-    (hB : 0 ≤ B) (hSC : S ≤ C) (hD : D ≤ 2 * C + (b - 2) * S) :
-    b * (((b + 2) * B + 4 * D) - ((b + 2) * B + 4 * (k * C + l * S))) ≤ (k - 2) * ((b + 2) * B + 4 * D)
++ ac_relative_ceiling (B S C D k l b : ℝ) (h : 2k + l = b + 2) (hk : 2 ≤ k) (hl : 0 ≤ l)
+    (hB : 0 ≤ B) (hSC : S ≤ C) (hD : D ≤ 2C + (b - 2) * S) :
+    b * (((b + 2) * B + 4D) - ((b + 2) * B + 4 * (k * C + l * S))) ≤ (k - 2) * ((b + 2) * B + 4D)
   have hslack := ac_slack_identity B S C D k l b h
   have hb2 : 0 ≤ b + 2 := by linarith
   have hk2 : 0 ≤ k - 2 := by linarith
@@ -679,15 +679,15 @@ import realx
     have h4 := mul_nonneg.real ((k - 2) * (b + 2)) (C - S) hp1 (by linarith)
     have e : 4 * (k - 2) * (b + 2) * (C - S) = 4 * (((k - 2) * (b + 2)) * (C - S)) := by ring
     linarith
-  have ht3 : 0 ≤ 4 * (k + l) * (2 * C + (b - 2) * S - D)
-    have h4 := mul_nonneg.real (k + l) (2 * C + (b - 2) * S - D) hkl (by linarith)
-    have e : 4 * (k + l) * (2 * C + (b - 2) * S - D) = 4 * ((k + l) * (2 * C + (b - 2) * S - D)) := by ring
+  have ht3 : 0 ≤ 4 * (k + l) * (2C + (b - 2) * S - D)
+    have h4 := mul_nonneg.real (k + l) (2C + (b - 2) * S - D) hkl (by linarith)
+    have e : 4 * (k + l) * (2C + (b - 2) * S - D) = 4 * ((k + l) * (2C + (b - 2) * S - D)) := by ring
     linarith
   linarith
 
-+ ac_relative_ceiling_strict (B S C D k l b : ℝ) (h : 2 * k + l = b + 2) (hk : 3 ≤ k) (hl : 0 ≤ l)
-    (hB : 0 ≤ B) (hSC : S < C) (hD : D ≤ 2 * C + (b - 2) * S) :
-    b * (((b + 2) * B + 4 * D) - ((b + 2) * B + 4 * (k * C + l * S))) < (k - 2) * ((b + 2) * B + 4 * D)
++ ac_relative_ceiling_strict (B S C D k l b : ℝ) (h : 2k + l = b + 2) (hk : 3 ≤ k) (hl : 0 ≤ l)
+    (hB : 0 ≤ B) (hSC : S < C) (hD : D ≤ 2C + (b - 2) * S) :
+    b * (((b + 2) * B + 4D) - ((b + 2) * B + 4 * (k * C + l * S))) < (k - 2) * ((b + 2) * B + 4D)
   have hslack := ac_slack_identity B S C D k l b h
   have hb2 : 0 < b + 2 := by linarith
   have hk2 : 0 < k - 2 := by linarith
@@ -698,79 +698,79 @@ import realx
     have h4 := mul_pos.real ((k - 2) * (b + 2)) (C - S) hp1 (by linarith)
     have e : 4 * (k - 2) * (b + 2) * (C - S) = 4 * (((k - 2) * (b + 2)) * (C - S)) := by ring
     linarith
-  have ht3 : 0 ≤ 4 * (k + l) * (2 * C + (b - 2) * S - D)
-    have h4 := mul_nonneg.real (k + l) (2 * C + (b - 2) * S - D) hkl (by linarith)
-    have e : 4 * (k + l) * (2 * C + (b - 2) * S - D) = 4 * ((k + l) * (2 * C + (b - 2) * S - D)) := by ring
+  have ht3 : 0 ≤ 4 * (k + l) * (2C + (b - 2) * S - D)
+    have h4 := mul_nonneg.real (k + l) (2C + (b - 2) * S - D) hkl (by linarith)
+    have e : 4 * (k + l) * (2C + (b - 2) * S - D) = 4 * ((k + l) * (2C + (b - 2) * S - D)) := by ring
     linarith
   linarith
 
 -- Theorem 13.1'' (unconditional, no cyclic-sharpness, no symmetry!)
-+ ac_thm13_1_pp_loss (m1 m2 m3 c2 c3 : ℝ) (hmid : 3 * m2 ≤ c2 + c3) (hend : 2 * (m1 + m3) ≤ c2 + c3) :
-    5 * ((m1 + m3) + 2 * m2 - (c2 + c3)) ≤ m1 + m2 + m3
++ ac_thm13_1_pp_loss (m1 m2 m3 c2 c3 : ℝ) (hmid : 3m2 ≤ c2 + c3) (hend : 2 * (m1 + m3) ≤ c2 + c3) :
+    5 * ((m1 + m3) + 2m2 - (c2 + c3)) ≤ m1 + m2 + m3
   linarith
 
-+ ac_thm13_1_pp_ceiling (B S L E b k l : ℝ) (h : 2 * k + l = b + 2)
-    (hk : 3 ≤ k) (hl : 0 ≤ l) (hB : 0 ≤ B) (hE : 0 ≤ E) (hL : 5 * L ≤ S) :
-    (5 * b + 8) * (4 * ((k - 2) * L - E)) ≤ (k - 2) * ((b + 2) * B + 4 * ((b + 2) * S - 2 * L - E))
-  have e : (k - 2) * ((b + 2) * B + 4 * ((b + 2) * S - 2 * L - E)) - (5 * b + 8) * (4 * ((k - 2) * L - E))
-      = (k - 2) * (b + 2) * B + 4 * (k - 2) * (b + 2) * (S - 5 * L) + 4 * (5 * b + 10 - k) * E := by ring
++ ac_thm13_1_pp_ceiling (B S L E b k l : ℝ) (h : 2k + l = b + 2)
+    (hk : 3 ≤ k) (hl : 0 ≤ l) (hB : 0 ≤ B) (hE : 0 ≤ E) (hL : 5L ≤ S) :
+    (5b + 8) * (4 * ((k - 2) * L - E)) ≤ (k - 2) * ((b + 2) * B + 4 * ((b + 2) * S - 2L - E))
+  have e : (k - 2) * ((b + 2) * B + 4 * ((b + 2) * S - 2L - E)) - (5b + 8) * (4 * ((k - 2) * L - E))
+      = (k - 2) * (b + 2) * B + 4 * (k - 2) * (b + 2) * (S - 5L) + 4 * (5b + 10 - k) * E := by ring
   have hb2 : 0 < b + 2 := by linarith
   have hp1 : 0 < (k - 2) * (b + 2) := mul_pos.real (k - 2) (b + 2) (by linarith) hb2
   have ht1 : 0 ≤ (k - 2) * (b + 2) * B := mul_nonneg.real ((k - 2) * (b + 2)) B (by linarith) hB
-  have ht2 : 0 ≤ 4 * (k - 2) * (b + 2) * (S - 5 * L)
-    have h4 := mul_nonneg.real ((k - 2) * (b + 2)) (S - 5 * L) (by linarith) (by linarith)
-    have e2 : 4 * (k - 2) * (b + 2) * (S - 5 * L) = 4 * (((k - 2) * (b + 2)) * (S - 5 * L)) := by ring
+  have ht2 : 0 ≤ 4 * (k - 2) * (b + 2) * (S - 5L)
+    have h4 := mul_nonneg.real ((k - 2) * (b + 2)) (S - 5L) (by linarith) (by linarith)
+    have e2 : 4 * (k - 2) * (b + 2) * (S - 5L) = 4 * (((k - 2) * (b + 2)) * (S - 5L)) := by ring
     linarith
-  have ht3 : 0 ≤ 4 * (5 * b + 10 - k) * E
-    have he := mul_nonneg.real (5 * b + 10 - k) E (by linarith) hE
-    have e3 : 4 * (5 * b + 10 - k) * E = 4 * ((5 * b + 10 - k) * E) := by ring
+  have ht3 : 0 ≤ 4 * (5b + 10 - k) * E
+    have he := mul_nonneg.real (5b + 10 - k) E (by linarith) hE
+    have e3 : 4 * (5b + 10 - k) * E = 4 * ((5b + 10 - k) * E) := by ring
     linarith
   linarith
 
-+ ac_thm13_1_pp_y_strict (B S L E : ℝ) (hB : 0 < B) (hE : 0 ≤ E) (hL : 5 * L ≤ S) :
-    19 * (4 * (2 * L - E)) < 8 * B + 4 * (8 * S - 2 * L - E)
++ ac_thm13_1_pp_y_strict (B S L E : ℝ) (hB : 0 < B) (hE : 0 ≤ E) (hL : 5L ≤ S) :
+    19 * (4 * (2L - E)) < 8B + 4 * (8S - 2L - E)
   linarith
 
 -- Peaked pinching (K_theta -> (th-1)/(2*th+1) & K_infty -> 1/7 for Y, (k-2)/(4k-2) for Y_k)
 + ac_peaked_pinching (th m1 m2 m3 c2 c3 : ℝ) (hth : 1 ≤ th)
-    (h1 : 2 * m1 ≤ c2) (h3 : 2 * m3 ≤ c3)
+    (h1 : 2m1 ≤ c2) (h3 : 2m3 ≤ c3)
     (h2a : (th + 1) * m2 ≤ th * c2) (h2b : (th + 1) * m2 ≤ th * c3) :
-    (2 * th + 1) * ((m1 + m3) + 2 * m2 - (c2 + c3)) ≤ (th - 1) * (m1 + m2 + m3)
-  have e2 : 2 * ((th - 1) * (m1 + m2 + m3) - (2 * th + 1) * ((m1 + m3) + 2 * m2 - (c2 + c3)))
-      = (th + 2) * (c2 - 2 * m1) + (th + 2) * (c3 - 2 * m3) + 3 * (th * c2 - (th + 1) * m2) + 3 * (th * c3 - (th + 1) * m2)
+    (2 * th + 1) * ((m1 + m3) + 2m2 - (c2 + c3)) ≤ (th - 1) * (m1 + m2 + m3)
+  have e2 : 2 * ((th - 1) * (m1 + m2 + m3) - (2 * th + 1) * ((m1 + m3) + 2m2 - (c2 + c3)))
+      = (th + 2) * (c2 - 2m1) + (th + 2) * (c3 - 2m3) + 3 * (th * c2 - (th + 1) * m2) + 3 * (th * c3 - (th + 1) * m2)
     ring
-  have p1 : 0 ≤ (th + 2) * (c2 - 2 * m1) := mul_nonneg.real (th + 2) (c2 - 2 * m1) (by linarith) (by linarith)
-  have p2 : 0 ≤ (th + 2) * (c3 - 2 * m3) := mul_nonneg.real (th + 2) (c3 - 2 * m3) (by linarith) (by linarith)
+  have p1 : 0 ≤ (th + 2) * (c2 - 2m1) := mul_nonneg.real (th + 2) (c2 - 2m1) (by linarith) (by linarith)
+  have p2 : 0 ≤ (th + 2) * (c3 - 2m3) := mul_nonneg.real (th + 2) (c3 - 2m3) (by linarith) (by linarith)
   linarith
 
-+ ac_peaked_ceiling_infty (B S L E b k l : ℝ) (h : 2 * k + l = b + 2)
-    (hk : 3 ≤ k) (hl : 0 ≤ l) (hB : 0 ≤ B) (hE : 0 ≤ E) (hL : 2 * L ≤ S) :
-    (2 * b + 2) * (4 * ((k - 2) * L - E)) ≤ (k - 2) * ((b + 2) * B + 4 * ((b + 2) * S - 2 * L - E))
-  have e : (k - 2) * ((b + 2) * B + 4 * ((b + 2) * S - 2 * L - E)) - (2 * b + 2) * (4 * ((k - 2) * L - E))
-      = (k - 2) * (b + 2) * B + 4 * (k - 2) * (b + 2) * (S - 2 * L) + 4 * (2 * b + 4 - k) * E
++ ac_peaked_ceiling_infty (B S L E b k l : ℝ) (h : 2k + l = b + 2)
+    (hk : 3 ≤ k) (hl : 0 ≤ l) (hB : 0 ≤ B) (hE : 0 ≤ E) (hL : 2L ≤ S) :
+    (2b + 2) * (4 * ((k - 2) * L - E)) ≤ (k - 2) * ((b + 2) * B + 4 * ((b + 2) * S - 2L - E))
+  have e : (k - 2) * ((b + 2) * B + 4 * ((b + 2) * S - 2L - E)) - (2b + 2) * (4 * ((k - 2) * L - E))
+      = (k - 2) * (b + 2) * B + 4 * (k - 2) * (b + 2) * (S - 2L) + 4 * (2b + 4 - k) * E
     ring
   have hb2 : 0 < b + 2 := by linarith
   have hp1 : 0 < (k - 2) * (b + 2) := mul_pos.real (k - 2) (b + 2) (by linarith) hb2
   have ht1 : 0 ≤ (k - 2) * (b + 2) * B := mul_nonneg.real ((k - 2) * (b + 2)) B (by linarith) hB
-  have ht2 : 0 ≤ 4 * (k - 2) * (b + 2) * (S - 2 * L)
-    have h4 := mul_nonneg.real ((k - 2) * (b + 2)) (S - 2 * L) (by linarith) (by linarith)
-    have e2 : 4 * (k - 2) * (b + 2) * (S - 2 * L) = 4 * (((k - 2) * (b + 2)) * (S - 2 * L)) := by ring
+  have ht2 : 0 ≤ 4 * (k - 2) * (b + 2) * (S - 2L)
+    have h4 := mul_nonneg.real ((k - 2) * (b + 2)) (S - 2L) (by linarith) (by linarith)
+    have e2 : 4 * (k - 2) * (b + 2) * (S - 2L) = 4 * (((k - 2) * (b + 2)) * (S - 2L)) := by ring
     linarith
-  have ht3 : 0 ≤ 4 * (2 * b + 4 - k) * E
-    have he := mul_nonneg.real (2 * b + 4 - k) E (by linarith) hE
-    have e3 : 4 * (2 * b + 4 - k) * E = 4 * ((2 * b + 4 - k) * E) := by ring
+  have ht3 : 0 ≤ 4 * (2b + 4 - k) * E
+    have he := mul_nonneg.real (2b + 4 - k) E (by linarith) hE
+    have e3 : 4 * (2b + 4 - k) * E = 4 * ((2b + 4 - k) * E) := by ring
     linarith
   linarith
 
-+ ac_rank_bound_link (A Q S L B : ℤ) (hlink : 4 * S + 2 * L ≤ 4 * A + 8 * Q) (hB : 4 * A + 8 * Q ≤ B) :
-    4 * S + 2 * L ≤ B
++ ac_rank_bound_link (A Q S L B : ℤ) (hlink : 4S + 2L ≤ 4A + 8Q) (hB : 4A + 8Q ≤ B) :
+    4S + 2L ≤ B
   omega
 
-+ ac_original_surface_ceiling (B S L H : ℤ) (h1 : L ≤ S) (h2 : 4 * S + 2 * L ≤ B) (h3 : 2 * L ≤ H) :
-    9 * (16 * L - 4 * H) ≤ 8 * B + 32 * S - 4 * H
++ ac_original_surface_ceiling (B S L H : ℤ) (h1 : L ≤ S) (h2 : 4S + 2L ≤ B) (h3 : 2L ≤ H) :
+    9 * (16L - 4H) ≤ 8B + 32S - 4H
   omega
 
-+ ac_yk_balance (k : ℕ) (hk : 1 ≤ k) : 2 * k + 0 = (2 * k - 2) + 2
++ ac_yk_balance (k : ℕ) (hk : 1 ≤ k) : 2k + 0 = (2k - 2) + 2
   omega
 
 -- ============================================================================
@@ -780,28 +780,28 @@ import realx
 + ac_morse_graph_rank (d m0 m1 : ℕ) (h : d + m0 ≤ m1 + 1) (h0 : 1 ≤ m0) : d ≤ m1
   omega
 
-+ ac_morse_euler_odd (E O : ℤ) : E + O = (E - O) + 2 * O
++ ac_morse_euler_odd (E O : ℤ) : E + O = (E - O) + 2O
   ring
 
 + ac_morse_extreme_lower (E O m1 mlast d : ℤ) (h1 : d ≤ m1) (h2 : d ≤ mlast) (hO : m1 + mlast ≤ O) :
-    (E - O) + 4 * d ≤ E + O
+    (E - O) + 4d ≤ E + O
   linarith
 
 + ac_morse_mixed_lower (E O m1 mlast Oint d a s' : ℤ)
-    (h1 : d ≤ m1) (h2 : d ≤ mlast) (h3 : 2 * a * s' ≤ Oint) (hO : m1 + mlast + Oint ≤ O) :
-    (E - O) + 4 * d + 4 * a * s' ≤ E + O
+    (h1 : d ≤ m1) (h2 : d ≤ mlast) (h3 : 2a * s' ≤ Oint) (hO : m1 + mlast + Oint ≤ O) :
+    (E - O) + 4d + 4a * s' ≤ E + O
   linarith
 
-+ ac_augmentation_balance (d b s : ℤ) : 4 * d + 4 * b * (s - 1) - 4 * b * s = 4 * (d - b)
++ ac_augmentation_balance (d b s : ℤ) : 4d + 4b * (s - 1) - 4b * s = 4 * (d - b)
   ring
 
-+ ac_paper2_threshold (d : ℕ) : 128 < 4 * d ↔ 33 ≤ d
++ ac_paper2_threshold (d : ℕ) : 128 < 4d ↔ 33 ≤ d
   constructor <;> intro h <;> omega
 
-+ ac_cp2_threshold (d : ℕ) : 24 < 4 * d ↔ 7 ≤ d
++ ac_cp2_threshold (d : ℕ) : 24 < 4d ↔ 7 ≤ d
   constructor <;> intro h <;> omega
 
-+ ac_mixed_group_threshold (d s' : ℕ) : 8 * (s' + 1) < 4 * d + 8 * s' ↔ 3 ≤ d
++ ac_mixed_group_threshold (d s' : ℕ) : 8 * (s' + 1) < 4d + 8s' ↔ 3 ≤ d
   constructor <;> intro h <;> omega
 
 + ac_thm29_2_dim8 (chi : ℤ) : chi + 8 * 3 < chi + (4 * 3 + 8 * 2)
@@ -810,7 +810,7 @@ import realx
 + ac_thm29_3_k20 (chi : ℤ) : chi + 8 * 16 < chi + (4 * 3 + 8 * 15)
   linarith
 
-+ ac_thm29_control_d2 (chi s' : ℤ) : chi + 8 * (s' + 1) = chi + (4 * 2 + 8 * s')
++ ac_thm29_control_d2 (chi s' : ℤ) : chi + 8 * (s' + 1) = chi + (4 * 2 + 8s')
   ring
 
 -> ac_hallPos (d : ℕ) : ℕ := 60 ^ d + 20 * 3 ^ d + 60 * 2 ^ d
@@ -863,7 +863,7 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
 + ac_z3_w_sq : ac_z3_mul (ac_Z3.mk 0 1) (ac_Z3.mk 0 1) = ac_Z3.mk 3 0 := by decide
 
 -- Unconditional irrationality of sqrt(3) by elementary descent (documents NA8 / D5!)
-+ ac_div3_of_sq_div3 (a : ℕ) (h : ∃ k : ℕ, a * a = 3 * k) : ∃ q : ℕ, a = 3 * q
++ ac_div3_of_sq_div3 (a : ℕ) (h : ∃ k : ℕ, a * a = 3k) : ∃ q : ℕ, a = 3q
   obtain ⟨k, hk⟩ := h
   have hdm := div_add_mod.nat a 3
   have hlt := mod_lt.nat a 3 (by decide)
@@ -884,10 +884,10 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
   induction bound with a0 b0 hb0 hpos0 heq0 m ih a b hb hpos heq
   · omega
   · rw [succ_eq_add_one.nat] at hb
-    have hd : ∃ q : ℕ, a = 3 * q := ac_div3_of_sq_div3 a ⟨b * b, heq⟩
+    have hd : ∃ q : ℕ, a = 3q := ac_div3_of_sq_div3 a ⟨b * b, heq⟩
     obtain ⟨q, hq⟩ := hd
     rw [hq] at heq
-    have e9 : (3 * q) * (3 * q) = 9 * (q * q) := by ring
+    have e9 : (3q) * (3q) = 9 * (q * q) := by ring
     have hbb : b * b = 3 * (q * q) := by omega
     have hqpos : 0 < q
       by_contra hq0
@@ -1196,14 +1196,14 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
   have e : (1 - w) * (1 + w) = 1 - w * w := by ring
   linarith
 
-+ ac_hess_neg_definite (w a b c : ℝ) (hw : 1 < w) (hc : 2 * c ≤ a + b) (hab : 0 < a + b) :
-    2 * c - w * (a + b) < 0
++ ac_hess_neg_definite (w a b c : ℝ) (hw : 1 < w) (hc : 2c ≤ a + b) (hab : 0 < a + b) :
+    2c - w * (a + b) < 0
   have hp : 0 < (w - 1) * (a + b) := mul_pos.real (w - 1) (a + b) (by linarith) hab
   have e : (w - 1) * (a + b) = w * (a + b) - (a + b) := by ring
   linarith
 
-+ ac_hess_pos_definite (w a b c : ℝ) (hw : 1 < w) (hc : -(a + b) ≤ 2 * c) (hab : 0 < a + b) :
-    0 < 2 * c + w * (a + b)
++ ac_hess_pos_definite (w a b c : ℝ) (hw : 1 < w) (hc : -(a + b) ≤ 2c) (hab : 0 < a + b) :
+    0 < 2c + w * (a + b)
   have hp : 0 < (w - 1) * (a + b) := mul_pos.real (w - 1) (a + b) (by linarith) hab
   have e : (w - 1) * (a + b) = w * (a + b) - (a + b) := by ring
   linarith
@@ -1309,10 +1309,10 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
 -> ac_g_ab_morse (a b : ℤ) : Prop := a ≠ 0 ∧ b ≠ 0 ∧ a ≠ b ∧ a + b ≠ 0
 -> ac_g_ab_self_indexed (a b : ℤ) : Prop := 0 < a ∧ a < b ∧ (-a) - (-b) = a - (-a) ∧ a - (-a) = b - a
 
-+ ac_quadric_gap (r : ℕ) (hr : 1 ≤ r) : 2 * r + 1 < 3 * r + 1 := by omega
-+ ac_quadric_ratio (r : ℕ) : 3 * (2 * r + 1) = 2 * (3 * r + 1) + 1 := by omega
++ ac_quadric_gap (r : ℕ) (hr : 1 ≤ r) : 2r + 1 < 3r + 1 := by omega
++ ac_quadric_ratio (r : ℕ) : 3 * (2r + 1) = 2 * (3r + 1) + 1 := by omega
 
-+ ac_naive_product_fails (r : ℕ) (hr : 2 ≤ r) : 3 * r + 1 < 3 ^ r
++ ac_naive_product_fails (r : ℕ) (hr : 2 ≤ r) : 3r + 1 < 3 ^ r
   induction r with m ih
   · omega
   · rw [succ_eq_add_one.nat] at hr ⊢
@@ -1324,7 +1324,7 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
       rw [pow_succ.nat 3 m]
       omega
 
-+ ac_g_ab_self_indexed_iff (a b : ℤ) : ac_g_ab_self_indexed a b ↔ (0 < a ∧ b = 3 * a)
++ ac_g_ab_self_indexed_iff (a b : ℤ) : ac_g_ab_self_indexed a b ↔ (0 < a ∧ b = 3a)
   unfold ac_g_ab_self_indexed
   constructor
   · intro h; omega
@@ -1375,13 +1375,13 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
     rw [hgt, ih, pow_succ.nat 2 m]
     omega
 
-+ ac_lefschetz_levels (r : ℕ) : ac_sum_row (2 * r) (2 * r) = 4 ^ r
-  rw [ac_sum_row_pow2 (2 * r)]
++ ac_lefschetz_levels (r : ℕ) : ac_sum_row (2r) (2r) = 4 ^ r
+  rw [ac_sum_row_pow2 (2r)]
   induction r with m ih
   · rfl
   · rw [succ_eq_add_one.nat]
-    have t : 2 * (m + 1) = (2 * m + 1) + 1 := by omega
-    rw [t, pow_succ.nat 2 (2 * m + 1), pow_succ.nat 2 (2 * m), pow_succ.nat 4 m, ih]
+    have t : 2 * (m + 1) = (2m + 1) + 1 := by omega
+    rw [t, pow_succ.nat 2 (2m + 1), pow_succ.nat 2 (2m), pow_succ.nat 4 m, ih]
     ring
 
 + ac_quadric_iter_sum (r : ℕ) : ac_lsum (ac_iter_conv [1, 1, 1, 1] r) = 4 ^ r
@@ -1395,21 +1395,21 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
 -- §6. Parametric Families (fam19, Cor 14.2, fam10, Thm 2.4.5) & Negative Controls
 -- ============================================================================
 
-+ ac_fam19_strict (n : ℕ) : 19 * (16 * n) < 928 + 304 * n := by omega
-+ ac_fam19_sharp (N n : ℕ) (h : 58 * N ≤ n) : N * (928 + 304 * n) ≤ (19 * N + 1) * (16 * n) := by nlinarith
-+ ac_cor14_2_strict (t : ℕ) : 19 * (16 * t) < 544 + 304 * t := by omega
-+ ac_cor14_2_sharp (N t : ℕ) (h : 34 * N ≤ t) : N * (544 + 304 * t) ≤ (19 * N + 1) * (16 * t) := by nlinarith
-+ ac_fam10_strict (j t : ℕ) : 10 * (8 * t * j) < 136 * (j + 2) + 16 * t * (5 * j + 9) := by nlinarith
++ ac_fam19_strict (n : ℕ) : 19 * (16n) < 928 + 304n := by omega
++ ac_fam19_sharp (N n : ℕ) (h : 58N ≤ n) : N * (928 + 304n) ≤ (19N + 1) * (16n) := by nlinarith
++ ac_cor14_2_strict (t : ℕ) : 19 * (16t) < 544 + 304t := by omega
++ ac_cor14_2_sharp (N t : ℕ) (h : 34N ≤ t) : N * (544 + 304t) ≤ (19N + 1) * (16t) := by nlinarith
++ ac_fam10_strict (j t : ℕ) : 10 * (8t * j) < 136 * (j + 2) + 16t * (5j + 9) := by nlinarith
 + ac_fam10_sharp (N : ℕ) :
-    N * (136 * (36 * N + 4) + 16 * (34 * N) * (5 * (36 * N + 2) + 9))
-      = (10 * N + 1) * (8 * (34 * N) * (36 * N + 2)) := by ring
+    N * (136 * (36N + 4) + 16 * (34N) * (5 * (36N + 2) + 9))
+      = (10N + 1) * (8 * (34N) * (36N + 2)) := by ring
 
 -- Universal finite-B exceedance of 1/19 (Prop 2.4.4' / Thm 2.4.5 at n=2, K=5, r=bU+2)
 + ac_thm2_4_5_universal_exceeds_19 (bU : ℕ) :
     let r := bU + 2 in
     let B := 70 * bU + 141 in
-    let F := 8 * B + 48 * 2 * r * 6 in
-    let SM := 8 * B + 8 * 2 * r * 40 in
+    let F := 8B + 48 * 2r * 6 in
+    let SM := 8B + 8 * 2r * 40 in
     SM < 19 * (SM - F)
   omega
 
@@ -1442,7 +1442,7 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
   obtain ⟨a, b, hb, heq⟩ := h
   exact ac_no_int_sqrt3 a b hb heq
 
-+ ac_nc_na10 : ¬ (∃ w a b c : ℝ, 0 < w ∧ w * w = 3 ∧ 2 * c ≤ a + b ∧ 0 < a + b ∧ 0 ≤ 2 * c - w * (a + b))
++ ac_nc_na10 : ¬ (∃ w a b c : ℝ, 0 < w ∧ w * w = 3 ∧ 2c ≤ a + b ∧ 0 < a + b ∧ 0 ≤ 2c - w * (a + b))
   intro h
   obtain ⟨w, a, b, c, hpos, hw, hc, hab, hge⟩ := h
   have h1 := ac_sqrt3_gt_one w hw hpos
@@ -1454,7 +1454,7 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
 + ac_nc_np6 : ac_conv [1, 1] [1] ≠ [2, 1] := by decide
 + ac_nc_np8 : ¬ (4 * 40 ≤ 152) := by decide
 + ac_nc_np9 : ¬ (6 * 24 ≤ (4 - 3) * 104) := by decide
-+ ac_nc_np10 (n : ℕ) : ¬ (928 + 304 * n ≤ 19 * (16 * n)) := by omega
++ ac_nc_np10 (n : ℕ) : ¬ (928 + 304n ≤ 19 * (16n)) := by omega
 + ac_nc_np11 : ac_Cadj [] = 2 * ac_Pmax [] ∧ ¬ (∃ p, ac_lmem p [])
   constructor
   · decide
@@ -1469,7 +1469,7 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
 + ac_nc_nh6 : (60 - 60 - 60 - 60 + 60 + 120 - 60 : ℕ) = 120 := by decide
 + ac_nc_nh7 : ac_hallPos 2 ≠ ac_hallNeg 2 + 2281 := by decide
 
-+ ac_nc_nm1 (s' : ℕ) : ¬ (8 * (s' + 1) < 4 * 2 + 8 * s') := by omega
++ ac_nc_nm1 (s' : ℕ) : ¬ (8 * (s' + 1) < 4 * 2 + 8s') := by omega
 + ac_nc_nm2 : ¬ (128 < 4 * 32) := by decide
 + ac_nc_nm3 : (1 : ℕ) ≤ (0 - 5) + 1 ∧ ¬ ((1 : ℕ) ≤ 0) := by decide
 
@@ -1480,8 +1480,8 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
 + ac_nc_nq3 : ¬ ac_g_ab_morse 1 1
   unfold ac_g_ab_morse
   omega
-+ ac_nc_nq4 : ¬ (3 ^ 2 < 3 * 2 + 1) := by decide
-+ ac_nc_nq5 (r : ℕ) (hr : 1 ≤ r) : 3 * r + 1 ≠ 2 * r + 1 := by omega
++ ac_nc_nq4 : ¬ (3² < 3 * 2 + 1) := by decide
++ ac_nc_nq5 (r : ℕ) (hr : 1 ≤ r) : 3r + 1 ≠ 2r + 1 := by omega
 
 -- ============================================================================
 -- §7. Round 2 Theorems: Alternating Barrier, Lemmas A/B'/C, Two-Slot No-Sharp,
@@ -1491,8 +1491,8 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
 -- §7.1 Structural profile & valley-barrier theorems
 
 + ac_fix_ge_cyc_decomp (B C P S k l : ℤ) :
-    (k * (2 * B + 4 * C) + l * (B + 4 * S)) - (2 * k + l) * (B + 4 * P)
-      = 4 * k * (C - 2 * P) + 4 * l * (S - P) := by ring
+    (k * (2B + 4C) + l * (B + 4S)) - (2k + l) * (B + 4P)
+      = 4k * (C - 2P) + 4l * (S - P) := by ring
 
 + ac_two_slot_no_sharp (x1 y1 x2 y2 b : ℕ)
     (h : ac_nmax x1 x2 + ac_nmax (x1 + y1) (x2 + y2) + ac_nmax y1 y2 = 2 * ac_nmax (x1 + y1) (x2 + y2)) :
@@ -1554,11 +1554,11 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
 
 -- Fable Lemma A: absolute 3-slot ceiling rho < (k - 2) / (3k - 2) (1/5 on Y)
 + ac_lemma_a_3slot_ceiling (B k b m1 m2 m3 e12 e23 beta12 beta23 D : ℝ)
-    (hb : b = 2 * k - 2) (hk : 3 ≤ k) (hB : 0 < B)
+    (hb : b = 2k - 2) (hk : 3 ≤ k) (hB : 0 < B)
     (hb1 : m1 + m2 - e12 ≤ beta12) (hb2 : m2 + m3 - e23 ≤ beta23)
     (hD_hi : D ≤ b * (m1 + m3) + 2 * (e12 + e23) + (b - 2) * m2)
-    (hD_lo : (3 * b + 2) * (beta12 + beta23) ≤ 2 * D) :
-    (3 * k - 2) * (4 * (D - k * (m1 + e12 + e23 + m3))) < (k - 2) * (2 * k * B + 4 * D)
+    (hD_lo : (3b + 2) * (beta12 + beta23) ≤ 2D) :
+    (3k - 2) * (4 * (D - k * (m1 + e12 + e23 + m3))) < (k - 2) * (2k * B + 4D)
   have hgap : D - k * (m1 + e12 + e23 + m3) ≤ (k - 2) * (beta12 + beta23)
     have hdiff : (b * (m1 + m3) + 2 * (e12 + e23) + (b - 2) * m2) - k * (m1 + e12 + e23 + m3)
         = (k - 2) * ((m1 + m2 - e12) + (m2 + m3 - e23))
@@ -1566,54 +1566,54 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
     have hmul : 0 ≤ (k - 2) * ((beta12 + beta23) - ((m1 + m2 - e12) + (m2 + m3 - e23))) :=
       mul_nonneg.real (k - 2) ((beta12 + beta23) - ((m1 + m2 - e12) + (m2 + m3 - e23))) (by linarith) (by linarith)
     linarith
-  have hp1 : 0 ≤ (3 * k - 2) * (4 * (k - 2) * (beta12 + beta23) - 4 * (D - k * (m1 + e12 + e23 + m3))) :=
-    mul_nonneg.real (3 * k - 2) (4 * (k - 2) * (beta12 + beta23) - 4 * (D - k * (m1 + e12 + e23 + m3))) (by linarith) (by linarith)
-  have hp2 : 0 ≤ (k - 2) * (2 * D - (3 * b + 2) * (beta12 + beta23)) :=
-    mul_nonneg.real (k - 2) (2 * D - (3 * b + 2) * (beta12 + beta23)) (by linarith) (by linarith)
-  have hp3 : 0 < (k - 2) * (2 * k * B) :=
-    mul_pos.real (k - 2) (2 * k * B) (by linarith) (mul_pos.real (2 * k) B (by linarith) hB)
-  have hid : (k - 2) * (2 * k * B + 4 * D) - (3 * k - 2) * (4 * (k - 2) * (beta12 + beta23))
-      = (k - 2) * (2 * k * B) + 2 * ((k - 2) * (2 * D - (3 * b + 2) * (beta12 + beta23)))
+  have hp1 : 0 ≤ (3k - 2) * (4 * (k - 2) * (beta12 + beta23) - 4 * (D - k * (m1 + e12 + e23 + m3))) :=
+    mul_nonneg.real (3k - 2) (4 * (k - 2) * (beta12 + beta23) - 4 * (D - k * (m1 + e12 + e23 + m3))) (by linarith) (by linarith)
+  have hp2 : 0 ≤ (k - 2) * (2D - (3b + 2) * (beta12 + beta23)) :=
+    mul_nonneg.real (k - 2) (2D - (3b + 2) * (beta12 + beta23)) (by linarith) (by linarith)
+  have hp3 : 0 < (k - 2) * (2k * B) :=
+    mul_pos.real (k - 2) (2k * B) (by linarith) (mul_pos.real (2k) B (by linarith) hB)
+  have hid : (k - 2) * (2k * B + 4D) - (3k - 2) * (4 * (k - 2) * (beta12 + beta23))
+      = (k - 2) * (2k * B) + 2 * ((k - 2) * (2D - (3b + 2) * (beta12 + beta23)))
     rw [hb]; ring
   linarith
 
 -- Fable Lemma B' (unimodal case): weakly unimodal 3-slot profiles stay strictly below (k - 2) / (4k - 2) (1/7 on Y)
 + ac_lemma_b_prime_unimodal (B k b m1 m2 m3 e12 e23 betap D : ℝ)
-    (hb : b = 2 * k - 2) (hk : 3 ≤ k) (hB : 0 < B)
+    (hb : b = 2k - 2) (hk : 3 ≤ k) (hB : 0 < B)
     (hbp_x : betap ≤ m1 + m3) (hbp_m2 : betap ≤ m2)
-    (hbp_hi : (m1 + m3) + 2 * m2 - (e12 + e23) ≤ betap)
+    (hbp_hi : (m1 + m3) + 2m2 - (e12 + e23) ≤ betap)
     (hD_hi : D ≤ b * (m1 + m3) + 2 * (e12 + e23) + (b - 2) * m2)
     (hD_lo : (b + 2) * (m1 + m3) + b * m2 ≤ D) :
-    (4 * k - 2) * (4 * (D - k * (m1 + e12 + e23 + m3))) < (k - 2) * (2 * k * B + 4 * D)
+    (4k - 2) * (4 * (D - k * (m1 + e12 + e23 + m3))) < (k - 2) * (2k * B + 4D)
   have hgap : D - k * (m1 + e12 + e23 + m3) ≤ (k - 2) * betap
     have hdiff : (b * (m1 + m3) + 2 * (e12 + e23) + (b - 2) * m2) - k * (m1 + e12 + e23 + m3)
-        = (k - 2) * ((m1 + m3) + 2 * m2 - (e12 + e23))
+        = (k - 2) * ((m1 + m3) + 2m2 - (e12 + e23))
       rw [hb]; ring
-    have hmul : 0 ≤ (k - 2) * (betap - ((m1 + m3) + 2 * m2 - (e12 + e23))) :=
-      mul_nonneg.real (k - 2) (betap - ((m1 + m3) + 2 * m2 - (e12 + e23))) (by linarith) (by linarith)
+    have hmul : 0 ≤ (k - 2) * (betap - ((m1 + m3) + 2m2 - (e12 + e23))) :=
+      mul_nonneg.real (k - 2) (betap - ((m1 + m3) + 2m2 - (e12 + e23))) (by linarith) (by linarith)
     linarith
-  have hD_beta : (2 * b + 2) * betap ≤ D
+  have hD_beta : (2b + 2) * betap ≤ D
     have h1 : 0 ≤ (b + 2) * ((m1 + m3) - betap) := mul_nonneg.real (b + 2) ((m1 + m3) - betap) (by linarith) (by linarith)
     have h2 : 0 ≤ b * (m2 - betap) := mul_nonneg.real b (m2 - betap) (by linarith) (by linarith)
     linarith
-  have hp1 : 0 ≤ (4 * k - 2) * (4 * (k - 2) * betap - 4 * (D - k * (m1 + e12 + e23 + m3))) :=
-    mul_nonneg.real (4 * k - 2) (4 * (k - 2) * betap - 4 * (D - k * (m1 + e12 + e23 + m3))) (by linarith) (by linarith)
-  have hp2 : 0 ≤ (k - 2) * (D - (2 * b + 2) * betap) :=
-    mul_nonneg.real (k - 2) (D - (2 * b + 2) * betap) (by linarith) (by linarith)
-  have hp3 : 0 < (k - 2) * (2 * k * B) :=
-    mul_pos.real (k - 2) (2 * k * B) (by linarith) (mul_pos.real (2 * k) B (by linarith) hB)
-  have hid : (k - 2) * (2 * k * B + 4 * D) - (4 * k - 2) * (4 * (k - 2) * betap)
-      = (k - 2) * (2 * k * B) + 4 * ((k - 2) * (D - (2 * b + 2) * betap))
+  have hp1 : 0 ≤ (4k - 2) * (4 * (k - 2) * betap - 4 * (D - k * (m1 + e12 + e23 + m3))) :=
+    mul_nonneg.real (4k - 2) (4 * (k - 2) * betap - 4 * (D - k * (m1 + e12 + e23 + m3))) (by linarith) (by linarith)
+  have hp2 : 0 ≤ (k - 2) * (D - (2b + 2) * betap) :=
+    mul_nonneg.real (k - 2) (D - (2b + 2) * betap) (by linarith) (by linarith)
+  have hp3 : 0 < (k - 2) * (2k * B) :=
+    mul_pos.real (k - 2) (2k * B) (by linarith) (mul_pos.real (2k) B (by linarith) hB)
+  have hid : (k - 2) * (2k * B + 4D) - (4k - 2) * (4 * (k - 2) * betap)
+      = (k - 2) * (2k * B) + 4 * ((k - 2) * (D - (2b + 2) * betap))
     rw [hb]; ring
   linarith
 
 -- Fable Lemma B' (one-sided case m1 = 0): also strictly below (k - 2) / (4k - 2)
 + ac_lemma_b_prime_onesided (B k b m2 m3 e12 e23 beta D : ℝ)
-    (hb : b = 2 * k - 2) (hk : 3 ≤ k) (hB : 0 < B)
+    (hb : b = 2k - 2) (hk : 3 ≤ k) (hB : 0 < B)
     (he12 : m2 ≤ e12) (hbeta_hi : m2 + m3 - e23 ≤ beta) (hbeta2 : 2 * beta ≤ m2 + m3)
     (hD_hi : D ≤ b * m3 + 2 * (e12 + e23) + (b - 2) * m2)
     (hD_lo : (b + 1) * (m2 + m3) ≤ D) :
-    (4 * k - 2) * (4 * (D - k * (e12 + e23 + m3))) < (k - 2) * (2 * k * B + 4 * D)
+    (4k - 2) * (4 * (D - k * (e12 + e23 + m3))) < (k - 2) * (2k * B + 4D)
   have hgap : D - k * (e12 + e23 + m3) ≤ (k - 2) * beta
     have hdiff : (b * m3 + 2 * (e12 + e23) + (b - 2) * m2) - k * (e12 + e23 + m3)
         = (k - 2) * ((m2 - e12) + (m2 + m3 - e23))
@@ -1621,17 +1621,17 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
     have hmul : 0 ≤ (k - 2) * (beta - ((m2 - e12) + (m2 + m3 - e23))) :=
       mul_nonneg.real (k - 2) (beta - ((m2 - e12) + (m2 + m3 - e23))) (by linarith) (by linarith)
     linarith
-  have hD_beta : (2 * b + 2) * beta ≤ D
+  have hD_beta : (2b + 2) * beta ≤ D
     have h1 : 0 ≤ (b + 1) * ((m2 + m3) - 2 * beta) := mul_nonneg.real (b + 1) ((m2 + m3) - 2 * beta) (by linarith) (by linarith)
     linarith
-  have hp1 : 0 ≤ (4 * k - 2) * (4 * (k - 2) * beta - 4 * (D - k * (e12 + e23 + m3))) :=
-    mul_nonneg.real (4 * k - 2) (4 * (k - 2) * beta - 4 * (D - k * (e12 + e23 + m3))) (by linarith) (by linarith)
-  have hp2 : 0 ≤ (k - 2) * (D - (2 * b + 2) * beta) :=
-    mul_nonneg.real (k - 2) (D - (2 * b + 2) * beta) (by linarith) (by linarith)
-  have hp3 : 0 < (k - 2) * (2 * k * B) :=
-    mul_pos.real (k - 2) (2 * k * B) (by linarith) (mul_pos.real (2 * k) B (by linarith) hB)
-  have hid : (k - 2) * (2 * k * B + 4 * D) - (4 * k - 2) * (4 * (k - 2) * beta)
-      = (k - 2) * (2 * k * B) + 4 * ((k - 2) * (D - (2 * b + 2) * beta))
+  have hp1 : 0 ≤ (4k - 2) * (4 * (k - 2) * beta - 4 * (D - k * (e12 + e23 + m3))) :=
+    mul_nonneg.real (4k - 2) (4 * (k - 2) * beta - 4 * (D - k * (e12 + e23 + m3))) (by linarith) (by linarith)
+  have hp2 : 0 ≤ (k - 2) * (D - (2b + 2) * beta) :=
+    mul_nonneg.real (k - 2) (D - (2b + 2) * beta) (by linarith) (by linarith)
+  have hp3 : 0 < (k - 2) * (2k * B) :=
+    mul_pos.real (k - 2) (2k * B) (by linarith) (mul_pos.real (2k) B (by linarith) hB)
+  have hid : (k - 2) * (2k * B + 4D) - (4k - 2) * (4 * (k - 2) * beta)
+      = (k - 2) * (2k * B) + 4 * ((k - 2) * (D - (2b + 2) * beta))
     rw [hb]; ring
   linarith
 
@@ -1640,19 +1640,19 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
     (hbZ : bZ = 8 + 4 * b1Stilde + 4 * b2S)
     (hgen : b1S + u ≤ b1Stilde + t + 1)
     (hb1 : 0 ≤ b1S) (hb2 : 1 ≤ b2S) :
-    4 * u + 8 ≤ bZ + 4 * t
+    4u + 8 ≤ bZ + 4t
   linarith
 
 -- Exact alternating criterion on Y_k (k >= 3): beats (k-2)/(4k-2) iff B + 4t < 4u
 + ac_alt_yk_factor (B u t k : ℤ) :
-    (4 * k - 2) * (8 * (k - 2) * u) - (k - 2) * (2 * k * B + (24 * k - 16) * u + 8 * k * t)
-      = 2 * k * (k - 2) * (4 * u - B - 4 * t) := by ring
+    (4k - 2) * (8 * (k - 2) * u) - (k - 2) * (2k * B + (24k - 16) * u + 8k * t)
+      = 2k * (k - 2) * (4u - B - 4t) := by ring
 
 + ac_alt_yk_threshold (B u t k : ℤ) (hk : 3 ≤ k) :
-    (k - 2) * (2 * k * B + (24 * k - 16) * u + 8 * k * t) < (4 * k - 2) * (8 * (k - 2) * u)
-      ↔ B + 4 * t < 4 * u
+    (k - 2) * (2k * B + (24k - 16) * u + 8k * t) < (4k - 2) * (8 * (k - 2) * u)
+      ↔ B + 4t < 4u
   have hfac := ac_alt_yk_factor B u t k
-  have hkpos : 0 < 2 * k * (k - 2) := by nlinarith
+  have hkpos : 0 < 2k * (k - 2) := by nlinarith
   constructor
   · intro h
     nlinarith
@@ -1661,9 +1661,9 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
 
 -- Flat-profile trap (0,2u,0)+(u,u,u) stays strictly below (k-2)/(4k-2) for every positive B
 + ac_flat_trap_lt_barrier (B u k : ℤ) (hk : 3 ≤ k) (hB : 0 < B) :
-    (4 * k - 2) * (8 * (k - 2) * u) < (k - 2) * (2 * k * B + (32 * k - 16) * u)
-  have hdiff : (k - 2) * (2 * k * B + (32 * k - 16) * u) - (4 * k - 2) * (8 * (k - 2) * u)
-      = 2 * k * (k - 2) * B := by ring
+    (4k - 2) * (8 * (k - 2) * u) < (k - 2) * (2k * B + (32k - 16) * u)
+  have hdiff : (k - 2) * (2k * B + (32k - 16) * u) - (4k - 2) * (8 * (k - 2) * u)
+      = 2k * (k - 2) * B := by ring
   nlinarith
 
 -- §7.2 Chern & node-count polynomial identities and concrete fixtures
@@ -1672,10 +1672,10 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
   a * d * (20 - 15 * (a + d) + 6 * (a * a + a * d + d * d) - (a * a * a + a * a * d + a * d * d + d * d * d))
 
 -> ac_node_a (a d m t kap e : ℤ) : ℤ :=
-  ((15 - 6 * a + a * a) * m + (6 - a) * t + kap - e) - d * ((6 - a) * m + t) + d * d * m
+  ((15 - 6a + a * a) * m + (6 - a) * t + kap - e) - d * ((6 - a) * m + t) + d * d * m
 
 -> ac_node_b (a d m t kap e : ℤ) : ℤ :=
-  (a * a + a * d + d * d - 6 * a - 6 * d + 15) * m + (6 - a - d) * t + kap - e
+  (a * a + a * d + d * d - 6a - 6d + 15) * m + (6 - a - d) * t + kap - e
 
 + ac_chern_ci_symm (a d : ℤ) : ac_chern_ci a d = ac_chern_ci d a
   unfold ac_chern_ci
@@ -1690,7 +1690,7 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
   ring
 
 + ac_blowup_chern_excess (A n z x : ℤ) :
-    -(-A * n + n * n - 2 * z + 2 * x * n - 2 * x * x) - n * (A - n) = 2 * (z - x * n + x * x) := by ring
+    -(-A * n + n * n - 2z + 2x * n - 2x * x) - n * (A - n) = 2 * (z - x * n + x * x) := by ring
 
 + ac_r2_chern_fixtures :
     (ac_node_b 1 2 1 (-3) 9 3 = 1 ∧ 12 - (ac_chern_ci 1 2 + 2 * ac_node_b 1 2 1 (-3) 9 3) = 6) ∧
@@ -1760,13 +1760,13 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
      19 * 23784 = 19 * 22504 + 23784 + 536) := by decide
 
 + ac_r2_dim16_u2_boundary (r : ℤ) :
-    19 * (112 * r) - (6632 + 1616 * r) = 8 * (64 * r - 829) := by ring
+    19 * (112r) - (6632 + 1616r) = 8 * (64r - 829) := by ring
 
 + ac_r2_dim16_r12_r13_flip : 64 * 12 < 829 ∧ 829 < 64 * 13 := by decide
 
 + ac_r2_am_and_z5_identities :
     ((24 : ℤ) - 10 = 14) ∧ ((2 : ℤ) * 4 - 14 = -6) ∧ ((-6 : ℤ) + 10 * 3 = 24) ∧
-    (5 : ℕ) ^ 10 = 5 ^ 2 * 5 ^ 8 := by decide
+    (5 : ℕ) ^ 10 = 5² * 5⁸ := by decide
 
 -- §7.4 Round 2 sharp negative controls (subtraction-free or explicitly ℤ-typed)
 
@@ -1775,7 +1775,7 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
 + ac_r2_nc_enriques_not_824 : 12 - (ac_chern_ci 2 4 + 2 * ac_node_b 2 4 10 0 0 12) ≠ 824 := by decide
 + ac_r2_nc_alt_boundary_not_strict :
     ¬ (7 * (ac_SM 4 6 [[0, 1, 0], [1, 0, 1]] - ac_Fix 4 6 4 0 [[0, 1, 0], [1, 0, 1]]) > ac_SM 4 6 [[0, 1, 0], [1, 0, 1]]) := by decide
-+ ac_r2_nc_flat_not_gt_7 (u : ℕ) : 7 * (112 * u - 96 * u) = 112 * u := by omega
++ ac_r2_nc_flat_not_gt_7 (u : ℕ) : 7 * (112u - 96u) = 112u := by omega
 + ac_r2_nc_ragged_safe : ac_Smax [[1], [0, 5]] = 6 ∧ ac_Pmax [[1], [0, 5]] = 5 ∧ ac_Cadj [[1], [0, 5]] = 11 := by decide
 
 -- §7.5 Neon Rung 3 additions: D12'' record (B=192: 1600 < 1616 < 1624), U_n AM-GM optimality,
@@ -1792,7 +1792,7 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
 -- AM-GM core for global optimality of R2_D16_U4 on the U_n x P^1 x T_K template:
 -- (x + 5 + 4/x) >= 9 for x = K - 2 >= 1  <=>  9*608*x <= 608*(x^2 + 5*x + 4)
 + ac_r2_un_amgm_bound (x : ℕ) (hx : 1 ≤ x) :
-    9 * 608 * x ≤ 608 * (x * x + 5 * x + 4)
+    9 * 608x ≤ 608 * (x * x + 5x + 4)
   by_cases h1 : x = 1
   · subst h1; decide
   · have h2 : 2 ≤ x := by omega
@@ -1808,13 +1808,13 @@ structure ac_Vec3 := (x : ℝ) (y : ℝ) (z : ℝ)
     (hS : 3 ≤ bS)
     (hgen : u ≤ dB1 + tt + 1)
     (ht : tt ≤ t) :
-    4 * u + 5 ≤ bZ + 4 * t
+    4u + 5 ≤ bZ + 4t
   omega
 
 -- General Enriques peaked-center obstruction (K = k + 1 >= 1, subtraction-free, B >= 12*r*(K+2))
-+ ac_r2_nc_enriques_peaked (B k r : ℕ) (hB : 12 * r * (k + 3) ≤ B) :
-    ¬ (8 * B + 4 * (14 * (k + 1) + 10) * r < 19 * (8 * k * r))
-  have hexp : 8 * (12 * r * (k + 3)) + 4 * (14 * (k + 1) + 10) * r = 19 * (8 * k * r) + 384 * r := by ring
++ ac_r2_nc_enriques_peaked (B k r : ℕ) (hB : 12r * (k + 3) ≤ B) :
+    ¬ (8B + 4 * (14 * (k + 1) + 10) * r < 19 * (8k * r))
+  have hexp : 8 * (12r * (k + 3)) + 4 * (14 * (k + 1) + 10) * r = 19 * (8k * r) + 384r := by ring
   omega
 
 -- Sharp Reye (2,3) non-ample guard (gives chi = 20, so 6 - chi = -14 < 0) & U_4 r=7->8 boundary

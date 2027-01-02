@@ -25,7 +25,7 @@ import cm.definite_principal_stabilizer
 
 -> cuwa.short_rows (n k p d q : ℕ) (Z A : ℕ → ℕ → ℂ) : Prop :=
   ∀ i<k, ∀ j<p, d≤j → ∀ s, cfield_aut s →
-    2*complex.abs (s (cmat.row_residual d Z A i j))<((q^(n^4):ℕ):ℝ)
+    2*complex.abs (s (cmat.row_residual d Z A i j))<((q^(n⁴):ℕ):ℝ)
 
 + cuwa.short_rows.follows (E : ℂ → Prop) (r : ℕ) (nf : cnf E r) (F : frame_ring.base E)
     (n k p d q g : ℕ) (le : d≤p)
@@ -43,7 +43,7 @@ import cm.definite_principal_stabilizer
   intro i hi j hj high
   rw [cmat.row_residual.sub]
   have int := mul _ _ denom (res i hi j hj)
-  apply cnf_int.short_difference E r nf (q^(n^4)) _ _ _ int
+  apply cnf_int.short_difference E r nf (q^(n⁴)) _ _ _ int
   · rw [←cmat.row_residual.sub,scale i hi j hj]
     unfold cuwa.product_modulus cuwa.product_scale
     rw [ccl.den_mul]; unfold ccm_box.den; ring

@@ -15,6 +15,6 @@ import finite.residual_bound
   exact fhn.ranked 7 (by decide) 3 (by decide) (by decide) 8 20 0 (by decide) (by decide) _ fp.unit h ((fqr.no_extra 7 20 3 _ fp.unit).mpr nqt.truncate)
 
 + nqt.forty_eight (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1080 A A 48 1) (g : fqr.regular 47 1080 7 A)
-    (v : ℕ → ℝ) (b : finite_l2.dot 47 v v = 7) (w : ∀ i < 1080, (finite_l2.dot 47 (A i) v)^2 = 1) :
+    (v : ℕ → ℝ) (b : finite_l2.dot 47 v v = 7) (w : ∀ i < 1080, (finite_l2.dot 47 (A i) v)² = 1) :
     ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1080, B i = A i) ∧ B 1080 = v
   exact fhn.any 47 1080 47 0 (by decide) (by decide) (by decide) 7 A fp.unit (by decide) (by decide) h ((fqr.no_extra 47 1080 7 _ fp.unit).mpr g) v b w

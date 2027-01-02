@@ -5,6 +5,6 @@ import finite.crossed_energy
     (P X : ℕ → ℕ → ℝ) (h : fsv.inv k (fbt.total d M) P X) :
     smq.tr k P ≤ smq.inner d (fsv.avg k M X) (fsv.avg k M X)
   rw [fsv.energy k d M s c g _ P X (by rfl) h]
-  have a : 0 ≤ ∑ t < d, (smq.inner k X (M t))^2
+  have a : 0 ≤ ∑ t < d, (smq.inner k X (M t))²
     apply sum_nonneg.real; intro i hi; nlinarith
   linarith

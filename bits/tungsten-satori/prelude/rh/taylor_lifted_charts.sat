@@ -6,10 +6,10 @@ import rh.scalar_strip_stage
 
 -> pz.section_chart (Λ : ρ → FlagSite σ τ η δ) (B : ScalarStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (I T : FiniteDraw ℕ)
     (A : TaylorStage α β γ δ ε) (C : DigitProbe α β γ) : Prop :=
-  A.Q.U=B.V ∧ (A.P.U.len A.v)^2=B.mass (j+1)+B.mass j ∧
+  A.Q.U=B.V ∧ (A.P.U.len A.v)²=B.mass (j+1)+B.mass j ∧
   (∀ z, tx.along A.S A.v z → vx.factor B j I T z) ∧
-  vx.regular C ∧ C.V=B.V ∧ (C.U.len C.v)^2=B.mass j ∧
-  ∃ x, pz.frames Λ A p u j q a x ∧ ∀ i<q^2, ∀ D, vx.chart q i I T D →
+  vx.regular C ∧ C.V=B.V ∧ (C.U.len C.v)²=B.mass j ∧
+  ∃ x, pz.frames Λ A p u j q a x ∧ ∀ i<q², ∀ D, vx.chart q i I T D →
     (∀ y, B.accept (j+1) D y → B.accept (j+1) D (vx.join C y)) ∧
     ∀ z, B.accept (j+1) D z → tx.along C.S C.v z → tx.along A.S (x i) z
 

@@ -21,8 +21,8 @@ import rh.affine_section_padding
     (a : ez.algebra M.A) (b : bz.base C K) (j : ez.stable M C) (l : bz.linear C)
     (X : ℕ → α) (c : ℝ) (h : 0<c) (L : ℕ → ℕ) (d : ℕ) (x : ℕ → σ)
     (r : rz.all M C X c L d x) (R : ℕ) :
-    ∃ y, rz.all M C X c (fun i => L i+R) (d+3*R) y ∧
-      ∀ z t, C.H z t (ez.jet M.A 3 (d+3*R+1) y 0) ↔ C.H z t (ez.jet M.A 3 (d+1) x 0)
+    ∃ y, rz.all M C X c (fun i => L i+R) (d+3R) y ∧
+      ∀ z t, C.H z t (ez.jet M.A 3 (d+3R+1) y 0) ↔ C.H z t (ez.jet M.A 3 (d+1) x 0)
   induction R with R ih
   · simp only [mul_zero.nat,add_zero.nat];exact ⟨x,r,by intro z t;rfl⟩
   obtain ⟨y,f,w⟩ := ih
@@ -30,7 +30,7 @@ import rh.affine_section_padding
   have v := rz.step M C K a b j l X c h _ _ _ u 1
   have q := rz.step M C K a b j l X c h _ _ _ v 2
   rw [succ_eq_add_one.nat]
-  have e : d+3*(R+1)=d+3*R+1+1+1 := by omega
+  have e : d+3*(R+1)=d+3R+1+1+1 := by omega
   rw [e];refine ⟨ez.mul M.A 2 (ez.mul M.A 1 (ez.mul M.A 0 y)),⟨q.1,?_⟩,?_⟩
   · intro i hi;have k := q.2 i hi
     rw [←add_assoc.nat]

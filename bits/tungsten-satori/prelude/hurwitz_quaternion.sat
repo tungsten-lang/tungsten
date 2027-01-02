@@ -47,7 +47,7 @@ structure HurwitzQuat :=
   HurwitzQuat.mk a.w (-a.w - a.x) (-a.w - a.y) (-a.w - a.z)
 
 -> hq.of_int (n : ℤ) : HurwitzQuat :=
-  HurwitzQuat.mk (2 * n) (-n) (-n) (-n)
+  HurwitzQuat.mk (2n) (-n) (-n) (-n)
 
 -> hq.mul (a b : HurwitzQuat) : HurwitzQuat :=
   HurwitzQuat.mk
@@ -198,7 +198,7 @@ structure HurwitzQuat :=
 -- multiple 2*q*d and an odd multiple (2*k + 1)*d such that:
 --   (u - 2*q*d)^2 + (u - (2*k + 1)*d)^2 <= d^2 !
 + hurwitz.complementary_parity_approx (u d : ℤ) (hd : 0 < d) :
-    ∃ q k : ℤ, (u - 2 * q * d) * (u - 2 * q * d) + (u - (2 * k + 1) * d) * (u - (2 * k + 1) * d) ≤ d * d
+    ∃ q k : ℤ, (u - 2q * d) * (u - 2q * d) + (u - (2k + 1) * d) * (u - (2k + 1) * d) ≤ d * d
   obtain ⟨n, hhi, hlo⟩ := int.nearest_quot u d hd
   set delta := u - n * d with hdelta_def
   obtain ⟨m, hm_par⟩ := parity_quotient.int n
@@ -206,9 +206,9 @@ structure HurwitzQuat :=
   · -- n = 2*m is even!
     by_cases hnn : 0 ≤ delta
     · use m, m
-      have hev : u - 2 * m * d = delta
+      have hev : u - 2m * d = delta
         rw [hdelta_def, hm_ev]
-      have hodd : u - (2 * m + 1) * d = delta - d
+      have hodd : u - (2m + 1) * d = delta - d
         rw [hdelta_def, hm_ev]; ring
       rw [hev, hodd]
       have hprod := mul_nonneg.int delta (d - 2 * delta) hnn (by linarith)
@@ -217,7 +217,7 @@ structure HurwitzQuat :=
       have hdd := mul_nonneg.int delta d hnn (by linarith)
       linarith
     · use m, m - 1
-      have hev : u - 2 * m * d = delta
+      have hev : u - 2m * d = delta
         rw [hdelta_def, hm_ev]
       have hodd : u - (2 * (m - 1) + 1) * d = delta + d
         rw [hdelta_def, hm_ev]; ring
@@ -230,7 +230,7 @@ structure HurwitzQuat :=
   · -- n = 2*m + 1 is odd!
     by_cases hnn : 0 ≤ delta
     · use m + 1, m
-      have hodd : u - (2 * m + 1) * d = delta
+      have hodd : u - (2m + 1) * d = delta
         rw [hdelta_def, hm_odd]
       have hev : u - 2 * (m + 1) * d = delta - d
         rw [hdelta_def, hm_odd]; ring
@@ -241,9 +241,9 @@ structure HurwitzQuat :=
       have hdd := mul_nonneg.int delta d hnn (by linarith)
       linarith
     · use m, m
-      have hodd : u - (2 * m + 1) * d = delta
+      have hodd : u - (2m + 1) * d = delta
         rw [hdelta_def, hm_odd]
-      have hev : u - 2 * m * d = delta + d
+      have hev : u - 2m * d = delta + d
         rw [hdelta_def, hm_odd]; ring
       rw [hev, hodd]
       have hprod := mul_nonneg.int (-delta) (d + 2 * delta) (by linarith) (by linarith)
@@ -265,9 +265,9 @@ structure HurwitzQuat :=
 + hq.d3_sub (a b : HurwitzQuat) : hq.d3 (hq.sub a b) = hq.d3 a - hq.d3 b := by unfold hq.d3 hq.sub; simp; ring
 
 + hq.d0_mk (w x y z : ℤ) : hq.d0 (HurwitzQuat.mk w x y z) = w := by unfold hq.d0; simp
-+ hq.d1_mk (w x y z : ℤ) : hq.d1 (HurwitzQuat.mk w x y z) = 2 * x + w := by unfold hq.d1; simp
-+ hq.d2_mk (w x y z : ℤ) : hq.d2 (HurwitzQuat.mk w x y z) = 2 * y + w := by unfold hq.d2; simp
-+ hq.d3_mk (w x y z : ℤ) : hq.d3 (HurwitzQuat.mk w x y z) = 2 * z + w := by unfold hq.d3; simp
++ hq.d1_mk (w x y z : ℤ) : hq.d1 (HurwitzQuat.mk w x y z) = 2x + w := by unfold hq.d1; simp
++ hq.d2_mk (w x y z : ℤ) : hq.d2 (HurwitzQuat.mk w x y z) = 2y + w := by unfold hq.d2; simp
++ hq.d3_mk (w x y z : ℤ) : hq.d3 (HurwitzQuat.mk w x y z) = 2z + w := by unfold hq.d3; simp
 
 + hurwitz.left_euclidean_div (a b : HurwitzQuat) (hb : b ≠ hq.zero) :
     ∃ q r : HurwitzQuat, a = hq.add (hq.mul b q) r ∧ 2 * hq.nrd r ≤ hq.nrd b ∧ hq.nrd r < hq.nrd b
@@ -280,16 +280,16 @@ structure HurwitzQuat :=
   obtain ⟨q2, k2, hb2⟩ := hurwitz.complementary_parity_approx (hq.d2 p) d hd_pos
   obtain ⟨q3, k3, hb3⟩ := hurwitz.complementary_parity_approx (hq.d3 p) d hd_pos
   -- Candidate 1 (Lipschitz / even doubled coords (2*q0, 2*q1, 2*q2, 2*q3)):
-  set q_ev := HurwitzQuat.mk (2 * q0) (q1 - q0) (q2 - q0) (q3 - q0) with hqev_def
+  set q_ev := HurwitzQuat.mk (2q0) (q1 - q0) (q2 - q0) (q3 - q0) with hqev_def
   set r_ev := hq.sub a (hq.mul b q_ev) with hrev_def
   -- Candidate 2 (Half-integer / odd doubled coords (2*k0+1, 2*k1+1, 2*k2+1, 2*k3+1)):
-  set q_od := HurwitzQuat.mk (2 * k0 + 1) (k1 - k0) (k2 - k0) (k3 - k0) with hqod_def
+  set q_od := HurwitzQuat.mk (2k0 + 1) (k1 - k0) (k2 - k0) (k3 - k0) with hqod_def
   set r_od := hq.sub a (hq.mul b q_od) with hrod_def
   have h_ev_id : 4 * (d * hq.nrd r_ev) =
-      (hq.d0 p - 2 * q0 * d) * (hq.d0 p - 2 * q0 * d) +
-      (hq.d1 p - 2 * q1 * d) * (hq.d1 p - 2 * q1 * d) +
-      (hq.d2 p - 2 * q2 * d) * (hq.d2 p - 2 * q2 * d) +
-      (hq.d3 p - 2 * q3 * d) * (hq.d3 p - 2 * q3 * d)
+      (hq.d0 p - 2q0 * d) * (hq.d0 p - 2q0 * d) +
+      (hq.d1 p - 2q1 * d) * (hq.d1 p - 2q1 * d) +
+      (hq.d2 p - 2q2 * d) * (hq.d2 p - 2q2 * d) +
+      (hq.d3 p - 2q3 * d) * (hq.d3 p - 2q3 * d)
     have hmul : d * hq.nrd r_ev = hq.nrd (hq.mul (hq.conj b) r_ev)
       rw [hq.nrd_mul, hq.nrd_conj, hd_def]
     rw [hmul, hq.four_nrd_eq_sum_sq (hq.mul (hq.conj b) r_ev)]
@@ -298,10 +298,10 @@ structure HurwitzQuat :=
     rw [hc_eq, hq.d0_sub, hq.d1_sub, hq.d2_sub, hq.d3_sub, hq.mul_of_int_l, hq.d0_mk, hq.d1_mk, hq.d2_mk, hq.d3_mk, hqev_def]
     simp; ring
   have h_od_id : 4 * (d * hq.nrd r_od) =
-      (hq.d0 p - (2 * k0 + 1) * d) * (hq.d0 p - (2 * k0 + 1) * d) +
-      (hq.d1 p - (2 * k1 + 1) * d) * (hq.d1 p - (2 * k1 + 1) * d) +
-      (hq.d2 p - (2 * k2 + 1) * d) * (hq.d2 p - (2 * k2 + 1) * d) +
-      (hq.d3 p - (2 * k3 + 1) * d) * (hq.d3 p - (2 * k3 + 1) * d)
+      (hq.d0 p - (2k0 + 1) * d) * (hq.d0 p - (2k0 + 1) * d) +
+      (hq.d1 p - (2k1 + 1) * d) * (hq.d1 p - (2k1 + 1) * d) +
+      (hq.d2 p - (2k2 + 1) * d) * (hq.d2 p - (2k2 + 1) * d) +
+      (hq.d3 p - (2k3 + 1) * d) * (hq.d3 p - (2k3 + 1) * d)
     have hmul : d * hq.nrd r_od = hq.nrd (hq.mul (hq.conj b) r_od)
       rw [hq.nrd_mul, hq.nrd_conj, hd_def]
     rw [hmul, hq.four_nrd_eq_sum_sq (hq.mul (hq.conj b) r_od)]

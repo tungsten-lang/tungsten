@@ -68,13 +68,13 @@ import algebra.smith_hecke
     (gram : cmat.eq_on n (cmat.cross_gram n (cmat.diag_real s) W W) H)
     (ρ : ℝ) (pr : 0<ρ) :
     ∃ B : ℝ, 0<B ∧ ∀ j S, uhaar.window n H ρ j S → ∀ t, ∀ Y, cmat.is_unitary n H Y →
-      (S t).mean (fun X => (fcoord.envelope n (uhaar.orbit n W Y X))^(8*N))≤B
+      (S t).mean (fun X => (fcoord.envelope n (uhaar.orbit n W Y X))^(8N))≤B
   obtain ⟨M,p,cov⟩ := uhaar.shell.cover n H W w h reg ρ pr
-  refine ⟨2*16^(8*N)*M,by nlinarith [pow_pos.real 16 (8*N) (by linarith)],?_⟩
+  refine ⟨2*16^(8N)*M,by nlinarith [pow_pos.real 16 (8N) (by linarith)],?_⟩
   intro j S win t Y u
   have unit : ∀ x, cmat.is_unitary n H x → cmat.is_indef_unitary n s (uhaar.orbit n W Y x)
     intro x a;exact bframe.matrix.isometry n W H s w gram _ (uhaar.step.unit n H x Y (reg x a) a u)
-  have sz : (fcoord.layers n (uhaar.orbit n W Y)).d≤2*N
+  have sz : (fcoord.layers n (uhaar.orbit n W Y)).d≤2N
     have d : (fcoord.layers n (uhaar.orbit n W Y)).d=2*(n*n) := by rfl
     omega
   obtain ⟨low,high⟩ := fcoord.orbit.shells n N s (cmat.is_unitary n H) (uhaar.orbit n W Y) (bframe.matrix n W) (fun x y => uhaar.step n y x)

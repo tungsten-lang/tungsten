@@ -223,13 +223,13 @@ theorem cds.katz_divisibility_limit
 
 -- 1.3 Live inverse-power exact partial sums & bounds (`New/Curve/LiveSum.lean:96`).
 theorem cds.live_inv_pow_partial_sums (p : ℕ) (hp : 2 ≤ p) (c : ℝ) (N : ℕ) :
-    ((p : ℝ) ^ 2 - 1) * scr.sum 0 (fun x y => x + y) N (fun k => c / (p : ℝ) ^ (2 * k + 1))
-      = c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2 * N)) ∧
+    ((p : ℝ)² - 1) * scr.sum 0 (fun x y => x + y) N (fun k => c / (p : ℝ) ^ (2k + 1))
+      = c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2N)) ∧
     ((p : ℝ) - 1) * scr.sum 0 (fun x y => x + y) N (fun k => c / (p : ℝ) ^ (k + 1))
       = c * (1 - 1 / (p : ℝ) ^ N) ∧
     (0 ≤ c →
-      scr.sum 0 (fun x y => x + y) N (fun k => c / (p : ℝ) ^ (2 * k + 1))
-        ≤ c * (p : ℝ) / ((p : ℝ) ^ 2 - 1) ∧
+      scr.sum 0 (fun x y => x + y) N (fun k => c / (p : ℝ) ^ (2k + 1))
+        ≤ c * (p : ℝ) / ((p : ℝ)² - 1) ∧
       scr.sum 0 (fun x y => x + y) N (fun k => c / (p : ℝ) ^ (k + 1))
         ≤ c / ((p : ℝ) - 1)) := by
   have hpR : (2 : ℝ) ≤ (p : ℝ) := by
@@ -243,45 +243,45 @@ theorem cds.live_inv_pow_partial_sums (p : ℕ) (hp : 2 ≤ p) (c : ℝ) (N : �
     have hm := mul_div_cancel.real 1 1 (by linarith)
     linarith
   have hodd : ∀ m : ℕ,
-      ((p : ℝ) ^ 2 - 1) * scr.sum 0 (fun x y => x + y) m (fun k => c / (p : ℝ) ^ (2 * k + 1))
-        = c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2 * m)) := by
+      ((p : ℝ)² - 1) * scr.sum 0 (fun x y => x + y) m (fun k => c / (p : ℝ) ^ (2k + 1))
+        = c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2m)) := by
     apply cds_nat_ind
     · rw [scr.sum.zero]
       have h0 : 2 * 0 = 0 := by omega
       rw [h0, pow_zero.real, hdiv11]; ring
     · intro k ih
       rw [scr.sum.succ]
-      have hpk_pos : 0 < (p : ℝ) ^ (2 * k) := cds_real_pow_pos (p : ℝ) hp_pos (2 * k)
-      have hpk1_pos : 0 < (p : ℝ) ^ (2 * k + 1) := cds_real_pow_pos (p : ℝ) hp_pos (2 * k + 1)
+      have hpk_pos : 0 < (p : ℝ) ^ (2k) := cds_real_pow_pos (p : ℝ) hp_pos (2k)
+      have hpk1_pos : 0 < (p : ℝ) ^ (2k + 1) := cds_real_pow_pos (p : ℝ) hp_pos (2k + 1)
       have hpk2_pos : 0 < (p : ℝ) ^ (2 * (k + 1)) := cds_real_pow_pos (p : ℝ) hp_pos (2 * (k + 1))
-      have h2k1 : (p : ℝ) ^ (2 * k + 1) = (p : ℝ) ^ (2 * k) * (p : ℝ) := by rw [pow_succ.real]
-      have h2k2 : (p : ℝ) ^ (2 * (k + 1)) = (p : ℝ) ^ (2 * k) * (p : ℝ) ^ 2 := by
-        have heq : 2 * (k + 1) = (2 * k + 1) + 1 := by omega
+      have h2k1 : (p : ℝ) ^ (2k + 1) = (p : ℝ) ^ (2k) * (p : ℝ) := by rw [pow_succ.real]
+      have h2k2 : (p : ℝ) ^ (2 * (k + 1)) = (p : ℝ) ^ (2k) * (p : ℝ)² := by
+        have heq : 2 * (k + 1) = (2k + 1) + 1 := by omega
         rw [heq, pow_succ.real, pow_succ.real]; ring
-      have hc1 : c / (p : ℝ) ^ (2 * k + 1) * (p : ℝ) ^ (2 * k + 1) = c :=
-        mul_div_cancel.real c ((p : ℝ) ^ (2 * k + 1)) (by linarith)
-      have hc0 : 1 / (p : ℝ) ^ (2 * k) * (p : ℝ) ^ (2 * k) = 1 :=
-        mul_div_cancel.real 1 ((p : ℝ) ^ (2 * k)) (by linarith)
+      have hc1 : c / (p : ℝ) ^ (2k + 1) * (p : ℝ) ^ (2k + 1) = c :=
+        mul_div_cancel.real c ((p : ℝ) ^ (2k + 1)) (by linarith)
+      have hc0 : 1 / (p : ℝ) ^ (2k) * (p : ℝ) ^ (2k) = 1 :=
+        mul_div_cancel.real 1 ((p : ℝ) ^ (2k)) (by linarith)
       have hc2 : 1 / (p : ℝ) ^ (2 * (k + 1)) * (p : ℝ) ^ (2 * (k + 1)) = 1 :=
         mul_div_cancel.real 1 ((p : ℝ) ^ (2 * (k + 1))) (by linarith)
-      have hmul_eq : (((p : ℝ) ^ 2 - 1) * (scr.sum 0 (fun x y => x + y) k (fun j => c / (p : ℝ) ^ (2 * j + 1)) + c / (p : ℝ) ^ (2 * k + 1))) * (p : ℝ) ^ (2 * (k + 1))
+      have hmul_eq : (((p : ℝ)² - 1) * (scr.sum 0 (fun x y => x + y) k (fun j => c / (p : ℝ) ^ (2j + 1)) + c / (p : ℝ) ^ (2k + 1))) * (p : ℝ) ^ (2 * (k + 1))
           = (c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2 * (k + 1)))) * (p : ℝ) ^ (2 * (k + 1)) := by
-        have hstep1 : ((p : ℝ) ^ 2 - 1) * (scr.sum 0 (fun x y => x + y) k (fun j => c / (p : ℝ) ^ (2 * j + 1)) + c / (p : ℝ) ^ (2 * k + 1))
-            = c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2 * k)) + ((p : ℝ) ^ 2 - 1) * (c / (p : ℝ) ^ (2 * k + 1)) := by
+        have hstep1 : ((p : ℝ)² - 1) * (scr.sum 0 (fun x y => x + y) k (fun j => c / (p : ℝ) ^ (2j + 1)) + c / (p : ℝ) ^ (2k + 1))
+            = c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2k)) + ((p : ℝ)² - 1) * (c / (p : ℝ) ^ (2k + 1)) := by
           linarith [ih]
         rw [hstep1]
-        have hA : c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2 * k)) * (p : ℝ) ^ (2 * (k + 1))
-            = c * (p : ℝ) * ((p : ℝ) ^ (2 * (k + 1)) - (1 / (p : ℝ) ^ (2 * k) * (p : ℝ) ^ (2 * k)) * (p : ℝ) ^ 2) := by
+        have hA : c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2k)) * (p : ℝ) ^ (2 * (k + 1))
+            = c * (p : ℝ) * ((p : ℝ) ^ (2 * (k + 1)) - (1 / (p : ℝ) ^ (2k) * (p : ℝ) ^ (2k)) * (p : ℝ)²) := by
           rw [h2k2]; ring
-        have hB : ((p : ℝ) ^ 2 - 1) * (c / (p : ℝ) ^ (2 * k + 1)) * (p : ℝ) ^ (2 * (k + 1))
-            = ((p : ℝ) ^ 2 - 1) * ((c / (p : ℝ) ^ (2 * k + 1) * (p : ℝ) ^ (2 * k + 1)) * (p : ℝ)) := by
+        have hB : ((p : ℝ)² - 1) * (c / (p : ℝ) ^ (2k + 1)) * (p : ℝ) ^ (2 * (k + 1))
+            = ((p : ℝ)² - 1) * ((c / (p : ℝ) ^ (2k + 1) * (p : ℝ) ^ (2k + 1)) * (p : ℝ)) := by
           rw [h2k2, h2k1]; ring
         have hC : c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2 * (k + 1))) * (p : ℝ) ^ (2 * (k + 1))
             = c * (p : ℝ) * ((p : ℝ) ^ (2 * (k + 1)) - 1 / (p : ℝ) ^ (2 * (k + 1)) * (p : ℝ) ^ (2 * (k + 1))) := by ring
         rw [hc0] at hA
         rw [hc1] at hB
         rw [hC, hc2]
-        have hdist : (c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2 * k)) + ((p : ℝ) ^ 2 - 1) * (c / (p : ℝ) ^ (2 * k + 1))) * (p : ℝ) ^ (2 * (k + 1)) = c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2 * k)) * (p : ℝ) ^ (2 * (k + 1)) + ((p : ℝ) ^ 2 - 1) * (c / (p : ℝ) ^ (2 * k + 1)) * (p : ℝ) ^ (2 * (k + 1)) := by ring
+        have hdist : (c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2k)) + ((p : ℝ)² - 1) * (c / (p : ℝ) ^ (2k + 1))) * (p : ℝ) ^ (2 * (k + 1)) = c * (p : ℝ) * (1 - 1 / (p : ℝ) ^ (2k)) * (p : ℝ) ^ (2 * (k + 1)) + ((p : ℝ)² - 1) * (c / (p : ℝ) ^ (2k + 1)) * (p : ℝ) ^ (2 * (k + 1)) := by ring
         rw [hdist, hA, hB]; ring
       nlinarith
   have hall : ∀ m : ℕ,
@@ -318,18 +318,18 @@ theorem cds.live_inv_pow_partial_sums (p : ℕ) (hp : 2 ≤ p) (c : ℝ) (N : �
       nlinarith
   refine ⟨hodd N, hall N, ?_⟩
   intro hc_nn
-  have hp2_pos : 0 < (p : ℝ) ^ 2 - 1 := by nlinarith
+  have hp2_pos : 0 < (p : ℝ)² - 1 := by nlinarith
   have hp1_pos : 0 < (p : ℝ) - 1 := by linarith
-  have h1N_pos : 0 < (p : ℝ) ^ (2 * N) := cds_real_pow_pos (p : ℝ) hp_pos (2 * N)
+  have h1N_pos : 0 < (p : ℝ) ^ (2N) := cds_real_pow_pos (p : ℝ) hp_pos (2N)
   have hN_pos : 0 < (p : ℝ) ^ N := cds_real_pow_pos (p : ℝ) hp_pos N
-  have hinv2_nn : 0 ≤ 1 / (p : ℝ) ^ (2 * N) := by
-    have hm := mul_div_cancel.real 1 ((p : ℝ) ^ (2 * N)) (by linarith)
+  have hinv2_nn : 0 ≤ 1 / (p : ℝ) ^ (2N) := by
+    have hm := mul_div_cancel.real 1 ((p : ℝ) ^ (2N)) (by linarith)
     nlinarith
   have hinv1_nn : 0 ≤ 1 / (p : ℝ) ^ N := by
     have hm := mul_div_cancel.real 1 ((p : ℝ) ^ N) (by linarith)
     nlinarith
-  have hdiv2 : c * (p : ℝ) / ((p : ℝ) ^ 2 - 1) * ((p : ℝ) ^ 2 - 1) = c * (p : ℝ) :=
-    mul_div_cancel.real (c * (p : ℝ)) ((p : ℝ) ^ 2 - 1) (by linarith)
+  have hdiv2 : c * (p : ℝ) / ((p : ℝ)² - 1) * ((p : ℝ)² - 1) = c * (p : ℝ) :=
+    mul_div_cancel.real (c * (p : ℝ)) ((p : ℝ)² - 1) (by linarith)
   have hdiv1 : c / ((p : ℝ) - 1) * ((p : ℝ) - 1) = c :=
     mul_div_cancel.real c ((p : ℝ) - 1) (by linarith)
   refine ⟨?_, ?_⟩
@@ -683,11 +683,11 @@ theorem cds.ds_coeff_gaussian_shape_dichotomy
     (q G δ T n2 H0 rAbs W : ℝ)
     (hq : 0 ≤ q) (hG : 0 ≤ G) (hδ0 : 0 ≤ δ) (hT : 1 ≤ T) (hn2 : n2 ≤ T)
     (hδT : δ * T ≤ 1 / 1000000000000)
-    (hH0_pos : 0 < H0) (hH0_lb : exp (0 - 10 * T) ≤ H0)
-    (hr_bd : rAbs ≤ 1000000 * δ * (q + G / 2 + n2))
+    (hH0_pos : 0 < H0) (hH0_lb : exp (0 - 10T) ≤ H0)
+    (hr_bd : rAbs ≤ 1000000δ * (q + G / 2 + n2))
     (hW0 : 0 ≤ W) (hW_bd : W ≤ exp (0 - G / 2)) :
     (rAbs < 1 / 20 → 2 * rAbs * (exp (0 - q) * W) ≤ (exp (0 - q) / 10) * W) ∧
-    (1 / 20 ≤ rAbs → exp (0 - q) * W / H0 ≤ exp (0 - 100 * T)) := by
+    (1 / 20 ≤ rAbs → exp (0 - q) * W / H0 ≤ exp (0 - 100T)) := by
   refine ⟨?_, ?_⟩
   · intro hrlt
     have hex_pos : 0 < exp (0 - q) := exp_pos (0 - q)
@@ -695,19 +695,19 @@ theorem cds.ds_coeff_gaussian_shape_dichotomy
     nlinarith
   · intro hrge
     have h1 : 1 / 20 * T ≤ 1000000 * (δ * T) * (q + G / 2 + n2) := by
-      have hre : 1000000 * (δ * T) * (q + G / 2 + n2) = (1000000 * δ * (q + G / 2 + n2)) * T := by ring
+      have hre : 1000000 * (δ * T) * (q + G / 2 + n2) = (1000000δ * (q + G / 2 + n2)) * T := by ring
       rw [hre]
       nlinarith
     have hsum_nn : 0 ≤ q + G / 2 + n2 := by
-      have hpos_rhs : 0 ≤ 1000000 * δ * (q + G / 2 + n2) := by linarith
+      have hpos_rhs : 0 ≤ 1000000δ * (q + G / 2 + n2) := by linarith
       by_contra hneg
       have hneg' : q + G / 2 + n2 < 0 := by linarith
       nlinarith
     have h2 : 1000000 * (δ * T) * (q + G / 2 + n2) ≤ (1 / 1000000) * (q + G / 2 + n2) := by
       have hcoef : 1000000 * (δ * T) ≤ 1 / 1000000 := by linarith
       nlinarith
-    have h3 : 50000 * T ≤ q + G / 2 + n2 := by linarith
-    have h4 : 110 * T ≤ q + G / 2 := by linarith
+    have h3 : 50000T ≤ q + G / 2 + n2 := by linarith
+    have h4 : 110T ≤ q + G / 2 := by linarith
     have hex_mul : exp (0 - q) * exp (0 - G / 2) = exp (0 - (q + G / 2)) := by
       rw [← exp_add]
       have harg : (0 - q) + (0 - G / 2) = 0 - (q + G / 2) := by ring
@@ -716,14 +716,14 @@ theorem cds.ds_coeff_gaussian_shape_dichotomy
       have hex_pos : 0 < exp (0 - q) := exp_pos (0 - q)
       rw [← hex_mul]
       nlinarith
-    have hnum_le : exp (0 - (q + G / 2)) ≤ exp (0 - 110 * T) :=
-      (exp_le_exp (0 - (q + G / 2)) (0 - 110 * T)).mpr (by linarith)
-    have hsplit : exp (0 - 110 * T) = exp (0 - 100 * T) * exp (0 - 10 * T) := by
+    have hnum_le : exp (0 - (q + G / 2)) ≤ exp (0 - 110T) :=
+      (exp_le_exp (0 - (q + G / 2)) (0 - 110T)).mpr (by linarith)
+    have hsplit : exp (0 - 110T) = exp (0 - 100T) * exp (0 - 10T) := by
       rw [← exp_add]
-      have harg : (0 - 100 * T) + (0 - 10 * T) = 0 - 110 * T := by ring
+      have harg : (0 - 100T) + (0 - 10T) = 0 - 110T := by ring
       rw [harg]
-    have hle_mul : exp (0 - q) * W ≤ exp (0 - 100 * T) * H0 := by
-      have he100_pos : 0 < exp (0 - 100 * T) := exp_pos (0 - 100 * T)
+    have hle_mul : exp (0 - q) * W ≤ exp (0 - 100T) * H0 := by
+      have he100_pos : 0 < exp (0 - 100T) := exp_pos (0 - 100T)
       nlinarith
     have hdiv := mul_div_cancel.real (exp (0 - q) * W) H0 (by linarith)
     nlinarith
@@ -733,15 +733,15 @@ theorem cds.fock_coeff_decay_pointwise
     (A n : ℕ) (hA : 1 ≤ A) (σ y x x' : ℝ)
     (hσ : 1 ≤ σ) (hy : 0 < y) (hx : 0 ≤ x) (hx' : 0 ≤ x')
     (htri : y ≤ σ * x + x') :
-    y ^ 2 ≤ 2 * σ ^ 2 * (x ^ 2 + x' ^ 2) ∧
-    (y ^ 2 / (4 * (((A + n : ℕ) : ℝ) * σ ^ 2))) ^ n * (((n : ℝ) / (A : ℝ) + 1) ^ A)
-      ≤ exp ((n : ℝ) * (x ^ 2 + x' ^ 2) / (2 * ((A + n : ℕ) : ℝ))) := by
+    y ^ 2 ≤ 2σ² * (x² + x'²) ∧
+    (y² / (4 * (((A + n : ℕ) : ℝ) * σ²))) ^ n * (((n : ℝ) / (A : ℝ) + 1) ^ A)
+      ≤ exp ((n : ℝ) * (x² + x'²) / (2 * ((A + n : ℕ) : ℝ))) := by
   have h1 : y ≤ σ * (x + x') := by nlinarith
-  have hsq : y ^ 2 ≤ 2 * σ ^ 2 * (x ^ 2 + x' ^ 2) := by
-    have h2 : (x + x') ^ 2 ≤ 2 * (x ^ 2 + x' ^ 2) := by nlinarith [sq_nonneg.real (x - x')]
-    have h3 : y ^ 2 ≤ (σ * (x + x')) ^ 2 := by nlinarith
-    have h4 : (σ * (x + x')) ^ 2 = σ ^ 2 * (x + x') ^ 2 := by ring
-    have hσ2_nn : 0 ≤ σ ^ 2 := by nlinarith
+  have hsq : y² ≤ 2σ² * (x² + x'²) := by
+    have h2 : (x + x')² ≤ 2 * (x² + x'²) := by nlinarith [sq_nonneg.real (x - x')]
+    have h3 : y² ≤ (σ * (x + x'))² := by nlinarith
+    have h4 : (σ * (x + x'))² = σ² * (x + x')² := by ring
+    have hσ2_nn : 0 ≤ σ² := by nlinarith
     nlinarith
   refine ⟨hsq, ?_⟩
   have hAR : (1 : ℝ) ≤ (A : ℝ) := by
@@ -751,20 +751,20 @@ theorem cds.fock_coeff_decay_pointwise
     rw [cast_add.real]
     have hn_nn : 0 ≤ (n : ℝ) := cast_nonneg.real n
     linarith
-  have hσ2_pos : 0 < σ ^ 2 := by nlinarith
-  have hden_pos : 0 < 4 * (((A + n : ℕ) : ℝ) * σ ^ 2) := by nlinarith
-  let S : ℝ := (x ^ 2 + x' ^ 2) / (2 * ((A + n : ℕ) : ℝ))
-  let base : ℝ := y ^ 2 / (4 * (((A + n : ℕ) : ℝ) * σ ^ 2))
+  have hσ2_pos : 0 < σ² := by nlinarith
+  have hden_pos : 0 < 4 * (((A + n : ℕ) : ℝ) * σ²) := by nlinarith
+  let S : ℝ := (x² + x'²) / (2 * ((A + n : ℕ) : ℝ))
+  let base : ℝ := y ^ 2 / (4 * (((A + n : ℕ) : ℝ) * σ²))
   have hbase_nn : 0 ≤ base := by
-    have hm := mul_div_cancel.real (y ^ 2) (4 * (((A + n : ℕ) : ℝ) * σ ^ 2)) (by linarith)
+    have hm := mul_div_cancel.real (y²) (4 * (((A + n : ℕ) : ℝ) * σ²)) (by linarith)
     rw [← base_def] at hm
     nlinarith
   have hbase_le_S : base ≤ S := by
-    have hm1 := mul_div_cancel.real (y ^ 2) (4 * (((A + n : ℕ) : ℝ) * σ ^ 2)) (by linarith)
+    have hm1 := mul_div_cancel.real (y²) (4 * (((A + n : ℕ) : ℝ) * σ²)) (by linarith)
     rw [← base_def] at hm1
-    have hm2 := mul_div_cancel.real (x ^ 2 + x' ^ 2) (2 * ((A + n : ℕ) : ℝ)) (by linarith)
-    have hS_mul : S * (4 * (((A + n : ℕ) : ℝ) * σ ^ 2)) = 2 * σ ^ 2 * (x ^ 2 + x' ^ 2) := by
-      have hre : S * (4 * (((A + n : ℕ) : ℝ) * σ ^ 2)) = (S * (2 * ((A + n : ℕ) : ℝ))) * (2 * σ ^ 2) := by ring
+    have hm2 := mul_div_cancel.real (x² + x'²) (2 * ((A + n : ℕ) : ℝ)) (by linarith)
+    have hS_mul : S * (4 * (((A + n : ℕ) : ℝ) * σ²)) = 2σ² * (x² + x'²) := by
+      have hre : S * (4 * (((A + n : ℕ) : ℝ) * σ²)) = (S * (2 * ((A + n : ℕ) : ℝ))) * (2σ²) := by ring
       rw [hre, S_def, hm2]; ring
     nlinarith
   have hS_le_exp : S ≤ exp (S - 1) := by
@@ -801,13 +801,13 @@ theorem cds.fock_coeff_decay_pointwise
     have hb_nn : 0 ≤ base ^ n := cds_real_pow_nonneg base hbase_nn n
     have hc_nn : 0 ≤ ((n : ℝ) / (A : ℝ) + 1) ^ A := cds_real_pow_nonneg ((n : ℝ) / (A : ℝ) + 1) hc2_nn A
     nlinarith
-  have hexp_eq : exp ((n : ℝ) * (S - 1)) * exp (n : ℝ) = exp ((n : ℝ) * (x ^ 2 + x' ^ 2) / (2 * ((A + n : ℕ) : ℝ))) := by
+  have hexp_eq : exp ((n : ℝ) * (S - 1)) * exp (n : ℝ) = exp ((n : ℝ) * (x² + x'²) / (2 * ((A + n : ℕ) : ℝ))) := by
     rw [← exp_add]
     have harg : (n : ℝ) * (S - 1) + (n : ℝ) = (n : ℝ) * S := by ring
     rw [harg]
-    have hmul_div : (n : ℝ) * S = (n : ℝ) * (x ^ 2 + x' ^ 2) / (2 * ((A + n : ℕ) : ℝ)) := by
-      have hm1 := mul_div_cancel.real (x ^ 2 + x' ^ 2) (2 * ((A + n : ℕ) : ℝ)) (by linarith)
-      have hm2 := mul_div_cancel.real ((n : ℝ) * (x ^ 2 + x' ^ 2)) (2 * ((A + n : ℕ) : ℝ)) (by linarith)
+    have hmul_div : (n : ℝ) * S = (n : ℝ) * (x² + x'²) / (2 * ((A + n : ℕ) : ℝ)) := by
+      have hm1 := mul_div_cancel.real (x² + x'²) (2 * ((A + n : ℕ) : ℝ)) (by linarith)
+      have hm2 := mul_div_cancel.real ((n : ℝ) * (x² + x'²)) (2 * ((A + n : ℕ) : ℝ)) (by linarith)
       have h1' : (n : ℝ) * S * (2 * ((A + n : ℕ) : ℝ)) = (n : ℝ) * (S * (2 * ((A + n : ℕ) : ℝ))) := by ring
       rw [S_def] at h1'
       rw [hm1] at h1'
@@ -996,12 +996,12 @@ theorem cds.divisor_count_le_two_sqrt (r : ℕ) (hr : 1 ≤ r) :
         have hnot2 : ¬((1 ≤ k ∧ ∃ q : ℕ, k * q = r) ∧ s < k) := by intro h; exact hP h.1
         rw [if_neg hP, if_neg hnot1, if_neg hnot2]; omega
   have htot : scr.sum 0 (fun x y => x + y) (r + 1)
-      (fun d => if 1 ≤ d ∧ ∃ q : ℕ, d * q = r then (1 : ℕ) else 0) ≤ 2 * s := by
+      (fun d => if 1 ≤ d ∧ ∃ q : ℕ, d * q = r then (1 : ℕ) else 0) ≤ 2s := by
     have hsp := hsplit (r + 1)
     omega
   have hcast : ((scr.sum 0 (fun x y => x + y) (r + 1)
       (fun d => if 1 ≤ d ∧ ∃ q : ℕ, d * q = r then (1 : ℕ) else 0) : ℕ) : ℝ) ≤ 2 * (s : ℝ) := by
-    have hc := (cast_le.real _ (2 * s)).mpr htot
+    have hc := (cast_le.real _ (2s)).mpr htot
     rw [cast_mul.real] at hc
     have h2 : ((2 : ℕ) : ℝ) = 2 := by
       have h2n : (2 : ℕ) = 1 + 1 := rfl
@@ -1053,18 +1053,18 @@ theorem cds.polya_vinogradov_sieve
 -- 4.3 Hadamard three-lines interpolation & Markov zero-density bound (`Lib/Analytic/QuadraticTwist/ZeroFreeTwist.lean:25-70, 147-188`).
 theorem cds.three_lines_zero_density_step
     (η T G σ : ℝ) (hη : 0 < η) (hT : 1 ≤ T) (hG : 0 ≤ G)
-    (hσ1 : 1 / 2 + 9 * η ≤ σ) (hσ2 : σ ≤ 1)
+    (hσ1 : 1 / 2 + 9η ≤ σ) (hσ2 : σ ≤ 1)
     (x : ℕ) (isBad : ℕ → Prop) (tail : ℕ → ℝ) (T2η C T2pη : ℝ)
     (hT2η : 0 < T2η) (htail0 : ∀ d : ℕ, 0 ≤ tail d)
     (hbad : ∀ d : ℕ, d < x → isBad d → T2η ≤ tail d)
-    (hmean : scr.sum 0 (fun x y => x + y) x tail ≤ 2 * C * T2pη) :
+    (hmean : scr.sum 0 (fun x y => x + y) x tail ≤ 2C * T2pη) :
     (let θ := (σ - 1 / 2) / (3 / 2);
-     let a := (9 + G ^ 2) * exp (4 * η * log T);
-     exp ((1 - θ) * log a + θ * log (a / T)) ≤ (9 + G ^ 2) / exp (2 * η * log T)) ∧
-    scr.sum 0 (fun x y => x + y) x (fun d => if isBad d then (1 : ℝ) else 0) * T2η ≤ 2 * C * T2pη := by
+     let a := (9 + G²) * exp (4η * log T);
+     exp ((1 - θ) * log a + θ * log (a / T)) ≤ (9 + G²) / exp (2η * log T)) ∧
+    scr.sum 0 (fun x y => x + y) x (fun d => if isBad d then (1 : ℝ) else 0) * T2η ≤ 2C * T2pη := by
   refine ⟨?_, ?_⟩
   · let θ : ℝ := (σ - 1 / 2) / (3 / 2)
-    let a : ℝ := (9 + G ^ 2) * exp (4 * η * log T)
+    let a : ℝ := (9 + G²) * exp (4η * log T)
     have hTpos : 0 < T := by linarith
     have hlogT : 0 ≤ log T := by
       by_cases hT1 : T = 1
@@ -1072,20 +1072,20 @@ theorem cds.three_lines_zero_density_step
       · have hgt : 1 < T := by
           by_contra hle; exact hT1 (by linarith)
         linarith [log_pos T hgt]
-    have h9G_pos : 0 < 9 + G ^ 2 := by nlinarith
+    have h9G_pos : 0 < 9 + G² := by nlinarith
     have ha_pos : 0 < a := by
-      have he := exp_pos (4 * η * log T)
+      have he := exp_pos (4η * log T)
       nlinarith [a_def]
-    have hθ_ge : 6 * η ≤ θ := by
+    have hθ_ge : 6η ≤ θ := by
       have hm := mul_div_cancel.real (σ - 1 / 2) (3 / 2) (by linarith)
       nlinarith [θ_def]
-    have hlog_a : log a = log (9 + G ^ 2) + 4 * η * log T := by
-      rw [a_def, log_mul (9 + G ^ 2) (exp (4 * η * log T)) h9G_pos (exp_pos (4 * η * log T)), log_exp]
+    have hlog_a : log a = log (9 + G²) + 4η * log T := by
+      rw [a_def, log_mul (9 + G²) (exp (4η * log T)) h9G_pos (exp_pos (4η * log T)), log_exp]
     have hlog_div : log (a / T) = log a - log T := log_div a T ha_pos hTpos
-    have hexp_arg : (1 - θ) * log a + θ * log (a / T) = log (9 + G ^ 2) + (4 * η - θ) * log T := by
+    have hexp_arg : (1 - θ) * log a + θ * log (a / T) = log (9 + G²) + (4η - θ) * log T := by
       rw [hlog_div, hlog_a]; ring
-    have hrhs_eq : (9 + G ^ 2) / exp (2 * η * log T) = exp (log (9 + G ^ 2) - 2 * η * log T) := by
-      rw [exp_sub, exp_log (9 + G ^ 2) h9G_pos]
+    have hrhs_eq : (9 + G²) / exp (2η * log T) = exp (log (9 + G²) - 2η * log T) := by
+      rw [exp_sub, exp_log (9 + G²) h9G_pos]
     rw [← θ_def, ← a_def, hexp_arg, hrhs_eq]
     apply (exp_le_exp _ _).mpr
     nlinarith

@@ -11,7 +11,7 @@ import rh.cone_digit_restriction
     R (ux.points A) t ∧ R z y ∧ U (fun k => ux.digit (A k) M (z k))
 
 + ux.short (A : ι → DigitProbe α β γ) (H : ResidueCone θ) (h : tx.space H)
-    (M : ℝ) (t y : θ) (a : ux.undo A H M t y) : (H.len t)^2≤M^2
+    (M : ℝ) (t y : θ) (a : ux.undo A H M t y) : (H.len t)²≤M²
   obtain ⟨U,R,z,f,rep,x,_,d⟩ := a
   apply tx.erase _ _ 1;intro e pe
   have q := tx.diagonal U f (ux.cones A) H R h.1 rep _ _ x e pe
@@ -21,12 +21,12 @@ import rh.cone_digit_restriction
 
 + ux.absorb (A : ι → DigitProbe α β γ) (H : ResidueCone θ) (h : tx.space H)
     (M : ℝ) (t y : θ) (a : ux.undo A H M t y)
-    (η : ℝ) (ne : 0≤η) (full : M^2*(M^2-(H.len t)^2)≤η^2) :
+    (η : ℝ) (ne : 0≤η) (full : M²*(M^2-(H.len t)²)≤η²) :
     M^2≤H.inner t y+η
   obtain ⟨U,R,z,f,rep,x,b,d⟩ := a
   apply tx.erase _ _ 2;intro e pe
   have q := tx.squares U f _ _ M e (tx.diagonal U f (ux.cones A) H R h.1 rep _ _ x) pe
   have w := rep.2 _ _ _ _ x b e pe
   obtain ⟨k,u,v,l⟩ := f.2.2.2 _ (tx.both U f _ _ d (tx.both U f _ _ q w))
-  have r : M^2≤(ux.cones A k).inner (ux.points A k) (z k)+η+e := ux.lower (A k) M _ u _ η e ne pe full v
+  have r : M²≤(ux.cones A k).inner (ux.points A k) (z k)+η+e := ux.lower (A k) M _ u _ η e ne pe full v
   linarith [l.2]

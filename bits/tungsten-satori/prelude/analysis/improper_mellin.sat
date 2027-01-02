@@ -100,11 +100,11 @@ import analysis.zeta_continuation
     has_cderiv_at F s0 V
   set delta := (complex.re s0 - sigma0) / 3 with hdelta
   have hdelta_pos : 0 < delta := by rw [hdelta]; linarith
-  set M := 6 * C * (4 / (delta * delta)) / delta with hM
+  set M := 6C * (4 / (delta * delta)) / delta with hM
   have hM_nn : 0 ≤ M
     rw [hM]
     have h4 : 0 ≤ 4 / (delta * delta) := by linarith [div_pos.real 4 (delta * delta) (by decide) (by nlinarith)]
-    exact div_nonneg.real (6 * C * (4 / (delta * delta))) delta (by nlinarith) (by linarith)
+    exact div_nonneg.real (6C * (4 / (delta * delta))) delta (by nlinarith) (by linarith)
   apply has_cderiv_at.of_uniform_quad_limit F_seq V_seq F s0 V delta M hdelta_pos hM_nn
   · intro z hz
     have hre_z : sigma0 < complex.re z
@@ -169,23 +169,23 @@ import analysis.zeta_continuation
         have he : sigma0 * log x + (delta * log x + (-complex.re s0 - 1 + delta) * log x) = (-delta - 1) * log x
           rw [hdelta]; ring
         rw [he]
-      have hKdelta : K * delta = 6 * C * (4 / (delta * delta)) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))
+      have hKdelta : K * delta = 6C * (4 / (delta * delta)) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))
         rw [hK, hM]
         have hc := mul_inv_cancel.real delta (by linarith)
-        rw [div_def.real (6 * C * (4 / (delta * delta))) delta]
-        linear_combination (6 * C * (4 / (delta * delta)) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) * hc
+        rw [div_def.real (6C * (4 / (delta * delta))) delta]
+        linear_combination (6C * (4 / (delta * delta)) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) * hc
       have hHx := hH_bd x hx1
       have hrem_nn := complex.abs_nonneg (complex.sub (complex.sub (cpow_real x (complex.neg z1)) (cpow_real x (complex.neg s01))) (complex.mul (complex.mul (complex.of_real (-log x)) (cpow_real x (complex.neg s01))) (complex.sub z s0)))
       have hm1 := mul_le_mul_of_nonneg_right.real (|H x|) (C * rpow x sigma0) (complex.abs (complex.sub (complex.sub (cpow_real x (complex.neg z1)) (cpow_real x (complex.neg s01))) (complex.mul (complex.mul (complex.of_real (-log x)) (cpow_real x (complex.neg s01))) (complex.sub z s0)))) hHx hrem_nn
       have hCx_nn : 0 ≤ C * rpow x sigma0 := mul_nonneg.real C (rpow x sigma0) hC (by linarith [rpow.pos x sigma0])
       have hm2 := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub (complex.sub (cpow_real x (complex.neg z1)) (cpow_real x (complex.neg s01))) (complex.mul (complex.mul (complex.of_real (-log x)) (cpow_real x (complex.neg s01))) (complex.sub z s0)))) (6 * (log x * log x) * rpow x (-complex.re s0 - 1 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) (C * rpow x sigma0) hqt hCx_nn
-      have hfac_nn : 0 ≤ 6 * C * rpow x sigma0 * rpow x (-complex.re s0 - 1 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))
-        have h1 := mul_nonneg.real (6 * C) (rpow x sigma0) (by linarith) (by linarith [rpow.pos x sigma0])
-        have h2 := mul_nonneg.real (6 * C * rpow x sigma0) (rpow x (-complex.re s0 - 1 + delta)) h1 (by linarith [rpow.pos x (-complex.re s0 - 1 + delta)])
-        exact mul_nonneg.real (6 * C * rpow x sigma0 * rpow x (-complex.re s0 - 1 + delta)) (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0)) h2 (by nlinarith [complex.abs_nonneg (complex.sub z s0)])
-      have hm3 := mul_le_mul_of_nonneg_right.real (log x * log x) ((4 / (delta * delta)) * rpow x delta) (6 * C * rpow x sigma0 * rpow x (-complex.re s0 - 1 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) hlsq hfac_nn
-      have hl_eq : (log x * log x) * (6 * C * rpow x sigma0 * rpow x (-complex.re s0 - 1 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) = (C * rpow x sigma0) * (6 * (log x * log x) * rpow x (-complex.re s0 - 1 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) := by ring
-      have hr_eq : (4 / (delta * delta)) * rpow x delta * (6 * C * rpow x sigma0 * rpow x (-complex.re s0 - 1 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) = (6 * C * (4 / (delta * delta)) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) * (rpow x sigma0 * (rpow x delta * rpow x (-complex.re s0 - 1 + delta))) := by ring
+      have hfac_nn : 0 ≤ 6C * rpow x sigma0 * rpow x (-complex.re s0 - 1 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))
+        have h1 := mul_nonneg.real (6C) (rpow x sigma0) (by linarith) (by linarith [rpow.pos x sigma0])
+        have h2 := mul_nonneg.real (6C * rpow x sigma0) (rpow x (-complex.re s0 - 1 + delta)) h1 (by linarith [rpow.pos x (-complex.re s0 - 1 + delta)])
+        exact mul_nonneg.real (6C * rpow x sigma0 * rpow x (-complex.re s0 - 1 + delta)) (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0)) h2 (by nlinarith [complex.abs_nonneg (complex.sub z s0)])
+      have hm3 := mul_le_mul_of_nonneg_right.real (log x * log x) ((4 / (delta * delta)) * rpow x delta) (6C * rpow x sigma0 * rpow x (-complex.re s0 - 1 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) hlsq hfac_nn
+      have hl_eq : (log x * log x) * (6C * rpow x sigma0 * rpow x (-complex.re s0 - 1 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) = (C * rpow x sigma0) * (6 * (log x * log x) * rpow x (-complex.re s0 - 1 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) := by ring
+      have hr_eq : (4 / (delta * delta)) * rpow x delta * (6C * rpow x sigma0 * rpow x (-complex.re s0 - 1 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) = (6C * (4 / (delta * delta)) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) * (rpow x sigma0 * (rpow x delta * rpow x (-complex.re s0 - 1 + delta))) := by ring
       rw [hl_eq, hr_eq, hr_mul, ← hKdelta] at hm3
       linarith
     have hbd := hcomp hpt

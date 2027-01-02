@@ -10,21 +10,21 @@ import rh.integer_taylor_samples
   FiniteDraw.mk (bx.sample V q).size (bx.bump q)
 
 + ux.marginal (V : FiniteDraw ℤ) (q : ℕ) (v : 0<V.size) (p : 0<q) :
-    ux.flat (ux.extra V q) (q^6) ∧ ux.flat (bx.bottom (bx.sample V q)) (q^4)
+    ux.flat (ux.extra V q) (q⁶) ∧ ux.flat (bx.bottom (bx.sample V q)) (q⁴)
   have a := pow_pos.nat q 4 p;have b := pow_pos.nat q 6 p
   have c := mul_pos.nat _ _ (mul_pos.nat _ _ v a) b
   refine ⟨⟨c,?_⟩,⟨c,?_⟩⟩
   · intro f
-    have r := draw.rect (V.size*q^4) (q^6) b (fun i j => f (j:ℤ))
+    have r := draw.rect (V.size*q⁴) (q⁶) b (fun i j => f (j:ℤ))
     rw [sum_const.real] at r
-    change ((q^6:ℕ):ℝ)*(∑ i<V.size*q^4*q^6, f ((i%(q^6):ℕ):ℤ))=
-      ((V.size*q^4*q^6:ℕ):ℝ)*(∑ j<q^6, f (j:ℤ))
+    change ((q⁶:ℕ):ℝ)*(∑ i<V.size*q⁴*q⁶, f ((i%(q⁶):ℕ):ℤ))=
+      ((V.size*q⁴*q⁶:ℕ):ℝ)*(∑ j<q⁶, f (j:ℤ))
     rw [r,cast_mul.real];ring
   intro f
-  have t := draw.rect (V.size*q^4) (q^6) b (fun i j => f ((i%(q^4):ℕ):ℤ))
-  have w := draw.rect V.size (q^4) a (fun i j => f (j:ℤ))
+  have t := draw.rect (V.size*q⁴) (q⁶) b (fun i j => f ((i%(q⁴):ℕ):ℤ))
+  have w := draw.rect V.size (q⁴) a (fun i j => f (j:ℤ))
   simp only [sum_const.real] at t
   rw [sum_const_mul.real,w,sum_const.real] at t
-  change ((q^4:ℕ):ℝ)*(∑ i<V.size*q^4*q^6, f (((i/(q^6))%(q^4):ℕ):ℤ))=
-    ((V.size*q^4*q^6:ℕ):ℝ)*(∑ j<q^4, f (j:ℤ))
+  change ((q⁴:ℕ):ℝ)*(∑ i<V.size*q⁴*q⁶, f (((i/(q⁶))%(q⁴):ℕ):ℤ))=
+    ((V.size*q⁴*q⁶:ℕ):ℝ)*(∑ j<q⁴, f (j:ℤ))
   rw [t,cast_mul.real,cast_mul.real];ring

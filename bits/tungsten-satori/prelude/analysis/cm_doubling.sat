@@ -415,7 +415,7 @@ import number_theory.cyclotomic_cm_field
       have key := cdb.small_add l v hv (cdb_forms c w0 w1).2 (cdb_forms c w0 w0).2 f1 n
       rw [cdb.snd, cdb.alg_diag w0 (cpow_nat c 2), cpadic_place.mul l v hv, cpadic_place.pow l v hv, hw0] at key
       have k : v (complex.add (complex.of_real 8) (cpow_nat c 2)) < 1
-        have e1 : (1 : ℝ) ^ 4 = 1 := by norm_num
+        have e1 : (1 : ℝ)⁴ = 1 := by norm_num
         rw [e1] at key
         linarith
       have kd := cdb.disc_small l v hv c hc (by left; exact k)
@@ -446,7 +446,7 @@ import number_theory.cyclotomic_cm_field
       have key := cdb.small_add l v hv (cdb_forms c w0 w1).2 (cdb_forms c w0 (complex.neg w0)).2 f1 n
       rw [cdb.snd, cdb.alg_anti w0 (cpow_nat c 2), cpadic_place.neg_val l v hv, cpadic_place.mul l v hv, cpadic_place.pow l v hv, hw0] at key
       have k : v (complex.sub (complex.of_real 8) (cpow_nat c 2)) < 1
-        have e1 : (1 : ℝ) ^ 4 = 1 := by norm_num
+        have e1 : (1 : ℝ)⁴ = 1 := by norm_num
         rw [e1] at key
         linarith
       have kd := cdb.disc_small l v hv c hc (by right; exact k)
@@ -467,7 +467,7 @@ import number_theory.cyclotomic_cm_field
 + cdb.forms_norm_aux (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (hc : v c ≤ 1)
     (hdisc : v (complex.sub (cpow_nat c 4) (complex.of_real 64)) = 1) (w0 w1 a : ℂ) (ha : a ≠ complex.zero)
     (hM : cdb_vmax v w0 w1 = v a) :
-    cdb_vmax v (cdb_forms c w0 w1).1 (cdb_forms c w0 w1).2 = (v a) ^ 4
+    cdb_vmax v (cdb_forms c w0 w1).1 (cdb_forms c w0 w1).2 = (v a)⁴
   have hai := complex.mul_inv_cancel a ha
   have e0 := cdb.alg_cancel a (complex.inv a) w0 hai
   have e1 := cdb.alg_cancel a (complex.inv a) w1 hai
@@ -490,7 +490,7 @@ import number_theory.cyclotomic_cm_field
 -- ITEM 3b (Lean `norm_doublingForms`): the forms raise the max norm to the fourth power.
 + cdb.forms_norm (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (c : ℂ) (hc : v c ≤ 1)
     (hdisc : v (complex.sub (cpow_nat c 4) (complex.of_real 64)) = 1) (w0 w1 : ℂ) :
-    cdb_vmax v (cdb_forms c w0 w1).1 (cdb_forms c w0 w1).2 = (cdb_vmax v w0 w1) ^ 4
+    cdb_vmax v (cdb_forms c w0 w1).1 (cdb_forms c w0 w1).2 = (cdb_vmax v w0 w1)⁴
   have n0 := cpadic_place.nonneg l v hv w0
   have n1 := cpadic_place.nonneg l v hv w1
   have m0 := le_max_left.real (v w0) (v w1)

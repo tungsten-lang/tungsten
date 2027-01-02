@@ -6,9 +6,9 @@ import algebra.vandermonde_siegel
 + zmod.half_period_units (N : ℕ) (np : 1≤N) (four : 4∣N) (v : ℕ) :
     zmod.is_unit N (N/2+v) ↔ zmod.is_unit N v
   obtain ⟨b,eq⟩ := (dvd.iff_exists 4 N (by decide)).mp four
-  have half : N/2=2*b := by omega
+  have half : N/2=2b := by omega
   have part : ∀ p : ℕ, prime p → p∣N → p∣(N/2)
-    intro p prime div; have pos := prime.1; have split := prime.dvd_mul_or p 2 (2*b) prime (by have e : 2*(2*b)=N := by omega; rw [e]; exact div)
+    intro p prime div; have pos := prime.1; have split := prime.dvd_mul_or p 2 (2b) prime (by have e : 2*(2b)=N := by omega; rw [e]; exact div)
     rw [half]; obtain two | rest := split
     · exact nat.dvd_mul_right p 2 b (by omega) two
     · exact rest

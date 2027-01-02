@@ -27,7 +27,7 @@ import cm.graded_link_crossing
     unfold cuwa.marked; rw [if_neg (by omega)]; ring
   unfold cuwa.middle_pair; rw [zero,complex.zero_add]; unfold cuwa.marked; trivial
 
-+ cuwa.common_flag.central (E : ℂ → Prop) (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.common_flag.central (E : ℂ → Prop) (n b k : ℕ) (len : n=b+(2k+1))
     (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H)
     (u : cmat.is_unitary n H A) (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
     (top : cuwa.common_flag n b A z (b+k)) (x y : ℕ → ℂ) (h : cuwa.link E n b k A x y) :

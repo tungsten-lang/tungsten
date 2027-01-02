@@ -6,7 +6,7 @@ import algebra.energy_layers
     (p : 0≤z) (q : 0≤w) (b : 0≤B) (h : ∀ i<n, complex.abs (X i)*(z*w)≤B) :
     z*sqrt (l2.energy n X)*w≤sqrt (n : ℝ)*B
   have nn := mul_nonneg.real _ _ p q
-  have le : l2.energy n X*(z*w)^2≤(n : ℝ)*B^2
+  have le : l2.energy n X*(z*w)²≤(n : ℝ)*B²
     unfold l2.energy; rw [←sum_mul_const.real]
     apply sum_below.le_const.real; intro i hi
     have t := pow_le_pow_left.real _ _ 2 (mul_nonneg.real _ _ (complex.abs_nonneg (X i)) nn) (h i hi)

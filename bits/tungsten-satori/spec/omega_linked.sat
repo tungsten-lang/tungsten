@@ -44,7 +44,7 @@
 + minimum (x a b c d e f : ℕ) :
     (if x ≤ a then (if x ≤ b then x else b) else a) +
     (if x ≤ c then (if x ≤ d then x else d) else c) +
-    (if x ≤ e then (if x ≤ f then x else f) else e) ≤ 3*x
+    (if x ≤ e then (if x ≤ f then x else f) else e) ≤ 3x
   omega
 
 -- Replaying the unconstrained bound for the last block would lose two.

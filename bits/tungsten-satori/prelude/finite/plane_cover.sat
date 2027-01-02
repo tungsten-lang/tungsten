@@ -8,14 +8,14 @@ import finite.plane_center
 -> fpl.inside (d : ℕ) (F : α → ℕ → ℝ) (w : ℕ → ℝ) : Prop :=
   ∃ x, ∀ z, finite_l2.dot d z w = finite_l2.dot d z (F x)
 
-+ fpl.two (a b c e l m i j : ℝ) (h : l*a+m*b ≠ 0) (g : l*c+m*e = 0)
-    (s : i*c+j*e ≠ 0) : a*e-b*c ≠ 0
++ fpl.two (a b c e l m i j : ℝ) (h : l*a+mb ≠ 0) (g : l*c+me = 0)
+    (s : i*c+je ≠ 0) : a*e-b*c ≠ 0
   intro z
   apply mul_ne_zero.real _ _ h s
-  linear_combination (i*a+j*b)*g+(l*j-m*i)*z
+  linear_combination (i*a+jb)*g+(l*j-m*i)*z
 
 + fpl.zero (a b c e l m : ℝ) (t : a*e-b*c ≠ 0)
-    (p : l*a+m*b = 0) (q : l*c+m*e = 0) : l = 0 ∧ m = 0
+    (p : l*a+mb = 0) (q : l*c+me = 0) : l = 0 ∧ m = 0
   constructor
   · by_contra z; apply mul_ne_zero.real _ _ z t
     linear_combination e*p-b*q

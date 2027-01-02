@@ -26,7 +26,7 @@ import dyadic.weight_order
   · rw [n] at a; apply dbr.same K <;> omega
 
 + dbr.bounds (K u i : ℕ) (h : u < K*K*K) :
-    dbr.dig K u i < K ∧ dbr.sum K u < 3*K ∧ dbr.tint K u < 3*K
+    dbr.dig K u i < K ∧ dbr.sum K u < 3K ∧ dbr.tint K u < 3K
   obtain ⟨w,a⟩ := ds.split (K*K) K u h
   obtain ⟨c,b⟩ := ds.split K K _ w
   simp [dbr.sum,dbr.tint,dbr.dig,dbr.tri]
@@ -36,10 +36,10 @@ import dyadic.weight_order
   · rw [if_pos r]; omega
   · rw [if_neg r]; omega
 
-+ dbr.packed (K a b : ℕ) (x : a < 4*K) (y : b < 4*K) : db.pair a b < 64*(K*K)
-  have l := mul_le_mul.nat (a+b+1) (8*K) (a+b+1) (8*K) (by omega) (by omega) (by omega) (by omega)
++ dbr.packed (K a b : ℕ) (x : a < 4K) (y : b < 4K) : db.pair a b < 64*(K*K)
+  have l := mul_le_mul.nat (a+b+1) (8K) (a+b+1) (8K) (by omega) (by omega) (by omega) (by omega)
   have e : (a+b+1)*(a+b+1) = (a+b)*(a+b)+2*(a+b)+1 := by ring
-  have f : 8*K*(8*K) = 64*(K*K) := by ring
+  have f : 8K*(8K) = 64*(K*K) := by ring
   unfold db.pair; omega
 
 -> dbr.A (K u v i : ℕ) : ℕ := db.pair (dbr.dig K u i) (dbr.dig K v i)

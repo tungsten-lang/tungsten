@@ -3,11 +3,11 @@
 import simple.pairing_classification
 import simple.pairing_window
 
-+ sfm.triangular_frame (k n : ℕ) (l : 4 ≤ k) (y : 2*n = k*(k+1)) (x z : ℝ) (p : x ≠ 0) :
++ sfm.triangular_frame (k n : ℕ) (l : 4 ≤ k) (y : 2n = k*(k+1)) (x z : ℝ) (p : x ≠ 0) :
     sfm.realizes k n x z ↔ x = z ∧ sqf.exists_at k
   rw [sfm.triangular_iff k n l y x z p,spn.equivalent k n l y]
 
-+ sfm.classify (k n : ℕ) (l : 4 ≤ k) (u : k < 47) (y : 2*n = k*(k+1)) (x z : ℝ) (p : x ≠ 0) :
++ sfm.classify (k n : ℕ) (l : 4 ≤ k) (u : k < 47) (y : 2n = k*(k+1)) (x z : ℝ) (p : x ≠ 0) :
     sfm.realizes k n x z ↔ x = z ∧ (k = 7 ∨ k = 23)
   rw [sfm.triangular_frame k n l y x z p,sqf.small k (by omega) u]
   constructor

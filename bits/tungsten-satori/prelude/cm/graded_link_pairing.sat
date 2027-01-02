@@ -6,7 +6,7 @@ import cm.flag_norm_balance
 -> cuwa.middle_pair (b : ℕ) (c : ℂ) (x y : ℕ → ℂ) : ℂ :=
   complex.add (cdot b x y) (complex.mul (complex.conj (x b)) (complex.mul c (y b)))
 
-+ cuwa.middle_lift.pairing (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
++ cuwa.middle_lift.pairing (n b k : ℕ) (len : n=b+(2k+1)) (H : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (c : ℂ)
     (row : ∀ j<n, H (b+k) j=complex.mul c (cmat.id (b+k) j))
     (x y v w : ℕ → ℂ) (a : cuwa.middle_lift n b k x v) (d : cuwa.middle_lift n b k y w) :
@@ -31,7 +31,7 @@ import cm.flag_norm_balance
   have cz : complex.conj complex.zero=complex.zero := by ring
   rw [a.2.2 i hi (by omega),cz,complex.zero_mul]
 
-+ cuwa.link.isotropic (E : ℂ → Prop) (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
++ cuwa.link.isotropic (E : ℂ → Prop) (n b k : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (c : ℂ)
     (row : ∀ j<n, H (b+k) j=complex.mul c (cmat.id (b+k) j))
     (u : cmat.is_unitary n H A) (x y z t : ℕ → ℂ)

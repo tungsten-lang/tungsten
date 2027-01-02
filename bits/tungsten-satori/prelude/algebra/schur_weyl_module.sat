@@ -609,11 +609,11 @@ private + sw_tensor_poly_join (N : ℕ) (P Q : (ℕ → ℕ) → ℂ) (a b : ℕ
   rw [h1, h2]
 
 private + sw_midx_deg_two (N : ℕ) (u : ℕ → ℕ) :
-    sernau.midx_deg (2 * N) u =
+    sernau.midx_deg (2N) u =
     sernau.midx_deg N (fun x => if x < N then u x else 0) +
     sernau.midx_deg N (fun x => if x < N then u (N + x) else 0)
   unfold sernau.midx_deg
-  have h2 : 2 * N = N + N := by omega
+  have h2 : 2N = N + N := by omega
   rw [h2]
   have hsplit : ∀ (m : ℕ), (∑ x < N + m, u x) = (∑ x < N, u x) + (∑ x < m, u (N + x)) := by
     intro m; induction m with q ihq
@@ -630,7 +630,7 @@ private + sw_midx_deg_two (N : ℕ) (u : ℕ → ℕ) :
 
 private + sw_tensor_poly_deg_le (N D : ℕ) (P Q : (ℕ → ℕ) → ℂ)
     (hP : mvpoly.deg_le N D P) (hQ : mvpoly.deg_le N D Q) :
-    mvpoly.deg_le (2 * N) (2 * D) (sw_tensor_poly N P Q)
+    mvpoly.deg_le (2N) (2D) (sw_tensor_poly N P Q)
   intro u _ hgt
   rw [sw_midx_deg_two N u] at hgt
   unfold sw_tensor_poly
@@ -644,22 +644,22 @@ private + sw_tensor_poly_deg_le (N D : ℕ) (P Q : (ℕ → ℕ) → ℂ)
 
 private + sw_tensor_poly_eval (N D : ℕ) (P Q : (ℕ → ℕ) → ℂ) (z : ℕ → ℂ)
     (hP : mvpoly.deg_le N D P) (hQ : mvpoly.deg_le N D Q) :
-    mvpoly.eval (2 * N) (2 * D) (sw_tensor_poly N P Q) z =
+    mvpoly.eval (2N) (2D) (sw_tensor_poly N P Q) z =
     complex.mul (mvpoly.eval N D P z) (mvpoly.eval N D Q (fun x => z (N + x)))
-  rw [mvpoly.eval_of_deg_le N D (2 * D) P z (by omega) hP,
-      mvpoly.eval_of_deg_le N D (2 * D) Q (fun x => z (N + x)) (by omega) hQ]
+  rw [mvpoly.eval_of_deg_le N D (2D) P z (by omega) hP,
+      mvpoly.eval_of_deg_le N D (2D) Q (fun x => z (N + x)) (by omega) hQ]
   unfold mvpoly.eval
-  set B := sernau.box_card N (fun _ => 2 * D) with hB_def
-  have hboxN := sernau.box_at_spec N (fun _ => 2 * D)
-  have hbox2N := sernau.box_at_spec (2 * N) (fun _ => 2 * D)
+  set B := sernau.box_card N (fun _ => 2D) with hB_def
+  have hboxN := sernau.box_at_spec N (fun _ => 2D)
+  have hbox2N := sernau.box_at_spec (2N) (fun _ => 2D)
   -- Product of two `csum B` as `csum (B * B)` via `rh_schur.sw_csum_split_mul`:
   have hprod_sum : complex.mul
-        (csum B (fun i1 => complex.mul (P (sernau.box_at N (fun _ => 2 * D) i1)) (mvpoly.monom_eval N (sernau.box_at N (fun _ => 2 * D) i1) z)))
-        (csum B (fun i2 => complex.mul (Q (sernau.box_at N (fun _ => 2 * D) i2)) (mvpoly.monom_eval N (sernau.box_at N (fun _ => 2 * D) i2) (fun x => z (N + x))))) =
+        (csum B (fun i1 => complex.mul (P (sernau.box_at N (fun _ => 2D) i1)) (mvpoly.monom_eval N (sernau.box_at N (fun _ => 2D) i1) z)))
+        (csum B (fun i2 => complex.mul (Q (sernau.box_at N (fun _ => 2D) i2)) (mvpoly.monom_eval N (sernau.box_at N (fun _ => 2D) i2) (fun x => z (N + x))))) =
       csum (B * B) (fun k =>
-        complex.mul (complex.mul (P (sernau.box_at N (fun _ => 2 * D) (k / B))) (Q (sernau.box_at N (fun _ => 2 * D) (k % B))))
-                    (complex.mul (mvpoly.monom_eval N (sernau.box_at N (fun _ => 2 * D) (k / B)) z)
-                                 (mvpoly.monom_eval N (sernau.box_at N (fun _ => 2 * D) (k % B)) (fun x => z (N + x))))) := by
+        complex.mul (complex.mul (P (sernau.box_at N (fun _ => 2D) (k / B))) (Q (sernau.box_at N (fun _ => 2D) (k % B))))
+                    (complex.mul (mvpoly.monom_eval N (sernau.box_at N (fun _ => 2D) (k / B)) z)
+                                 (mvpoly.monom_eval N (sernau.box_at N (fun _ => 2D) (k % B)) (fun x => z (N + x))))) := by
     rw [rh_schur.sw_csum_split_mul, ← csum.scale_right]; apply csum.congr; intro i1 _
     rw [← csum.scale_left]; apply csum.congr; intro i2 hi2
     have hdm := rh_schur.sw_div_mod_mul_add i1 i2 B hi2
@@ -668,11 +668,11 @@ private + sw_tensor_poly_eval (N D : ℕ) (P Q : (ℕ → ℕ) → ℂ) (z : ℕ
   rw [hprod_sum]
   -- Helper: `monom_eval (2 * N) u z = monom_eval N u_X z * monom_eval N u_Y (z(N + ·))`:
   have hme_split : ∀ u : ℕ → ℕ,
-      mvpoly.monom_eval (2 * N) u z =
+      mvpoly.monom_eval (2N) u z =
       complex.mul (mvpoly.monom_eval N (fun x => if x < N then u x else 0) z)
                   (mvpoly.monom_eval N (fun x => if x < N then u (N + x) else 0) (fun x => z (N + x))) := by
     intro u; unfold mvpoly.monom_eval
-    have h2 : 2 * N = N + N := by omega
+    have h2 : 2N = N + N := by omega
     rw [h2]
     have hcp : ∀ m : ℕ, cprod_c (N + m) (fun v => cpow_nat (z v) (u v)) =
         complex.mul (cprod_c N (fun v => cpow_nat (z v) (u v))) (cprod_c m (fun v => cpow_nat (z (N + v)) (u (N + v)))) := by
@@ -689,25 +689,25 @@ private + sw_tensor_poly_eval (N D : ℕ) (P Q : (ℕ → ℕ) → ℂ) (z : ℕ
       apply cprod_c.congr; intro v hv; rw [if_pos hv]
     rw [hc1, hc2]
   set to_k : ℕ → ℕ := fun idx =>
-      sernau.box_idx N (fun _ => 2 * D) (fun x => if x < N then sernau.box_at (2 * N) (fun _ => 2 * D) idx x else 0) * B +
-      sernau.box_idx N (fun _ => 2 * D) (fun x => if x < N then sernau.box_at (2 * N) (fun _ => 2 * D) idx (N + x) else 0) with htok_def
+      sernau.box_idx N (fun _ => 2D) (fun x => if x < N then sernau.box_at (2N) (fun _ => 2D) idx x else 0) * B +
+      sernau.box_idx N (fun _ => 2D) (fun x => if x < N then sernau.box_at (2N) (fun _ => 2D) idx (N + x) else 0) with htok_def
   set inv_k : ℕ → ℕ := fun k =>
-      sernau.box_idx (2 * N) (fun _ => 2 * D) (sw_join_midx N (sernau.box_at N (fun _ => 2 * D) (k / B)) (sernau.box_at N (fun _ => 2 * D) (k % B))) with hinvk_def
-  apply rh_schur.sw_csum_bij (sernau.box_card (2 * N) (fun _ => 2 * D)) (B * B) (fun _ => True) (fun _ => True) _ _ to_k inv_k
+      sernau.box_idx (2N) (fun _ => 2D) (sw_join_midx N (sernau.box_at N (fun _ => 2D) (k / B)) (sernau.box_at N (fun _ => 2D) (k % B))) with hinvk_def
+  apply rh_schur.sw_csum_bij (sernau.box_card (2N) (fun _ => 2D)) (B * B) (fun _ => True) (fun _ => True) _ _ to_k inv_k
   · intro _ _ h; exfalso; exact h trivial
   · intro _ _ h; exfalso; exact h trivial
   · intro idx hidx _
-    set u := sernau.box_at (2 * N) (fun _ => 2 * D) idx with hu_def
+    set u := sernau.box_at (2N) (fun _ => 2D) idx with hu_def
     have hsp := hbox2N.2.1 idx hidx; rw [← hu_def] at hsp
     set u1 : ℕ → ℕ := fun x => if x < N then u x else 0 with hu1_def
     set u2 : ℕ → ℕ := fun x => if x < N then u (N + x) else 0 with hu2_def
     have hm1 : sernau.is_midx N u1 := by intro x hx; rw [hu1_def]; have h0 : ¬ (x < N) := by omega; rw [if_neg h0]
     have hm2 : sernau.is_midx N u2 := by intro x hx; rw [hu2_def]; have h0 : ¬ (x < N) := by omega; rw [if_neg h0]
-    have hle1 : ∀ x < N, u1 x ≤ 2 * D := by intro x hx; rw [hu1_def, if_pos hx]; exact hsp.2.1 x (by omega)
-    have hle2 : ∀ x < N, u2 x ≤ 2 * D := by intro x hx; rw [hu2_def, if_pos hx]; exact hsp.2.1 (N + x) (by omega)
+    have hle1 : ∀ x < N, u1 x ≤ 2D := by intro x hx; rw [hu1_def, if_pos hx]; exact hsp.2.1 x (by omega)
+    have hle2 : ∀ x < N, u2 x ≤ 2D := by intro x hx; rw [hu2_def, if_pos hx]; exact hsp.2.1 (N + x) (by omega)
     have hb1 := hboxN.2.2 u1 hm1 hle1
     have hb2 := hboxN.2.2 u2 hm2 hle2
-    have hdm := rh_schur.sw_div_mod_mul_add (sernau.box_idx N (fun _ => 2 * D) u1) (sernau.box_idx N (fun _ => 2 * D) u2) B (by rw [hB_def]; exact hb2.1)
+    have hdm := rh_schur.sw_div_mod_mul_add (sernau.box_idx N (fun _ => 2D) u1) (sernau.box_idx N (fun _ => 2D) u2) B (by rw [hB_def]; exact hb2.1)
     have hjoin_eq : sw_join_midx N u1 u2 = u := by
       funext x; unfold sw_join_midx
       by_cases hx1 : x < N
@@ -729,13 +729,13 @@ private + sw_tensor_poly_eval (N D : ℕ) (P Q : (ℕ → ℕ) → ℂ) (z : ℕ
     have hk2 : k % B < B := mod_lt.nat k B hB_pos
     have hsp1 := hboxN.2.1 (k / B) (by rw [← hB_def]; exact hk1)
     have hsp2 := hboxN.2.1 (k % B) (by rw [← hB_def]; exact hk2)
-    set a1 := sernau.box_at N (fun _ => 2 * D) (k / B) with ha1_def
-    set a2 := sernau.box_at N (fun _ => 2 * D) (k % B) with ha2_def
-    have hmj : sernau.is_midx (2 * N) (sw_join_midx N a1 a2) := by
+    set a1 := sernau.box_at N (fun _ => 2D) (k / B) with ha1_def
+    set a2 := sernau.box_at N (fun _ => 2D) (k % B) with ha2_def
+    have hmj : sernau.is_midx (2N) (sw_join_midx N a1 a2) := by
       intro x hx; unfold sw_join_midx
       have hge : ¬ (x < N) := by omega
       rw [if_neg hge]; exact hsp2.1 (x - N) (by omega)
-    have hlej : ∀ x < 2 * N, sw_join_midx N a1 a2 x ≤ 2 * D := by
+    have hlej : ∀ x < 2N, sw_join_midx N a1 a2 x ≤ 2D := by
       intro x hx; unfold sw_join_midx
       by_cases hx1 : x < N
       · rw [if_pos hx1]; exact hsp1.2.1 x hx1
@@ -822,14 +822,14 @@ private + sw_biv_subminor_succ (n h : ℕ) (rows cols : ℕ → ℕ) (d : ℕ �
 
 private + sw_biv_subminor_deg_le (n h : ℕ) :
     ∀ (rows cols : ℕ → ℕ), (∀ r < h, rows r < n) → (∀ c < h, cols c < n) →
-    mvpoly.deg_le (2 * (n * n)) (2 * h) (sw_biv_subminor n h rows cols)
+    mvpoly.deg_le (2 * (n * n)) (2h) (sw_biv_subminor n h rows cols)
   induction h with rows cols hr hc m ihm rows cols hr hc
   · rw [sw_biv_subminor_zero, mul_zero.nat]; exact mvpoly.deg_le_one (2 * (n * n)) 0
   · rw [succ_eq_add_one.nat] at hr hc ⊢
     intro u hu hgt; rw [sw_biv_subminor_succ]; apply csum.zero_of_all_zero; intro j hj
     have hcols' : ∀ c < m, (if c < j then cols c else cols (c + 1)) < n := by
       intro c hcm; by_cases hcj : c < j; (rw [if_pos hcj]; exact hc c (by omega)); (rw [if_neg hcj]; exact hc (c + 1) (by omega))
-    have hmul := mvpoly.deg_le_mul (2 * (n * n)) 2 (2 * m) _ _
+    have hmul := mvpoly.deg_le_mul (2 * (n * n)) 2 (2m) _ _
       (sw_biv_entry_deg_le n (rows m) (cols j) (hr m (by omega)) (hc j (by omega)))
       (ihm rows _ (fun r hr' => hr r (by omega)) hcols')
     rw [hmul u hu (by omega), complex.mul_zero]
@@ -853,7 +853,7 @@ private + sw_biv_subminor_eval (n h : ℕ) :
     (∀ r < h, rows r < n) → (∀ c < h, cols c < n) →
     (∀ r < n, ∀ c < n, z (r * n + c) = X r c) →
     (∀ r < n, ∀ c < n, z (n * n + (r * n + c)) = Y r c) →
-    mvpoly.eval (2 * (n * n)) (2 * h) (sw_biv_subminor n h rows cols) z =
+    mvpoly.eval (2 * (n * n)) (2h) (sw_biv_subminor n h rows cols) z =
     cmat.det h (fun r c => cmat.mul n (cmat.transpose Y) X (rows r) (cols c))
   induction h with rows cols X Y z hr hc hX hY m ihm rows cols X Y z hr hc hX hY
   · rw [sw_biv_subminor_zero, mul_zero.nat, mvpoly.eval_one, cmat.det_zero_eq]
@@ -878,10 +878,10 @@ private + sw_biv_subminor_eval (n h : ℕ) :
     set cols' : ℕ → ℕ := fun c => if c < j then cols c else cols (c + 1) with hcols'_def
     have hcols' : ∀ c < m, cols' c < n := by
       intro c hcm; rw [hcols'_def]; by_cases hcj : c < j; (rw [if_pos hcj]; exact hc c (by omega)); (rw [if_neg hcj]; exact hc (c + 1) (by omega))
-    have h2m : 2 * (m + 1) = 2 + 2 * m := by omega
+    have h2m : 2 * (m + 1) = 2 + 2m := by omega
     have hdeg1 := sw_biv_entry_deg_le n (rows m) (cols j) (hr m (by omega)) (hc j (by omega))
     have hdeg2 := sw_biv_subminor_deg_le n m rows cols' (fun r hr' => hr r (by omega)) hcols'
-    have hmul_ev := mvpoly.eval_mul (2 * (n * n)) 2 (2 * m) (sw_biv_entry n (rows m) (cols j)) (sw_biv_subminor n m rows cols') z hdeg1 hdeg2
+    have hmul_ev := mvpoly.eval_mul (2 * (n * n)) 2 (2m) (sw_biv_entry n (rows m) (cols j)) (sw_biv_subminor n m rows cols') z hdeg1 hdeg2
     have hih := ihm rows cols' X Y z (fun r hr' => hr r (by omega)) hcols' hX hY
     rw [h2m, hmul_ev, sw_biv_entry_eval n (rows m) (cols j) (hr m (by omega)) (hc j (by omega)) z, hih, hcols'_def]
     have hent : csum n (fun a => complex.mul (z (n * n + (a * n + rows m))) (z (a * n + cols j))) =
@@ -926,7 +926,7 @@ private -> sw_biv_kernel (n : ℕ) (κ : ℕ → ℕ) : (ℕ → ℕ) → ℂ :=
       · apply sw_biv_subminor_deg_le n (h q) (fun s => s) (fun s => s)
         · intro r hr; have hlt := schur.col_height_lt n κ q (by rw [← hJ_def]; omega); rw [← hh_def] at hlt; omega
         · intro c hc; have hlt := schur.col_height_lt n κ q (by rw [← hJ_def]; omega); rw [← hh_def] at hlt; omega
-  have hK_deg : mvpoly.deg_le (2 * (n * n)) (2 * D) K := by
+  have hK_deg : mvpoly.deg_le (2 * (n * n)) (2D) K := by
     rw [hK_def, hD_def, ← schur.col_deg_eq_deg n κ]; unfold sw_biv_kernel mvpoly.col_deg
     have hfun : (fun j => sw_biv_subminor n (schur.col_height n κ j) (fun s => s) (fun s => s)) =
         (fun j => sw_biv_subminor n (h j) (fun s => s) (fun s => s)) := by rw [hh_def]
@@ -950,21 +950,21 @@ private -> sw_biv_kernel (n : ℕ) (κ : ℕ → ℕ) : (ℕ → ℕ) → ℂ :=
   -- Step 2: Compare `K` with `R_biv u := ∑_{a, b < d} G a b * sw_tensor_poly (n*n) (basis a) (basis b) u`:
   set R_biv : (ℕ → ℕ) → ℂ := fun u =>
       csum d (fun a => csum d (fun b => complex.mul (G a b) (sw_tensor_poly (n * n) (schur.basis n κ a) (schur.basis n κ b) u))) with hR_def
-  have hR_deg : mvpoly.deg_le (2 * (n * n)) (2 * D) R_biv := by
+  have hR_deg : mvpoly.deg_le (2 * (n * n)) (2D) R_biv := by
     intro u hu hgt; rw [hR_def]; apply csum.zero_of_all_zero; intro a ha; apply csum.zero_of_all_zero; intro b hb
     rw [sw_tensor_poly_deg_le (n * n) D (schur.basis n κ a) (schur.basis n κ b)
         (by rw [hD_def]; exact schur.basis_deg_le n κ a (by rw [← hd_def]; exact ha))
         (by rw [hD_def]; exact schur.basis_deg_le n κ b (by rw [← hd_def]; exact hb)) u hu hgt, complex.mul_zero]
   have hK_eq_R : ∀ u : ℕ → ℕ, sernau.is_midx (2 * (n * n)) u → K u = R_biv u := by
     set diff := sernau.mvps_add K (sernau.mvps_smul (complex.neg complex.one) R_biv) with hdiff_def
-    have hdeg_d : mvpoly.deg_le (2 * (n * n)) (2 * D) diff := by
+    have hdeg_d : mvpoly.deg_le (2 * (n * n)) (2D) diff := by
       rw [hdiff_def]
-      exact mvpoly.deg_le_add (2 * (n * n)) (2 * D) K (sernau.mvps_smul (complex.neg complex.one) R_biv) hK_deg (mvpoly.deg_le_smul (2 * (n * n)) (2 * D) (complex.neg complex.one) R_biv hR_deg)
-    have hev0 : ∀ z : ℕ → ℂ, mvpoly.eval (2 * (n * n)) (2 * D) diff z = complex.zero := by
+      exact mvpoly.deg_le_add (2 * (n * n)) (2D) K (sernau.mvps_smul (complex.neg complex.one) R_biv) hK_deg (mvpoly.deg_le_smul (2 * (n * n)) (2D) (complex.neg complex.one) R_biv hR_deg)
+    have hev0 : ∀ z : ℕ → ℂ, mvpoly.eval (2 * (n * n)) (2D) diff z = complex.zero := by
       intro z
       set X : ℕ → ℕ → ℂ := fun r c => z (r * n + c) with hX_def
       set Y : ℕ → ℕ → ℂ := fun r c => z (n * n + (r * n + c)) with hY_def
-      have hK_ev : mvpoly.eval (2 * (n * n)) (2 * D) K z =
+      have hK_ev : mvpoly.eval (2 * (n * n)) (2D) K z =
           mvpoly.eval (n * n) D (schur.highest_poly n κ) (mvpoly.mat_vec n (cmat.mul n (cmat.transpose Y) X)) := by
         rw [hK_def, hD_def, ← schur.col_deg_eq_deg n κ]; unfold sw_biv_kernel schur.highest_poly
         rw [mvpoly.minor_prod_eval n n (schur.col_count n κ) (schur.col_height n κ) (fun _ s => s) (cmat.mul n (cmat.transpose Y) X)
@@ -1002,10 +1002,10 @@ private -> sw_biv_kernel (n : ℕ) (κ : ℕ → ℕ) : (ℕ → ℕ) → ℂ :=
         have hfun2 : (fun j => cmat.det (schur.col_height n κ j) (fun r c => cmat.mul n (cmat.transpose Y) X r c)) =
             (fun j => cmat.det (h j) (fun r c => cmat.mul n (cmat.transpose Y) X r c)) := by rw [hh_def]
         rw [← hJ_def, ← hh_def, hfun1, hfun2]; exact hrec J (by omega)
-      have hR_ev : mvpoly.eval (2 * (n * n)) (2 * D) R_biv z =
+      have hR_ev : mvpoly.eval (2 * (n * n)) (2D) R_biv z =
           csum d (fun a => csum d (fun b => complex.mul (G a b) (complex.mul (schur.weyl_eval n κ X a) (schur.weyl_eval n κ Y b)))) := by
         have hev_csum : ∀ (m : ℕ) (F : ℕ → (ℕ → ℕ) → ℂ),
-            mvpoly.eval (2 * (n * n)) (2 * D) (fun u => csum m (fun t => F t u)) z = csum m (fun t => mvpoly.eval (2 * (n * n)) (2 * D) (F t) z) := by
+            mvpoly.eval (2 * (n * n)) (2D) (fun u => csum m (fun t => F t u)) z = csum m (fun t => mvpoly.eval (2 * (n * n)) (2D) (F t) z) := by
           intro m F; induction m with q ihq
           · have hz : (fun u => csum 0 (fun t => F t u)) = sernau.mvps_zero := by funext u; rw [csum.zero]; rfl
             rw [hz, mvpoly.eval_zero, csum.zero]
@@ -1036,7 +1036,7 @@ private -> sw_biv_kernel (n : ℕ) (κ : ℕ → ℕ) : (ℕ → ℕ) → ℂ :=
       rw [← hD_def, ← hd_def, ← hG_def] at hker
       rw [hdiff_def, mvpoly.eval_add, mvpoly.eval_smul, hK_ev, hR_ev, hker]; ring
     intro u hu
-    have h0 := mvpoly.eval_eq_zero_imp_coeff_zero (2 * (n * n)) (2 * D) diff hdeg_d hev0 u hu
+    have h0 := mvpoly.eval_eq_zero_imp_coeff_zero (2 * (n * n)) (2D) diff hdeg_d hev0 u hu
     rw [hdiff_def] at h0; unfold sernau.mvps_add sernau.mvps_smul at h0
     have h1 : K u = complex.add (complex.add (K u) (complex.mul (complex.neg complex.one) (R_biv u))) (R_biv u) := by ring
     rw [h1, h0]; ring
@@ -1659,7 +1659,7 @@ private + sw_weyl_gram_fam_succ (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ �
 
 + schur.hook_number_fam_le (F L : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ → ℕ → ℕ)
     (hL : (∑ τ < F, schur.deg (n_fam τ) (κ_fam τ)) ≤ L) :
-    complex.re (schur.hook_number_fam F n_fam κ_fam) ≤ ((L : ℝ) ^ L) ^ 3
+    complex.re (schur.hook_number_fam F n_fam κ_fam) ≤ ((L : ℝ) ^ L)³
   -- Helper: `(a : ℝ)^a * (b : ℝ)^b ≤ ((a + b : ℕ) : ℝ)^(a + b)`:
   have hpow_mul : ∀ a b : ℕ, ((a : ℝ) ^ a) * ((b : ℝ) ^ b) ≤ ((a + b : ℕ) : ℝ) ^ (a + b) := by
     intro a b
@@ -1683,7 +1683,7 @@ private + sw_weyl_gram_fam_succ (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ �
   have hrec : ∀ t : ℕ, complex.re (schur.hook_number_fam t n_fam κ_fam) ≤
       (((∑ τ < t, schur.deg (n_fam τ) (κ_fam τ) : ℕ) : ℝ) ^ (∑ τ < t, schur.deg (n_fam τ) (κ_fam τ))) ^ 3 := by
     intro t; induction t with q ihq
-    · unfold schur.hook_number_fam; rw [rh_schur.sw_cprod_c_zero, sum_below_zero, complex.one_re, pow_zero.real]; have h1 : (1 : ℝ) ^ 3 = 1 := by ring; rw [h1]; linarith
+    · unfold schur.hook_number_fam; rw [rh_schur.sw_cprod_c_zero, sum_below_zero, complex.one_re, pow_zero.real]; have h1 : (1 : ℝ)³ = 1 := by ring; rw [h1]; linarith
     · rw [succ_eq_add_one.nat]; unfold schur.hook_number_fam; rw [rh_schur.sw_cprod_c_succ, sum_below_succ]
       have hpq := schur.hook_number_fam_pos q n_fam κ_fam
       have hq := schur.hook_number_pos (n_fam q) (κ_fam q)
@@ -1693,18 +1693,18 @@ private + sw_weyl_gram_fam_succ (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ �
       rw [hre_mul]
       set S := ∑ τ < q, schur.deg (n_fam τ) (κ_fam τ) with hS_def
       set Dq := schur.deg (n_fam q) (κ_fam q) with hDq_def
-      have hle_q : complex.re (schur.hook_number (n_fam q) (κ_fam q)) ≤ ((Dq : ℝ) ^ Dq) ^ 3 :=
+      have hle_q : complex.re (schur.hook_number (n_fam q) (κ_fam q)) ≤ ((Dq : ℝ) ^ Dq)³ :=
         schur.hook_number_le (n_fam q) Dq (κ_fam q) (by rw [hDq_def]; omega)
-      have hnn1 : 0 ≤ (((S : ℕ) : ℝ) ^ S) ^ 3 := pow_nonneg.real (((S : ℕ) : ℝ) ^ S) 3 (pow_nonneg.real (S : ℝ) S (cast_nonneg.real S))
+      have hnn1 : 0 ≤ (((S : ℕ) : ℝ) ^ S)³ := pow_nonneg.real (((S : ℕ) : ℝ) ^ S) 3 (pow_nonneg.real (S : ℝ) S (cast_nonneg.real S))
       have hm1 := mul_le_mul.real _ _ _ _ ihq hle_q (by linarith [hq.2]) hnn1
-      have hcube : ((((S : ℕ) : ℝ) ^ S) ^ 3) * (((Dq : ℝ) ^ Dq) ^ 3) = (((S : ℝ) ^ S) * ((Dq : ℝ) ^ Dq)) ^ 3 := by ring
+      have hcube : ((((S : ℕ) : ℝ) ^ S)³) * (((Dq : ℝ) ^ Dq)³) = (((S : ℝ) ^ S) * ((Dq : ℝ) ^ Dq))³ := by ring
       have hpm := hpow_mul S Dq
       have hnn_p : 0 ≤ ((S : ℝ) ^ S) * ((Dq : ℝ) ^ Dq) := mul_nonneg.real _ _ (pow_nonneg.real (S : ℝ) S (cast_nonneg.real S)) (pow_nonneg.real (Dq : ℝ) Dq (cast_nonneg.real Dq))
       have hnn_r : 0 ≤ ((S + Dq : ℕ) : ℝ) ^ (S + Dq) := pow_nonneg.real ((S + Dq : ℕ) : ℝ) (S + Dq) (cast_nonneg.real (S + Dq))
       have hsq := mul_le_mul.real _ _ _ _ hpm hpm hnn_p hnn_r
       have hcub := mul_le_mul.real _ _ _ _ hsq hpm hnn_p (mul_nonneg.real _ _ hnn_r hnn_r)
-      have hcL : (((S : ℝ) ^ S) * ((Dq : ℝ) ^ Dq)) ^ 3 = ((((S : ℝ) ^ S) * ((Dq : ℝ) ^ Dq)) * (((S : ℝ) ^ S) * ((Dq : ℝ) ^ Dq))) * (((S : ℝ) ^ S) * ((Dq : ℝ) ^ Dq)) := by ring
-      have hcR : (((S + Dq : ℕ) : ℝ) ^ (S + Dq)) ^ 3 = ((((S + Dq : ℕ) : ℝ) ^ (S + Dq)) * (((S + Dq : ℕ) : ℝ) ^ (S + Dq))) * (((S + Dq : ℕ) : ℝ) ^ (S + Dq)) := by ring
+      have hcL : (((S : ℝ) ^ S) * ((Dq : ℝ) ^ Dq))³ = ((((S : ℝ) ^ S) * ((Dq : ℝ) ^ Dq)) * (((S : ℝ) ^ S) * ((Dq : ℝ) ^ Dq))) * (((S : ℝ) ^ S) * ((Dq : ℝ) ^ Dq)) := by ring
+      have hcR : (((S + Dq : ℕ) : ℝ) ^ (S + Dq))³ = ((((S + Dq : ℕ) : ℝ) ^ (S + Dq)) * (((S + Dq : ℕ) : ℝ) ^ (S + Dq))) * (((S + Dq : ℕ) : ℝ) ^ (S + Dq)) := by ring
       linarith
   have hF := hrec F
   set S := ∑ τ < F, schur.deg (n_fam τ) (κ_fam τ) with hS_def
@@ -1734,8 +1734,8 @@ private + sw_weyl_gram_fam_succ (F : ℕ) (n_fam : ℕ → ℕ) (κ_fam : ℕ �
   have hnnL : 0 ≤ (L : ℝ) ^ L := pow_nonneg.real (L : ℝ) L (cast_nonneg.real L)
   have hsq := mul_le_mul.real ((S : ℝ) ^ S) ((L : ℝ) ^ L) ((S : ℝ) ^ S) ((L : ℝ) ^ L) hS_le hS_le hnnS hnnL
   have hcub := mul_le_mul.real _ _ _ _ hsq hS_le hnnS (mul_nonneg.real _ _ hnnL hnnL)
-  have hcS : ((S : ℝ) ^ S) ^ 3 = (((S : ℝ) ^ S) * ((S : ℝ) ^ S)) * ((S : ℝ) ^ S) := by ring
-  have hcL : ((L : ℝ) ^ L) ^ 3 = (((L : ℝ) ^ L) * ((L : ℝ) ^ L)) * ((L : ℝ) ^ L) := by ring
+  have hcS : ((S : ℝ) ^ S)³ = (((S : ℝ) ^ S) * ((S : ℝ) ^ S)) * ((S : ℝ) ^ S) := by ring
+  have hcL : ((L : ℝ) ^ L)³ = (((L : ℝ) ^ L) * ((L : ℝ) ^ L)) * ((L : ℝ) ^ L) := by ring
   linarith
 
 -- Public exports of already-proved Weyl-kernel & tableau-weight primitives for downstream branching/duality:

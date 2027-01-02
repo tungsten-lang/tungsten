@@ -4,13 +4,13 @@
 import rh.rough_mellin_truncation
 import rh.eventually_exact_sums
 
-+ pcount.large_base (q : ℝ) (Q m : ℕ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (hit : pcount.rough Q m) :
-    2*q≤(m:ℝ)
++ pcount.large_base (q : ℝ) (Q m : ℕ) (p : 2≤q) (cut : (2q)²≤(Q:ℝ)) (hit : pcount.rough Q m) :
+    2q≤(m:ℝ)
   obtain ⟨i,a,b,h⟩ := hit
   nlinarith [(cast_le.real Q m).mpr (by omega)]
 
 + pcount.trunc_error (q : ℝ) (Q : ℕ) (Λ : ℕ → ℝ) (s : ℂ)
-    (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (X : ℝ) (px : 1≤X) (k : ℕ) :
+    (p : 2≤q) (cut : (2q)²≤(Q:ℝ)) (X : ℝ) (px : 1≤X) (k : ℕ) :
     complex.abs (complex.sub (complex.mul (mellin.btransform q s) (pcount.dterm Q Λ s k)) (pcount.itrunc q Q Λ s X k))≤
       complex.abs (mellin.btransform q (complex.of_real (complex.re s)))*complex.abs (pcount.dterm Q Λ s k)
   unfold pcount.dterm pcount.itrunc pcount.cut
@@ -23,31 +23,31 @@ import rh.eventually_exact_sums
   have z : ∀ w, complex.smul 0 w=complex.zero := by intro w;ring
   simp only [if_neg hit,z,complex.mul_zero,complex.sub_self,complex.abs_zero,mul_zero.real];linarith
 
-+ pcount.stable (q : ℝ) (Q : ℕ) (Λ : ℕ → ℝ) (s : ℂ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (m : ℕ) :
-    ∃ N, ∀ n : ℕ, N≤n → m≤nat_floor (2*q*(1+(n:ℝ))) ∧
++ pcount.stable (q : ℝ) (Q : ℕ) (Λ : ℕ → ℝ) (s : ℂ) (p : 2≤q) (cut : (2q)²≤(Q:ℝ)) (m : ℕ) :
+    ∃ N, ∀ n : ℕ, N≤n → m≤nat_floor (2q*(1+(n:ℝ))) ∧
       ∀ k<m, pcount.itrunc q Q Λ s (1+(n:ℝ)) k=complex.mul (mellin.btransform q s) (pcount.dterm Q Λ s k)
-  obtain ⟨N,b⟩ := exists_nat_gt.real (2*q*(m:ℝ))
+  obtain ⟨N,b⟩ := exists_nat_gt.real (2q*(m:ℝ))
   refine ⟨N,?_⟩;intro n hn
   have a := (cast_le.real _ _).mpr hn
   have nn := cast_nonneg.real n
   constructor
-  · have up : (m:ℝ)≤2*q*(1+(n:ℝ)) := by nlinarith [cast_nonneg.real m]
+  · have up : (m:ℝ)≤2q*(1+(n:ℝ)) := by nlinarith [cast_nonneg.real m]
     have h := nat_floor.mono _ _ (cast_nonneg.real m) up;rw [nat_floor.of_nat] at h;exact h
   intro k hk
   unfold pcount.itrunc pcount.dterm pcount.cut
   by_cases hit : pcount.rough Q (k+1)
-  · have endx : 2*q*((k+1:ℕ):ℝ)≤1+(n:ℝ) := by nlinarith [(cast_le.real (k+1) m).mpr (by omega)]
+  · have endx : 2q*((k+1:ℕ):ℝ)≤1+(n:ℝ) := by nlinarith [(cast_le.real (k+1) m).mpr (by omega)]
     have e := mellin.atom.full q _ _ s p (pcount.large_base q Q _ p cut hit) endx
     rw [cint.eq_of_has_integral _ _ _ _ e];ring
   rw [if_neg hit];ring
 
 + pcount.integral_smoothedSum (q : ℝ) (Q : ℕ) (Λ : ℕ → ℝ) (s L : ℂ)
-    (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ))
+    (p : 2≤q) (cut : (2q)²≤(Q:ℝ))
     (abs : summable (fun k => complex.abs (pcount.dterm Q Λ s k)))
     (conv : ctends_to (fun n => csum n (pcount.dterm Q Λ s)) L) :
     ctends_to (fun n : ℕ => cint (pcount.density q Q Λ s) 1 (1+(n:ℝ))) (complex.mul (mellin.btransform q s) L)
   have eq : (fun n : ℕ => cint (pcount.density q Q Λ s) 1 (1+(n:ℝ)))=
-      (fun n : ℕ => csum (nat_floor (2*q*(1+(n:ℝ)))) (pcount.itrunc q Q Λ s (1+(n:ℝ))))
+      (fun n : ℕ => csum (nat_floor (2q*(1+(n:ℝ)))) (pcount.itrunc q Q Λ s (1+(n:ℝ))))
     funext n;exact cint.eq_of_has_integral _ _ _ _ (pcount.integrate q Q Λ s (1+(n:ℝ)) p (by linarith [cast_nonneg.real n]))
   rw [eq]
-  exact compact.sum_limit (pcount.dterm Q Λ s) L (mellin.btransform q s) _ (fun n : ℕ => nat_floor (2*q*(1+(n:ℝ)))) (fun n : ℕ => pcount.itrunc q Q Λ s (1+(n:ℝ))) (complex.abs_nonneg (mellin.btransform q (complex.of_real (complex.re s)))) conv abs (by intro n k;exact pcount.trunc_error q Q Λ s p cut (1+(n:ℝ)) (by linarith [cast_nonneg.real n]) k) (pcount.stable q Q Λ s p cut)
+  exact compact.sum_limit (pcount.dterm Q Λ s) L (mellin.btransform q s) _ (fun n : ℕ => nat_floor (2q*(1+(n:ℝ)))) (fun n : ℕ => pcount.itrunc q Q Λ s (1+(n:ℝ))) (complex.abs_nonneg (mellin.btransform q (complex.of_real (complex.re s)))) conv abs (by intro n k;exact pcount.trunc_error q Q Λ s p cut (1+(n:ℝ)) (by linarith [cast_nonneg.real n]) k) (pcount.stable q Q Λ s p cut)

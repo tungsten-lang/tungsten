@@ -10,14 +10,14 @@
 -> ku_cim (a b c d : ℚ) : ℚ := a * d + b * c
 -> ku_cbar_re (a b c d : ℚ) : ℚ := a * c + b * d
 -> ku_cbar_im (a b c d : ℚ) : ℚ := b * c - a * d
--> ku_sol_expr (n x b c : ℚ) : ℚ := (x + b * x * x + c * x * x * x) * (2 * b + 6 * c * x) - (1 + 2 * b * x + 3 * c * x * x) * (1 + 2 * b * x + 3 * c * x * x) + n * (1 + 2 * b * x + 3 * c * x * x) - (n - 1) * (1 + b * x + c * x * x) * (1 + b * x + c * x * x)
+-> ku_sol_expr (n x b c : ℚ) : ℚ := (x + b * x * x + c * x * x * x) * (2b + 6c * x) - (1 + 2b * x + 3c * x * x) * (1 + 2b * x + 3c * x * x) + n * (1 + 2b * x + 3c * x * x) - (n - 1) * (1 + b * x + c * x * x) * (1 + b * x + c * x * x)
 
 -- =============================================================================
 -- §0 · Ordered-ring glue
 -- =============================================================================
 + ku_sq_self (a : ℚ) : 0 ≤ a * a
   have t := sq_nonneg.rat a
-  have e : a ^ 2 = a * a := by ring
+  have e : a² = a * a := by ring
   linarith
 
 + ku_nonneg_of_eq (x y : ℚ) (hx : 0 ≤ x) (heq : y = x) : 0 ≤ y
@@ -58,8 +58,8 @@
 
 + ku_bis_complex_nonneg (A B C pr pi qr qi ur ui vr vi : ℚ)
     (hA : 0 ≤ A) (hB : 0 ≤ B) (hC : 0 ≤ C) :
-    0 ≤ 2 * A * ku_csq (ku_cre pr pi qr qi) (ku_cim pr pi qr qi)
-      + 2 * B * ku_csq (ku_cre pr pi vr vi + ku_cre qr qi ur ui) (ku_cim pr pi vr vi + ku_cim qr qi ur ui)
+    0 ≤ 2A * ku_csq (ku_cre pr pi qr qi) (ku_cim pr pi qr qi)
+      + 2B * ku_csq (ku_cre pr pi vr vi + ku_cre qr qi ur ui) (ku_cim pr pi vr vi + ku_cim qr qi ur ui)
       + C * (ku_csq ur ui * ku_csq vr vi + ku_csq (ku_cbar_re ur ui vr vi) (ku_cbar_im ur ui vr vi))
   have s1 := ku_csq_nonneg (ku_cre pr pi qr qi) (ku_cim pr pi qr qi)
   have s2 := ku_csq_nonneg (ku_cre pr pi vr vi + ku_cre qr qi ur ui) (ku_cim pr pi vr vi + ku_cim qr qi ur ui)
@@ -71,12 +71,12 @@
   have m1 := mul_nonneg.rat A (ku_csq (ku_cre pr pi qr qi) (ku_cim pr pi qr qi)) hA s1
   have m2 := mul_nonneg.rat B (ku_csq (ku_cre pr pi vr vi + ku_cre qr qi ur ui) (ku_cim pr pi vr vi + ku_cim qr qi ur ui)) hB s2
   have m3 := mul_nonneg.rat C (ku_csq ur ui * ku_csq vr vi + ku_csq (ku_cbar_re ur ui vr vi) (ku_cbar_im ur ui vr vi)) hC sc
-  have e1 : 2 * A * ku_csq (ku_cre pr pi qr qi) (ku_cim pr pi qr qi) = 2 * (A * ku_csq (ku_cre pr pi qr qi) (ku_cim pr pi qr qi)) := by ring
-  have e2 : 2 * B * ku_csq (ku_cre pr pi vr vi + ku_cre qr qi ur ui) (ku_cim pr pi vr vi + ku_cim qr qi ur ui) = 2 * (B * ku_csq (ku_cre pr pi vr vi + ku_cre qr qi ur ui) (ku_cim pr pi vr vi + ku_cim qr qi ur ui)) := by ring
+  have e1 : 2A * ku_csq (ku_cre pr pi qr qi) (ku_cim pr pi qr qi) = 2 * (A * ku_csq (ku_cre pr pi qr qi) (ku_cim pr pi qr qi)) := by ring
+  have e2 : 2B * ku_csq (ku_cre pr pi vr vi + ku_cre qr qi ur ui) (ku_cim pr pi vr vi + ku_cim qr qi ur ui) = 2 * (B * ku_csq (ku_cre pr pi vr vi + ku_cre qr qi ur ui) (ku_cim pr pi vr vi + ku_cim qr qi ur ui)) := by ring
   linarith
 
 + ku_fs_curvature (x : ℚ) :
-    (x * (1 - x) - x * (1 - 2 * x)) = 1 * (x * x)
+    (x * (1 - x) - x * (1 - 2x)) = 1 * (x * x)
     ∧ 2 * (x - x * (1 - x)) = 2 * (x * x)
     ∧ 0 - (0 - 2) = (2 : ℚ)
   constructor
@@ -86,7 +86,7 @@
   · norm_num
 
 + ku_fs_scalar_doubled (n : ℚ) :
-    2 * 2 + 4 * (n - 1) * 1 + 2 * (n - 1) * 2 + (n - 1) * (n - 2) * 2 = 2 * n * (n + 1) := by ring
+    2 * 2 + 4 * (n - 1) * 1 + 2 * (n - 1) * 2 + (n - 1) * (n - 2) * 2 = 2n * (n + 1) := by ring
 
 + ku_concave_b (x ph d1 : ℚ) (tangent_at_x : 0 ≤ ph + d1 * (0 - x)) :
     0 ≤ ph - x * d1 := by linarith
@@ -95,11 +95,11 @@
     0 ≤ 2 * (x - ph) := by linarith
 
 + ku_origin_curvature (x b c : ℚ) :
-    ((x + b * x * x + c * x * x * x) - x * (1 + 2 * b * x + 3 * c * x * x))
-      = (0 - b) * (x * x) + (0 - 2 * c) * (x * x * x)
+    ((x + b * x * x + c * x * x * x) - x * (1 + 2b * x + 3c * x * x))
+      = (0 - b) * (x * x) + (0 - 2c) * (x * x * x)
     ∧ 2 * (x - (x + b * x * x + c * x * x * x))
-      = (0 - 2 * b) * (x * x) + (0 - 2 * c) * (x * x * x)
-    ∧ 0 - (2 * b + 6 * c * x) = (0 - 2 * b) + (0 - 6 * c) * x
+      = (0 - 2b) * (x * x) + (0 - 2c) * (x * x * x)
+    ∧ 0 - (2b + 6c * x) = (0 - 2b) + (0 - 6c) * x
   constructor
   · ring
   constructor
@@ -107,10 +107,10 @@
   · ring
 
 + ku_scalar_jet (n x b c : ℚ) :
-    2 * ((0 - 2 * b) + (0 - 6 * c) * x) +
-    4 * (n - 1) * ((0 - b) + (0 - 2 * c) * x) +
-    n * (n - 1) * ((0 - 2 * b) + (0 - 2 * c) * x)
-    = (0 - 2 * n * (n + 1) * b) + (0 - 2 * (n + 1) * (n + 2) * c) * x := by ring
+    2 * ((0 - 2b) + (0 - 6c) * x) +
+    4 * (n - 1) * ((0 - b) + (0 - 2c) * x) +
+    n * (n - 1) * ((0 - 2b) + (0 - 2c) * x)
+    = (0 - 2n * (n + 1) * b) + (0 - 2 * (n + 1) * (n + 2) * c) * x := by ring
 
 -- =============================================================================
 -- §B · Radial flow, Cao solitons, transport, surge, elasticity & chart radius
@@ -128,8 +128,8 @@
   ring
 
 + ku_fs_shrinks (n x d : ℚ) :
-    (x - d * x * x) * (0 - 2 * d) - (1 - 2 * d * x) * (1 - 2 * d * x) +
-    n * (1 - 2 * d * x) - (n - 1) * (1 - d * x) * (1 - d * x)
+    (x - d * x * x) * (0 - 2d) - (1 - 2d * x) * (1 - 2d * x) +
+    n * (1 - 2d * x) - (n - 1) * (1 - d * x) * (1 - d * x)
     = 0 - (n + 1) * d * d * x * x := by ring
 
 + ku_soliton_series (n x b c : ℚ) :
@@ -203,7 +203,7 @@
 -- Small-time surge quadratic truncation (Fable Prop. 2.1 / T4)
 + ku_surge_ratio (R0 R1 t q s : ℚ)
     (hq : q = R0 * t + R1 * t * t)
-    (hs : 2 * s = 2 * R0 * t + R1 * t * t) :
+    (hs : 2s = 2R0 * t + R1 * t * t) :
     2 * (q - s) = R1 * t * t := by linarith
 
 -- Elasticity upper bound (X-1)*E <= X from X-1 <= phi*P and phi*P*E = X (Fable Cor. 2.5)
@@ -233,8 +233,8 @@
 -- Chart-radius quadratic core: phi >= y - K*y^2/2 & K*y <= 1 => phi >= y/2 and 1/phi - 1/y <= K
 + ku_chart_radius_core (y K ph : ℚ)
     (hy : 0 ≤ y) (hK : 0 ≤ K) (hKy : K * y ≤ 1)
-    (hquad : 2 * y - K * y * y ≤ 2 * ph) :
-    y ≤ 2 * ph ∧ 2 * (y - ph) ≤ 2 * K * y * ph
+    (hquad : 2y - K * y * y ≤ 2 * ph) :
+    y ≤ 2 * ph ∧ 2 * (y - ph) ≤ 2K * y * ph
   have h1 : 0 ≤ 1 - K * y := by linarith
   have m1 := mul_nonneg.rat y (1 - K * y) hy h1
   have e1 : y - K * y * y = y * (1 - K * y) := by ring
@@ -242,7 +242,7 @@
   have h2 : 0 ≤ 2 * ph - y := by linarith
   have mKy := mul_nonneg.rat K y hK hy
   have m2 := mul_nonneg.rat (K * y) (2 * ph - y) mKy h2
-  have e2 : 2 * K * y * ph - K * y * y = (K * y) * (2 * ph - y) := by ring
+  have e2 : 2K * y * ph - K * y * y = (K * y) * (2 * ph - y) := by ring
   constructor
   · exact hhalf
   · linarith
@@ -259,41 +259,41 @@
   · linarith
 
 -- Division-free volume-clock exponent identity
-+ ku_clock_exponent_doubled (n e u s : ℚ) (h : 2 * n * e = 0 - (u - s)) :
++ ku_clock_exponent_doubled (n e u s : ℚ) (h : 2n * e = 0 - (u - s)) :
     2 * (n * e) = s - u
-  have t : 2 * (n * e) = 2 * n * e := by ring
+  have t : 2 * (n * e) = 2n * e := by ring
   linarith
 
 -- =============================================================================
 -- §C · Harnack-equality cancellation & Mok curvature reaction
 -- =============================================================================
 + ku_harnack_evolution_term (l k : ℚ) :
-    3 * l * (0 - l * l - k * l) + 2 * l * l * l + k * l * l - k * k * l
+    3l * (0 - l * l - k * l) + 2l * l * l + kl * l - k * k * l
       = 0 - l * (l + k) * (l + k) := by ring
 
-+ ku_harnack_mixed_cancel (l d k : ℚ) (h : l * d = 1) :
-    d * ((l * l + k * l) * (l * l + k * l)) = l * (l + k) * (l + k)
-  have e : d * ((l * l + k * l) * (l * l + k * l)) = (l * d) * (l * (l + k) * (l + k)) := by ring
++ ku_harnack_mixed_cancel (l d k : ℚ) (h : ld = 1) :
+    d * ((l * l + kl) * (l * l + kl)) = l * (l + k) * (l + k)
+  have e : d * ((l * l + kl) * (l * l + kl)) = (ld) * (l * (l + k) * (l + k)) := by ring
   rw [e, h]
   ring
 
-+ ku_harnack_pure_remains (l d k a b : ℚ) (h : l * d = 1) :
-    3 * l * (0 - l * l - k * l) + 2 * l * l * l + k * l * l - k * k * l +
-    d * ((l * l + k * l) * (l * l + k * l) + ku_csq a b)
++ ku_harnack_pure_remains (l d k a b : ℚ) (h : ld = 1) :
+    3l * (0 - l * l - k * l) + 2l * l * l + kl * l - k * k * l +
+    d * ((l * l + kl) * (l * l + kl) + ku_csq a b)
     = d * ku_csq a b
   have e1 := ku_harnack_evolution_term l k
   have e2 := ku_harnack_mixed_cancel l d k h
   have e3 : d * ((l * l + k * l) * (l * l + k * l) + ku_csq a b) = d * ((l * l + k * l) * (l * l + k * l)) + d * ku_csq a b := by ring
   linarith
 
-+ ku_cancel_inv_neg (l d w : ℚ) (hld : l * d = 1) :
++ ku_cancel_inv_neg (l d w : ℚ) (hld : ld = 1) :
     0 - w = l * (0 - d * w)
-  have e : l * (0 - d * w) = 0 - (l * d) * w := by ring
+  have e : l * (0 - d * w) = 0 - (ld) * w := by ring
   rw [e, hld]
   ring
 
 -- Ordered-ring core of vanishing weighted pure-Hessian squares (over ℚ, a*a = 0 <=> a = 0)
-+ ku_zero_weighted_square (l d a b : ℚ) (hl : 0 ≤ l) (hld : l * d = 1)
++ ku_zero_weighted_square (l d a b : ℚ) (hl : 0 ≤ l) (hld : ld = 1)
     (h : d * (a * a + b * b) ≤ 0) :
     a * a = 0 ∧ b * b = 0
   have hneg : 0 ≤ 0 - d * (a * a + b * b) := by linarith
@@ -307,9 +307,9 @@
 
 -- Mok / Schur scalar reaction core (Lemma 19.2, n = 1 / Fable T6)
 + ku_mok_scalar (A B D : ℚ)
-    (h : 0 ≤ B * (A * A) + 2 * D * (A * (0 - D)) + A * (D * D)) :
+    (h : 0 ≤ B * (A * A) + 2D * (A * (0 - D)) + A * (D * D)) :
     0 ≤ A * (A * B - D * D)
-  have e : A * (A * B - D * D) = B * (A * A) + 2 * D * (A * (0 - D)) + A * (D * D) := by ring
+  have e : A * (A * B - D * D) = B * (A * A) + 2D * (A * (0 - D)) + A * (D * D) := by ring
   rw [e]
   exact h
 
@@ -319,7 +319,7 @@
 -- Paired off-diagonal symplectic contribution: real part AND vanishing of both imaginary parts
 + ku_symplectic_pair_block (a b c d u v w z : ℚ) :
     ((ku_cre a b c d - ku_cbar_re u v w z) + (ku_cre a (0 - b) c (0 - d) - ku_cbar_re w z u v)
-      = 2 * (a * c - b * d) - 2 * (u * w + v * z))
+      = 2 * (a * c - b * d) - 2 * (uw + v * z))
     ∧ (ku_cim a b c d + ku_cim a (0 - b) c (0 - d) = 0)
     ∧ (ku_cbar_im u v w z + ku_cbar_im w z u v = 0)
   unfold ku_cre
@@ -334,7 +334,7 @@
 
 + ku_schur_scalar_square (a b d r S x y : ℚ)
     (hr : b = d * r) (hS : S = a - d * r * r) :
-    a * x * x + 2 * b * x * y + d * y * y = S * x * x + d * (y + r * x) * (y + r * x)
+    a * x * x + 2b * x * y + d * y * y = S * x * x + d * (y + r * x) * (y + r * x)
   rw [hr, hS]
   ring
 
@@ -409,24 +409,24 @@
 -- Cleared forbidden-monomial gap (pure linarith; minimal hypotheses)
 + ku_forbidden_gap (l M mui m th W wi : ℚ)
     (hW : wi < W)
-    (hU : 10 * W ≤ l * (10 * M - 9 * m * th))
-    (hL : 10 * l * (mui - th) ≤ 10 * wi) :
-    0 < l * (10 * (M - mui) - (9 * m - 10) * th)
-  have e : l * (10 * (M - mui) - (9 * m - 10) * th) = l * (10 * M - 9 * m * th) - 10 * l * (mui - th) := by ring
+    (hU : 10W ≤ l * (10M - 9m * th))
+    (hL : 10l * (mui - th) ≤ 10 * wi) :
+    0 < l * (10 * (M - mui) - (9m - 10) * th)
+  have e : l * (10 * (M - mui) - (9m - 10) * th) = l * (10M - 9m * th) - 10l * (mui - th) := by ring
   linarith
 
 -- Degree m >= 2 corollary: l*(8*th) < l*(10*(M - mui)) (cancelling l > 0 gives 10*(M - mui) > 8*th)
 + ku_forbidden_gap_deg2 (l M mui m th W wi : ℚ)
     (hl : 0 ≤ l) (hm : 2 ≤ m) (hth : 0 ≤ th)
     (hW : wi < W)
-    (hU : 10 * W ≤ l * (10 * M - 9 * m * th))
-    (hL : 10 * l * (mui - th) ≤ 10 * wi) :
+    (hU : 10W ≤ l * (10M - 9m * th))
+    (hL : 10l * (mui - th) ≤ 10 * wi) :
     l * (8 * th) < l * (10 * (M - mui))
   have hgap := ku_forbidden_gap l M mui m th W wi hW hU hL
   have hm2 : 0 ≤ m - 2 := by linarith
   have hmt := mul_nonneg.rat (m - 2) th hm2 hth
   have hlmt := mul_nonneg.rat l ((m - 2) * th) hl hmt
-  have e : l * (10 * (M - mui)) - l * (8 * th) = l * (10 * (M - mui) - (9 * m - 10) * th) + 9 * (l * ((m - 2) * th)) := by ring
+  have e : l * (10 * (M - mui)) - l * (8 * th) = l * (10 * (M - mui) - (9m - 10) * th) + 9 * (l * ((m - 2) * th)) := by ring
   linarith
 
 -- 2x2 unipotent inverse L*L^{-1} = I and alignment cancellation (B*L^{-1})_{12} = 0
@@ -463,20 +463,20 @@
   linarith
 
 -- Bad-component 3N+1 packing certificates (Astra Thm 23.1 / Fable T5)
-+ ku_packing_cover (a1 a N W : ℚ) (hW : W = 2 * N + 1) (hd : a ≤ a1 + N) :
-    a + W ≤ a1 + (3 * N + 1) := by linarith
++ ku_packing_cover (a1 a N W : ℚ) (hW : W = 2N + 1) (hd : a ≤ a1 + N) :
+    a + W ≤ a1 + (3N + 1) := by linarith
 
-+ ku_packing_endpoint (a N W v : ℚ) (hW : W = 2 * N + 1) (hv : a + W ≤ v) :
++ ku_packing_endpoint (a N W v : ℚ) (hW : W = 2N + 1) (hv : a + W ≤ v) :
     a + (N + 1) ≤ v - N := by linarith
 
 + ku_packing_charge (p M L G N : ℚ)
     (hM : 0 ≤ M) (hN : 0 ≤ N)
-    (hcov : L ≤ p * (3 * N + 1)) (hG : p * M ≤ G) :
-    M * L ≤ (3 * N + 1) * G
-  have h1 : 0 ≤ p * (3 * N + 1) - L := by linarith
-  have m1 := mul_nonneg.rat M (p * (3 * N + 1) - L) hM h1
-  have h2 : 0 ≤ 3 * N + 1 := by linarith
+    (hcov : L ≤ p * (3N + 1)) (hG : p * M ≤ G) :
+    M * L ≤ (3N + 1) * G
+  have h1 : 0 ≤ p * (3N + 1) - L := by linarith
+  have m1 := mul_nonneg.rat M (p * (3N + 1) - L) hM h1
+  have h2 : 0 ≤ 3N + 1 := by linarith
   have h3 : 0 ≤ G - p * M := by linarith
-  have m2 := mul_nonneg.rat (3 * N + 1) (G - p * M) h2 h3
-  have e : (3 * N + 1) * G - M * L = M * (p * (3 * N + 1) - L) + (3 * N + 1) * (G - p * M) := by ring
+  have m2 := mul_nonneg.rat (3N + 1) (G - p * M) h2 h3
+  have e : (3N + 1) * G - M * L = M * (p * (3N + 1) - L) + (3N + 1) * (G - p * M) := by ring
   linarith

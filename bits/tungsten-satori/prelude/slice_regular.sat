@@ -47,7 +47,7 @@ prop_structure sl.Regular (D : sl.Box) (A B : ℕ → ℕ) :=
     rw [ef]
     have g := mul_lt_mul_of_pos_right.real _ _ (Y (B k) (B k)) u (by linarith)
     linarith
-  have dist : (finite_l2.dot D.p (Z k) f - f k)^2 < 1/16 := by linarith
+  have dist : (finite_l2.dot D.p (Z k) f - f k)² < 1/16 := by linarith
   have key : -(1/4) ≤ finite_l2.dot D.p (Z k) f - f k
     by_contra no
     set r1 := finite_l2.dot D.p (Z k) f - f k with er
@@ -58,7 +58,7 @@ prop_structure sl.Regular (D : sl.Box) (A B : ℕ → ℕ) :=
 + sl.robust (D : sl.Box) (A B : ℕ → ℕ) (t : sl.Regular D A B)
     (K : ℕ → ℕ → ℕ → ℝ) (r e : ℝ) (h : sl.cover D K r)
     (err : sl.close D (sl.target A B) K e) (small : sl.volume D*e ≤ 1/2) :
-    (D.p:ℝ) ≤ 16*r
+    (D.p:ℝ) ≤ 16r
   obtain ⟨X,Y,Z,a,b,p,l,m,n,c,f⟩ := h fp.unit fp.unit fp.unit (fp.id _) (fp.id _) (fp.id _)
   have free : sl.cost D fp.unit fp.unit fp.unit = 0 := by simp [sl.cost,fp.no_loss]
   rw [free] at c

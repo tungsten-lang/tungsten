@@ -36,7 +36,7 @@ import number_theory.cm_data_and_level
   (∀ x : ℂ, cm_int d N1 x → ¬ P x →
     complex.abs (T x) = 1 ∧ cpow_nat (T x) (M * M) = complex.one ∧
     complex.abs (om x) = 1 ∧ cpow_nat (om x) M = complex.one) ∧
-  (∀ k : ℕ, 1 ≤ k → k ≤ 8 * m → ∃ x : ℂ, cm_int d N1 x ∧ ¬ P x ∧ cpow_nat (om x) k ≠ complex.one)
+  (∀ k : ℕ, 1 ≤ k → k ≤ 8m → ∃ x : ℂ, cm_int d N1 x ∧ ¬ P x ∧ cpow_nat (om x) k ≠ complex.one)
 
 -- A chosen place: a finite place of `E` whose prime ideal contains the conjugate of `piG`.
 -> cm_is_chosen (d N1 : ℕ) (piG : ℂ) (v : ℂ → ℝ) : Prop :=
@@ -133,7 +133,7 @@ import number_theory.cm_data_and_level
     have hex := hom l v hl hc'.2
     have hci := cm_omega0.char_int d N1 M m hprime hd4 hN1 hnd v hex
     exact (cres_char.of_int (cm_field d N1) (2 * euler_totient N1) (cm_field.cnf d N1 hprime hd4 hN1 hnd)
-        (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1)
+        (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1)
         (cm_field.norm_data d N1 hprime hd4 hN1 hnd) l v hl (cm_omega0 d N1 M m v) hci).1
   · have hfun : cm_omega d N1 M m piG v = (fun _ : ℂ => complex.one)
       funext x; unfold cm_omega; rw [if_neg hc]
@@ -158,7 +158,7 @@ import number_theory.cm_data_and_level
     have hci := cm_omega0.char_int d N1 M m hprime hd4 hN1 hnd v1 hex
     -- a representation x = a / s at v1 is also one at v2
     obtain ⟨a, s, ha, hsI, hvs, hxs⟩ := cnf.local_frac (cm_field d N1) (2 * euler_totient N1) hnf
-        (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG l1 v1 hl1 x hx (by linarith)
+        (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG l1 v1 hl1 x hx (by linarith)
     have hvs2 : v2 s = 1 := by rw [← hs s hsI.1]; exact hvs
     have hci2 : cres_char_int (cm_field d N1) v2 (cm_omega0 d N1 M m v1)
       refine ⟨hci.1, hci.2.1, ?_⟩
@@ -193,7 +193,7 @@ import number_theory.cm_data_and_level
   have hci := cm_omega0.char_int d N1 M m hprime hd4 hN1 hnd v hex
   unfold cm_omega; rw [if_pos hc]
   exact (cres_char.of_int (cm_field d N1) (2 * euler_totient N1) (cm_field.cnf d N1 hprime hd4 hN1 hnd)
-      (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1)
+      (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1)
       (cm_field.norm_data d N1 hprime hd4 hN1 hnd) l v hl (cm_omega0 d N1 M m v) hci).2 a
       ((cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd a).mp ha)
 
@@ -211,7 +211,7 @@ import number_theory.cm_data_and_level
     ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), ∀ v : ℂ → ℝ, cfin_place v → cm_is_chosen d N1 piG v →
       ∃ j < M, cnf_same (cm_field d N1) v (w j)
   obtain ⟨M, lf, w, hw, hcov⟩ := cnf.places_below (cm_field d N1) (2 * euler_totient N1)
-      (cm_field.cnf d N1 hprime hd4 hN1 hnd) (2 * N1) (fun i => zmod.is_unit N1 (i % N1))
+      (cm_field.cnf d N1 hprime hd4 hN1 hnd) (2N1) (fun i => zmod.is_unit N1 (i % N1))
       (cm_full_gal d N1) (cm_field.norm_data d N1 hprime hd4 hN1 hnd) B
   refine ⟨M, w, ?_⟩
   intro v hv hc

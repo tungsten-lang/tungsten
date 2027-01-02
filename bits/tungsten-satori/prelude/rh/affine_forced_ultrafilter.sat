@@ -8,7 +8,7 @@ import rh.affine_binary_flags
     (l : jz.tends F p (fun k => jz.self E (mz.bit E p B k)) x) :
     F B ∨ F (fun k => ¬B k)
   have u := l (E.rank E.top/4) (by linarith)
-  by_cases e : E.rank E.top≤2*x
+  by_cases e : E.rank E.top≤2x
   · left;apply f.2.1 _ _ u
     intro k j;by_contra z
     have t := j.1;rw [mz.value,if_neg z] at t
@@ -29,8 +29,8 @@ import rh.affine_binary_flags
   have f := h.1.1
   refine ⟨f,?_⟩;intro B
   have t := mz.bits P E r q p B
-  have d : Z.F (fun k => jz.self E (mz.bit E p B k)≤(jz.scale p k)^2*E.rank E.top ∧
-      jz.eval E (mz.bit E p B k) (ez.quotient P E)≤(jz.scale p k)^2*0)
+  have d : Z.F (fun k => jz.self E (mz.bit E p B k)≤(jz.scale p k)²*E.rank E.top ∧
+      jz.eval E (mz.bit E p B k) (ez.quotient P E)≤(jz.scale p k)²*0)
     apply f.2.1 _ _ f.1;intro k l
     rw [mz.value,mz.cost P E r q,mul_zero.real]
     by_cases y : B k

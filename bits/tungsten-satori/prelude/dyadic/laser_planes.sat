@@ -14,11 +14,11 @@ import dyadic.weighted_caps
   exact db.laser_bound n a b c k D e p (trw.weighted n a b c k m i j l q e r t) u d s x y z h
 
 + db.laser_cap (n a b k m i j D : ℕ) (v : db.laser_test n (a+b) a a k m i j j D) :
-    dwg.sound (dwg.Cap.mk (4*a) (4*b) D)
+    dwg.sound (dwg.Cap.mk (4a) (4b) D)
   intro d s x y z hs h
   have t := db.laser_weighted n (a+b) a a k m i j j D v d s x y z h
   rw [cast_add.real] at t
-  change ((4*a:ℕ):ℝ)*(x+y+z)+((4*b:ℕ):ℝ)*z ≤ (D:ℝ)*(s*log 2)
+  change ((4a:ℕ):ℝ)*(x+y+z)+((4b:ℕ):ℝ)*z ≤ (D:ℝ)*(s*log 2)
   have w : ((4:ℕ):ℝ) = 4 := by decide
   rw [cast_mul.real,cast_mul.real,w]; linarith
 

@@ -5,7 +5,7 @@ import cm.matrix_annihilating_columns
 import cm.graded_link_projection
 import cm.graded_link_rotation
 
-+ cuwa.lift.head (n b k p : ℕ) (len : n=b+(2*k+1)) (H A Y : ℕ → ℕ → ℂ) (c : ℂ)
++ cuwa.lift.head (n b k p : ℕ) (len : n=b+(2k+1)) (H A Y : ℕ → ℕ → ℂ) (c : ℂ)
     (i j : ℕ) (hi : i<b) :
     cmat.mul n (cuwa.lift n b k p H A c) Y (k-p+i) j=Y i j
   have e : ∀ t<n, cuwa.lift n b k p H A c (k-p+i) t=cmat.id i t
@@ -14,7 +14,7 @@ import cm.graded_link_rotation
   have id := cmat.mul_id_left n Y i j (by omega)
   unfold cmat.mul at id ⊢; rw [←id]; apply csum.congr; intro x hx; rw [e x hx]
 
-+ cuwa.lift.center (n b k p : ℕ) (len : n=b+(2*k+1)) (H A X Y : ℕ → ℕ → ℂ) (c : ℂ)
++ cuwa.lift.center (n b k p : ℕ) (len : n=b+(2k+1)) (H A X Y : ℕ → ℕ → ℂ) (c : ℂ)
     (nz : c≠complex.zero) (herm : cmat.eq_on n (cmat.adj H) H) (unit : cmat.is_unitary n H A)
     (mid : ∀ t<n, H (b+k) t=complex.mul c (cmat.id (b+k) t))
     (j : ℕ) (image : ∀ t<n, cmat.mul n A X t j=Y t j) :

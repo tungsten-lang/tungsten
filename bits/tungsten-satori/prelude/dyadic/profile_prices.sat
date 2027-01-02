@@ -8,16 +8,16 @@ import dyadic.profile_corners
 -> dh.cost (d : ℕ) (H : db.Old → ℝ) (a b : ℕ → ℝ) : ℝ :=
   ∑ i < d, (a i*H (db.ac d i)+b i*H (db.bc d i))
 
-+ dh.lower (x y w r a b : ℝ) (u : r ≤ x) (v : r ≤ y) (t : x+y = 2*r+w) :
++ dh.lower (x y w r a b : ℝ) (u : r ≤ x) (v : r ≤ y) (t : x+y = 2r+w) :
     min a b*w+(a+b)*r ≤ a*x+b*y
   by_cases l : a ≤ b
   · rw [min_eq_left.real a b l]
     have e := mul_nonneg.real (b-a) (y-r) (by linarith) (by linarith)
-    have p : a*(x+y) = a*(2*r+w) := by rw [t]
+    have p : a*(x+y) = a*(2r+w) := by rw [t]
     nlinarith
   · rw [min_eq_right.real a b (by linarith)]
     have e := mul_nonneg.real (a-b) (x-r) (by linarith) (by linarith)
-    have p : b*(x+y) = b*(2*r+w) := by rw [t]
+    have p : b*(x+y) = b*(2r+w) := by rw [t]
     nlinarith
 
 + dh.arm_bound (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ)

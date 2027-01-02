@@ -3,13 +3,13 @@ import frames.hua_tiled_translations
 
 + hua.tiles.rate (N L n e b : ℕ) (R W K : ℝ)
     (r : 0<R) (w : 0<W) (k : 0<K)
-    (volume : K^(2*b)*(W^2)^n≤(N:ℝ)*(R^2)^n) :
-    (L:ℝ)*((2:ℝ)^e*(64/R^2)^n)≤((N*L:ℕ):ℝ)*(((2:ℝ)^e*(64/W^2)^n)/K^(2*b))
+    (volume : K^(2b)*(W²)^n≤(N:ℝ)*(R²)^n) :
+    (L:ℝ)*((2:ℝ)^e*(64/R²)^n)≤((N*L:ℕ):ℝ)*(((2:ℝ)^e*(64/W²)^n)/K^(2b))
   have u := pow_pos.real _ n (pow_pos.real _ 2 r)
   have v := pow_pos.real _ n (pow_pos.real _ 2 w)
-  have a := pow_pos.real _ (2*b) k
+  have a := pow_pos.real _ (2b) k
   have z := mul_nonneg.real _ _ (cast_nonneg.real L) (le_of_lt.real _ _ (mul_pos.real _ _ (pow_pos.real 2 e (by linarith)) (pow_pos.real 64 n (by linarith))))
   have t := mul_le_mul_of_nonneg_left.real _ _ _ volume z
   rw [cast_mul.real,div_pow.real,div_pow.real,←mul_div_assoc.real,←mul_div_assoc.real,←mul_div_assoc.real,←mul_div_assoc.real,le_div_iff.real _ _ _ a]
-  rw [mul_comm.real _ (K^(2*b)),←mul_div_assoc.real,←mul_div_assoc.real,div_le_div_iff.real _ _ _ _ u v]
+  rw [mul_comm.real _ (K^(2b)),←mul_div_assoc.real,←mul_div_assoc.real,div_le_div_iff.real _ _ _ _ u v]
   nlinarith

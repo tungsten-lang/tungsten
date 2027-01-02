@@ -149,16 +149,16 @@ private + ib_unsigned_signed (n : ℕ) : integer_box.unsigned (integer_box.signe
 private + ib_signed_unsigned (z : ℤ) : integer_box.signed (integer_box.unsigned z)=z
   unfold integer_box.unsigned; by_cases pos : 0≤z
   · rw [if_pos pos]; set t := nat_of_int z with ht
-    have parts := div_mod_unique.nat (2*t) 2 t 0 (by ring) (by decide)
+    have parts := div_mod_unique.nat (2t) 2 t 0 (by ring) (by decide)
     unfold integer_box.signed; rw [←parts.1,←parts.2,if_pos (by rfl),ht,int_of_nat_of_int z pos]
   · rw [if_neg pos]; set t := nat_of_int (-z) with ht
     have e : (t : ℤ)= -z := by rw [ht,int_of_nat_of_int (-z) (by omega)]
     have tp : 0<t := by omega
-    have parts := div_mod_unique.nat (2*t-1) 2 (t-1) 1 (by omega) (by decide)
+    have parts := div_mod_unique.nat (2t-1) 2 (t-1) 1 (by omega) (by decide)
     have tt : t-1+1=t := by omega
     unfold integer_box.signed; rw [←parts.1,←parts.2,if_neg (by decide),tt,e,neg_neg.int]
 
-private + ib_signed_bound (n s : ℕ) : n<2*s+1 ↔ -(s : ℤ)≤integer_box.signed n ∧ integer_box.signed n≤(s : ℤ)
+private + ib_signed_bound (n s : ℕ) : n<2s+1 ↔ -(s : ℤ)≤integer_box.signed n ∧ integer_box.signed n≤(s : ℤ)
   have h := div_add_mod.nat n 2; have r := mod_lt.nat n 2 (by decide)
   unfold integer_box.signed; by_cases even : n%2=0
   · rw [if_pos even]; constructor; (intro k; constructor <;> omega); (intro b; have e := b.2; omega)
@@ -171,7 +171,7 @@ private + ib_signed_bound (n s : ℕ) : n<2*s+1 ↔ -(s : ℤ)≤integer_box.sig
     (∀ k<cut, ∀ i<d, -(s : ℤ)≤integer_box.point d k i ∧ integer_box.point d k i≤(s : ℤ)) ∧
     (∀ k<cut, ∀ h<cut, (∀ i<d, integer_box.point d k i=integer_box.point d h i) → k=h) ∧
     (∀ z : ℕ → ℤ, (∀ i<d, -(s : ℤ)≤z i ∧ z i≤(s : ℤ)) → ∃ k<cut, ∀ i<d, integer_box.point d k i=z i)
-  unfold gaussian.box_cut; set m := 2*s+1 with hm; have pos : 0<m := by omega
+  unfold gaussian.box_cut; set m := 2s+1 with hm; have pos : 0<m := by omega
   refine ⟨?_,?_,?_⟩
   · intro k kk i ii; have h := (ib_digits d m k pos kk).2.1 i ii
     unfold integer_box.point; apply (ib_signed_bound _ s).mp; rw [←hm]; exact h

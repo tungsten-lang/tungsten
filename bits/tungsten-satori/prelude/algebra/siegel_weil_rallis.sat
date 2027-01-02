@@ -413,7 +413,7 @@ private theorem swr_pow_mul_inv (a b : ℝ) (hb : b ≠ 0) (n : ℕ) : (a / b) ^
       (f : ℝ) * (((j : ℝ) + 1 / 2) * log rd + log fact_j - ((j + 1 : ℕ) : ℝ) * log two_pi)| ≤
       2 / (2 : ℝ) ^ u := by
   have h2u_ge2 : (2 : ℝ) ≤ (2 : ℝ) ^ u := by
-    have h1 : (2 : ℝ) ^ 1 ≤ (2 : ℝ) ^ u := by
+    have h1 : (2 : ℝ)¹ ≤ (2 : ℝ) ^ u := by
       have hd : u = 1 + (u - 1) := by omega
       rw [hd, pow_add.real 2 1 (u - 1), pow_one.real]
       have hge1 : 1 ≤ (2 : ℝ) ^ (u - 1) := by
@@ -1035,9 +1035,9 @@ private theorem swr_of_real_ne_zero (x : ℝ) (hx : x ≠ 0) : complex.of_real x
     (hsq_pos : 0 < sqrt_q)
     (hsq_sq : sqrt_q * sqrt_q = q)
     (hX_eq : normX = 1 / (sqrt_q ^ r * q ^ (n - r - 1)))
-    (hrange : 2 * r + 2 * p + 3 < n)
+    (hrange : 2r + 2p + 3 < n)
     (hbase : DescentsVanishAt 0)
-    (hstep : ∀ l : ℕ, 2 * r + 2 * (l + 1) + 3 < n →
+    (hstep : ∀ l : ℕ, 2r + 2 * (l + 1) + 3 < n →
       DescentsVanishAt l →
       0 ≤ normX →
       q ^ (r + 2 * (l + 1) + 1) * normX ≤ 1 →
@@ -1054,11 +1054,11 @@ private theorem swr_of_real_ne_zero (x : ℝ) (hx : x ≠ 0) : complex.of_real x
     rw [hX_eq]
     exact mul_div_cancel.real 1 (sqrt_q ^ r * q ^ (n - r - 1)) (by linarith)
   have hX_nn : 0 ≤ normX := by nlinarith
-  have H : ∀ k : ℕ, 2 * r + 2 * k + 3 < n → DescentsVanishAt k := by
-    apply swr_nat_ind (fun k => 2 * r + 2 * k + 3 < n → DescentsVanishAt k)
+  have H : ∀ k : ℕ, 2r + 2k + 3 < n → DescentsVanishAt k := by
+    apply swr_nat_ind (fun k => 2r + 2k + 3 < n → DescentsVanishAt k)
     · intro _; exact hbase
     · intro l ih hl1
-      have hl : 2 * r + 2 * l + 3 < n := by omega
+      have hl : 2r + 2l + 3 < n := by omega
       have hdv_l := ih hl
       have hexp_le : r + 2 * (l + 1) + 1 ≤ n - r - 1 := by omega
       have hpow_le : q ^ (r + 2 * (l + 1) + 1) ≤ q ^ (n - r - 1) :=

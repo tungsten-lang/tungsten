@@ -12,13 +12,13 @@ import cm.graded_chart_lattice
   nlinarith
 
 + cuwa.residual_cancel (x y z a v w s h d : ℝ) (pos : 0<y) (nn : 0≤z)
-    (low : a^2≤x) (total : (x*y*z)*(v*w*s)^2≤d^2) (res : d^2≤h*y) :
-    (a*s)^2*z*(v*w)^2≤h
-  have nn0 : 0≤y*z*(v*w*s)^2
-    exact mul_nonneg.real (y*z) ((v*w*s)^2) (mul_nonneg.real y z (by linarith) nn) (by nlinarith)
+    (low : a²≤x) (total : (x*y*z)*(vw*s)²≤d²) (res : d²≤h*y) :
+    (a*s)^2*z*(vw)²≤h
+  have nn0 : 0≤y*z*(vw*s)²
+    exact mul_nonneg.real (y*z) ((v*w*s)²) (mul_nonneg.real y z (by linarith) nn) (by nlinarith)
   have bound := mul_le_mul_of_nonneg_right.real _ _ _ low nn0
   by_contra bad
-  have gt : h<(a*s)^2*z*(v*w)^2 := by linarith
+  have gt : h<(a*s)²z*(v*w)² := by linarith
   have strict := mul_lt_mul_of_pos_right.real _ _ y gt pos
   simp only [pow_two.real] at total res bound strict
   linarith

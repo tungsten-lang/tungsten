@@ -170,7 +170,7 @@ import algebra.compressed_gram
 -> cm_gram.cost (d N n : ℕ) : ℝ :=
   let f := (euler_totient N : ℝ) in let q := (cm_gram.Q d N : ℝ) in let c := csbp.c d N n in
   let r := (n : ℝ) in
-  r*r*(2*f)*(log q+log (r+1)+2*f*log q) + 2*f*(r*(log r+(log r+(log c+log c))))
+  r*r*(2f)*(log q+log (r+1)+2f*log q) + 2f*(r*(log r+(log r+(log c+log c))))
 
 + cm_gram.exp_cost (d N n : ℕ) (hn : 1≤n) :
     exp (cm_gram.cost d N n) =
@@ -237,8 +237,8 @@ import algebra.compressed_gram
   exact exp_envelope.sub _ _ _ hx (log_nonneg x one) (by linarith [log_le_sub_one x (by linarith)])
 
 + cm_gram.cost_le (d N n : ℕ) (X : ℝ) (hX : 44≤X) (hd : (d : ℝ)≤X)
-    (hN : 1≤N) (hn : 1≤n) (hF : euler_totient N≤N) (ne : (n : ℝ)≤exp (7*X)) (Ne : (N : ℝ)≤exp (13*X)) :
-    cm_gram.cost d N n≤exp (320*X)
+    (hN : 1≤N) (hn : 1≤n) (hF : euler_totient N≤N) (ne : (n : ℝ)≤exp (7X)) (Ne : (N : ℝ)≤exp (13X)) :
+    cm_gram.cost d N n≤exp (320X)
   have kt : ∀ c : ℝ, 0≤c → c≤X → exp_envelope c X
     intro c p le; exact ⟨by linarith,p,by linarith [exp_ge_one_add X]⟩
   have one := kt 1 (by norm_num) (by linarith)
@@ -248,8 +248,8 @@ import algebra.compressed_gram
   have eight := kt 8 (by norm_num) (by linarith)
   have l44 := exp_envelope.log _ _ (kt 44 (by norm_num) hX) (by norm_num)
   have dd := kt (d : ℝ) (cast_nonneg.real d) hd
-  have NN : exp_envelope (N : ℝ) (13*X) := ⟨by linarith,cast_nonneg.real N,Ne⟩
-  have nn : exp_envelope (n : ℝ) (7*X) := ⟨by linarith,cast_nonneg.real n,ne⟩
+  have NN : exp_envelope (N : ℝ) (13X) := ⟨by linarith,cast_nonneg.real N,Ne⟩
+  have nn : exp_envelope (n : ℝ) (7X) := ⟨by linarith,cast_nonneg.real n,ne⟩
   have f := exp_envelope.sub _ _ _ NN (cast_nonneg.real (euler_totient N)) ((cast_le.real _ _).mpr hF)
   have d3 := exp_envelope.add _ _ _ _ dd three
   have ln := exp_envelope.log _ _ nn (by rw [←cast_one.real]; exact (cast_le.real _ _).mpr hn)

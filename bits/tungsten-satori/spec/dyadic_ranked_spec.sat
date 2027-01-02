@@ -14,7 +14,7 @@ import dyadic.ranked
   exact dr.reciprocal n (c*n) _ (mul_pos.nat _ _ pc pn) (rank_test.odd n)
 
 + rank_test.explicit :
-    seg.dyadic 4 (-(11/16)) ∧ |1-(-3/2 : ℝ)*(-(11/16))| ≤ 1/2^3
+    seg.dyadic 4 (-(11/16)) ∧ |1-(-3/2 : ℝ)*(-(11/16))| ≤ 1/2³
   exact ⟨⟨by decide,-11,by decide⟩,by decide⟩
 
 -- Simultaneous signed high error and nonzero absolute residual.

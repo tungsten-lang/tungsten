@@ -32,28 +32,28 @@ import algebra.dyad_spread
 + amp.normal_length.cut (m : ℕ) (U : ℕ → ℕ → ℂ) (W Z : β → ℕ → ℂ) (C : β → Prop)
     (h : β → ℝ) (cut : ∀ u i, Z u i=complex.mul (complex.of_real (h u)) (W u i))
     (u : β) (mem : C u) :
-    (amp.normal_length m U Z C u)^2=(h u)^2*amp.normal_power m U W u
+    (amp.normal_length m U Z C u)^2=(h u)²*amp.normal_power m U W u
   have eq : Z u=(fun i => complex.mul (complex.of_real (h u)) (W u i)) := by funext i; exact cut u i
   unfold amp.normal_length amp.cell_length amp.normal_power
   rw [if_pos mem,sq_sqrt (l2.energy m (cmat.apply m (cmat.adj U) (Z u))) (l2.energy.nonneg m (cmat.apply m (cmat.adj U) (Z u))),eq,cmat.apply_scaled_vector]
   unfold l2.energy; rw [←sum_const_mul.real]
   apply sum_congr.real; intro i hi; rw [complex.norm_sq_mul]
-  have e : complex.norm_sq (complex.of_real (h u))=(h u)^2 := by unfold complex.norm_sq; simp; ring
+  have e : complex.norm_sq (complex.of_real (h u))=(h u)² := by unfold complex.norm_sq; simp; ring
   rw [e]
 
 + amp.normal_length.le (m : ℕ) (U : ℕ → ℕ → ℂ) (W Z : β → ℕ → ℂ) (C : β → Prop)
     (h : β → ℝ) (range : ∀ u, 0≤h u ∧ h u≤1)
     (cut : ∀ u i, Z u i=complex.mul (complex.of_real (h u)) (W u i))
     (u : β) (mem : C u) :
-    let x := complex.of_real ((amp.normal_length m U Z C u)^2) in
+    let x := complex.of_real ((amp.normal_length m U Z C u)²) in
     let y := complex.of_real (amp.normal_power m U W u) in
     complex.abs x≤complex.abs y ∧ complex.re x≤complex.re y
   have low : 0≤amp.normal_power m U W u := by unfold amp.normal_power; exact l2.energy.nonneg _ _
-  have le : (amp.normal_length m U Z C u)^2≤amp.normal_power m U W u
+  have le : (amp.normal_length m U Z C u)²≤amp.normal_power m U W u
     rw [amp.normal_length.cut m U W Z C h cut u mem]
     obtain ⟨l,r⟩ := range u
-    have p : (h u)^2≤1 := by nlinarith
+    have p : (h u)²≤1 := by nlinarith
     have a := mul_le_mul_of_nonneg_right.real _ _ _ p low; rw [one_mul.real] at a; exact a
   constructor
-  · rw [complex.abs_of_real_nonneg ((amp.normal_length m U Z C u)^2) (by nlinarith),complex.abs_of_real_nonneg _ low]; exact le
+  · rw [complex.abs_of_real_nonneg ((amp.normal_length m U Z C u)²) (by nlinarith),complex.abs_of_real_nonneg _ low]; exact le
   exact le

@@ -188,7 +188,7 @@ import analysis.mellin_zeta_strip
         obtain ⟨t, ht⟩ := (dvd.iff_exists l 1 (by omega)).mp hd
         by_cases ht0 : t = 0
         · rw [ht0] at ht; omega
-        · have h2 : 2 * t ≤ l * t := mul_le_mul_right.nat t 2 l hl2
+        · have h2 : 2t ≤ l * t := mul_le_mul_right.nat t 2 l hl2
           omega
       have h0 : vp l 1 = 0 := vp.eq_zero_of_not_dvd l 1 hl2 (by omega) hnd
       have hmul : l * 1 = l := by omega

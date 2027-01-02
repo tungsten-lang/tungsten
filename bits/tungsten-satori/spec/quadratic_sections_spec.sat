@@ -45,7 +45,7 @@ import quadratic_substitution
 -> qc.cross : list (list ℝ) := [[40,0,-28,0,8,0,-1],[-32,0,8],[8]]
 
 + qc.identity (x y : ℝ) : br.value x y qc.cross =
-    8*(y-1)^2+8*(x^2-2)*(y-1)+(4-x^2)*(x^2-2)^2
+    8*(y-1)²+8*(x^2-2)*(y-1)+(4-x²)*(x^2-2)²
   simp only [qc.cross,br.value,ic.eval]; ring
 
 + qc.two_branches : ic.solve 1 2 0 (bq.middle qc.cross) = ic_no 1 ∧ ic.solve 1 2 0 (bq.det qc.cross) = ic_no 2

@@ -5,7 +5,7 @@ import nat
 
 -> dhc.shape (n : ℕ) (L : ℝ) (x : ℕ → ℝ) : Prop :=
   (∀ i j : ℕ, i ≤ j → j < n → x i ≤ x j) ∧
-  x (n-1)-x 0 ≤ 2*L ∧ L ≤ x (n-1)-x 0 ∧
+  x (n-1)-x 0 ≤ 2L ∧ L ≤ x (n-1)-x 0 ∧
   ∀ i j : ℕ, i+1 = j → j < n → x j-x i ≤ L
 
 -> dhc.chord (n : ℕ) (C : ℕ → ℕ → Prop) (i j : ℕ) : Prop :=

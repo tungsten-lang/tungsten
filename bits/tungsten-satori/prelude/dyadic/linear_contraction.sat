@@ -15,12 +15,12 @@ import dyadic.linear_sums
 -> dli.scale (K : ℕ) (x : ℕ → ℕ) : ℝ := 2^(dli.rest K x)/2^(dli.norm K (x 4))
 
 + dli.factorize (K : ℕ) (P : ℕ → ℝ) (x : ℕ → ℕ) (h : dli.box K x)
-    (i j : ℕ) (hi : i < 10*K+1) (hj : j < 10*K+1) :
+    (i j : ℕ) (hi : i < 10K+1) (hj : j < 10K+1) :
     dli.core K P x i (i+dli.X K (x 0)) j (j+dli.X K (x 1)) =
       db.bit (dli.lin K x)*dli.scale K x*(P i*2^(i*dli.t K x))*(P j*2^(j*dli.r K x))
   have l := (dli.range K 4 _ (h 4 (by decide))).1
-  have eq : 26*K-dli.slot K (x 4) i j = 6*dli.X K (x 4)+i+j := by unfold dli.slot; omega
-  have f : (i+dli.X K (x 0)+(j+dli.X K (x 1))+(dli.slot K (x 4) i j+dli.X K (x 2))+3*dli.X K (x 3) = 26*K) ↔ dli.lin K x
+  have eq : 26K-dli.slot K (x 4) i j = 6*dli.X K (x 4)+i+j := by unfold dli.slot; omega
+  have f : (i+dli.X K (x 0)+(j+dli.X K (x 1))+(dli.slot K (x 4) i j+dli.X K (x 2))+3*dli.X K (x 3) = 26K) ↔ dli.lin K x
     unfold dli.slot; unfold dli.lin; constructor <;> intro t <;> omega
   have g : db.bit True = 1 := by decide
   have u : ∀ p : Prop, p → db.bit p = 1 := by intro p hp; unfold db.bit; rw [if_pos hp]
@@ -30,15 +30,15 @@ import dyadic.linear_sums
   unfold dli.rest; unfold dli.t; unfold dli.r; ring
 
 -> dli.pick (K : ℕ) (P : ℕ → ℝ) : Prop :=
-  ∀ t < 10*K, (∑ i < 10*K+1, P i*2^(i*t)) = db.bit (t = 5*K)
+  ∀ t < 10K, (∑ i < 10K+1, P i*2^(i*t)) = db.bit (t = 5K)
 
-+ dli.contract (K m : ℕ) (big : 32*K ≤ m) (P : ℕ → ℝ) (p : dli.pick K P)
++ dli.contract (K m : ℕ) (big : 32K ≤ m) (P : ℕ → ℝ) (p : dli.pick K P)
     (x : ℕ → ℕ) (h : dli.box K x) :
     da.act 5 (dbr.source m) (dli.raw K P) x = db.bit (dli.pass K x)*dli.scale K x
   rw [dli.reduce K m big P x h]
   obtain ⟨a,b⟩ := dli.bounds K x h
   have e : db.bit (dli.pass K x)*dli.scale K x =
-      db.bit (dli.lin K x)*dli.scale K x*(∑ i < 10*K+1, P i*2^(i*dli.t K x))*(∑ j < 10*K+1, P j*2^(j*dli.r K x))
+      db.bit (dli.lin K x)*dli.scale K x*(∑ i < 10K+1, P i*2^(i*dli.t K x))*(∑ j < 10K+1, P j*2^(j*dli.r K x))
     rw [p _ a,p _ b]; unfold dli.pass; rw [←db.bit_mul,←db.bit_mul]; ring
   rw [e,←sum_const_mul.real (db.bit (dli.lin K x)*dli.scale K x),←sum_mul_const.real]
   apply sum_below.congr; intro i hi; rw [←sum_const_mul.real]

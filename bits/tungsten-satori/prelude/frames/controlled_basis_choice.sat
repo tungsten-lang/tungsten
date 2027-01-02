@@ -24,12 +24,12 @@ import cm.basis_radius_control
 + bframe.select.control (n d : ℕ) (C : (ℕ → ℕ → ℂ) → Prop) (V : ℕ → ℕ → ℂ) (mem : C V)
     (B : ℝ) (bound : bframe.size n d V≤B) :
     let W := cmat.block_diag d cmat.id (bframe.select n d C) in
-    cmat.radius n W≤2*B ∧ cmat.radius n (cmat.inv n W)≤2*B ∧ bframe.distortion n W≤4*(B^2)
+    cmat.radius n W≤2B ∧ cmat.radius n (cmat.inv n W)≤2B ∧ bframe.distortion n W≤4*(B²)
   have e := (bframe.select.spec n d C ⟨V,mem⟩).2 V mem
-  have t : bframe.size n d (bframe.select n d C)≤2*B := by linarith
+  have t : bframe.size n d (bframe.select n d C)≤2B := by linarith
   unfold bframe.size at t
   set W := cmat.block_diag d cmat.id (bframe.select n d C) with hW
   have l := cmat.radius.nn n W; have r := cmat.radius.nn n (cmat.inv n W)
-  have a : cmat.radius n W≤2*B := by linarith
-  have b : cmat.radius n (cmat.inv n W)≤2*B := by linarith
+  have a : cmat.radius n W≤2B := by linarith
+  have b : cmat.radius n (cmat.inv n W)≤2B := by linarith
   refine ⟨a,b,?_⟩; unfold bframe.distortion; nlinarith

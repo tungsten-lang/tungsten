@@ -1,16 +1,16 @@
 import arith
 
 + problem.natural_weights (a b x y u v : ℕ) (gap : a ≠ b)
-    (mass : x+y=u+v) (first : a*x+b*y=a*u+b*v) : y=v
+    (mass : x+y=u+v) (first : a*x+b*y=au+b*v) : y=v
 
 + problem.integral_pair (a b c d x y u v : ℤ) (det : a*d-b*c ≠ 0)
-    (l : a*x+b*y=a*u+b*v) (r : c*x+d*y=c*u+d*v) : x=u
+    (l : a*x+b*y=au+b*v) (r : c*x+dy=c*u+d*v) : x=u
 
 + problem.natural_volume (a b c d e f g h i x y z p q r : ℕ)
-    (det : a*e*i+b*f*g+c*d*h ≠ c*e*g+b*d*i+a*f*h)
-    (u : a*x+b*y+c*z=a*p+b*q+c*r) (v : d*x+e*y+f*z=d*p+e*q+f*r)
-    (w : g*x+h*y+i*z=g*p+h*q+i*r) : y=q
+    (det : ae*i+b*f*g+c*d*h ≠ ce*g+b*d*i+af*h)
+    (u : a*x+b*y+c*z=a*p+b*q+c*r) (v : d*x+ey+f*z=d*p+e*q+f*r)
+    (w : g*x+h*y+iz=g*p+h*q+ir) : y=q
 
 + problem.integral_weights (a b c x y z u v w : ℤ) (ac : a ≠ c) (bc : b ≠ c)
-    (mass : x+y+z=u+v+w) (first : a*x+b*y+c*z=a*u+b*v+c*w)
-    (second : a^2*x+b^2*y+c^2*z=a^2*u+b^2*v+c^2*w) : z=w
+    (mass : x+y+z=u+v+w) (first : a*x+b*y+c*z=au+b*v+c*w)
+    (second : a²*x+b²*y+c²*z=a²*u+b²*v+c²*w) : z=w

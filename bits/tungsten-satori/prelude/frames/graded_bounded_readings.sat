@@ -2,11 +2,11 @@
 -- coordinate maps per embedding and no dependence on the level.
 import frames.graded_shared_frame_bound
 
-+ cuwa.bounded_readings.short (n b k m d q : ℕ) (len : n=b+(2*k+1)) (room : k+1+(k+1)≤m)
++ cuwa.bounded_readings.short (n b k m d q : ℕ) (len : n=b+(2k+1)) (room : k+1+(k+1)≤m)
     (pos : 1≤d) (le : d≤k+1)
     (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H)
     (z : ℂ) (tail : ∀ r, b+d≤r → r≤b+k → cuwa.common_flag n b A z r)
-    (B : ℝ) (big : 4≤B) (level : B^10≤(q:ℝ))
+    (B : ℝ) (big : 4≤B) (level : B¹⁰≤(q:ℝ))
     (box : ∀ s, cfield_aut s → ∀ i<k+1, ∀ j<k+1, complex.abs (s (cuwa.frame_product n b H A i j))≤cuwa.product_radius B m)
     (data : ∀ s, cfield_aut s → cuwa.bounded_readings n b (k+1) (cuwa.product_radius B m) s A) :
     cuwa.short_rows m k (k+1) d q (cuwa.frame_product n b H A) (cuwa.top_rows b A)

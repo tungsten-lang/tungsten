@@ -14,20 +14,20 @@ import frames.haar_normalized_translates
 + uhaar.peak_lower (n m : ℕ) (K : Mat n n → ℂ)
     (ext : ∀ X Y, cmat.eq_on n X Y → K X=K Y) (unit : K cmat.id=complex.one)
     (b : ℝ) (big : 16≤b) (pos : 1≤m) (X : Mat n n)
-    (h : b^(1000*m)*complex.abs (complex.sub (K (cmat.mul n cmat.id X)) (K (cmat.mul n cmat.id cmat.id)))≤2^(8*m)) :
+    (h : b^(1000m)*complex.abs (complex.sub (K (cmat.mul n cmat.id X)) (K (cmat.mul n cmat.id cmat.id)))≤2^(8m)) :
     1/4≤complex.norm_sq (K X)
   have e : ∀ Y, K (cmat.mul n cmat.id Y)=K Y
     intro Y;apply ext;intro i hi j hj;exact cmat.mul_id_left n Y i j hi
   rw [e,e,unit] at h
-  have p := pow_le_pow_left.real 2 b (8*m+1) (by linarith) (by linarith)
-  have u := pow_le_pow_right.real b (8*m+1) (1000*m) (by linarith) (by omega)
+  have p := pow_le_pow_left.real 2 b (8m+1) (by linarith) (by linarith)
+  have u := pow_le_pow_right.real b (8m+1) (1000m) (by linarith) (by omega)
   rw [pow_succ.real] at p
-  have low : (2:ℝ)^(8*m)*2≤b^(1000*m) := by linarith
+  have low : (2:ℝ)^(8m)*2≤b^(1000m) := by linarith
   have v := mul_le_mul_of_nonneg_right.real _ _ _ low (complex.abs_nonneg (complex.sub (K X) complex.one))
   have t : complex.abs (complex.sub (K X) complex.one)≤1/2
     by_contra no
-    have a : (2:ℝ)^(8*m)*1<2^(8*m)*(2*complex.abs (complex.sub (K X) complex.one))
-      apply mul_lt_mul_of_pos_left.real _ _ _ _ (pow_pos.real 2 (8*m) (by linarith));linarith
+    have a : (2:ℝ)^(8m)*1<2^(8m)*(2*complex.abs (complex.sub (K X) complex.one))
+      apply mul_lt_mul_of_pos_left.real _ _ _ _ (pow_pos.real 2 (8m) (by linarith));linarith
     linarith
   have w := complex.re_abs_le (complex.sub (K X) complex.one)
   rw [abs_le.real,complex.sub_re] at w

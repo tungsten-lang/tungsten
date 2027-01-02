@@ -45,7 +45,7 @@ import dyadic.triangle_subrank
   linarith
 
 + db.triangle_sum_rate (d : ℕ) (V : db.New → ℝ) (v : sc.Val db.new (db.newBelow d) V) :
-    (V db.ap*V db.bp*V db.ab)^5 ≤ 2^13
+    (V db.ap*V db.bp*V db.ab)^5 ≤ 2¹³
   have pow : ∀ X n, V (seg.power db.new X n) = (V X)^n
     intro X n; induction n with n ih
     · rw [pow_zero.real]; exact v.one

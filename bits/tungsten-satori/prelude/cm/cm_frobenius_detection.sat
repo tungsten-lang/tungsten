@@ -36,20 +36,20 @@ import cm.weyl_unitary
 + cmat.frob.detect (d N n : ℕ) (ok : ctp.field_ok d N)
     (A : ℕ → ℕ → ℂ) (a : cmat.entries_in (cm_field d N) n A)
     (m : ℕ) (pos : 1≤m)
-    (clear : ∀ p w, cpadic_place p w → w (complex.mul (ccm_box.den (m^2)) (complex.of_real (cmat.frob_norm_sq n A)))≤1)
+    (clear : ∀ p w, cpadic_place p w → w (complex.mul (ccm_box.den (m²)) (complex.of_real (cmat.frob_norm_sq n A)))≤1)
     (R : ℝ) (rp : 0≤R) (small : (m:ℝ)*R<1)
     (h : ∀ t<euler_totient N, cmat.radius n (ckgp.emb_fam d N A t)≤R) :
     ∀ i<n, ∀ j<n, A i j=complex.zero
   have F := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
   have e := cmat.frob.cm_mem d N n ok A a
-  have cost : ((m^2:ℕ):ℝ)*(R^2)<1
+  have cost : ((m²:ℕ):ℝ)*(R²)<1
     rw [cast_pow.real]; nlinarith [mul_nonneg.real _ _ (cast_nonneg.real m) rp]
-  have b : ∀ t<euler_totient N, complex.abs (ctp.emb d N t (complex.of_real (cmat.frob_norm_sq n A)))≤R^2
+  have b : ∀ t<euler_totient N, complex.abs (ctp.emb d N t (complex.of_real (cmat.frob_norm_sq n A)))≤R²
     intro t ht; rw [cmat.frob.cm_emb d N n ok A a t ht,←cmat.radius.square]
     have p := cmat.radius.nn n (ckgp.emb_fam d N A t)
     rw [complex.abs_of_real_nonneg _ (by nlinarith)]
     nlinarith [h t ht]
-  have z := ctp.emb.detect d N ok (m^2) (one_le_pow.nat m 2 pos) _ e ⟨F.1.2.2.2.2 _ _ (csubfield.of_nat_mem _ F (m^2)) e,clear⟩ (R^2) cost b
+  have z := ctp.emb.detect d N ok (m²) (one_le_pow.nat m 2 pos) _ e ⟨F.1.2.2.2.2 _ _ (csubfield.of_nat_mem _ F (m²)) e,clear⟩ (R²) cost b
   rw [←complex.of_real_zero] at z
   have g := complex.of_real_inj _ _ z
   intro i hi j hj

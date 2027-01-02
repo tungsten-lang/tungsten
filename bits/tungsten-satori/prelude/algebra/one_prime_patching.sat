@@ -358,7 +358,7 @@ prop_structure patch.SubgroupChar (G one : ℕ) (mul : ℕ → ℕ → ℕ) (inH
     have h0y : (0 + y) % m = y := by rw [zero_add.nat, (div_mod_of_lt.nat y m hy_lt).2]
     omega
   · rw [if_neg hx0]
-    have hlt2 : x + y < 2 * m := by omega
+    have hlt2 : x + y < 2m := by omega
     by_cases hlt1 : x + y < m
     · rw [(div_mod_of_lt.nat (x + y) m hlt1).2] at hsum; omega
     · have hsub : x + y = (x + y - m) + m * 1 := by omega
@@ -1652,8 +1652,8 @@ private + pr_zmod_eq_mul (m : ℕ) (a1 b1 a2 b2 : ℤ)
         (∀ f : ℕ → ℤ,
           rmul (patch.weighted_sum r0 radd rneg G m ρ (patch.transfer gmul ginv Q rep coset a m) f) (ac t') =
           rmul (rmul (patch.rsub radd rneg (ρ γ_el) r1) (patch.weighted_sum r0 radd rneg G m ρ (patch.transfer gmul ginv Q rep coset a m) f)) r) →
-        patch.nsmul s0 sadd (2 * k) (smul (σ F) (σ (ac t))) =
-        patch.nsmul s0 sadd (2 * k) (smul (σ (patch.rsum r0 radd G ρ)) (σ r)))
+        patch.nsmul s0 sadd (2k) (smul (σ F) (σ (ac t))) =
+        patch.nsmul s0 sadd (2k) (smul (σ (patch.rsum r0 radd G ρ)) (σ r)))
   have hm := ha.m_pos
   set N := patch.rsum r0 radd G ρ with hN_def
   set tr := patch.transfer gmul ginv Q rep coset a m with htr_def
@@ -1968,13 +1968,13 @@ private + pr_zmod_eq_mul (m : ℕ) (a1 b1 a2 b2 : ℤ)
         hR.mul_assoc (rmul T (patch.weighted_sum r0 radd rneg Hsz m ρH aH δφ)) (ac t') U,
         hcomm_ac U hU𝒜 t', ← hR.mul_assoc (rmul T (patch.weighted_sum r0 radd rneg Hsz m ρH aH δφ)) U (ac t')] at hT_h1_U
     -- Replace `δφ` by `-(2 * k) * v` on BOTH sides under `σ`:
-    have hσ_B_δφ : σ (B δφ) = patch.nsmul s0 sadd (2 * k) (σ (B (fun x => -v x)))
-      have hmod_B : ∀ x < m, patch.zmod_eq m (δφ x) (((2 * k : ℕ) : ℤ) * (-v x))
+    have hσ_B_δφ : σ (B δφ) = patch.nsmul s0 sadd (2k) (σ (B (fun x => -v x)))
+      have hmod_B : ∀ x < m, patch.zmod_eq m (δφ x) (((2k : ℕ) : ℤ) * (-v x))
         intro x hx
-        have h2k : ((2 * k : ℕ) : ℤ) * (-v x) = -(2 * (k : ℤ)) * v x := by rw [cast_mul.int]; ring
+        have h2k : ((2k : ℕ) : ℤ) * (-v x) = -(2 * (k : ℤ)) * v x := by rw [cast_mul.int]; ring
         rw [h2k]; exact hδφ_mod x hx
-      have h1_mod := patch.map_eq_of_weights_mod_eq r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hR hS hσ m hmS B hB_add hB_congr δφ (fun x => ((2 * k : ℕ) : ℤ) * (-v x)) hmod_B
-      rw [h1_mod, pr_B_zsmul r0 r1 radd rneg rmul hR m B hB_add hB_congr ((2 * k : ℕ) : ℤ) (fun x => -v x),
+      have h1_mod := patch.map_eq_of_weights_mod_eq r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hR hS hσ m hmS B hB_add hB_congr δφ (fun x => ((2k : ℕ) : ℤ) * (-v x)) hmod_B
+      rw [h1_mod, pr_B_zsmul r0 r1 radd rneg rmul hR m B hB_add hB_congr ((2k : ℕ) : ℤ) (fun x => -v x),
           pr_zsmul_of_nat, pr_nsmul_hom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hσ]
     have hW_H_add : ∀ f1 f2 : ℕ → ℤ,
         patch.weighted_sum r0 radd rneg Hsz m ρH aH (fun x => f1 x + f2 x) =
@@ -1987,17 +1987,17 @@ private + pr_zmod_eq_mul (m : ℕ) (a1 b1 a2 b2 : ℤ)
       intro f1 f2 hfc; unfold patch.weighted_sum
       apply patch.rsum_congr; intro j _; rw [hfc (aH j % m) (mod_lt.nat _ m hm)]
     have hσ_W_δφ : σ (patch.weighted_sum r0 radd rneg Hsz m ρH aH δφ) =
-        sneg (patch.nsmul s0 sadd (2 * k) (σ (patch.weighted_sum r0 radd rneg Hsz m ρH aH v)))
-      have hmod_W : ∀ x < m, patch.zmod_eq m (δφ x) (-((2 * k : ℕ) : ℤ) * v x)
+        sneg (patch.nsmul s0 sadd (2k) (σ (patch.weighted_sum r0 radd rneg Hsz m ρH aH v)))
+      have hmod_W : ∀ x < m, patch.zmod_eq m (δφ x) (-((2k : ℕ) : ℤ) * v x)
         intro x hx
-        have h2k : -((2 * k : ℕ) : ℤ) * v x = -(2 * (k : ℤ)) * v x := by rw [cast_mul.int]; ring
+        have h2k : -((2k : ℕ) : ℤ) * v x = -(2 * (k : ℤ)) * v x := by rw [cast_mul.int]; ring
         rw [h2k]; exact hδφ_mod x hx
-      have h1_mod := patch.map_eq_of_weights_mod_eq r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hR hS hσ m hmS (patch.weighted_sum r0 radd rneg Hsz m ρH aH) hW_H_add hW_H_congr δφ (fun x => -((2 * k : ℕ) : ℤ) * v x) hmod_W
-      rw [h1_mod, pr_B_zsmul r0 r1 radd rneg rmul hR m (patch.weighted_sum r0 radd rneg Hsz m ρH aH) hW_H_add hW_H_congr (-((2 * k : ℕ) : ℤ)) v,
+      have h1_mod := patch.map_eq_of_weights_mod_eq r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hR hS hσ m hmS (patch.weighted_sum r0 radd rneg Hsz m ρH aH) hW_H_add hW_H_congr δφ (fun x => -((2k : ℕ) : ℤ) * v x) hmod_W
+      rw [h1_mod, pr_B_zsmul r0 r1 radd rneg rmul hR m (patch.weighted_sum r0 radd rneg Hsz m ρH aH) hW_H_add hW_H_congr (-((2k : ℕ) : ℤ)) v,
           pr_zsmul_neg r0 r1 radd rneg rmul hR, pr_zsmul_of_nat, hσ.map_neg,
           pr_nsmul_hom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hσ]
     -- Compute LHS of `hT_h1_U` = `(2 * k) • (σ F * σ (ac t))`:
-    have hLHS_tie : σ (rmul (rmul (rmul T (B δφ)) U) (ac t)) = patch.nsmul s0 sadd (2 * k) (smul (σ F) (σ (ac t)))
+    have hLHS_tie : σ (rmul (rmul (rmul T (B δφ)) U) (ac t)) = patch.nsmul s0 sadd (2k) (smul (σ F) (σ (ac t)))
       rw [hσ.map_mul, hσ.map_mul, hσ.map_mul, hσ_B_δφ,
           pr_nsmul_mul_right s0 s1 sadd sneg smul hS, pr_nsmul_mul_left s0 s1 sadd sneg smul hS,
           pr_nsmul_mul_left s0 s1 sadd sneg smul hS, hF_def, hσ.map_mul, hσ.map_mul]
@@ -2013,38 +2013,38 @@ private + pr_zmod_eq_mul (m : ℕ) (a1 b1 a2 b2 : ℤ)
       intro f1 f2 hfc; unfold patch.weighted_sum
       apply patch.rsum_congr; intro g _; rw [hfc (tr g % m) (mod_lt.nat _ m hm)]
     have hRHS_tie1 : σ (rmul (rmul (rmul T (patch.weighted_sum r0 radd rneg Hsz m ρH aH δφ)) U) (ac t')) =
-        sneg (σ (rmul (patch.weighted_sum r0 radd rneg G m ρ tr (fun x => ((2 * k : ℕ) : ℤ) * v x)) (ac t')))
+        sneg (σ (rmul (patch.weighted_sum r0 radd rneg G m ρ tr (fun x => ((2k : ℕ) : ℤ) * v x)) (ac t')))
       rw [hσ.map_mul, hσ.map_mul, hσ.map_mul, hσ_W_δφ,
           pr_mul_neg s0 s1 sadd sneg smul hS, pr_neg_mul s0 s1 sadd sneg smul hS, pr_neg_mul s0 s1 sadd sneg smul hS,
           pr_nsmul_mul_right s0 s1 sadd sneg smul hS, pr_nsmul_mul_left s0 s1 sadd sneg smul hS,
           pr_nsmul_mul_left s0 s1 sadd sneg smul hS,
           ← hσ.map_mul T (patch.weighted_sum r0 radd rneg Hsz m ρH aH v),
           ← hσ.map_mul (rmul T (patch.weighted_sum r0 radd rneg Hsz m ρH aH v)) U, he2,
-          pr_B_zsmul r0 r1 radd rneg rmul hR m (patch.weighted_sum r0 radd rneg G m ρ tr) hW_G_add hW_G_congr ((2 * k : ℕ) : ℤ) v,
+          pr_B_zsmul r0 r1 radd rneg rmul hR m (patch.weighted_sum r0 radd rneg G m ρ tr) hW_G_add hW_G_congr ((2k : ℕ) : ℤ) v,
           pr_zsmul_of_nat, hσ.map_mul, pr_nsmul_hom r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hσ,
           pr_nsmul_mul_left s0 s1 sadd sneg smul hS]
     -- Step 2c: Apply `h2` to `fun x => ((2 * k : ℕ) : ℤ) * v x` (`OnePrime.lean:117-118`):
-    have hstep2 := h2 (fun x => ((2 * k : ℕ) : ℤ) * v x)
+    have hstep2 := h2 (fun x => ((2k : ℕ) : ℤ) * v x)
     have htr1 : tr one % m = 0
       rw [htr_def, patch.transfer_one G one gmul ginv inH Hsz h_el h_idx Q rep coset m a hG hH ha, (div_mod_of_lt.nat 0 m hm).2]
     have htrm : ∀ x < G, ∀ y < G, tr (gmul x y) % m = (tr x + tr y) % m
       intro x hx y hy
       rw [htr_def, patch.transfer_mul G one gmul ginv inH Hsz h_el h_idx Q rep coset m a hG hH ha x y hx hy, zmod.mod_mod]
-    have hdiff_W : rmul (patch.rsub radd rneg (ρ γ_el) r1) (patch.weighted_sum r0 radd rneg G m ρ tr (fun x => ((2 * k : ℕ) : ℤ) * v x)) =
-        patch.weighted_sum r0 radd rneg G m ρ tr (fun x => ((2 * k : ℕ) : ℤ) * v (zmod.add m x (zmod.neg m (tr γ_el))) - ((2 * k : ℕ) : ℤ) * v x)
+    have hdiff_W : rmul (patch.rsub radd rneg (ρ γ_el) r1) (patch.weighted_sum r0 radd rneg G m ρ tr (fun x => ((2k : ℕ) : ℤ) * v x)) =
+        patch.weighted_sum r0 radd rneg G m ρ tr (fun x => ((2k : ℕ) : ℤ) * v (zmod.add m x (zmod.neg m (tr γ_el))) - ((2k : ℕ) : ℤ) * v x)
       rw [pr_sub_distrib_right r0 r1 radd rneg rmul hR, hR.one_mul,
-          patch.mul_weighted_sum G one gmul ginv r0 r1 radd rneg rmul hG hR m hm ρ hρ tr htr1 htrm (fun x => ((2 * k : ℕ) : ℤ) * v x) γ_el hγ_lt]
+          patch.mul_weighted_sum G one gmul ginv r0 r1 radd rneg rmul hG hR m hm ρ hρ tr htr1 htrm (fun x => ((2k : ℕ) : ℤ) * v x) γ_el hγ_lt]
       unfold patch.rsub
-      have hneg_W : rneg (patch.weighted_sum r0 radd rneg G m ρ tr (fun x => ((2 * k : ℕ) : ℤ) * v x)) =
-          patch.weighted_sum r0 radd rneg G m ρ tr (fun x => -(((2 * k : ℕ) : ℤ) * v x))
-        have h1 := pr_B_zsmul r0 r1 radd rneg rmul hR m (patch.weighted_sum r0 radd rneg G m ρ tr) hW_G_add hW_G_congr (-1) (fun x => ((2 * k : ℕ) : ℤ) * v x)
+      have hneg_W : rneg (patch.weighted_sum r0 radd rneg G m ρ tr (fun x => ((2k : ℕ) : ℤ) * v x)) =
+          patch.weighted_sum r0 radd rneg G m ρ tr (fun x => -(((2k : ℕ) : ℤ) * v x))
+        have h1 := pr_B_zsmul r0 r1 radd rneg rmul hR m (patch.weighted_sum r0 radd rneg G m ρ tr) hW_G_add hW_G_congr (-1) (fun x => ((2k : ℕ) : ℤ) * v x)
         rw [pr_zsmul_neg r0 r1 radd rneg rmul hR, pr_zsmul_one r0 r1 radd rneg rmul hR] at h1
         rw [← h1]; apply hW_G_congr; intro x _; ring
       rw [hneg_W, ← hW_G_add]
       apply hW_G_congr; intro x _; omega
     have hmod_2k : ∀ x < m,
-        patch.zmod_eq m (((2 * k : ℕ) : ℤ) * v (zmod.add m x (zmod.neg m (tr γ_el))) - ((2 * k : ℕ) : ℤ) * v x)
-          (-((2 * k : ℕ) : ℤ))
+        patch.zmod_eq m (((2k : ℕ) : ℤ) * v (zmod.add m x (zmod.neg m (tr γ_el))) - ((2k : ℕ) : ℤ) * v x)
+          (-((2k : ℕ) : ℤ))
       intro x hx
       rw [hv_def]
       have hmod_id : zmod.add m x (zmod.neg m (tr γ_el)) % m = zmod.add m x (zmod.neg m (tr γ_el))
@@ -2062,16 +2062,16 @@ private + pr_zmod_eq_mul (m : ℕ) (a1 b1 a2 b2 : ℤ)
         exact pr_zmod_eq_trans m _ ((k % m : ℕ) : ℤ) _ (pr_zmod_eq_symm m _ _ h1) h2
       obtain ⟨q2, hq2⟩ := hktr_mod
       rw [cast_mul.int k (tr γ_el)] at hq2
-      refine ⟨((2 * k : ℕ) : ℤ) * q1 - 2 * q2, ?_⟩
-      have h2k_c : ((2 * k : ℕ) : ℤ) = 2 * (k : ℤ) := by rw [cast_mul.int]; ring
+      refine ⟨((2k : ℕ) : ℤ) * q1 - 2q2, ?_⟩
+      have h2k_c : ((2k : ℕ) : ℤ) = 2 * (k : ℤ) := by rw [cast_mul.int]; ring
       rw [h2k_c]
       set vx : ℤ := ((x % m : ℕ) : ℤ)
       set vy : ℤ := ((zmod.add m x (zmod.neg m (tr γ_el)) : ℕ) : ℤ)
       have hvy : vy = vx - (tr γ_el : ℤ) + (m : ℤ) * q1 := by linarith
       rw [hvy]; nlinarith
-    have hσ_diff := patch.map_eq_of_weights_mod_eq r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hR hS hσ m hmS (patch.weighted_sum r0 radd rneg G m ρ tr) hW_G_add hW_G_congr (fun x => ((2 * k : ℕ) : ℤ) * v (zmod.add m x (zmod.neg m (tr γ_el))) - ((2 * k : ℕ) : ℤ) * v x) (fun _ => -((2 * k : ℕ) : ℤ)) hmod_2k
-    have hW_neg2k : patch.weighted_sum r0 radd rneg G m ρ tr (fun _ => -((2 * k : ℕ) : ℤ)) =
-        rneg (patch.nsmul r0 radd (2 * k) N)
+    have hσ_diff := patch.map_eq_of_weights_mod_eq r0 r1 radd rneg rmul s0 s1 sadd sneg smul σ hR hS hσ m hmS (patch.weighted_sum r0 radd rneg G m ρ tr) hW_G_add hW_G_congr (fun x => ((2k : ℕ) : ℤ) * v (zmod.add m x (zmod.neg m (tr γ_el))) - ((2k : ℕ) : ℤ) * v x) (fun _ => -((2k : ℕ) : ℤ)) hmod_2k
+    have hW_neg2k : patch.weighted_sum r0 radd rneg G m ρ tr (fun _ => -((2k : ℕ) : ℤ)) =
+        rneg (patch.nsmul r0 radd (2k) N)
       unfold patch.weighted_sum
       rw [hN_def, patch.rsum_nsmul r0 r1 radd rneg rmul hR, ← patch.rsum_neg r0 r1 radd rneg rmul hR]
       apply patch.rsum_congr; intro g _

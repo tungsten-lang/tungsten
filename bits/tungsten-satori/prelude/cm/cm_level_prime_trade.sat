@@ -100,12 +100,12 @@ import algebra.twisted_hecke_volume
 
 -> clpt.pscal (d o γ : ℕ → ℂ) : ℕ → ℂ
   | 0 => complex.one
-  | q + 1 => complex.mul (clpt.pscal d o γ q) (complex.mul (complex.mul (d q) (o q)) (clpt.gprod γ (2 * q + 1 + 1)))
+  | q + 1 => complex.mul (clpt.pscal d o γ q) (complex.mul (complex.mul (d q) (o q)) (clpt.gprod γ (2q + 1 + 1)))
 
 + clpt.pscal_zero (d o γ : ℕ → ℂ) : clpt.pscal d o γ 0 = complex.one := by rfl
 
 + clpt.pscal_succ (d o γ : ℕ → ℂ) (q : ℕ) :
-    clpt.pscal d o γ (q + 1) = complex.mul (clpt.pscal d o γ q) (complex.mul (complex.mul (d q) (o q)) (clpt.gprod γ (2 * q + 1 + 1)))
+    clpt.pscal d o γ (q + 1) = complex.mul (clpt.pscal d o γ q) (complex.mul (complex.mul (d q) (o q)) (clpt.gprod γ (2q + 1 + 1)))
   have hs : q + 1 = succ q := (succ_eq_add_one.nat q).symm
   rw [hs]
   rfl
@@ -140,10 +140,10 @@ import algebra.twisted_hecke_volume
     (hslide : ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram j ψ → F (j + 1) (B j ψ) = clpt.fsmul (γ j) (B j (F j ψ)))
     (hF0 : ∀ ψ : ℕ → ℕ → ℂ, ram 0 ψ → ram 0 (F 0 ψ))
     (hPs : ∀ q : ℕ, ∀ c : ℂ, ∀ ψ : ℕ → ℕ → ℂ, P q (clpt.fsmul c ψ) = clpt.fsmul c (P q ψ))
-    (hpair : ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram (2 * q) ψ →
-      P q ψ = clpt.fsmul (complex.mul (d q) (o q)) (F (2 * q + 1 + 1) (B (2 * q + 1) (B (2 * q) ψ))))
+    (hpair : ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram (2q) ψ →
+      P q ψ = clpt.fsmul (complex.mul (d q) (o q)) (F (2q + 1 + 1) (B (2q + 1) (B (2q) ψ))))
     (φ : ℕ → ℕ → ℂ) (hφ : ram 0 φ) :
-    ∀ q : ℕ, clpt.comp P φ q = clpt.fsmul (clpt.pscal d o γ q) (clpt.comp B (clpt.iterv (F 0) q φ) (2 * q))
+    ∀ q : ℕ, clpt.comp P φ q = clpt.fsmul (clpt.pscal d o γ q) (clpt.comp B (clpt.iterv (F 0) q φ) (2q))
   intro q
   induction q with r ih
   · rw [clpt.comp_zero, clpt.pscal_zero, clpt.iterv_zero, clpt.fsmul_one]
@@ -151,15 +151,15 @@ import algebra.twisted_hecke_volume
     rw [z, clpt.comp_zero]
   · rw [succ_eq_add_one.nat, clpt.comp_succ, ih, hPs]
     have hX := clpt.iter_ram ram (F 0) hF0 φ hφ r
-    have hR := clpt.comp_ram ram B hB (clpt.iterv (F 0) r φ) hX (2 * r)
-    rw [hpair r (clpt.comp B (clpt.iterv (F 0) r φ) (2 * r)) hR]
-    have e1 : B (2 * r + 1) (B (2 * r) (clpt.comp B (clpt.iterv (F 0) r φ) (2 * r))) = clpt.comp B (clpt.iterv (F 0) r φ) (2 * r + 1 + 1)
+    have hR := clpt.comp_ram ram B hB (clpt.iterv (F 0) r φ) hX (2r)
+    rw [hpair r (clpt.comp B (clpt.iterv (F 0) r φ) (2r)) hR]
+    have e1 : B (2r + 1) (B (2r) (clpt.comp B (clpt.iterv (F 0) r φ) (2r))) = clpt.comp B (clpt.iterv (F 0) r φ) (2r + 1 + 1)
       rw [clpt.comp_succ, clpt.comp_succ]
     rw [e1]
-    have hs := clpt.slide_chain ram B F γ hB hBs hslide (clpt.iterv (F 0) r φ) hX (2 * r + 1 + 1)
+    have hs := clpt.slide_chain ram B F γ hB hBs hslide (clpt.iterv (F 0) r φ) hX (2r + 1 + 1)
     rw [hs, clpt.iterv_succ, clpt.pscal_succ, clpt.fsmul_fsmul, clpt.fsmul_fsmul]
-    have e2 : 2 * (r + 1) = 2 * r + 1 + 1 := by ring
-    rw [e2, complex.mul_assoc (clpt.pscal d o γ r) (complex.mul (d r) (o r)) (clpt.gprod γ (2 * r + 1 + 1))]
+    have e2 : 2 * (r + 1) = 2r + 1 + 1 := by ring
+    rw [e2, complex.mul_assoc (clpt.pscal d o γ r) (complex.mul (d r) (o r)) (clpt.gprod γ (2r + 1 + 1))]
 
 + clpt.fsmul_fun (c : ℂ) (φ : ℕ → ℕ → ℂ) : clpt.fsmul c φ = (fun k b => complex.mul c (φ k b))
   funext k
@@ -206,12 +206,12 @@ import algebra.twisted_hecke_volume
   rw [clpt.fsmul_eq, ctch.pair_step_eq, ctch.pair_step_eq, ← csum.scale_left]
   apply csum.congr
   intro r hr
-  have e1 : ctch.lift (D (2 * q)) (C (2 * q)) (aut (2 * q)) (R (2 * q)) (R (2 * q + 1)) (J (2 * q) r) (clpt.fsmul c ψ) =
-      (fun k b => complex.mul c (ctch.lift (D (2 * q)) (C (2 * q)) (aut (2 * q)) (R (2 * q)) (R (2 * q + 1)) (J (2 * q) r) ψ k b))
+  have e1 : ctch.lift (D (2q)) (C (2q)) (aut (2q)) (R (2q)) (R (2q + 1)) (J (2q) r) (clpt.fsmul c ψ) =
+      (fun k b => complex.mul c (ctch.lift (D (2q)) (C (2q)) (aut (2q)) (R (2q)) (R (2q + 1)) (J (2q) r) ψ k b))
     funext k
     funext b
     rw [clpt.fsmul_fun]
-    exact ctch.lift_smul (D (2 * q)) (C (2 * q)) (aut (2 * q)) (R (2 * q)) (R (2 * q + 1)) (J (2 * q) r) c ψ k b
+    exact ctch.lift_smul (D (2q)) (C (2q)) (aut (2q)) (R (2q)) (R (2q + 1)) (J (2q) r) c ψ k b
   rw [e1, ctch.lift_smul]
   rw [← complex.mul_assoc, ← complex.mul_assoc, complex.mul_comm (w q r) c]
 
@@ -223,10 +223,10 @@ import algebra.twisted_hecke_volume
     (hram : ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram j ψ → ram (j + 1) (clpt.lifts D C aut R Jb j ψ))
     (hslide : ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram j ψ → F (j + 1) (clpt.lifts D C aut R Jb j ψ) = clpt.fsmul (γ j) (clpt.lifts D C aut R Jb j (F j ψ)))
     (hF0 : ∀ ψ : ℕ → ℕ → ℂ, ram 0 ψ → ram 0 (F 0 ψ))
-    (hpair : ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram (2 * q) ψ → ctch.pair_step D C aut R Rn w J q ψ =
-      clpt.fsmul (complex.mul (d q) (o q)) (F (2 * q + 1 + 1) (clpt.lifts D C aut R Jb (2 * q + 1) (clpt.lifts D C aut R Jb (2 * q) ψ))))
+    (hpair : ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram (2q) ψ → ctch.pair_step D C aut R Rn w J q ψ =
+      clpt.fsmul (complex.mul (d q) (o q)) (F (2q + 1 + 1) (clpt.lifts D C aut R Jb (2q + 1) (clpt.lifts D C aut R Jb (2q) ψ))))
     (φ : ℕ → ℕ → ℂ) (hφ : ram 0 φ) (p : ℕ) :
-    ctch.chain2 D C aut R Rn w J φ p = clpt.fsmul (clpt.pscal d o γ p) (ctch.chain D C aut R Jb (clpt.iterv (F 0) p φ) (2 * p))
+    ctch.chain2 D C aut R Rn w J φ p = clpt.fsmul (clpt.pscal d o γ p) (ctch.chain D C aut R Jb (clpt.iterv (F 0) p φ) (2p))
   have hBs : ∀ j : ℕ, ∀ c : ℂ, ∀ ψ : ℕ → ℕ → ℂ, clpt.lifts D C aut R Jb j (clpt.fsmul c ψ) = clpt.fsmul c (clpt.lifts D C aut R Jb j ψ)
     intro j c ψ
     exact clpt.lifts_smul D C aut R Jb j c ψ
@@ -238,13 +238,13 @@ import algebra.twisted_hecke_volume
   exact key
 
 + clpt.v_pscal_le (v : ℂ → ℝ) (hv : is_ultrametric_norm v) (d o γ : ℕ → ℂ) (K : ℝ) (hK : 0 ≤ K) (P : ℕ)
-    (h : ∀ q < P, v (complex.mul (complex.mul (d q) (o q)) (clpt.gprod γ (2 * q + 1 + 1))) ≤ K) :
+    (h : ∀ q < P, v (complex.mul (complex.mul (d q) (o q)) (clpt.gprod γ (2q + 1 + 1))) ≤ K) :
     v (clpt.pscal d o γ P) ≤ K ^ P
   have hrec : ∀ q : ℕ, q ≤ P → v (clpt.pscal d o γ q) ≤ K ^ q
     intro q
     induction q with h0 r ih hr
     · rw [clpt.pscal_zero, hv.1.2.1]
-      have e0 : K ^ 0 = 1 := by ring
+      have e0 : K⁰ = 1 := by ring
       rw [e0]
       linarith
     · rw [succ_eq_add_one.nat] at hr ⊢
@@ -252,10 +252,10 @@ import algebra.twisted_hecke_volume
       have i1 := ih (by omega)
       have i2 := h r (by omega)
       have n1 := hv.1.2.2.1 (clpt.pscal d o γ r)
-      have n2 := hv.1.2.2.1 (complex.mul (complex.mul (d r) (o r)) (clpt.gprod γ (2 * r + 1 + 1)))
+      have n2 := hv.1.2.2.1 (complex.mul (complex.mul (d r) (o r)) (clpt.gprod γ (2r + 1 + 1)))
       have kp := pow_nonneg.real K r hK
-      have m1 := mul_le_mul_of_nonneg_right.real (v (clpt.pscal d o γ r)) (K ^ r) (v (complex.mul (complex.mul (d r) (o r)) (clpt.gprod γ (2 * r + 1 + 1)))) i1 n2
-      have m2 := mul_le_mul_of_nonneg_left.real (v (complex.mul (complex.mul (d r) (o r)) (clpt.gprod γ (2 * r + 1 + 1)))) K (K ^ r) i2 kp
+      have m1 := mul_le_mul_of_nonneg_right.real (v (clpt.pscal d o γ r)) (K ^ r) (v (complex.mul (complex.mul (d r) (o r)) (clpt.gprod γ (2r + 1 + 1)))) i1 n2
+      have m2 := mul_le_mul_of_nonneg_left.real (v (complex.mul (complex.mul (d r) (o r)) (clpt.gprod γ (2r + 1 + 1)))) K (K ^ r) i2 kp
       linarith
   exact hrec P (by omega)
 
@@ -269,36 +269,36 @@ import algebra.twisted_hecke_volume
 -- HEADLINE (Lean `Data.gaugeLe_Bmu_at_N`, the chain part).
 + clpt.gauge_le_at_N (d N1 p : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (hv : cpadic_place p v) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ)
     (e : ℕ → ℕ → ℤ) (C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (P : ℕ)
-    (hR : ∀ j ≤ 2 * P, ctch.reps_ok d N1 (rk j) (C j) (R j)) (c : ℕ → ℂ) (X : ℕ) (Ψ : ℕ → ℂ) (hΨ : ∀ x < X, v (Ψ x) ≤ 1)
+    (hR : ∀ j ≤ 2P, ctch.reps_ok d N1 (rk j) (C j) (R j)) (c : ℕ → ℂ) (X : ℕ) (Ψ : ℕ → ℂ) (hΨ : ∀ x < X, v (Ψ x) ≤ 1)
     (T : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x0 dd : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
     (ud : ℕ → ℕ → ℕ → ℕ → ℂ) (B : ℕ → ℝ)
-    (hK : ∀ x < X, ∀ j < 2 * P, ctch.kernel d N1 (rk (j + 1)) (rk j) p κ (e j) (e (j + 1)) v (c j) (T x j) (x0 x j) (dd x j) (ud x j) (B j))
-    (haut : ∀ j < 2 * P, ∀ k < C j, aut j k = 1) (B0 : ℝ) (hB0 : 0 ≤ B0) (G : ℕ → ℕ → ℂ)
+    (hK : ∀ x < X, ∀ j < 2P, ctch.kernel d N1 (rk (j + 1)) (rk j) p κ (e j) (e (j + 1)) v (c j) (T x j) (x0 x j) (dd x j) (ud x j) (B j))
+    (haut : ∀ j < 2P, ∀ k < C j, aut j k = 1) (B0 : ℝ) (hB0 : 0 ≤ B0) (G : ℕ → ℕ → ℂ)
     (hG : ∀ k < C 0, def_forms.weyl_gauge (euler_totient N1) (fun _ => rk 0) κ (e 0) v (ckgn.readout d N1 v (R 0 k)) (G k) ≤ B0)
     (Rn : ℕ → ℕ → ℕ) (w : ℕ → ℕ → ℕ → ℂ) (J : ℕ → ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
     (φ : ℕ → ℕ → ℂ) (t : ℂ) (Tb : ℝ) (ht : v t ≤ Tb)
     (htrade : ∀ x < X, ctch.chain2 (ctch.sdim (euler_totient N1) rk κ) C aut R (Rn x) (w x) (J x) φ P =
-      clpt.fsmul t (ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) G (2 * P)))
-    (l : ℕ) (hl : l < C (2 * P)) :
-    def_forms.weyl_gauge (euler_totient N1) (fun _ => rk (2 * P)) κ (e (2 * P)) v (ckgn.readout d N1 v (R (2 * P) l))
+      clpt.fsmul t (ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) G (2P)))
+    (l : ℕ) (hl : l < C (2P)) :
+    def_forms.weyl_gauge (euler_totient N1) (fun _ => rk (2P)) κ (e (2P)) v (ckgn.readout d N1 v (R (2P) l))
       (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain2 (ctch.sdim (euler_totient N1) rk κ) C aut R (Rn x) (w x) (J x) φ P l a))) ≤
-      Tb * ((∏ j < 2 * P, max (B j) 0) * B0)
+      Tb * ((∏ j < 2P, max (B j) 0) * B0)
   have hu := cpadic_place.ultrametric p v hv
   have e1 : (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain2 (ctch.sdim (euler_totient N1) rk κ) C aut R (Rn x) (w x) (J x) φ P l a))) =
-      (fun a => complex.mul t (csum X (fun x => complex.mul (Ψ x) (ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) G (2 * P) l a))))
+      (fun a => complex.mul t (csum X (fun x => complex.mul (Ψ x) (ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) G (2P) l a))))
     funext a
-    rw [← clpt.csum_smul_comb X Ψ t (fun x b => ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) G (2 * P) l b) a]
+    rw [← clpt.csum_smul_comb X Ψ t (fun x b => ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) G (2P) l b) a]
     apply csum.congr
     intro x hx
     rw [htrade x hx, clpt.fsmul_eq]
-  rw [e1, def_forms.weyl_gauge_smul (euler_totient N1) (fun _ => rk (2 * P)) κ (e (2 * P)) v hu (ckgn.readout d N1 v (R (2 * P) l)) t]
-  have g1 := ctch.gauge_le_comb_kernels d N1 p hF v hv rk κ e C aut R (2 * P) hR c X Ψ hΨ T x0 dd ud B hK haut B0 hB0 G hG l hl
-  have g0 := def_forms.weyl_gauge_nonneg (euler_totient N1) (fun _ => rk (2 * P)) κ (e (2 * P)) v hu (ckgn.readout d N1 v (R (2 * P) l))
-      (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) G (2 * P) l a)))
-  have b0 := ctch.prod_max_nonneg B (2 * P) B0 hB0
+  rw [e1, def_forms.weyl_gauge_smul (euler_totient N1) (fun _ => rk (2P)) κ (e (2P)) v hu (ckgn.readout d N1 v (R (2P) l)) t]
+  have g1 := ctch.gauge_le_comb_kernels d N1 p hF v hv rk κ e C aut R (2P) hR c X Ψ hΨ T x0 dd ud B hK haut B0 hB0 G hG l hl
+  have g0 := def_forms.weyl_gauge_nonneg (euler_totient N1) (fun _ => rk (2P)) κ (e (2P)) v hu (ckgn.readout d N1 v (R (2P) l))
+      (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) G (2P) l a)))
+  have b0 := ctch.prod_max_nonneg B (2P) B0 hB0
   have t0 := cpadic_place.nonneg p v hv t
   have m1 := mul_le_mul_of_nonneg_left.real _ _ (v t) g1 t0
-  have m2 := mul_le_mul_of_nonneg_right.real (v t) Tb ((∏ j < 2 * P, max (B j) 0) * B0) ht b0
+  have m2 := mul_le_mul_of_nonneg_right.real (v t) Tb ((∏ j < 2P, max (B j) 0) * B0) ht b0
   linarith
 
 + clpt.prod_const (c : ℝ) : ∀ n : ℕ, (∏ j < n, c) = c ^ n
@@ -310,30 +310,30 @@ import algebra.twisted_hecke_volume
     ring
 
 + clpt.pow_trade (N f b P : ℕ) :
-    (N : ℝ) ^ (2 * (2 * P) * f * b) * ((∏ j < 2 * P, max ((N : ℝ) ^ (f * b)) 0) * 1) = (N : ℝ) ^ (3 * (2 * P) * f * b)
+    (N : ℝ) ^ (2 * (2P) * f * b) * ((∏ j < 2P, max ((N : ℝ) ^ (f * b)) 0) * 1) = (N : ℝ) ^ (3 * (2P) * f * b)
   have n0 := cast_nonneg.real N
   have p0 := pow_nonneg.real (N : ℝ) (f * b) n0
   have m0 : max ((N : ℝ) ^ (f * b)) 0 = (N : ℝ) ^ (f * b) := max_eq_left.real ((N : ℝ) ^ (f * b)) 0 p0
-  have e1 : (∏ j < 2 * P, max ((N : ℝ) ^ (f * b)) 0) = ((N : ℝ) ^ (f * b)) ^ (2 * P)
+  have e1 : (∏ j < 2P, max ((N : ℝ) ^ (f * b)) 0) = ((N : ℝ) ^ (f * b)) ^ (2P)
     rw [m0]
-    exact clpt.prod_const ((N : ℝ) ^ (f * b)) (2 * P)
+    exact clpt.prod_const ((N : ℝ) ^ (f * b)) (2P)
   rw [e1, ← pow_mul.real, mul_one.real, ← pow_add.real]
-  have e2 : 2 * (2 * P) * f * b + f * b * (2 * P) = 3 * (2 * P) * f * b := by ring
+  have e2 : 2 * (2P) * f * b + f * b * (2P) = 3 * (2P) * f * b := by ring
   rw [e2]
 
-+ clpt.pow_pairs (N f b P : ℕ) : ((N : ℝ) ^ (4 * f * b)) ^ P = (N : ℝ) ^ (2 * (2 * P) * f * b)
++ clpt.pow_pairs (N f b P : ℕ) : ((N : ℝ) ^ (4f * b)) ^ P = (N : ℝ) ^ (2 * (2P) * f * b)
   rw [← pow_mul.real]
-  have e2 : 4 * f * b * P = 2 * (2 * P) * f * b := by ring
+  have e2 : 4f * b * P = 2 * (2P) * f * b := by ring
   rw [e2]
 
 -- HEADLINE (Lean `Data.chain₂_pairTranslates_eq_smul_chain` + `Data.gaugeLe_Bmu_at_N`, chain part, explicit powers of N).
 + clpt.gauge_le_at_N_of_laws (d N1 p : ℕ) (hF : ctp.field_ok d N1) (v : ℂ → ℝ) (hv : cpadic_place p v) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ)
     (e : ℕ → ℕ → ℤ) (C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (P : ℕ)
-    (hR : ∀ j ≤ 2 * P, ctch.reps_ok d N1 (rk j) (C j) (R j)) (c : ℕ → ℂ) (X : ℕ) (Ψ : ℕ → ℂ) (hΨ : ∀ x < X, v (Ψ x) ≤ 1)
+    (hR : ∀ j ≤ 2P, ctch.reps_ok d N1 (rk j) (C j) (R j)) (c : ℕ → ℂ) (X : ℕ) (Ψ : ℕ → ℂ) (hΨ : ∀ x < X, v (Ψ x) ≤ 1)
     (T : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (x0 dd : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ)
     (ud : ℕ → ℕ → ℕ → ℕ → ℂ) (N f b : ℕ)
-    (hK : ∀ x < X, ∀ j < 2 * P, ctch.kernel d N1 (rk (j + 1)) (rk j) p κ (e j) (e (j + 1)) v (c j) (T x j) (x0 x j) (dd x j) (ud x j) ((N : ℝ) ^ (f * b)))
-    (haut : ∀ j < 2 * P, ∀ k < C j, aut j k = 1)
+    (hK : ∀ x < X, ∀ j < 2P, ctch.kernel d N1 (rk (j + 1)) (rk j) p κ (e j) (e (j + 1)) v (c j) (T x j) (x0 x j) (dd x j) (ud x j) ((N : ℝ) ^ (f * b)))
+    (haut : ∀ j < 2P, ∀ k < C j, aut j k = 1)
     (Rn : ℕ → ℕ → ℕ) (w : ℕ → ℕ → ℕ → ℂ) (J : ℕ → ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
     (ram : ℕ → (ℕ → ℕ → ℂ) → Prop) (F : ℕ → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (dq o γ : ℕ → ℂ)
     (hram : ∀ x < X, ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram j ψ → ram (j + 1) (clpt.lifts (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) j ψ))
@@ -341,26 +341,26 @@ import algebra.twisted_hecke_volume
       F (j + 1) (clpt.lifts (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) j ψ) =
         clpt.fsmul (γ j) (clpt.lifts (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) j (F j ψ)))
     (hF0 : ∀ ψ : ℕ → ℕ → ℂ, ram 0 ψ → ram 0 (F 0 ψ))
-    (hpair : ∀ x < X, ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram (2 * q) ψ → ctch.pair_step (ctch.sdim (euler_totient N1) rk κ) C aut R (Rn x) (w x) (J x) q ψ =
-      clpt.fsmul (complex.mul (dq q) (o q)) (F (2 * q + 1 + 1) (clpt.lifts (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) (2 * q + 1)
-        (clpt.lifts (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) (2 * q) ψ))))
-    (hfac : ∀ q < P, v (complex.mul (complex.mul (dq q) (o q)) (clpt.gprod γ (2 * q + 1 + 1))) ≤ (N : ℝ) ^ (4 * f * b))
+    (hpair : ∀ x < X, ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, ram (2q) ψ → ctch.pair_step (ctch.sdim (euler_totient N1) rk κ) C aut R (Rn x) (w x) (J x) q ψ =
+      clpt.fsmul (complex.mul (dq q) (o q)) (F (2q + 1 + 1) (clpt.lifts (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) (2q + 1)
+        (clpt.lifts (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) (2q) ψ))))
+    (hfac : ∀ q < P, v (complex.mul (complex.mul (dq q) (o q)) (clpt.gprod γ (2q + 1 + 1))) ≤ (N : ℝ) ^ (4f * b))
     (φ : ℕ → ℕ → ℂ) (hφ : ram 0 φ)
     (hG : ∀ k < C 0, def_forms.weyl_gauge (euler_totient N1) (fun _ => rk 0) κ (e 0) v (ckgn.readout d N1 v (R 0 k)) (clpt.iterv (F 0) P φ k) ≤ 1)
-    (l : ℕ) (hl : l < C (2 * P)) :
-    def_forms.weyl_gauge (euler_totient N1) (fun _ => rk (2 * P)) κ (e (2 * P)) v (ckgn.readout d N1 v (R (2 * P) l))
+    (l : ℕ) (hl : l < C (2P)) :
+    def_forms.weyl_gauge (euler_totient N1) (fun _ => rk (2P)) κ (e (2P)) v (ckgn.readout d N1 v (R (2P) l))
       (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain2 (ctch.sdim (euler_totient N1) rk κ) C aut R (Rn x) (w x) (J x) φ P l a))) ≤
-      (N : ℝ) ^ (3 * (2 * P) * f * b)
+      (N : ℝ) ^ (3 * (2P) * f * b)
   have hu := cpadic_place.ultrametric p v hv
   have htrade : ∀ x < X, ctch.chain2 (ctch.sdim (euler_totient N1) rk κ) C aut R (Rn x) (w x) (J x) φ P =
-      clpt.fsmul (clpt.pscal dq o γ P) (ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) (clpt.iterv (F 0) P φ) (2 * P))
+      clpt.fsmul (clpt.pscal dq o γ P) (ctch.chain (ctch.sdim (euler_totient N1) rk κ) C aut R (ctch.jets d N1 rk κ c (T x)) (clpt.iterv (F 0) P φ) (2P))
     intro x hx
     exact clpt.chain2_eq_smul_chain (ctch.sdim (euler_totient N1) rk κ) C aut R (Rn x) (w x) (J x) (ctch.jets d N1 rk κ c (T x)) ram F dq o γ (hram x hx) (hslide x hx) hF0 (hpair x hx) φ hφ P
-  have hK0 := pow_nonneg.real (N : ℝ) (4 * f * b) (cast_nonneg.real N)
-  have ht := clpt.v_pscal_le v hu dq o γ ((N : ℝ) ^ (4 * f * b)) hK0 P hfac
+  have hK0 := pow_nonneg.real (N : ℝ) (4f * b) (cast_nonneg.real N)
+  have ht := clpt.v_pscal_le v hu dq o γ ((N : ℝ) ^ (4f * b)) hK0 P hfac
   rw [clpt.pow_pairs] at ht
   have hB0 : (0 : ℝ) ≤ 1 := by norm_num
-  have g := clpt.gauge_le_at_N d N1 p hF v hv rk κ e C aut R P hR c X Ψ hΨ T x0 dd ud (fun _ => (N : ℝ) ^ (f * b)) hK haut 1 hB0 (clpt.iterv (F 0) P φ) hG Rn w J φ (clpt.pscal dq o γ P) ((N : ℝ) ^ (2 * (2 * P) * f * b)) ht htrade l hl
+  have g := clpt.gauge_le_at_N d N1 p hF v hv rk κ e C aut R P hR c X Ψ hΨ T x0 dd ud (fun _ => (N : ℝ) ^ (f * b)) hK haut 1 hB0 (clpt.iterv (F 0) P φ) hG Rn w J φ (clpt.pscal dq o γ P) ((N : ℝ) ^ (2 * (2P) * f * b)) ht htrade l hl
   rw [clpt.pow_trade] at g
   exact g
 
@@ -451,32 +451,32 @@ import algebra.twisted_hecke_volume
 + clpt.gauge_le_trade_raises (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (nP : ℕ) (rk : ℕ → ℕ) (κ : ℕ → ℕ → ℕ) (e : ℕ → ℕ → ℤ)
     (C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (X : ℕ) (Ψ : ℕ → ℂ) (hΨ : ∀ x < X, v (Ψ x) ≤ 1)
     (Jb : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (Rd : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ)
-    (B : ℕ → ℝ) (B0 : ℝ) (hB0 : 0 ≤ B0) (G : ℕ → ℕ → ℂ) (P : ℕ) (haut : ∀ j < 2 * P, ∀ k < C j, aut j k = 1)
-    (hJ : ∀ x < X, ∀ j < 2 * P, ∀ k < C j, ∀ l < C (j + 1), ckgp.gauge_raises nP (rk (j + 1)) (rk j) κ (e j) (e (j + 1)) v (Rd (j + 1) (R (j + 1) l)) (Rd j (R j k)) (B j) (Jb x j (R j k) (R (j + 1) l)))
+    (B : ℕ → ℝ) (B0 : ℝ) (hB0 : 0 ≤ B0) (G : ℕ → ℕ → ℂ) (P : ℕ) (haut : ∀ j < 2P, ∀ k < C j, aut j k = 1)
+    (hJ : ∀ x < X, ∀ j < 2P, ∀ k < C j, ∀ l < C (j + 1), ckgp.gauge_raises nP (rk (j + 1)) (rk j) κ (e j) (e (j + 1)) v (Rd (j + 1) (R (j + 1) l)) (Rd j (R j k)) (B j) (Jb x j (R j k) (R (j + 1) l)))
     (hG : ∀ k < C 0, def_forms.weyl_gauge nP (fun _ => rk 0) κ (e 0) v (Rd 0 (R 0 k)) (G k) ≤ B0)
     (Rn : ℕ → ℕ → ℕ) (w : ℕ → ℕ → ℕ → ℂ) (J : ℕ → ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
     (φ : ℕ → ℕ → ℂ) (t : ℂ) (Tb : ℝ) (ht : v t ≤ Tb)
-    (htrade : ∀ x < X, ctch.chain2 (ctch.sdim nP rk κ) C aut R (Rn x) (w x) (J x) φ P = clpt.fsmul t (ctch.chain (ctch.sdim nP rk κ) C aut R (Jb x) G (2 * P)))
-    (l : ℕ) (hl : l < C (2 * P)) :
-    def_forms.weyl_gauge nP (fun _ => rk (2 * P)) κ (e (2 * P)) v (Rd (2 * P) (R (2 * P) l))
+    (htrade : ∀ x < X, ctch.chain2 (ctch.sdim nP rk κ) C aut R (Rn x) (w x) (J x) φ P = clpt.fsmul t (ctch.chain (ctch.sdim nP rk κ) C aut R (Jb x) G (2P)))
+    (l : ℕ) (hl : l < C (2P)) :
+    def_forms.weyl_gauge nP (fun _ => rk (2P)) κ (e (2P)) v (Rd (2P) (R (2P) l))
       (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain2 (ctch.sdim nP rk κ) C aut R (Rn x) (w x) (J x) φ P l a))) ≤
-      Tb * ((∏ j < 2 * P, max (B j) 0) * B0)
+      Tb * ((∏ j < 2P, max (B j) 0) * B0)
   have hu := cpadic_place.ultrametric p v hv
   have e1 : (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain2 (ctch.sdim nP rk κ) C aut R (Rn x) (w x) (J x) φ P l a))) =
-      (fun a => complex.mul t (csum X (fun x => complex.mul (Ψ x) (ctch.chain (ctch.sdim nP rk κ) C aut R (Jb x) G (2 * P) l a))))
+      (fun a => complex.mul t (csum X (fun x => complex.mul (Ψ x) (ctch.chain (ctch.sdim nP rk κ) C aut R (Jb x) G (2P) l a))))
     funext a
-    rw [← clpt.csum_smul_comb X Ψ t (fun x b => ctch.chain (ctch.sdim nP rk κ) C aut R (Jb x) G (2 * P) l b) a]
+    rw [← clpt.csum_smul_comb X Ψ t (fun x b => ctch.chain (ctch.sdim nP rk κ) C aut R (Jb x) G (2P) l b) a]
     apply csum.congr
     intro x hx
     rw [htrade x hx, clpt.fsmul_eq]
-  rw [e1, def_forms.weyl_gauge_smul nP (fun _ => rk (2 * P)) κ (e (2 * P)) v hu (Rd (2 * P) (R (2 * P) l)) t]
-  have g1 := ctch.gauge_le_comb p v hv nP rk κ e C aut R X Ψ hΨ Jb Rd B B0 hB0 G (2 * P) haut hJ hG l hl
-  have g0 := def_forms.weyl_gauge_nonneg nP (fun _ => rk (2 * P)) κ (e (2 * P)) v hu (Rd (2 * P) (R (2 * P) l))
-      (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain (ctch.sdim nP rk κ) C aut R (Jb x) G (2 * P) l a)))
-  have b0 := ctch.prod_max_nonneg B (2 * P) B0 hB0
+  rw [e1, def_forms.weyl_gauge_smul nP (fun _ => rk (2P)) κ (e (2P)) v hu (Rd (2P) (R (2P) l)) t]
+  have g1 := ctch.gauge_le_comb p v hv nP rk κ e C aut R X Ψ hΨ Jb Rd B B0 hB0 G (2P) haut hJ hG l hl
+  have g0 := def_forms.weyl_gauge_nonneg nP (fun _ => rk (2P)) κ (e (2P)) v hu (Rd (2P) (R (2P) l))
+      (fun a => csum X (fun x => complex.mul (Ψ x) (ctch.chain (ctch.sdim nP rk κ) C aut R (Jb x) G (2P) l a)))
+  have b0 := ctch.prod_max_nonneg B (2P) B0 hB0
   have t0 := cpadic_place.nonneg p v hv t
   have m1 := mul_le_mul_of_nonneg_left.real _ _ (v t) g1 t0
-  have m2 := mul_le_mul_of_nonneg_right.real (v t) Tb ((∏ j < 2 * P, max (B j) 0) * B0) ht b0
+  have m2 := mul_le_mul_of_nonneg_right.real (v t) Tb ((∏ j < 2P, max (B j) 0) * B0) ht b0
   linarith
 
 + clpt.cpow_zero (z : ℂ) : cpow_nat z 0 = complex.one := by rfl
@@ -693,14 +693,14 @@ import algebra.twisted_hecke_volume
     (hV : CMod vzero vadd vsmul) (F : α → α) (hF : CLinear vzero vadd vsmul vzero vadd vsmul F) (I1 Id Ie : α → Prop)
     (hId : val_mod.is_submod v vzero vadd vsmul Id) (Nc : ℂ) (t : ℕ)
     (hbase : val_mod.index_dvd v vzero vadd vsmul I1 Id (cpow_nat Nc t)) (hstep : val_mod.index_dvd v vzero vadd vsmul Ie Id (cpow_nat Nc t))
-    (hmap : ∀ x : α, Id x → Ie (F x)) (ϱ m f b dim : ℕ) (hm : m = 2 * (ϱ + 1)) (ht : t ≤ 4 * f * b * dim) :
-    ∃ e : ℕ, e ≤ 4 * m * f * b * dim ∧ val_mod.index_dvd v vzero vadd vsmul I1 (val_mod.comap_set (clpt.iterv F (ϱ + 1)) Id) (cpow_nat Nc e)
+    (hmap : ∀ x : α, Id x → Ie (F x)) (ϱ m f b dim : ℕ) (hm : m = 2 * (ϱ + 1)) (ht : t ≤ 4f * b * dim) :
+    ∃ e : ℕ, e ≤ 4m * f * b * dim ∧ val_mod.index_dvd v vzero vadd vsmul I1 (val_mod.comap_set (clpt.iterv F (ϱ + 1)) Id) (cpow_nat Nc e)
   have key := clpt.index_dvd_iter v hv vzero vadd vsmul hV F hF I1 Id Ie hId (cpow_nat Nc t) hbase hstep hmap (ϱ + 1)
   rw [← cpow_nat.mul Nc t (ϱ + 1 + 1)] at key
   refine ⟨t * (ϱ + 1 + 1), ?_, key⟩
   rw [hm]
-  have h1 : t * (ϱ + 1 + 1) ≤ 4 * f * b * dim * (ϱ + 1 + 1) := mul_le_mul_right.nat ht
-  have h2 : 4 * f * b * dim * (ϱ + 1 + 1) ≤ 4 * (2 * (ϱ + 1)) * f * b * dim := by nlinarith
+  have h1 : t * (ϱ + 1 + 1) ≤ 4f * b * dim * (ϱ + 1 + 1) := mul_le_mul_right.nat ht
+  have h2 : 4f * b * dim * (ϱ + 1 + 1) ≤ 4 * (2 * (ϱ + 1)) * f * b * dim := by nlinarith
   omega
 
 + clpt.prod_pow_le (N : ℕ) (hN : 1 ≤ (N : ℝ)) (w : ℕ → ℕ) (W : ℕ) :
@@ -710,7 +710,7 @@ import algebra.twisted_hecke_volume
   · rw [prod_below_zero]
     have e0 : 0 * W = 0 := by ring
     rw [e0]
-    have e1 : (N : ℝ) ^ 0 = 1 := by ring
+    have e1 : (N : ℝ)⁰ = 1 := by ring
     rw [e1]
     linarith
   · rw [succ_eq_add_one.nat] at hw ⊢
@@ -728,10 +728,10 @@ import algebra.twisted_hecke_volume
 
 -- Lean `Data.norm_detCharAt_diagN_le` (the arithmetic): the ι-norm of the determinant character at diag(1, …, 1, N) is a
 -- product over the f embeddings τ of the CM type of N^(w τ) with weights w τ ≤ 2b, hence at most N^(2fb).
-+ clpt.det_char_le (N : ℕ) (hN : 1 ≤ (N : ℝ)) (f b : ℕ) (w : ℕ → ℕ) (hw : ∀ τ < f, w τ ≤ 2 * b) (χv : ℝ)
-    (hχ : χv ≤ ∏ τ < f, (N : ℝ) ^ (w τ)) : χv ≤ (N : ℝ) ^ (2 * f * b)
-  have h1 := clpt.prod_pow_le N hN w (2 * b) f hw
-  have e1 : f * (2 * b) = 2 * f * b := by ring
++ clpt.det_char_le (N : ℕ) (hN : 1 ≤ (N : ℝ)) (f b : ℕ) (w : ℕ → ℕ) (hw : ∀ τ < f, w τ ≤ 2b) (χv : ℝ)
+    (hχ : χv ≤ ∏ τ < f, (N : ℝ) ^ (w τ)) : χv ≤ (N : ℝ) ^ (2f * b)
+  have h1 := clpt.prod_pow_le N hN w (2b) f hw
+  have e1 : f * (2b) = 2f * b := by ring
   rw [e1] at h1
   linarith
 

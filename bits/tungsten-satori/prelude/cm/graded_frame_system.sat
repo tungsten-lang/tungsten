@@ -36,7 +36,7 @@ import cm.graded_frame_values
   cmat.mul b (cuwa.frame_head n b H A) B
 
 + cuwa.link.frame_system (E : ℂ → Prop) (f : csubfield E) (star : ∀ x, E x → E (complex.conj x))
-    (n b k p h : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
+    (n b k p h : ℕ) (len : n=b+(2k+1)) (le : p≤k)
     (H A : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H)
     (iso : cmat.is_unitary n H A) (nz : cmat.det n A≠complex.zero)
     (mH : ∀ i<n, ∀ j<n, E (H i j)) (mA : ∀ i<n, ∀ j<n, E (A i j))

@@ -1,7 +1,7 @@
 -- Only pairings with outputs of H are used to recover the signs.
 import finite.invariant_signs
 
-+ fjb.extract (d n c : ℕ) (l : 3*c < 2*d) (A : ℕ → α) (B : α → α → ℕ → ℝ)
++ fjb.extract (d n c : ℕ) (l : 3c < 2d) (A : ℕ → α) (B : α → α → ℕ → ℝ)
     (S : α → ℕ → ℝ) (H : α → (ℕ → ℝ) → ℕ → ℝ) (h : fjb.laws d S H)
     (E : α → Prop) (t : ∀ x, E x → fjb.center d H x) (b : fjb.cover d c S E)
     (u : α) (id : ∀ i z, finite_l2.dot d (H u (S i)) z = finite_l2.dot d (S i) z)

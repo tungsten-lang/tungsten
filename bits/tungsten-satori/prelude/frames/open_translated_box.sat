@@ -5,11 +5,11 @@ import frames.graded_sample_move
 
 + bframe.ambient.translated_box (n d k b q m : ℕ) (N B : ℝ) (W : Mat n n)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (g : bframe.ambient n d k N W K Q)
-    (size : n=d+(2*k+2)) (head : b=d+1) (len : q=k+1)
+    (size : n=d+(2k+2)) (head : b=d+1) (len : q=k+1)
     (big : (n : ℝ)≤B) (base : 1≤B) (large : 2≤m)
-    (test : cuwa.frame_tests n b q W (B^(m^2+27*m)) (B^(m^2+54*m))) (hs : cmat.is_sign_vec n Q.sign)
+    (test : cuwa.frame_tests n b q W (B^(m²+27m)) (B^(m²+54m))) (hs : cmat.is_sign_vec n Q.sign)
     (Z S : Mat n n) (z : cmat.det n Z≠complex.zero) (un : cmat.is_unitary n (bframe.metric d k N) Z)
-    (s : bframe.member d k N S) (cut : cmat.radius n (bframe.orbit n W Z S)≤B^2) :
+    (s : bframe.member d k N S) (cut : cmat.radius n (bframe.orbit n W Z S)≤B²) :
     cmat.det n (cmat.mul n S Z)≠complex.zero ∧ cuwa.sample_box n b q W (cuwa.column_radius B m) (cmat.mul n S Z)
   have r : cmat.det n S≠complex.zero := by rw [size];exact s.regular
   have u : cmat.is_unitary n (bframe.metric d k N) S := by rw [size];exact s.unit
@@ -38,7 +38,7 @@ import frames.graded_sample_move
     (z : cmat.det n Z≠complex.zero) (act : cmat.eq_on n (cmat.mul n G Z) X)
     (box : cuwa.sample_box n b h W R X)
     (reg : cmat.det n (cmat.mul n S Z)≠complex.zero) (other : cuwa.sample_box n b h W R (cmat.mul n S Z)) :
-    ∃ F, cmat.eq_on n (cmat.mul n F S) G ∧ cmat.entry_bound h h (cuwa.frame_product n b H F) (R^2) ∧
+    ∃ F, cmat.eq_on n (cmat.mul n F S) G ∧ cmat.entry_bound h h (cuwa.frame_product n b H F) (R²) ∧
       cmat.eq_on n (cmat.mul n (cmat.inv n (cmat.mul n S Z)) S) (cmat.inv n Z)
   have a : cmat.eq_on n (cmat.mul n (cmat.mul n X (cmat.inv n (cmat.mul n S Z))) (cmat.mul n S Z)) X
     intro i hi j hj

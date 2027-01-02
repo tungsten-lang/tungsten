@@ -1944,8 +1944,8 @@ private + galg.tested_B_self_adj_E0_g (N one : ℕ) (mul : ℕ → ℕ → ℕ) 
   set M : ℕ → ℕ → ℂ := fun i j =>
     if j < n then P_Z i j
     else if j < 2 * n then Q0 i (j - n)
-    else H i (j - 2 * n) with hM_def
-  obtain ⟨v, u, hy_dec, hMu0⟩ := cmat.exists_range_orth_decomp n (3 * n) M y
+    else H i (j - 2n) with hM_def
+  obtain ⟨v, u, hy_dec, hMu0⟩ := cmat.exists_range_orth_decomp n (3n) M y
   -- Step 4: `M^* u = 0` implies `P_Z u = 0`, `E0 u = u`, and `H u = 0`!
   have hu_PZ : ∀ i < n, cmat.apply n P_Z u i = complex.zero
     intro i hi
@@ -1984,11 +1984,11 @@ private + galg.tested_B_self_adj_E0_g (N one : ℕ) (mul : ℕ → ℕ → ℕ) 
     rw [heq, hQ0_u]; ring
   have hu_Hadj : ∀ i < n, cmat.apply n H_adj u i = complex.zero
     intro i hi
-    have h0 := hMu0 (2 * n + i) (by omega)
+    have h0 := hMu0 (2n + i) (by omega)
     rw [cmat.apply_eq_csum_g, ← h0]
     apply csum.congr; intro k hk
     unfold cmat.adj; rw [hM_def, if_neg (by omega), if_neg (by omega)]
-    have hsub : 2 * n + i - 2 * n = i := by omega
+    have hsub : 2n + i - 2n = i := by omega
     rw [hsub, hH_adj_std i hi k hk]; unfold cmat.adj; trivial
   -- Normal/commuting adjoint relation: `‖H u‖² = ⟨H u, H u⟩ = ⟨u, H_adj H u⟩ = ⟨u, H H_adj u⟩ = 0`!
   have hker_H_iff_Hadj_std : ∀ w : ℕ → ℂ, (∀ i < n, cmat.apply n H_adj w i = complex.zero) → ∀ i < n, cmat.apply n H w i = complex.zero
@@ -2028,10 +2028,10 @@ private + galg.tested_B_self_adj_E0_g (N one : ℕ) (mul : ℕ → ℕ → ℕ) 
   have hu_H : ∀ i < n, cmat.apply n H u i = complex.zero := hker_H_iff_Hadj_std u hu_Hadj
   -- Step 5: Since `y` is tested, `0 = ⟨y, u⟩ = ⟨M v, u⟩ + ⟨u, u⟩ = 0 + ‖u‖²`, so `u = 0`!
   have hyu0 : cdot n y u = complex.zero := htested u hu_E0 hu_H hu_PZ
-  have hMv_u0 : cdot n (fun i => csum (3 * n) (fun j => complex.mul (M i j) (v j))) u = complex.zero
+  have hMv_u0 : cdot n (fun i => csum (3n) (fun j => complex.mul (M i j) (v j))) u = complex.zero
     unfold cdot
-    have hc : ∀ i < n, complex.mul (complex.conj (csum (3 * n) (fun j => complex.mul (M i j) (v j)))) (u i) =
-        csum (3 * n) (fun j => complex.mul (complex.conj (v j)) (complex.mul (cmat.adj M j i) (u i)))
+    have hc : ∀ i < n, complex.mul (complex.conj (csum (3n) (fun j => complex.mul (M i j) (v j)))) (u i) =
+        csum (3n) (fun j => complex.mul (complex.conj (v j)) (complex.mul (cmat.adj M j i) (u i)))
       intro i _; rw [csum.conj, ← csum.scale_right]
       apply csum.congr; intro j _; unfold cmat.adj; rw [complex.conj_mul]; ring
     rw [csum.congr n _ _ hc, csum.swap]
@@ -2039,7 +2039,7 @@ private + galg.tested_B_self_adj_E0_g (N one : ℕ) (mul : ℕ → ℕ → ℕ) 
     rw [csum.scale_left, hMu0 j hj, complex.mul_zero_r]
   have hu_zero : ∀ i < n, u i = complex.zero
     have huu0 : cdot n u u = complex.zero
-      have h1 : cdot n y u = complex.add (cdot n (fun i => csum (3 * n) (fun j => complex.mul (M i j) (v j))) u) (cdot n u u)
+      have h1 : cdot n y u = complex.add (cdot n (fun i => csum (3n) (fun j => complex.mul (M i j) (v j))) u) (cdot n u u)
         unfold cdot; rw [← csum.add]; apply csum.congr; intro i hi
         rw [hy_dec i hi, complex.conj_add]; ring
       rw [h1, hMv_u0, complex.add_zero_l] at hyu0; exact hyu0
@@ -2052,7 +2052,7 @@ private + galg.tested_B_self_adj_E0_g (N one : ℕ) (mul : ℕ → ℕ → ℕ) 
   -- Step 6: Split `y = z + x` where `z = P_Z v1`, `x = Q0 v2 + H v3`!
   set v1 : ℕ → ℂ := fun j => v j with hv1_def
   set v2 : ℕ → ℂ := fun j => v (n + j) with hv2_def
-  set v3 : ℕ → ℂ := fun j => v (2 * n + j) with hv3_def
+  set v3 : ℕ → ℂ := fun j => v (2n + j) with hv3_def
   set z : ℕ → ℂ := cmat.apply n P_Z v1 with hz_def
   set x1 : ℕ → ℂ := cmat.apply n Q0 v2 with hx1_def
   set x2 : ℕ → ℂ := cmat.apply n H v3 with hx2_def
@@ -2060,10 +2060,10 @@ private + galg.tested_B_self_adj_E0_g (N one : ℕ) (mul : ℕ → ℕ → ℕ) 
   have hy_zx : ∀ i < n, y i = complex.add (z i) (x i)
     intro i hi
     rw [hy_dec i hi, hu_zero i hi, complex.add_zero_r]
-    have h3 : 3 * n = (n + n) + n := by omega
+    have h3 : 3n = (n + n) + n := by omega
     have h_len : ∀ a b : ℕ, ∀ f : ℕ → ℂ, a = b → csum a f = csum b f
       intro a b f hab; rw [hab]
-    rw [h_len (3 * n) ((n + n) + n) _ h3, csum.split_add (n + n) n, csum.split_add n n]
+    rw [h_len (3n) ((n + n) + n) _ h3, csum.split_add (n + n) n, csum.split_add n n]
     have hs1 : csum n (fun j => complex.mul (M i j) (v j)) = z i
       rw [hz_def, cmat.apply_eq_csum_g]; apply csum.congr; intro j hj; rw [hM_def, if_pos hj, hv1_def]
     have hs2 : csum n (fun j => complex.mul (M i (n + j)) (v (n + j))) = x1 i
@@ -2073,8 +2073,8 @@ private + galg.tested_B_self_adj_E0_g (N one : ℕ) (mul : ℕ → ℕ → ℕ) 
       rw [hsub]
     have hs3 : csum n (fun j => complex.mul (M i ((n + n) + j)) (v ((n + n) + j))) = x2 i
       rw [hx2_def, cmat.apply_eq_csum_g]; apply csum.congr; intro j hj
-      have h2n : (n + n) + j = 2 * n + j := by omega
-      have hsub : 2 * n + j - 2 * n = j := by omega
+      have h2n : (n + n) + j = 2n + j := by omega
+      have hsub : 2n + j - 2n = j := by omega
       rw [h2n, hM_def, if_neg (by omega), if_neg (by omega), hsub, hv3_def]
     rw [hs1, hs2, hs3, hx_def]; ring
   -- Step 7: Show `P_Z y = z` on `< n`!

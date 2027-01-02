@@ -3,8 +3,8 @@
 import finite.anchor_selection
 import simple.pairing_plane
 
-+ fcm.full (k n : ℕ) (l : 9 ≤ k) (y : 2*n = k*(k+1))
-    (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2) :
++ fcm.full (k n : ℕ) (l : 9 ≤ k) (y : 2n = k*(k+1))
+    (a : ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2) :
     sqf.exists_at k ↔ ∃ A, fqm.data k n a A
   rw [←spn.equivalent k n (by omega) y,spn.euclidean k n (by omega) y]
   constructor
@@ -13,7 +13,7 @@ import simple.pairing_plane
   intro h; obtain ⟨A,b⟩ := h; exact ⟨A,b.2.2.2.2⟩
 
 + fcm.short (k n d : ℕ) (l : 9 ≤ k) (y : 2*(n+d) = k*(k+1)) (b : fcm.room k d)
-    (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2) :
+    (a : ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2) :
     sqf.exists_at k ↔ ∃ A, sqf.frame k n A A ((k:ℝ)+1) 1 ∧ fcm.test k n A 0 1
   have t := b.1
   have o : 1 < n := by nlinarith
@@ -33,7 +33,7 @@ import simple.pairing_plane
   exact ⟨B,m⟩
 
 + fcm.prefix (k n c : ℕ) (l : 9 ≤ k) (y : 2*(n+(k+c)) = k*(k+1))
-    (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (a : ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2)
     (b : fcm.room k ((c+c)+(c+c))) :
     sqf.exists_at k ↔ ∃ A, fqr.prefix k n a A ∧ fcm.test k n A 0 1
   have t := b.1

@@ -15,8 +15,8 @@ import dyadic.fiber_frontier
     rw [e,k]; ring
 
 + dfi.sharp (u v x y a b m : ℝ) (p : 0 < u) (q : 0 < v)
-    (e : u*a = m) (f : v*b = m) (l : a+b ≤ x+y) :
-    m ≤ max (u*x) (v*y) ∧ (max (u*x) (v*y) = m ↔ x = a ∧ y = b)
+    (e : ua = m) (f : v*b = m) (l : a+b ≤ x+y) :
+    m ≤ max (u*x) (vy) ∧ (max (u*x) (vy) = m ↔ x = a ∧ y = b)
   have h := le_max_left.real (u*x) (v*y)
   have k := le_max_right.real (u*x) (v*y)
   constructor

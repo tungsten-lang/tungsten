@@ -155,21 +155,21 @@ import matrix
 + behrend.encoded_sphere_ap_free (d M : ℕ) (R : ℝ) (a b c : ℕ → ℕ)
     (haM : ∀ i < d, a i < M) (hbM : ∀ i < d, b i < M) (hcM : ∀ i < d, c i < M)
     (haR : behrend.norm_sq d a = R) (hbR : behrend.norm_sq d b = R) (hcR : behrend.norm_sq d c = R)
-    (hap_nat : behrend.encode (2 * M) d a + behrend.encode (2 * M) d c = 2 * behrend.encode (2 * M) d b) :
-    behrend.encode (2 * M) d a = behrend.encode (2 * M) d b ∧
-    behrend.encode (2 * M) d b = behrend.encode (2 * M) d c
-  have henc_eq : behrend.encode (2 * M) d (fun i => a i + c i) = behrend.encode (2 * M) d (fun i => 2 * b i)
+    (hap_nat : behrend.encode (2M) d a + behrend.encode (2M) d c = 2 * behrend.encode (2M) d b) :
+    behrend.encode (2M) d a = behrend.encode (2M) d b ∧
+    behrend.encode (2M) d b = behrend.encode (2M) d c
+  have henc_eq : behrend.encode (2M) d (fun i => a i + c i) = behrend.encode (2M) d (fun i => 2 * b i)
     rw [behrend.encode_add, behrend.encode_scale2]
     exact hap_nat
   have hap_coord : ∀ i < d, a i + c i = 2 * b i
-    apply behrend.encode_unique (2 * M) d (fun i => a i + c i) (fun i => 2 * b i)
+    apply behrend.encode_unique (2M) d (fun i => a i + c i) (fun i => 2 * b i)
     · intro i hi; have h1 := haM i hi; have h2 := hcM i hi; omega
     · intro i hi; have h1 := hbM i hi; omega
     · exact henc_eq
   have hall := behrend.sphere_ap_free d R a b c haR hbR hcR hap_coord
   constructor
-  · exact behrend.encode_congr (2 * M) d a b (by intro i hi; exact (hall i hi).1)
-  · exact behrend.encode_congr (2 * M) d b c (by intro i hi; exact (hall i hi).2)
+  · exact behrend.encode_congr (2M) d a b (by intro i hi; exact (hall i hi).1)
+  · exact behrend.encode_congr (2M) d b c (by intro i hi; exact (hall i hi).2)
 
 -- THEOREM 1C (Behrend Finite Pigeonhole Principle over Spheres):
 -- If K + 1 buckets (radii R = 0, ..., K) partition N points (sum_{R < K + 1} cnt(R) = N),

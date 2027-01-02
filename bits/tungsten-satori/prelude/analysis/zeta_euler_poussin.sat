@@ -48,10 +48,10 @@ import analysis.zeta_continuation
 -- Exact polynomial inequality: for all 0 <= r < 1 and -1 <= c <= 1,
 --   (1 - r)^6 * (1 - 2*r*c + r^2)^4 * (1 - 4*r*c^2 + 2*r + r^2) <= 1 !
 + mertens.poly_341_le_one (r c : ℝ) (hr0 : 0 ≤ r) (hr1 : r < 1) (hc_lo : -1 ≤ c) (hc_hi : c ≤ 1) :
-    ((1 - r) * (1 - r)) ^ 3 * (1 - 2 * r * c + r * r) ^ 4 * (1 - 2 * r * (2 * (c * c) - 1) + r * r) ≤ 1
+    ((1 - r) * (1 - r)) ^ 3 * (1 - 2r * c + r * r)⁴ * (1 - 2r * (2 * (c * c) - 1) + r * r) ≤ 1
   -- Define F(t) = (1 - t)^6 * A(t)^4 * B(t); we prove F'(t) = -2*(1-t)^5 * A(t)^3 * N(t,c) <= 0 on [0, r]!
-  set F := (fun t => ((1 - t) * (1 - t)) ^ 3 * (1 - 2 * t * c + t * t) ^ 4 * (1 - 2 * t * (2 * (c * c) - 1) + t * t)) with hF
-  set dF := (fun t => -2 * (1 - t) ^ 5 * (1 - 2 * t * c + t * t) ^ 3 * (3 * (1 - 2 * t * c + t * t) * (1 - 2 * t * (2 * (c * c) - 1) + t * t) + 4 * (1 - t) * (c - t) * (1 - 2 * t * (2 * (c * c) - 1) + t * t) + (1 - t) * (1 - 2 * t * c + t * t) * (2 * (c * c) - 1 - t))) with hdF
+  set F := (fun t => ((1 - t) * (1 - t))³ * (1 - 2t * c + t * t)⁴ * (1 - 2t * (2 * (c * c) - 1) + t * t)) with hF
+  set dF := (fun t => -2 * (1 - t)⁵ * (1 - 2t * c + t * t)³ * (3 * (1 - 2t * c + t * t) * (1 - 2t * (2 * (c * c) - 1) + t * t) + 4 * (1 - t) * (c - t) * (1 - 2t * (2 * (c * c) - 1) + t * t) + (1 - t) * (1 - 2t * c + t * t) * (2 * (c * c) - 1 - t))) with hdF
   have hderiv : ∀ t, 0 ≤ t → t ≤ r → has_deriv_within F (fun z => 0 ≤ z ∧ z ≤ r) t (dF t)
     intro t ht0 htr
     set S := (fun (z : ℝ) => 0 ≤ z ∧ z ≤ r) with hS
@@ -60,27 +60,27 @@ import analysis.zeta_continuation
       has_deriv_within.add_eq (fun _ => (1 : ℝ)) (fun x => (-1 : ℝ) * x) (fun x => 1 - x) S t 0 ((-1 : ℝ) * 1) (-1) (has_deriv_within.const 1 S t) (has_deriv_within.scale (-1) (fun x => x) S t 1 hid) (by intro x; ring) (by ring)
     have h1mt2 : has_deriv_within (fun x => (1 - x) * (1 - x)) S t (-2 * (1 - t)) :=
       has_deriv_within.mul_eq (fun x => 1 - x) (fun x => 1 - x) (fun x => (1 - x) * (1 - x)) S t (-1) (-1) (-2 * (1 - t)) h1mt h1mt (by intro x; ring) (by ring)
-    have h1mt4 : has_deriv_within (fun x => ((1 - x) * (1 - x)) * ((1 - x) * (1 - x))) S t (-4 * (1 - t) ^ 3) :=
-      has_deriv_within.mul_eq (fun x => (1 - x) * (1 - x)) (fun x => (1 - x) * (1 - x)) (fun x => ((1 - x) * (1 - x)) * ((1 - x) * (1 - x))) S t (-2 * (1 - t)) (-2 * (1 - t)) (-4 * (1 - t) ^ 3) h1mt2 h1mt2 (by intro x; ring) (by ring)
-    have h1mt6 : has_deriv_within (fun x => ((1 - x) * (1 - x)) ^ 3) S t (-6 * (1 - t) ^ 5) :=
-      has_deriv_within.mul_eq (fun x => ((1 - x) * (1 - x)) * ((1 - x) * (1 - x))) (fun x => (1 - x) * (1 - x)) (fun x => ((1 - x) * (1 - x)) ^ 3) S t (-4 * (1 - t) ^ 3) (-2 * (1 - t)) (-6 * (1 - t) ^ 5) h1mt4 h1mt2 (by intro x; ring) (by ring)
-    have hx2 : has_deriv_within (fun x => x * x) S t (2 * t) :=
-      has_deriv_within.mul_eq (fun x => x) (fun x => x) (fun x => x * x) S t 1 1 (2 * t) hid hid (by intro x; ring) (by ring)
-    have hA1 : has_deriv_within (fun x => 1 - 2 * x * c) S t (-2 * c) :=
-      has_deriv_within.add_eq (fun _ => (1 : ℝ)) (fun x => (-2 * c) * x) (fun x => 1 - 2 * x * c) S t 0 ((-2 * c) * 1) (-2 * c) (has_deriv_within.const 1 S t) (has_deriv_within.scale (-2 * c) (fun x => x) S t 1 hid) (by intro x; ring) (by ring)
-    have hA : has_deriv_within (fun x => 1 - 2 * x * c + x * x) S t (-2 * c + 2 * t) :=
-      has_deriv_within.add_eq (fun x => 1 - 2 * x * c) (fun x => x * x) (fun x => 1 - 2 * x * c + x * x) S t (-2 * c) (2 * t) (-2 * c + 2 * t) hA1 hx2 (by intro x; ring) (by ring)
-    have hA2 : has_deriv_within (fun x => (1 - 2 * x * c + x * x) ^ 2) S t (2 * (1 - 2 * t * c + t * t) * (-2 * c + 2 * t)) :=
-      has_deriv_within.mul_eq (fun x => 1 - 2 * x * c + x * x) (fun x => 1 - 2 * x * c + x * x) (fun x => (1 - 2 * x * c + x * x) ^ 2) S t (-2 * c + 2 * t) (-2 * c + 2 * t) (2 * (1 - 2 * t * c + t * t) * (-2 * c + 2 * t)) hA hA (by intro x; ring) (by ring)
-    have hA4 : has_deriv_within (fun x => (1 - 2 * x * c + x * x) ^ 4) S t (4 * (1 - 2 * t * c + t * t) ^ 3 * (-2 * c + 2 * t)) :=
-      has_deriv_within.mul_eq (fun x => (1 - 2 * x * c + x * x) ^ 2) (fun x => (1 - 2 * x * c + x * x) ^ 2) (fun x => (1 - 2 * x * c + x * x) ^ 4) S t (2 * (1 - 2 * t * c + t * t) * (-2 * c + 2 * t)) (2 * (1 - 2 * t * c + t * t) * (-2 * c + 2 * t)) (4 * (1 - 2 * t * c + t * t) ^ 3 * (-2 * c + 2 * t)) hA2 hA2 (by intro x; ring) (by ring)
-    have hB1 : has_deriv_within (fun x => 1 - 2 * x * (2 * (c * c) - 1)) S t (-2 * (2 * (c * c) - 1)) :=
-      has_deriv_within.add_eq (fun _ => (1 : ℝ)) (fun x => (-2 * (2 * (c * c) - 1)) * x) (fun x => 1 - 2 * x * (2 * (c * c) - 1)) S t 0 ((-2 * (2 * (c * c) - 1)) * 1) (-2 * (2 * (c * c) - 1)) (has_deriv_within.const 1 S t) (has_deriv_within.scale (-2 * (2 * (c * c) - 1)) (fun x => x) S t 1 hid) (by intro x; ring) (by ring)
-    have hB : has_deriv_within (fun x => 1 - 2 * x * (2 * (c * c) - 1) + x * x) S t (-2 * (2 * (c * c) - 1) + 2 * t) :=
-      has_deriv_within.add_eq (fun x => 1 - 2 * x * (2 * (c * c) - 1)) (fun x => x * x) (fun x => 1 - 2 * x * (2 * (c * c) - 1) + x * x) S t (-2 * (2 * (c * c) - 1)) (2 * t) (-2 * (2 * (c * c) - 1) + 2 * t) hB1 hx2 (by intro x; ring) (by ring)
-    have h12 : has_deriv_within (fun x => ((1 - x) * (1 - x)) ^ 3 * (1 - 2 * x * c + x * x) ^ 4) S t ((-6 * (1 - t) ^ 5) * (1 - 2 * t * c + t * t) ^ 4 + (((1 - t) * (1 - t)) ^ 3) * (4 * (1 - 2 * t * c + t * t) ^ 3 * (-2 * c + 2 * t))) :=
-      has_deriv_within.mul_eq (fun x => ((1 - x) * (1 - x)) ^ 3) (fun x => (1 - 2 * x * c + x * x) ^ 4) (fun x => ((1 - x) * (1 - x)) ^ 3 * (1 - 2 * x * c + x * x) ^ 4) S t (-6 * (1 - t) ^ 5) (4 * (1 - 2 * t * c + t * t) ^ 3 * (-2 * c + 2 * t)) ((-6 * (1 - t) ^ 5) * (1 - 2 * t * c + t * t) ^ 4 + (((1 - t) * (1 - t)) ^ 3) * (4 * (1 - 2 * t * c + t * t) ^ 3 * (-2 * c + 2 * t))) h1mt6 hA4 (by intro x; ring) (by ring)
-    exact has_deriv_within.mul_eq (fun x => ((1 - x) * (1 - x)) ^ 3 * (1 - 2 * x * c + x * x) ^ 4) (fun x => 1 - 2 * x * (2 * (c * c) - 1) + x * x) F S t ((-6 * (1 - t) ^ 5) * (1 - 2 * t * c + t * t) ^ 4 + (((1 - t) * (1 - t)) ^ 3) * (4 * (1 - 2 * t * c + t * t) ^ 3 * (-2 * c + 2 * t))) (-2 * (2 * (c * c) - 1) + 2 * t) (dF t) h12 hB (by intro x; rw [hF]) (by rw [hdF]; ring)
+    have h1mt4 : has_deriv_within (fun x => ((1 - x) * (1 - x)) * ((1 - x) * (1 - x))) S t (-4 * (1 - t)³) :=
+      has_deriv_within.mul_eq (fun x => (1 - x) * (1 - x)) (fun x => (1 - x) * (1 - x)) (fun x => ((1 - x) * (1 - x)) * ((1 - x) * (1 - x))) S t (-2 * (1 - t)) (-2 * (1 - t)) (-4 * (1 - t)³) h1mt2 h1mt2 (by intro x; ring) (by ring)
+    have h1mt6 : has_deriv_within (fun x => ((1 - x) * (1 - x))³) S t (-6 * (1 - t)⁵) :=
+      has_deriv_within.mul_eq (fun x => ((1 - x) * (1 - x)) * ((1 - x) * (1 - x))) (fun x => (1 - x) * (1 - x)) (fun x => ((1 - x) * (1 - x))³) S t (-4 * (1 - t)³) (-2 * (1 - t)) (-6 * (1 - t)⁵) h1mt4 h1mt2 (by intro x; ring) (by ring)
+    have hx2 : has_deriv_within (fun x => x * x) S t (2t) :=
+      has_deriv_within.mul_eq (fun x => x) (fun x => x) (fun x => x * x) S t 1 1 (2t) hid hid (by intro x; ring) (by ring)
+    have hA1 : has_deriv_within (fun x => 1 - 2x * c) S t (-2c) :=
+      has_deriv_within.add_eq (fun _ => (1 : ℝ)) (fun x => (-2c) * x) (fun x => 1 - 2x * c) S t 0 ((-2c) * 1) (-2c) (has_deriv_within.const 1 S t) (has_deriv_within.scale (-2c) (fun x => x) S t 1 hid) (by intro x; ring) (by ring)
+    have hA : has_deriv_within (fun x => 1 - 2x * c + x * x) S t (-2c + 2t) :=
+      has_deriv_within.add_eq (fun x => 1 - 2x * c) (fun x => x * x) (fun x => 1 - 2x * c + x * x) S t (-2c) (2t) (-2c + 2t) hA1 hx2 (by intro x; ring) (by ring)
+    have hA2 : has_deriv_within (fun x => (1 - 2x * c + x * x)²) S t (2 * (1 - 2t * c + t * t) * (-2c + 2t)) :=
+      has_deriv_within.mul_eq (fun x => 1 - 2x * c + x * x) (fun x => 1 - 2x * c + x * x) (fun x => (1 - 2x * c + x * x)²) S t (-2c + 2t) (-2c + 2t) (2 * (1 - 2t * c + t * t) * (-2c + 2t)) hA hA (by intro x; ring) (by ring)
+    have hA4 : has_deriv_within (fun x => (1 - 2x * c + x * x)⁴) S t (4 * (1 - 2t * c + t * t)³ * (-2c + 2t)) :=
+      has_deriv_within.mul_eq (fun x => (1 - 2x * c + x * x)²) (fun x => (1 - 2x * c + x * x)²) (fun x => (1 - 2x * c + x * x)⁴) S t (2 * (1 - 2t * c + t * t) * (-2c + 2t)) (2 * (1 - 2t * c + t * t) * (-2c + 2t)) (4 * (1 - 2t * c + t * t)³ * (-2c + 2t)) hA2 hA2 (by intro x; ring) (by ring)
+    have hB1 : has_deriv_within (fun x => 1 - 2x * (2 * (c * c) - 1)) S t (-2 * (2 * (c * c) - 1)) :=
+      has_deriv_within.add_eq (fun _ => (1 : ℝ)) (fun x => (-2 * (2 * (c * c) - 1)) * x) (fun x => 1 - 2x * (2 * (c * c) - 1)) S t 0 ((-2 * (2 * (c * c) - 1)) * 1) (-2 * (2 * (c * c) - 1)) (has_deriv_within.const 1 S t) (has_deriv_within.scale (-2 * (2 * (c * c) - 1)) (fun x => x) S t 1 hid) (by intro x; ring) (by ring)
+    have hB : has_deriv_within (fun x => 1 - 2x * (2 * (c * c) - 1) + x * x) S t (-2 * (2 * (c * c) - 1) + 2t) :=
+      has_deriv_within.add_eq (fun x => 1 - 2x * (2 * (c * c) - 1)) (fun x => x * x) (fun x => 1 - 2x * (2 * (c * c) - 1) + x * x) S t (-2 * (2 * (c * c) - 1)) (2t) (-2 * (2 * (c * c) - 1) + 2t) hB1 hx2 (by intro x; ring) (by ring)
+    have h12 : has_deriv_within (fun x => ((1 - x) * (1 - x))³ * (1 - 2x * c + x * x)⁴) S t ((-6 * (1 - t)⁵) * (1 - 2t * c + t * t)⁴ + (((1 - t) * (1 - t))³) * (4 * (1 - 2t * c + t * t)³ * (-2c + 2t))) :=
+      has_deriv_within.mul_eq (fun x => ((1 - x) * (1 - x))³) (fun x => (1 - 2x * c + x * x)⁴) (fun x => ((1 - x) * (1 - x))³ * (1 - 2x * c + x * x)⁴) S t (-6 * (1 - t)⁵) (4 * (1 - 2t * c + t * t)³ * (-2c + 2t)) ((-6 * (1 - t)⁵) * (1 - 2t * c + t * t)⁴ + (((1 - t) * (1 - t))³) * (4 * (1 - 2t * c + t * t)³ * (-2c + 2t))) h1mt6 hA4 (by intro x; ring) (by ring)
+    exact has_deriv_within.mul_eq (fun x => ((1 - x) * (1 - x))³ * (1 - 2x * c + x * x)⁴) (fun x => 1 - 2x * (2 * (c * c) - 1) + x * x) F S t ((-6 * (1 - t)⁵) * (1 - 2t * c + t * t)⁴ + (((1 - t) * (1 - t))³) * (4 * (1 - 2t * c + t * t)³ * (-2c + 2t))) (-2 * (2 * (c * c) - 1) + 2t) (dF t) h12 hB (by intro x; rw [hF]) (by rw [hdF]; ring)
   -- Exact 5-term SOS non-positivity of dF(t) on [0, r]!
   have hdF_le0 : ∀ t, 0 ≤ t → t ≤ r → dF t ≤ 0
     intro t ht0 htr
@@ -90,39 +90,39 @@ import analysis.zeta_continuation
     have hw_nn : 0 ≤ w := by rw [hw]; linarith
     have hu_nn : 0 ≤ u := by rw [hu]; linarith
     have hv_nn : 0 ≤ v := by rw [hv]; linarith
-    have hA_nn : 0 ≤ 1 - 2 * t * c + t * t
-      have heq : 1 - 2 * t * c + t * t = w * w + 2 * t * v := by rw [hw, hv]; ring
+    have hA_nn : 0 ≤ 1 - 2t * c + t * t
+      have heq : 1 - 2t * c + t * t = w * w + 2t * v := by rw [hw, hv]; ring
       rw [heq]
       have h1 : 0 ≤ w * w := mul_nonneg.real w w hw_nn hw_nn
-      have h2 : 0 ≤ 2 * t * v := mul_nonneg.real (2 * t) v (by linarith) hv_nn
+      have h2 : 0 ≤ 2t * v := mul_nonneg.real (2t) v (by linarith) hv_nn
       linarith
-    have hN_nn : 0 ≤ 3 * (1 - 2 * t * c + t * t) * (1 - 2 * t * (2 * (c * c) - 1) + t * t) + 4 * (1 - t) * (c - t) * (1 - 2 * t * (2 * (c * c) - 1) + t * t) + (1 - t) * (1 - 2 * t * c + t * t) * (2 * (c * c) - 1 - t)
-      have hsos : 3 * (1 - 2 * t * c + t * t) * (1 - 2 * t * (2 * (c * c) - 1) + t * t) + 4 * (1 - t) * (c - t) * (1 - 2 * t * (2 * (c * c) - 1) + t * t) + (1 - t) * (1 - 2 * t * c + t * t) * (2 * (c * c) - 1 - t) = 2 * (u * u) * (w ^ 4) + v * (20 * ((u - 7 / 20) * (u - 7 / 20)) + 31 / 20) * t * (w ^ 3) + 4 * v * (4 * ((u - 1 / 8) * (u - 1 / 8)) + 31 / 16) * (t * t) * (w * w) + 28 * u * (v * v) * (t ^ 3) * w + 24 * u * (v * v) * (t ^ 4) := by rw [hw, hu, hv]; ring
+    have hN_nn : 0 ≤ 3 * (1 - 2t * c + t * t) * (1 - 2t * (2 * (c * c) - 1) + t * t) + 4 * (1 - t) * (c - t) * (1 - 2t * (2 * (c * c) - 1) + t * t) + (1 - t) * (1 - 2t * c + t * t) * (2 * (c * c) - 1 - t)
+      have hsos : 3 * (1 - 2t * c + t * t) * (1 - 2t * (2 * (c * c) - 1) + t * t) + 4 * (1 - t) * (c - t) * (1 - 2t * (2 * (c * c) - 1) + t * t) + (1 - t) * (1 - 2t * c + t * t) * (2 * (c * c) - 1 - t) = 2 * (u * u) * (w⁴) + v * (20 * ((u - 7 / 20) * (u - 7 / 20)) + 31 / 20) * t * (w³) + 4v * (4 * ((u - 1 / 8) * (u - 1 / 8)) + 31 / 16) * (t * t) * (w * w) + 28u * (v * v) * (t³) * w + 24u * (v * v) * (t⁴) := by rw [hw, hu, hv]; ring
       rw [hsos]
       have hw2 : 0 ≤ w * w := mul_nonneg.real w w hw_nn hw_nn
-      have hw3 : 0 ≤ w ^ 3 := pow_nonneg.real w hw_nn 3
-      have hw4 : 0 ≤ w ^ 4 := pow_nonneg.real w hw_nn 4
+      have hw3 : 0 ≤ w³ := pow_nonneg.real w hw_nn 3
+      have hw4 : 0 ≤ w⁴ := pow_nonneg.real w hw_nn 4
       have ht2 : 0 ≤ t * t := mul_nonneg.real t t ht0 ht0
-      have ht3 : 0 ≤ t ^ 3 := pow_nonneg.real t ht0 3
-      have ht4 : 0 ≤ t ^ 4 := pow_nonneg.real t ht0 4
+      have ht3 : 0 ≤ t³ := pow_nonneg.real t ht0 3
+      have ht4 : 0 ≤ t⁴ := pow_nonneg.real t ht0 4
       have hu2 : 0 ≤ u * u := mul_nonneg.real u u hu_nn hu_nn
       have hv2 : 0 ≤ v * v := mul_nonneg.real v v hv_nn hv_nn
       have hq1 : 0 ≤ 20 * ((u - 7 / 20) * (u - 7 / 20)) + 31 / 20 := by nlinarith
       have hq2 : 0 ≤ 4 * ((u - 1 / 8) * (u - 1 / 8)) + 31 / 16 := by nlinarith
-      have t1 : 0 ≤ 2 * (u * u) * (w ^ 4) := mul_nonneg.real (2 * (u * u)) (w ^ 4) (by linarith) hw4
-      have t2 : 0 ≤ v * (20 * ((u - 7 / 20) * (u - 7 / 20)) + 31 / 20) * t * (w ^ 3) :=
-        mul_nonneg.real (v * (20 * ((u - 7 / 20) * (u - 7 / 20)) + 31 / 20) * t) (w ^ 3) (mul_nonneg.real (v * (20 * ((u - 7 / 20) * (u - 7 / 20)) + 31 / 20)) t (mul_nonneg.real v (20 * ((u - 7 / 20) * (u - 7 / 20)) + 31 / 20) hv_nn hq1) ht0) hw3
-      have t3 : 0 ≤ 4 * v * (4 * ((u - 1 / 8) * (u - 1 / 8)) + 31 / 16) * (t * t) * (w * w) :=
-        mul_nonneg.real (4 * v * (4 * ((u - 1 / 8) * (u - 1 / 8)) + 31 / 16) * (t * t)) (w * w) (mul_nonneg.real (4 * v * (4 * ((u - 1 / 8) * (u - 1 / 8)) + 31 / 16)) (t * t) (mul_nonneg.real (4 * v) (4 * ((u - 1 / 8) * (u - 1 / 8)) + 31 / 16) (by linarith) hq2) ht2) hw2
-      have t4 : 0 ≤ 28 * u * (v * v) * (t ^ 3) * w :=
-        mul_nonneg.real (28 * u * (v * v) * (t ^ 3)) w (mul_nonneg.real (28 * u * (v * v)) (t ^ 3) (mul_nonneg.real (28 * u) (v * v) (by linarith) hv2) ht3) hw_nn
-      have t5 : 0 ≤ 24 * u * (v * v) * (t ^ 4) :=
-        mul_nonneg.real (24 * u * (v * v)) (t ^ 4) (mul_nonneg.real (24 * u) (v * v) (by linarith) hv2) ht4
+      have t1 : 0 ≤ 2 * (u * u) * (w⁴) := mul_nonneg.real (2 * (u * u)) (w⁴) (by linarith) hw4
+      have t2 : 0 ≤ v * (20 * ((u - 7 / 20) * (u - 7 / 20)) + 31 / 20) * t * (w³) :=
+        mul_nonneg.real (v * (20 * ((u - 7 / 20) * (u - 7 / 20)) + 31 / 20) * t) (w³) (mul_nonneg.real (v * (20 * ((u - 7 / 20) * (u - 7 / 20)) + 31 / 20)) t (mul_nonneg.real v (20 * ((u - 7 / 20) * (u - 7 / 20)) + 31 / 20) hv_nn hq1) ht0) hw3
+      have t3 : 0 ≤ 4v * (4 * ((u - 1 / 8) * (u - 1 / 8)) + 31 / 16) * (t * t) * (w * w) :=
+        mul_nonneg.real (4v * (4 * ((u - 1 / 8) * (u - 1 / 8)) + 31 / 16) * (t * t)) (w * w) (mul_nonneg.real (4v * (4 * ((u - 1 / 8) * (u - 1 / 8)) + 31 / 16)) (t * t) (mul_nonneg.real (4v) (4 * ((u - 1 / 8) * (u - 1 / 8)) + 31 / 16) (by linarith) hq2) ht2) hw2
+      have t4 : 0 ≤ 28u * (v * v) * (t³) * w :=
+        mul_nonneg.real (28u * (v * v) * (t³)) w (mul_nonneg.real (28u * (v * v)) (t³) (mul_nonneg.real (28u) (v * v) (by linarith) hv2) ht3) hw_nn
+      have t5 : 0 ≤ 24u * (v * v) * (t⁴) :=
+        mul_nonneg.real (24u * (v * v)) (t⁴) (mul_nonneg.real (24u) (v * v) (by linarith) hv2) ht4
       linarith
-    have hpref_nn : 0 ≤ (1 - t) ^ 5 * (1 - 2 * t * c + t * t) ^ 3 :=
-      mul_nonneg.real ((1 - t) ^ 5) ((1 - 2 * t * c + t * t) ^ 3) (pow_nonneg.real (1 - t) (by linarith) 5) (pow_nonneg.real (1 - 2 * t * c + t * t) hA_nn 3)
-    have hprod_nn := mul_nonneg.real ((1 - t) ^ 5 * (1 - 2 * t * c + t * t) ^ 3) (3 * (1 - 2 * t * c + t * t) * (1 - 2 * t * (2 * (c * c) - 1) + t * t) + 4 * (1 - t) * (c - t) * (1 - 2 * t * (2 * (c * c) - 1) + t * t) + (1 - t) * (1 - 2 * t * c + t * t) * (2 * (c * c) - 1 - t)) hpref_nn hN_nn
-    have hre : dF t = -2 * (((1 - t) ^ 5 * (1 - 2 * t * c + t * t) ^ 3) * (3 * (1 - 2 * t * c + t * t) * (1 - 2 * t * (2 * (c * c) - 1) + t * t) + 4 * (1 - t) * (c - t) * (1 - 2 * t * (2 * (c * c) - 1) + t * t) + (1 - t) * (1 - 2 * t * c + t * t) * (2 * (c * c) - 1 - t))) := by rw [hdF]; ring
+    have hpref_nn : 0 ≤ (1 - t)⁵ * (1 - 2t * c + t * t)³ :=
+      mul_nonneg.real ((1 - t)⁵) ((1 - 2t * c + t * t)³) (pow_nonneg.real (1 - t) (by linarith) 5) (pow_nonneg.real (1 - 2t * c + t * t) hA_nn 3)
+    have hprod_nn := mul_nonneg.real ((1 - t)⁵ * (1 - 2t * c + t * t)³) (3 * (1 - 2t * c + t * t) * (1 - 2t * (2 * (c * c) - 1) + t * t) + 4 * (1 - t) * (c - t) * (1 - 2t * (2 * (c * c) - 1) + t * t) + (1 - t) * (1 - 2t * c + t * t) * (2 * (c * c) - 1 - t)) hpref_nn hN_nn
+    have hre : dF t = -2 * (((1 - t)⁵ * (1 - 2t * c + t * t)³) * (3 * (1 - 2t * c + t * t) * (1 - 2t * (2 * (c * c) - 1) + t * t) + 4 * (1 - t) * (c - t) * (1 - 2t * (2 * (c * c) - 1) + t * t) + (1 - t) * (1 - 2t * c + t * t) * (2 * (c * c) - 1 - t))) := by rw [hdF]; ring
     rw [hre]; linarith
   have hinc := interval.increment_le_of_deriv_le F dF 0 r 0 hr0 hderiv hdF_le0
   have hF0 : F 0 = 1 := by rw [hF]; ring
@@ -134,9 +134,9 @@ import analysis.zeta_continuation
 -- For EVERY p >= 2, sigma > 1, and t in R:
 --   1 <= |(1 - p^(-sigma))^(-1)|^3 * |(1 - p^(-(sigma + it)))^(-1)|^4 * |(1 - p^(-(sigma + 2it)))^(-1)| !
 + mertens.single_prime_euler_341_ge_one (p : ℕ) (sigma t : ℝ) (hp : 2 ≤ p) (hs : 1 < sigma) :
-    1 ≤ (complex.abs (complex.inv (complex.sub complex.one (cpow_real (p : ℝ) (complex.neg (complex.of_real sigma)))))) ^ 3 *
+    1 ≤ (complex.abs (complex.inv (complex.sub complex.one (cpow_real (p : ℝ) (complex.neg (complex.of_real sigma))))))³ *
         (complex.abs (complex.inv (complex.sub complex.one (cpow_real (p : ℝ) (complex.neg (complex.mk sigma t)))))) ^ 4 *
-        complex.abs (complex.inv (complex.sub complex.one (cpow_real (p : ℝ) (complex.neg (complex.mk sigma (2 * t))))))
+        complex.abs (complex.inv (complex.sub complex.one (cpow_real (p : ℝ) (complex.neg (complex.mk sigma (2t))))))
   set r := rpow (p : ℝ) (-sigma) with hr_def
   set theta := -t * log (p : ℝ) with hth_def
   have hlog_pos : 0 < log (p : ℝ)
@@ -150,22 +150,22 @@ import analysis.zeta_continuation
   -- Exact norm_sq of each (1 - p^(-s)) factor:
   set z0 := complex.sub complex.one (cpow_real (p : ℝ) (complex.neg (complex.of_real sigma))) with hz0
   set z1 := complex.sub complex.one (cpow_real (p : ℝ) (complex.neg (complex.mk sigma t))) with hz1
-  set z2 := complex.sub complex.one (cpow_real (p : ℝ) (complex.neg (complex.mk sigma (2 * t)))) with hz2
+  set z2 := complex.sub complex.one (cpow_real (p : ℝ) (complex.neg (complex.mk sigma (2t)))) with hz2
   have hn0 : complex.norm_sq z0 = (1 - r) * (1 - r)
     rw [hz0, hr_def]; unfold complex.norm_sq cpow_real rpow complex.of_real; simp
     have h1 : log (p : ℝ) * (0 - sigma) = -sigma * log (p : ℝ) := by ring
     rw [h1, cos_zero, sin_zero]; ring
-  have hn1 : complex.norm_sq z1 = 1 - 2 * r * cos theta + r * r
+  have hn1 : complex.norm_sq z1 = 1 - 2r * cos theta + r * r
     rw [hz1, hr_def, hth_def]; unfold complex.norm_sq cpow_real rpow; simp
     have h1 : log (p : ℝ) * (0 - sigma) = -sigma * log (p : ℝ) := by ring
     have h2 : log (p : ℝ) * (0 - t) = -t * log (p : ℝ) := by ring
     rw [h1, h2]
     have hpy := sin_sq_add_cos_sq (-t * log (p : ℝ))
     linear_combination (exp (-sigma * log (p : ℝ)) * exp (-sigma * log (p : ℝ))) * hpy
-  have hn2 : complex.norm_sq z2 = 1 - 2 * r * (2 * (cos theta * cos theta) - 1) + r * r
+  have hn2 : complex.norm_sq z2 = 1 - 2r * (2 * (cos theta * cos theta) - 1) + r * r
     rw [hz2, hr_def, hth_def]; unfold complex.norm_sq cpow_real rpow; simp
     have h1 : log (p : ℝ) * (0 - sigma) = -sigma * log (p : ℝ) := by ring
-    have h2 : log (p : ℝ) * (0 - 2 * t) = 2 * (-t * log (p : ℝ)) := by ring
+    have h2 : log (p : ℝ) * (0 - 2t) = 2 * (-t * log (p : ℝ)) := by ring
     rw [h1, h2]
     have hpy := sin_sq_add_cos_sq (2 * (-t * log (p : ℝ)))
     have hcos2 := trig.cos_two_mul (-t * log (p : ℝ))
@@ -176,7 +176,7 @@ import analysis.zeta_continuation
   have hcos_hi : cos theta ≤ 1 := by linarith [le_abs_self.real (cos theta)]
   have hpoly := mertens.poly_341_le_one r (cos theta) (by linarith) hr_lt1 hcos_lo hcos_hi
   rw [← hn0, ← hn1, ← hn2, ← complex.abs_sq z0, ← complex.abs_sq z1, ← complex.abs_sq z2] at hpoly
-  have hsq_eq : (complex.abs z0 * complex.abs z0) ^ 3 * (complex.abs z1 * complex.abs z1) ^ 4 * (complex.abs z2 * complex.abs z2) = ((complex.abs z0) ^ 3 * (complex.abs z1) ^ 4 * complex.abs z2) * ((complex.abs z0) ^ 3 * (complex.abs z1) ^ 4 * complex.abs z2) := by ring
+  have hsq_eq : (complex.abs z0 * complex.abs z0)³ * (complex.abs z1 * complex.abs z1)⁴ * (complex.abs z2 * complex.abs z2) = ((complex.abs z0)³ * (complex.abs z1)⁴ * complex.abs z2) * ((complex.abs z0)³ * (complex.abs z1)⁴ * complex.abs z2) := by ring
   rw [hsq_eq] at hpoly
   -- Show z0, z1, z2 != 0 (since |z_i| >= 1 - r > 0!) and invert!
   have hz0_pos : 0 < complex.abs z0
@@ -198,8 +198,8 @@ import analysis.zeta_continuation
   have hz1_ne : z1 ≠ complex.zero := by intro h; rw [h, complex.abs_zero] at hz1_pos; linarith
   have hz2_ne : z2 ≠ complex.zero := by intro h; rw [h, complex.abs_zero] at hz2_pos; linarith
   rw [complex.abs_inv_eq z0 hz0_ne, complex.abs_inv_eq z1 hz1_ne, complex.abs_inv_eq z2 hz2_ne]
-  set P := (complex.abs z0) ^ 3 * (complex.abs z1) ^ 4 * complex.abs z2 with hP
-  set Q := (1 / complex.abs z0) ^ 3 * (1 / complex.abs z1) ^ 4 * (1 / complex.abs z2) with hQ
+  set P := (complex.abs z0) ^ 3 * (complex.abs z1)⁴ * complex.abs z2 with hP
+  set Q := (1 / complex.abs z0) ^ 3 * (1 / complex.abs z1)⁴ * (1 / complex.abs z2) with hQ
   have hPQ : P * Q = 1 := by rw [hP, hQ]; field_simp
   have hP_pos : 0 < P
     rw [hP]
@@ -776,32 +776,32 @@ import analysis.zeta_continuation
 -- THEOREM 6 (UNCONDITIONAL MERTENS 3-4-1 FOR zeta_EM2 FOR ALL sigma > 1, t in R — 0 AXIOMS!):
 + zeta.em2_mertens_341_unconditional (zeta : ℂ → ℂ) (hzeta : is_zeta_em2 zeta)
     (sigma t : ℝ) (hs : 1 < sigma) :
-    1 ≤ (complex.abs (zeta (complex.of_real sigma))) ^ 3 *
+    1 ≤ (complex.abs (zeta (complex.of_real sigma)))³ *
         (complex.abs (zeta (complex.mk sigma t))) ^ 4 *
-        complex.abs (zeta (complex.mk sigma (2 * t)))
+        complex.abs (zeta (complex.mk sigma (2t)))
   have h0 := ctends_to.abs (fun (P : ℕ) => euler_inv_prod P (complex.of_real sigma)) (zeta (complex.of_real sigma)) (zeta.euler_prod_tends_to_em2 zeta hzeta (complex.of_real sigma) (by simp))
   have h1 := ctends_to.abs (fun (P : ℕ) => euler_inv_prod P (complex.mk sigma t)) (zeta (complex.mk sigma t)) (zeta.euler_prod_tends_to_em2 zeta hzeta (complex.mk sigma t) (by simp))
-  have h2 := ctends_to.abs (fun (P : ℕ) => euler_inv_prod P (complex.mk sigma (2 * t))) (zeta (complex.mk sigma (2 * t))) (zeta.euler_prod_tends_to_em2 zeta hzeta (complex.mk sigma (2 * t)) (by simp))
-  apply mertens.limit_341_ge_one (fun (P : ℕ) => complex.abs (euler_inv_prod P (complex.of_real sigma))) (fun (P : ℕ) => complex.abs (euler_inv_prod P (complex.mk sigma t))) (fun (P : ℕ) => complex.abs (euler_inv_prod P (complex.mk sigma (2 * t)))) (complex.abs (zeta (complex.of_real sigma))) (complex.abs (zeta (complex.mk sigma t))) (complex.abs (zeta (complex.mk sigma (2 * t)))) h0 h1 h2
+  have h2 := ctends_to.abs (fun (P : ℕ) => euler_inv_prod P (complex.mk sigma (2t))) (zeta (complex.mk sigma (2t))) (zeta.euler_prod_tends_to_em2 zeta hzeta (complex.mk sigma (2t)) (by simp))
+  apply mertens.limit_341_ge_one (fun (P : ℕ) => complex.abs (euler_inv_prod P (complex.of_real sigma))) (fun (P : ℕ) => complex.abs (euler_inv_prod P (complex.mk sigma t))) (fun (P : ℕ) => complex.abs (euler_inv_prod P (complex.mk sigma (2t)))) (complex.abs (zeta (complex.of_real sigma))) (complex.abs (zeta (complex.mk sigma t))) (complex.abs (zeta (complex.mk sigma (2t)))) h0 h1 h2
   intro P
   induction P with k ih
   · have h0a : euler_inv_prod 0 (complex.of_real sigma) = complex.one := by rfl
     have h0b : euler_inv_prod 0 (complex.mk sigma t) = complex.one := by rfl
-    have h0c : euler_inv_prod 0 (complex.mk sigma (2 * t)) = complex.one := by rfl
+    have h0c : euler_inv_prod 0 (complex.mk sigma (2t)) = complex.one := by rfl
     have habs1 : complex.abs complex.one = 1
       have hsq : complex.abs complex.one * complex.abs complex.one = 1 := by rw [complex.abs_sq]; unfold complex.norm_sq; simp
       exact eq_of_sq_eq_nonneg (complex.abs complex.one) 1 (complex.abs_nonneg complex.one) (by decide) hsq
     rw [h0a, h0b, h0c, habs1]
-    have h1 : (1 : ℝ) ^ 3 * (1 : ℝ) ^ 4 * 1 = 1 := by ring
+    have h1 : (1 : ℝ)³ * (1 : ℝ)⁴ * 1 = 1 := by ring
     linarith
   · rw [succ_eq_add_one.nat]
     have ha : euler_inv_prod (k + 1) (complex.of_real sigma) = complex.mul (euler_inv_prod k (complex.of_real sigma)) (euler_inv_factor (complex.of_real sigma) k) := by rfl
     have hb : euler_inv_prod (k + 1) (complex.mk sigma t) = complex.mul (euler_inv_prod k (complex.mk sigma t)) (euler_inv_factor (complex.mk sigma t) k) := by rfl
-    have hc : euler_inv_prod (k + 1) (complex.mk sigma (2 * t)) = complex.mul (euler_inv_prod k (complex.mk sigma (2 * t))) (euler_inv_factor (complex.mk sigma (2 * t)) k) := by rfl
+    have hc : euler_inv_prod (k + 1) (complex.mk sigma (2t)) = complex.mul (euler_inv_prod k (complex.mk sigma (2t))) (euler_inv_factor (complex.mk sigma (2t)) k) := by rfl
     rw [ha, hb, hc, complex.abs_mul, complex.abs_mul, complex.abs_mul]
-    have hrearr : (complex.abs (euler_inv_prod k (complex.of_real sigma)) * complex.abs (euler_inv_factor (complex.of_real sigma) k)) ^ 3 * (complex.abs (euler_inv_prod k (complex.mk sigma t)) * complex.abs (euler_inv_factor (complex.mk sigma t) k)) ^ 4 * (complex.abs (euler_inv_prod k (complex.mk sigma (2 * t))) * complex.abs (euler_inv_factor (complex.mk sigma (2 * t)) k)) = ((complex.abs (euler_inv_prod k (complex.of_real sigma))) ^ 3 * (complex.abs (euler_inv_prod k (complex.mk sigma t))) ^ 4 * complex.abs (euler_inv_prod k (complex.mk sigma (2 * t)))) * ((complex.abs (euler_inv_factor (complex.of_real sigma) k)) ^ 3 * (complex.abs (euler_inv_factor (complex.mk sigma t) k)) ^ 4 * complex.abs (euler_inv_factor (complex.mk sigma (2 * t)) k)) := by ring
+    have hrearr : (complex.abs (euler_inv_prod k (complex.of_real sigma)) * complex.abs (euler_inv_factor (complex.of_real sigma) k))³ * (complex.abs (euler_inv_prod k (complex.mk sigma t)) * complex.abs (euler_inv_factor (complex.mk sigma t) k))⁴ * (complex.abs (euler_inv_prod k (complex.mk sigma (2t))) * complex.abs (euler_inv_factor (complex.mk sigma (2t)) k)) = ((complex.abs (euler_inv_prod k (complex.of_real sigma)))³ * (complex.abs (euler_inv_prod k (complex.mk sigma t)))⁴ * complex.abs (euler_inv_prod k (complex.mk sigma (2t)))) * ((complex.abs (euler_inv_factor (complex.of_real sigma) k))³ * (complex.abs (euler_inv_factor (complex.mk sigma t) k))⁴ * complex.abs (euler_inv_factor (complex.mk sigma (2t)) k)) := by ring
     rw [hrearr]
-    have hstep : 1 ≤ (complex.abs (euler_inv_factor (complex.of_real sigma) k)) ^ 3 * (complex.abs (euler_inv_factor (complex.mk sigma t) k)) ^ 4 * complex.abs (euler_inv_factor (complex.mk sigma (2 * t)) k)
+    have hstep : 1 ≤ (complex.abs (euler_inv_factor (complex.of_real sigma) k))³ * (complex.abs (euler_inv_factor (complex.mk sigma t) k))⁴ * complex.abs (euler_inv_factor (complex.mk sigma (2t)) k)
       unfold euler_inv_factor
       by_cases hk : prime k
       · rw [if_pos hk, if_pos hk, if_pos hk]
@@ -811,7 +811,7 @@ import analysis.zeta_continuation
           have hsq : complex.abs complex.one * complex.abs complex.one = 1 := by rw [complex.abs_sq]; unfold complex.norm_sq; simp
           exact eq_of_sq_eq_nonneg (complex.abs complex.one) 1 (complex.abs_nonneg complex.one) (by decide) hsq
         rw [habs1]
-        have h1 : (1 : ℝ) ^ 3 * (1 : ℝ) ^ 4 * 1 = 1 := by ring
+        have h1 : (1 : ℝ)³ * (1 : ℝ)⁴ * 1 = 1 := by ring
         linarith
     nlinarith
 

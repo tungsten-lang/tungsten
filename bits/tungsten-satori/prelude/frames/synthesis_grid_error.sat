@@ -4,7 +4,7 @@ import frames.packing_grid_gram
 + amp.product_error (B C a b M t ε : ℝ)
     (nb : 0≤B) (nc : 0≤C) (bm : B≤M) (cm : C≤M)
     (na : 0≤a) (nd : 0≤b) (atop : a≤t) (btop : b≤t)
-    (small : t≤1) (tol : t*(4*(2*M+1))≤ε) :
+    (small : t≤1) (tol : t*(4*(2M+1))≤ε) :
     4*((B+a)*(C+b))≤4*(B*C)+ε
   have bound := mul_le_mul.real (B+a) (B+t) (C+b) (C+t) (by linarith) (by linarith) (by linarith) (by linarith)
   have left := mul_le_mul_of_nonneg_right.real _ _ t bm (by linarith)
@@ -15,14 +15,14 @@ import frames.packing_grid_gram
 + amp.grid_error (m M W ε : ℝ) (nm : 0≤m) (nn : 0≤M) (nw : 0≤W) (ep : 0<ε) :
     ∃ h : ℝ, 0<h ∧ ∀ B C x : ℝ, 0≤B → 0≤C → B≤M → C≤M → 0≤x → x≤W →
       4*((B+h*m+h*m*x)*(C+h+h*x))≤4*(B*C)+ε
-  set t := min 1 (ε/(4*(2*M+1))) with ht
+  set t := min 1 (ε/(4*(2M+1))) with ht
   have p : 0<t
-    rw [ht];have pos := div_pos.real ε (4*(2*M+1)) ep (by linarith)
-    obtain ⟨a,b⟩ | ⟨a,b⟩ := min_cases.real 1 (ε/(4*(2*M+1))) <;> linarith
+    rw [ht];have pos := div_pos.real ε (4*(2M+1)) ep (by linarith)
+    obtain ⟨a,b⟩ | ⟨a,b⟩ := min_cases.real 1 (ε/(4*(2M+1))) <;> linarith
   have small : t≤1 := by rw [ht];exact min_le_left.real _ _
-  have tol : t*(4*(2*M+1))≤ε
-    have u : t≤ε/(4*(2*M+1)) := by rw [ht];exact min_le_right.real _ _
-    have v := mul_le_mul_of_nonneg_right.real _ _ (4*(2*M+1)) u (by linarith)
+  have tol : t*(4*(2M+1))≤ε
+    have u : t≤ε/(4*(2M+1)) := by rw [ht];exact min_le_right.real _ _
+    have v := mul_le_mul_of_nonneg_right.real _ _ (4*(2M+1)) u (by linarith)
     rw [mul_div_cancel.real _ _ (by linarith)] at v;exact v
   set h := t/((1+m)*(1+W)) with hh
   have denom : 0<(1+m)*(1+W) := mul_pos.real _ _ (by linarith) (by linarith)

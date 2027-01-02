@@ -8,7 +8,7 @@ import rh.integer_information_distance
 -> ix.finer (P Q : ℕ → ℕ → Prop) : Prop := ∀ i j, P i j → Q i j
 -> ix.pull (P : ℕ → ℕ → Prop) (d i j : ℕ) : Prop := P (i/d) (j/d)
 -> ix.model (D : GaussianDigits α) (Z : IntegerDigits α) : Prop :=
-  (∀ n P, 0<n → ix.rel P → (bp.len D (Z.info n P))^2=ix.entropy n P) ∧
+  (∀ n P, 0<n → ix.rel P → (bp.len D (Z.info n P))²=ix.entropy n P) ∧
   (∀ n P Q, 0<n → ix.rel P → ix.rel Q → ix.finer P Q →
     (bp.len D (Z.info n Q))^2≤D.inner (Z.info n P) (Z.info n Q)) ∧
   ∀ n d P, 0<n → 0<d → ix.rel P → Z.info (n*d) (ix.pull P d)=Z.info n P

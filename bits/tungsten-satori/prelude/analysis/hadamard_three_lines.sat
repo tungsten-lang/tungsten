@@ -77,7 +77,7 @@ import number_theory.dirichlet_twists
   obtain ⟨K, hK⟩ := cont_within.bounded_above g a b hab hgc
   set K1 := max K 0 + 1 with hK1
   have hK1_pos : 0 < K1 := by rw [hK1]; linarith [le_max_right.real K 0]
-  obtain ⟨y0, hy0_S, hy0_gt⟩ := is_sup.exists_gt S M (M - 1 / (2 * K1)) hM (by linarith [div_pos.real 1 (2 * K1) (by decide) (by linarith)])
+  obtain ⟨y0, hy0_S, hy0_gt⟩ := is_sup.exists_gt S M (M - 1 / (2K1)) hM (by linarith [div_pos.real 1 (2K1) (by decide) (by linarith)])
   rw [hS] at hy0_S; obtain ⟨x0, hx01, hx02, hy0_eq⟩ := hy0_S
   have hgx0 : g x0 ≤ K1 := by linarith [hK x0 hx01 hx02, le_max_left.real K 0]
   have hgx0_eq : g x0 = 1 / (M - f x0) := by rw [hg]
@@ -86,9 +86,9 @@ import number_theory.dirichlet_twists
   have hc1 := mul_inv_cancel.real (M - f x0) (by linarith)
   have hcan1 : (1 / (M - f x0)) * (M - f x0) = 1 := by linear_combination hc1
   rw [hcan1] at hm
-  have hMx0_lt : M - f x0 < 1 / (2 * K1) := by linarith
-  have hm2 := mul_lt_mul_of_pos_left.real (M - f x0) (1 / (2 * K1)) K1 hMx0_lt hK1_pos
-  have hc2 : K1 * (1 / (2 * K1)) = 1 / 2 := by field_simp
+  have hMx0_lt : M - f x0 < 1 / (2K1) := by linarith
+  have hm2 := mul_lt_mul_of_pos_left.real (M - f x0) (1 / (2K1)) K1 hMx0_lt hK1_pos
+  have hc2 : K1 * (1 / (2K1)) = 1 / 2 := by field_simp
   linarith
 
 + cont_within.exists_min (f : ℝ → ℝ) (a b : ℝ) (hab : a ≤ b)
@@ -558,8 +558,8 @@ import number_theory.dirichlet_twists
   have hK0_pos : 0 < K0 := by rw [hK0]; linarith [mul_nonneg.real (complex.abs (complex.add s (complex.of_real Xm))) E_rhs (complex.abs_nonneg (complex.add s (complex.of_real Xm))) (by rw [hErhs]; linarith [exp_pos (al * complex.re s + be)])]
   set gap := complex.abs (F s) - E_rhs with hgap
   have hgap_pos : 0 < gap := by rw [hgap]; linarith
-  set eps0 := gap / (2 * K0) with heps0
-  have heps0_pos : 0 < eps0 := by rw [heps0]; exact div_pos.real gap (2 * K0) hgap_pos (by linarith)
+  set eps0 := gap / (2K0) with heps0
+  have heps0_pos : 0 < eps0 := by rw [heps0]; exact div_pos.real gap (2K0) hgap_pos (by linarith)
   have hb := heps_bd eps0 heps0_pos
   have hle_K0 : complex.abs (complex.add s (complex.of_real Xm)) * E_rhs ≤ K0 := by rw [hK0]; linarith
   have hm := mul_le_mul_of_nonneg_left.real (complex.abs (complex.add s (complex.of_real Xm)) * E_rhs) K0 eps0 hle_K0 (by linarith)

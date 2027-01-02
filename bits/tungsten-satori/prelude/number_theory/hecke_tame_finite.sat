@@ -408,7 +408,7 @@ import number_theory.nf_unit_index
   have hs := hcl.coeff_same E r J phi g b h e C nu psi hchar
   have hp := hcl.prod_of E r J phi g b h N0 hN0 m0 Jg G hG e C nu psi hchar hC Mb wb hwb hwbbad
       hwbcov y hy hy0 hyS
-  have hsm := cdiv_prod.smul E (2 * g) h.nf N0 hN1 n D hD (checke_coeff E nu) hs
+  have hsm := cdiv_prod.smul E (2g) h.nf N0 hN1 n D hD (checke_coeff E nu) hs
   rw [hyD, hsm] at hp
   have ht := htf.tau_root E h.nf.1 h.cm.conj_mem r J phi e C nu psi hchar N0 m hm Mb wb hwb.1
       hwbbad y hy.1 hy0 hyS
@@ -606,7 +606,7 @@ import number_theory.nf_unit_index
         ∃ i < K0, checke_nu_eqv E nu (nus i) ∧ checke_psi_eqv E psi (psis i)
   have hnf := h.nf
   have hconj := h.cm.conj_mem
-  obtain ⟨Mb, wb, hwb, hwbbad, hwbcov⟩ := hon.bad_family E (2 * g) hnf m0 Jg G hG hconj N0 hN0
+  obtain ⟨Mb, wb, hwb, hwbbad, hwbcov⟩ := hon.bad_family E (2g) hnf m0 Jg G hG hconj N0 hN0
   obtain ⟨hc, Dk, hDk, hcls⟩ := cdiv.class_reps E r J phi g b h N0 hN0 m0 Jg G hG hnormf
   obtain ⟨n, hn1, hexp⟩ := cdiv.class_exp E r J phi g b h N0 hN0 m0 Jg G hG hnormf
   -- integral S-units `y k` with divisor `n · Dk k`
@@ -620,13 +620,13 @@ import number_theory.nf_unit_index
       intro hk'; exfalso; exact hk hk'
   obtain ⟨y, hy⟩ := choice.function (htf.ypred E N0 n hc Dk) hytot
   -- a uniform exponent for the tame parts at the bad places
-  obtain ⟨m, hm1, hm⟩ := htf.psi_root E (2 * g) hnf N0 Mb wb hwb.1 hwbcov r J phi e
+  obtain ⟨m, hm1, hm⟩ := htf.psi_root E (2g) hnf N0 Mb wb hwb.1 hwbcov r J phi e
   -- representatives of the residue fields at the places of `Q`
   have hres : ∀ j < MQ, ∃ (R : ℕ) (rr : ℕ → ℂ), (∀ b < R, E (rr b)) ∧
       ∀ y : ℂ, E y → wQ j y ≤ 1 → ∃ b < R, wQ j (complex.sub y (rr b)) < 1
     intro j hj
     obtain ⟨l, hl⟩ := hwQ.1 j hj
-    obtain ⟨R, _, rr, hrr, hcov⟩ := nfdv.residues E (2 * g) hnf m0 Jg G hG l (wQ j) hl
+    obtain ⟨R, _, rr, hrr, hcov⟩ := nfdv.residues E (2g) hnf m0 Jg G hG l (wQ j) hl
     refine ⟨R, rr, ?_, hcov⟩
     intro b hb; exact (hrr b hb).1
   obtain ⟨T, pj, rp, hmem, hrep⟩ := htf.flat E wQ MQ hres

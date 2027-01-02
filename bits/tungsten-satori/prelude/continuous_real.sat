@@ -137,7 +137,7 @@ import finite.sum
 
 @[auto] + continuous_at.pow (f : ℝ → ℝ) (n : ℕ) (x : ℝ) (hf : continuous_at f x) : continuous_at (fun y => (f y)^n) x
   induction n with k ih
-  · apply continuous_at.congr (fun y => 1) (fun y => (f y)^0) x (continuous_at.const 1 x)
+  · apply continuous_at.congr (fun y => 1) (fun y => (f y)⁰) x (continuous_at.const 1 x)
     intro y; exact pow_zero.real (f y)
   · rw [succ_eq_add_one.nat]
     apply continuous_at.congr (fun y => (f y)^k*f y) (fun y => (f y)^(k+1)) x (continuous_at.mul (fun y => (f y)^k) f x ih hf)

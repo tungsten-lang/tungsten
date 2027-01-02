@@ -1,1 +1,1 @@
--> quad (a b c d e f : ℝ) : ℝ := a*f - 2*b*e + 3*c*d
+-> quad (a b c d e f : ℝ) : ℝ := a*f - 2b*e + 3c*d

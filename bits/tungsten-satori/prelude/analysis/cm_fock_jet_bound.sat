@@ -385,7 +385,7 @@ import exp_calculus
 + cfk.norm_jet_le (X l L : ℕ) (Q F : (ℕ → ℕ) → ℂ) (T w A B a : ℝ) (hT : 0 < T) (ha : a ≤ T / 2)
     (hQ : mvpoly.is_homogeneous X l Q)
     (hgrowth : ∀ (z : ℕ → ℂ) (R : ℝ), (∑ i < X, complex.norm_sq (z i)) ≤ T * (2 * (L : ℝ) + 2) * R → complex.abs (mvpoly.eval X l Q z) ≤ A * exp (w + (L : ℝ) * R))
-    (hF : ∀ (y : ℕ → ℂ) (r : ℝ), 0 < r → complex.abs (cfk.hom_eval X l F y) ≤ B * exp (a * r ^ 2 * (∑ i < X, complex.norm_sq (y i))) / r ^ l) :
+    (hF : ∀ (y : ℕ → ℂ) (r : ℝ), 0 < r → complex.abs (cfk.hom_eval X l F y) ≤ B * exp (a * r² * (∑ i < X, complex.norm_sq (y i))) / r ^ l) :
     complex.abs (mv_jet X l Q F) ≤ B * exp w * (2 * (L : ℝ) + 2) ^ X * A
   have one_pow : (1 : ℝ) ^ l = 1
     have hr : ∀ n : ℕ, (1 : ℝ) ^ n = 1
@@ -393,7 +393,7 @@ import exp_calculus
       · rw [pow_zero.real]
       · rw [succ_eq_add_one.nat, pow_succ.real, ih]; ring
     exact hr l
-  have one_sq : (1 : ℝ) ^ 2 = 1 := by norm_num
+  have one_sq : (1 : ℝ)² = 1 := by norm_num
   set st := sqrt T with hst
   have hstp : 0 < st := by rw [hst]; exact sqrt_pos T hT
   have hst2 : st * st = T
@@ -452,7 +452,7 @@ import exp_calculus
       have e : T * (2 * (L : ℝ) + 2) * (Nn * s) = T * Nn * (s * (2 * (L : ℝ) + 2)) := by ring
       rw [e, hs1]; linarith
     have g1 : complex.abs (mvpoly.eval X l Q (fun i => complex.mul lam (complex.conj (y i)))) ≤ A * exp (w + (L : ℝ) * (Nn * s)) := hgrowth (fun i => complex.mul lam (complex.conj (y i))) (Nn * s) hR
-    have g2 : complex.abs (cfk.hom_eval X l F (fun i => complex.mul mu (y i))) ≤ B * exp (a * 1 ^ 2 * (∑ i < X, complex.norm_sq (complex.mul mu (y i)))) / 1 ^ l := hF (fun i => complex.mul mu (y i)) 1 (by norm_num)
+    have g2 : complex.abs (cfk.hom_eval X l F (fun i => complex.mul mu (y i))) ≤ B * exp (a * 1² * (∑ i < X, complex.norm_sq (complex.mul mu (y i)))) / 1 ^ l := hF (fun i => complex.mul mu (y i)) 1 (by norm_num)
     rw [one_pow, one_sq, div1, nm] at g2
     have hexp : a * 1 * (u * u * Nn) ≤ Nn / 2
       have hk : 0 ≤ u * u * Nn := by nlinarith
@@ -494,26 +494,26 @@ import exp_calculus
 + cfk.cauchy_of_entire (c : ℕ → ℂ) (g : ℂ → ℂ) (B a Ny : ℝ)
     (hps : ∀ R : ℝ, 0 < R → is_cpower_series_at g complex.zero c R)
     (hg : ∀ lam : ℂ, complex.abs (g lam) ≤ B * exp (a * complex.norm_sq lam * Ny)) (n : ℕ) (r : ℝ) (hr : 0 < r) :
-    complex.abs (c n) ≤ B * exp (a * r ^ 2 * Ny) / r ^ n
-  have h4 : 0 < 4 * r := by linarith
-  have hdd := (is_cpower_series_at.has_cderiv_and_deriv g complex.zero c (4 * r) (hps (4 * r) h4)).1
-  have hd : ∀ z : ℂ, complex.abs (complex.sub z complex.zero) < 2 * r → ∃ v : ℂ, has_cderiv_at g z v
+    complex.abs (c n) ≤ B * exp (a * r² * Ny) / r ^ n
+  have h4 : 0 < 4r := by linarith
+  have hdd := (is_cpower_series_at.has_cderiv_and_deriv g complex.zero c (4r) (hps (4r) h4)).1
+  have hd : ∀ z : ℂ, complex.abs (complex.sub z complex.zero) < 2r → ∃ v : ℂ, has_cderiv_at g z v
     intro z hz
-    have hz2 : complex.abs (complex.sub z complex.zero) < 4 * r / 2 := by linarith
+    have hz2 : complex.abs (complex.sub z complex.zero) < 4r / 2 := by linarith
     exact ⟨cderiv_at g z, hdd z hz2⟩
-  have h2 : 0 < 2 * r := by linarith
-  have hlt : r < 2 * r := by linarith
-  have hM : ∀ w : ℂ, complex.abs (complex.sub w complex.zero) = r → complex.abs (g w) ≤ B * exp (a * r ^ 2 * Ny)
+  have h2 : 0 < 2r := by linarith
+  have hlt : r < 2r := by linarith
+  have hM : ∀ w : ℂ, complex.abs (complex.sub w complex.zero) = r → complex.abs (g w) ≤ B * exp (a * r² * Ny)
     intro w hw
     have e0 : complex.sub w complex.zero = w := by ring
     rw [e0] at hw
     have hsq := complex.abs_sq w
     rw [hw] at hsq
-    have e1 : r ^ 2 = complex.norm_sq w := by rw [← hsq]; ring
+    have e1 : r² = complex.norm_sq w := by rw [← hsq]; ring
     rw [e1]
     exact hg w
-  have hest := hol.cauchy_estimate g complex.zero (2 * r) h2 hd r hr hlt (B * exp (a * r ^ 2 * Ny)) hM n
-  have hcoef := is_cpower_series_at.coeff_unique g complex.zero (hol.coeff g complex.zero r) c r r (hol.power_series g complex.zero (2 * r) h2 hd r hr hlt) (hps r hr) n
+  have hest := hol.cauchy_estimate g complex.zero (2r) h2 hd r hr hlt (B * exp (a * r² * Ny)) hM n
+  have hcoef := is_cpower_series_at.coeff_unique g complex.zero (hol.coeff g complex.zero r) c r r (hol.power_series g complex.zero (2r) h2 hd r hr hlt) (hps r hr) n
   rw [hcoef] at hest
   exact hest
 
@@ -544,7 +544,7 @@ import exp_calculus
 + cfk.cauchy_of_line_sums (c : ℕ → ℂ) (B a Ny : ℝ)
     (hsum : ∀ lam : ℂ, ∃ S : ℂ, ctends_to (fun N => csum N (fun k => complex.mul (c k) (cpow_nat lam k))) S ∧ complex.abs S ≤ B * exp (a * complex.norm_sq lam * Ny))
     (n : ℕ) (r : ℝ) (hr : 0 < r) :
-    complex.abs (c n) ≤ B * exp (a * r ^ 2 * Ny) / r ^ n
+    complex.abs (c n) ≤ B * exp (a * r² * Ny) / r ^ n
   set g := fun lam => clim (fun N => csum N (fun k => complex.mul (c k) (cpow_nat lam k))) with hgdef
   have hgv : ∀ lam : ℂ, ctends_to (fun N => csum N (fun k => complex.mul (c k) (cpow_nat lam k))) (g lam) ∧ complex.abs (g lam) ≤ B * exp (a * complex.norm_sq lam * Ny)
     intro lam
@@ -571,7 +571,7 @@ import exp_calculus
 -- Cauchy bound on each homogeneous part hom_eval X l F (the hypothesis hF of `cfk.norm_jet_le`).
 + cfk.cauchy_of_growth (X l : ℕ) (F : (ℕ → ℕ) → ℂ) (B a : ℝ)
     (hline : ∀ (y : ℕ → ℂ) (lam : ℂ), ∃ S : ℂ, ctends_to (fun N => csum N (fun k => complex.mul (cfk.hom_eval X k F y) (cpow_nat lam k))) S ∧ complex.abs S ≤ B * exp (a * complex.norm_sq lam * (∑ i < X, complex.norm_sq (y i)))) :
-    ∀ (y : ℕ → ℂ) (r : ℝ), 0 < r → complex.abs (cfk.hom_eval X l F y) ≤ B * exp (a * r ^ 2 * (∑ i < X, complex.norm_sq (y i))) / r ^ l
+    ∀ (y : ℕ → ℂ) (r : ℝ), 0 < r → complex.abs (cfk.hom_eval X l F y) ≤ B * exp (a * r² * (∑ i < X, complex.norm_sq (y i))) / r ^ l
   intro y r hr
   exact cfk.cauchy_of_line_sums (fun k => cfk.hom_eval X k F y) B a (∑ i < X, complex.norm_sq (y i)) (hline y) l r hr
 
@@ -585,7 +585,7 @@ import exp_calculus
 
 + cfk.norm_jet_le_of_le (X D l L : ℕ) (Q F : (ℕ → ℕ) → ℂ) (T w A B a : ℝ) (hT : 0 < T) (ha : a ≤ T / 2) (hlD : l ≤ D)
     (hQ : mvpoly.is_homogeneous X l Q) (hgrowth : cfk.has_growth X D Q T L w A)
-    (hF : ∀ (y : ℕ → ℂ) (r : ℝ), 0 < r → complex.abs (cfk.hom_eval X l F y) ≤ B * exp (a * r ^ 2 * (∑ i < X, complex.norm_sq (y i))) / r ^ l) :
+    (hF : ∀ (y : ℕ → ℂ) (r : ℝ), 0 < r → complex.abs (cfk.hom_eval X l F y) ≤ B * exp (a * r² * (∑ i < X, complex.norm_sq (y i))) / r ^ l) :
     complex.abs (mv_jet X D Q F) ≤ B * exp w * (2 * (L : ℝ) + 2) ^ X * A
   have e1 : mv_jet X D Q F = mv_jet X l Q F
     unfold mv_jet; exact (mvpoly.fock_pairing_of_deg_le X l D Q F hlD hQ.1).symm

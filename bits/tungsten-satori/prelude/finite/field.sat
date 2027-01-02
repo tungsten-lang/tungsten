@@ -115,7 +115,7 @@ import modular_group
       rw [hbin, sum_range_succ'.nat (fun k => m ^ k * 1 ^ (p - k) * choose p k) p]
       have hpm : p = (p - 1) + 1 := by omega
       have htop : (∑ i < p, m ^ (i + 1) * 1 ^ (p - (i + 1)) * choose p (i + 1)) =
-          (∑ i < p - 1, m ^ (i + 1) * 1 ^ (p - (i + 1)) * choose p (i + 1)) + m ^ p * 1 ^ 0 * choose p p
+          (∑ i < p - 1, m ^ (i + 1) * 1 ^ (p - (i + 1)) * choose p (i + 1)) + m ^ p * 1⁰ * choose p p
         have hstep : ∑ i < (p - 1) + 1, m ^ (i + 1) * 1 ^ (p - (i + 1)) * choose p (i + 1) =
             (∑ i < p - 1, m ^ (i + 1) * 1 ^ (p - (i + 1)) * choose p (i + 1)) + m ^ ((p - 1) + 1) * 1 ^ (p - ((p - 1) + 1)) * choose p ((p - 1) + 1) := rfl
         have hpp : p - ((p - 1) + 1) = 0 := by omega
@@ -185,7 +185,7 @@ import modular_group
   exact ⟨hpos, hlt⟩
 
 + fp.cancel_left (p a x y : ℕ) (hprime : is_prime_nat p) (hnd : ¬ (p ∣ a))
-    (heq : (a * x) % p = (a * y) % p) : x % p = y % p
+    (heq : (a * x) % p = (ay) % p) : x % p = y % p
   have hinv := fp.mul_inv_mod p a hprime hnd
   have hstep : ∀ z : ℕ, (fp.inv p a * (a * z)) % p = z % p
     intro z

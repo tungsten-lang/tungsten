@@ -27,7 +27,7 @@ import arith
     exact fod.corner (a i) (b s) (a t) (b j) (p i hi s m f) (p t g j hj (by omega)) (p t g s m (by omega))
   · exact p i hi j hj u
 
-+ fod.positive (a b : ℝ) (p : a*b^2 = 1) : 0 < a
++ fod.positive (a b : ℝ) (p : a*b² = 1) : 0 < a
   by_contra bad
-  have e := mul_nonneg.real (-a) (b^2) (by linarith) (by nlinarith)
+  have e := mul_nonneg.real (-a) (b²) (by linarith) (by nlinarith)
   linarith

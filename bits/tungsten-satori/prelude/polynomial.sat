@@ -114,7 +114,7 @@ import arith
   rw [hsplit]
   have hpart1 : (∑ k < (d + 1) + 1, (if k = 0 then 0 else c (k - 1)) * x ^ k) = x * (∑ k < d + 1, c k * x ^ k)
     rw [sum_range_succ'.rat (fun k => (if k = 0 then 0 else c (k - 1)) * x ^ k) (d + 1)]
-    have h0 : (if (0 : ℕ) = 0 then (0 : ℚ) else c (0 - 1)) * x ^ 0 = 0 := by simp
+    have h0 : (if (0 : ℕ) = 0 then (0 : ℚ) else c (0 - 1)) * x⁰ = 0 := by simp
     rw [h0, ← sum_const_mul.rat]
     have hcon : (∑ k < d + 1, (if k + 1 = 0 then 0 else c ((k + 1) - 1)) * x ^ (k + 1)) = ∑ k < d + 1, x * (c k * x ^ k)
       apply sum_congr.rat; intro k hk

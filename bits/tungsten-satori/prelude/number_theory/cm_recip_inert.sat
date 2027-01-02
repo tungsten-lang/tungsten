@@ -115,7 +115,7 @@ import number_theory.hecke_split
     (hpi : ∀ u < N, pi u < N) (hinv : ∀ u < N, pi (pi u) = u)
     (hU : ∀ u < N, U u → U (pi u)) (hfp : ∀ u < N, U u → pi u ≠ u)
     (hg : ∀ u < N, U u → g (pi u) = g u) :
-    ∃ k : ℤ, (∑ u < N, (if U u then g u else 0)) = 2 * k
+    ∃ k : ℤ, (∑ u < N, (if U u then g u else 0)) = 2k
   have hsplit : (∑ u < N, (if U u then g u else 0)) =
       ∑ u < N, ((if U u ∧ u < pi u then g u else 0) + (if U u ∧ pi u < u then g u else 0))
     apply sum_below.congr; intro u hu
@@ -439,7 +439,7 @@ import number_theory.hecke_split
 + cmri.even_sum (N u0 : ℕ) (hN : 1 ≤ N) (hu0 : zmod.is_unit N u0) (g : ℕ → ℤ)
     (hmod : ∀ u : ℕ, g (u % N) = g u) (hsh : ∀ u : ℕ, zmod.is_unit N u → g (u0 * u) = g u)
     (hev : ∀ k : ℕ, (u0 ^ k) % N = 1 % N → k % 2 = 0) :
-    ∃ k : ℤ, (∑ u < N, (if zmod.is_unit N u then g u else 0)) = 2 * k
+    ∃ k : ℤ, (∑ u < N, (if zmod.is_unit N u then g u else 0)) = 2k
   obtain ⟨k1, hk1, hk1e⟩ := cmri.unit_order N u0 hN hu0
   obtain ⟨k0, hP, hmin⟩ := nat.exists_least (fun k => 1 ≤ k ∧ (u0 ^ k) % N = 1 % N) ⟨k1, hk1, hk1e⟩
   have hk0 : 1 ≤ k0 := hP.1
@@ -457,7 +457,7 @@ import number_theory.hecke_split
     exact (zmod.is_unit_mod N (u0 ^ h)).mpr (cmri.unit_pow N u0 h hN hu0)
   have hshp : ∀ k : ℕ, ∀ u : ℕ, zmod.is_unit N u → g (u0 ^ k * u) = g u
     intro k; induction k with u hu r ihr u hu
-    · have e0 : u0 ^ 0 * u = u := by rw [pow_zero.nat]; omega
+    · have e0 : u0⁰ * u = u := by rw [pow_zero.nat]; omega
       rw [e0]
     · have e1 : u0 ^ (r + 1) * u = u0 * (u0 ^ r * u) := by rw [pow_succ.nat]; ring
       have hur : zmod.is_unit N (u0 ^ r * u) :=
@@ -507,33 +507,33 @@ import number_theory.hecke_split
 + cmri.frob_pow_even (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
     (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1))
     (hin : ¬ ∃ r : ℕ, p ∣ r * r + d) (k : ℕ) (x : ℂ) (hx : cm_field d N1 x) :
-    cm_frob_pow d N1 p (2 * k) x = cm_gal d N1 (((N1 - p % N1) % N1) ^ (2 * k)) x
+    cm_frob_pow d N1 p (2k) x = cm_gal d N1 (((N1 - p % N1) % N1) ^ (2k)) x
   have hu0 := cmfr.unit_neg N1 p hN1 hp hpN
-  have hrec : ∀ n : ℕ, cm_frob_pow d N1 p (2 * n) x = cm_gal d N1 (((N1 - p % N1) % N1) ^ (2 * n)) x
+  have hrec : ∀ n : ℕ, cm_frob_pow d N1 p (2n) x = cm_gal d N1 (((N1 - p % N1) % N1) ^ (2n)) x
     intro n; induction n with r ihr
     · rw [mul_zero.nat, pow_zero.nat, cm_frob_pow.zero, cm_gal.one d N1 hprime hd4 hN1 hnd x hx]
-    · have e1 : 2 * (r + 1) = 2 * r + 1 + 1 := by omega
-      have hur := cmri.unit_pow N1 ((N1 - p % N1) % N1) (2 * r) hN1 hu0
-      have hgx := cm_gal.mem d N1 (((N1 - p % N1) % N1) ^ (2 * r)) hprime hd4 hN1 hnd x hx
-      have huu : zmod.is_unit N1 ((N1 - p % N1) % N1 * ((N1 - p % N1) % N1) ^ (2 * r)) :=
-        (zmod.is_unit_mul_iff N1 ((N1 - p % N1) % N1) (((N1 - p % N1) % N1) ^ (2 * r)) (by omega)).mpr
+    · have e1 : 2 * (r + 1) = 2r + 1 + 1 := by omega
+      have hur := cmri.unit_pow N1 ((N1 - p % N1) % N1) (2r) hN1 hu0
+      have hgx := cm_gal.mem d N1 (((N1 - p % N1) % N1) ^ (2r)) hprime hd4 hN1 hnd x hx
+      have huu : zmod.is_unit N1 ((N1 - p % N1) % N1 * ((N1 - p % N1) % N1) ^ (2r)) :=
+        (zmod.is_unit_mul_iff N1 ((N1 - p % N1) % N1) (((N1 - p % N1) % N1) ^ (2r)) (by omega)).mpr
           ⟨hu0, hur⟩
-      have hgx2 := cm_gal.mem d N1 ((N1 - p % N1) % N1 * ((N1 - p % N1) % N1) ^ (2 * r))
+      have hgx2 := cm_gal.mem d N1 ((N1 - p % N1) % N1 * ((N1 - p % N1) % N1) ^ (2r))
           hprime hd4 hN1 hnd x hx
-      have e2 : (N1 - p % N1) % N1 * ((N1 - p % N1) % N1 * ((N1 - p % N1) % N1) ^ (2 * r))
-          = ((N1 - p % N1) % N1) ^ (2 * r + 1 + 1) := by rw [pow_succ.nat, pow_succ.nat]; ring
+      have e2 : (N1 - p % N1) % N1 * ((N1 - p % N1) % N1 * ((N1 - p % N1) % N1) ^ (2r))
+          = ((N1 - p % N1) % N1) ^ (2r + 1 + 1) := by rw [pow_succ.nat, pow_succ.nat]; ring
       rw [succ_eq_add_one.nat, e1, cm_frob_pow.succ, cm_frob_pow.succ, ihr,
-        cmri.frob_gal d N1 hprime hd4 hN1 hnd p hp hpN hin (((N1 - p % N1) % N1) ^ (2 * r)) hur x hx,
-        ← cm_gal.conj_comm d N1 ((N1 - p % N1) % N1 * ((N1 - p % N1) % N1) ^ (2 * r))
+        cmri.frob_gal d N1 hprime hd4 hN1 hnd p hp hpN hin (((N1 - p % N1) % N1) ^ (2r)) hur x hx,
+        ← cm_gal.conj_comm d N1 ((N1 - p % N1) % N1 * ((N1 - p % N1) % N1) ^ (2r))
           hprime hd4 hN1 hnd huu x hx,
         cmfr.inert_on d N1 hprime hd4 hN1 hnd p hp hpN hin _
-          (cm_gal.mem d N1 ((N1 - p % N1) % N1 * ((N1 - p % N1) % N1) ^ (2 * r))
+          (cm_gal.mem d N1 ((N1 - p % N1) % N1 * ((N1 - p % N1) % N1) ^ (2r))
             hprime hd4 hN1 hnd (complex.conj x) (cm_field.conj_closed d N1 hprime hd4 hN1 hnd x hx)),
-        cm_gal.comp d N1 ((N1 - p % N1) % N1) ((N1 - p % N1) % N1 * ((N1 - p % N1) % N1) ^ (2 * r))
+        cm_gal.comp d N1 ((N1 - p % N1) % N1) ((N1 - p % N1) % N1 * ((N1 - p % N1) % N1) ^ (2r))
           hprime hd4 hN1 hnd hu0 huu (complex.conj x)
           (cm_field.conj_closed d N1 hprime hd4 hN1 hnd x hx),
-        e2, cm_gal.conj_comm d N1 (((N1 - p % N1) % N1) ^ (2 * r + 1 + 1)) hprime hd4 hN1 hnd
-          (cmri.unit_pow N1 ((N1 - p % N1) % N1) (2 * r + 1 + 1) hN1 hu0) x hx,
+        e2, cm_gal.conj_comm d N1 (((N1 - p % N1) % N1) ^ (2r + 1 + 1)) hprime hd4 hN1 hnd
+          (cmri.unit_pow N1 ((N1 - p % N1) % N1) (2r + 1 + 1) hN1 hu0) x hx,
         complex.conj_conj]
   exact hrec k
 
@@ -547,15 +547,15 @@ import number_theory.hecke_split
   by_contra hodd
   apply hnc
   have hu0 := cmfr.unit_neg N1 p hN1 hp hpN
-  have hiex : ∃ i : ℕ, k = 2 * i + 1 := ⟨k / 2, by omega⟩
+  have hiex : ∃ i : ℕ, k = 2i + 1 := ⟨k / 2, by omega⟩
   obtain ⟨i, hi⟩ := hiex
   intro x hx
-  have hur := cmri.unit_pow N1 ((N1 - p % N1) % N1) (2 * i) hN1 hu0
-  have e1 : (N1 - p % N1) % N1 * ((N1 - p % N1) % N1) ^ (2 * i) = ((N1 - p % N1) % N1) ^ k := by
+  have hur := cmri.unit_pow N1 ((N1 - p % N1) % N1) (2i) hN1 hu0
+  have e1 : (N1 - p % N1) % N1 * ((N1 - p % N1) % N1) ^ (2i) = ((N1 - p % N1) % N1) ^ k := by
     rw [hi, pow_succ.nat]; ring
   have hF : cm_frob_pow d N1 p k x = complex.conj x
     rw [hi, cm_frob_pow.succ, cmri.frob_pow_even d N1 hprime hd4 hN1 hnd p hp hpN hin i x hx,
-      cmri.frob_gal d N1 hprime hd4 hN1 hnd p hp hpN hin (((N1 - p % N1) % N1) ^ (2 * i)) hur x hx,
+      cmri.frob_gal d N1 hprime hd4 hN1 hnd p hp hpN hin (((N1 - p % N1) % N1) ^ (2i)) hur x hx,
       e1, ← cm_gal.mod d N1 (((N1 - p % N1) % N1) ^ k) hN1 x, hk, cm_gal.mod d N1 1 hN1 x,
       cm_gal.one d N1 hprime hd4 hN1 hnd x hx]
   have hs := cm_frob_pow.same d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v0 hv0 k x hx
@@ -605,7 +605,7 @@ import number_theory.hecke_split
     (hin : ¬ ∃ r : ℕ, p ∣ r * r + d) (v0 : ℂ → ℝ) (hv0 : cpadic_place p v0)
     (a : ℂ) (ha : cm_field d N1 a) (ha0 : a ≠ complex.zero) (hconj : complex.conj a = a)
     (hnc : ¬ cnf_same (cm_field d N1) v0 (cplace_conj v0)) :
-    ∃ k : ℤ, cnf_ord (cm_field d N1) v0 (cm_norm_K d N1 a) = 2 * k
+    ∃ k : ℤ, cnf_ord (cm_field d N1) v0 (cm_norm_K d N1 a) = 2k
   have hu0 := cmfr.unit_neg N1 p hN1 hp hpN
   have hmod : ∀ u : ℕ, (fun u => cnf_ord (cm_field d N1) v0 (cm_gal d N1 u a)) (u % N1)
       = (fun u => cnf_ord (cm_field d N1) v0 (cm_gal d N1 u a)) u
@@ -683,8 +683,8 @@ import number_theory.hecke_split
     (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
     (hin : ¬ ∃ r : ℕ, p ∣ r * r + d) (v0 : ℂ → ℝ) (hv0 : cpadic_place p v0)
     (hc : cnf_same (cm_field d N1) v0 (cplace_conj v0)) :
-    ∃ t : ℕ, t % 2 = 1 ∧ (p ^ (2 * t)) % N1 = 1 % N1 ∧
-      ∀ s : ℕ, 0 < s → s < t → (p ^ (2 * s)) % N1 ≠ 1 % N1
+    ∃ t : ℕ, t % 2 = 1 ∧ (p ^ (2t)) % N1 = 1 % N1 ∧
+      ∀ s : ℕ, 0 < s → s < t → (p ^ (2s)) % N1 ≠ 1 % N1
   obtain ⟨j, hjodd, hj⟩ := cmri.conj_frob d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 hin v0 hv0 hc
   have hz := cm_field.zeta_mem d N1 hprime hd4 hN1 hnd
   have hcz := cm_field.conj_closed d N1 hprime hd4 hN1 hnd (zeta_q N1) hz
@@ -693,25 +693,25 @@ import number_theory.hecke_split
   rw [cm_frob_pow.zeta d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 (j + j)] at h2
   have h3 : cpow_nat (zeta_q N1) (p ^ (j + j)) = cpow_nat (zeta_q N1) 1
     rw [h2, cpow_nat.pow_one]
-  have h4 : (p ^ (2 * j)) % N1 = 1 % N1
-    have e : 2 * j = j + j := by omega
+  have h4 : (p ^ (2j)) % N1 = 1 % N1
+    have e : 2j = j + j := by omega
     rw [e]; exact cmri.zeta_pow_eq N1 (p ^ (j + j)) 1 hN1 h3
-  obtain ⟨t, hP, hmin⟩ := nat.exists_least (fun t => 1 ≤ t ∧ (p ^ (2 * t)) % N1 = 1 % N1)
+  obtain ⟨t, hP, hmin⟩ := nat.exists_least (fun t => 1 ≤ t ∧ (p ^ (2t)) % N1 = 1 % N1)
       ⟨j, by omega, h4⟩
   have ht1 : 1 ≤ t := hP.1
-  have htp : (p ^ (2 * t)) % N1 = 1 % N1 := hP.2
+  have htp : (p ^ (2t)) % N1 = 1 % N1 := hP.2
   have hex : ∃ q r : ℕ, j = t * q + r ∧ r < t :=
     ⟨j / t, j % t, (div_add_mod.nat j t).symm, mod_lt.nat j t (by omega)⟩
   obtain ⟨q, r, hjq, hr⟩ := hex
-  have e2 : 2 * j = 2 * t * q + 2 * r := by rw [hjq]; ring
-  have h5 : (p ^ (2 * r)) % N1 = 1 % N1
-    rw [← cmri.pow_period N1 p (2 * t) q (2 * r) htp, ← e2]; exact h4
+  have e2 : 2j = 2t * q + 2r := by rw [hjq]; ring
+  have h5 : (p ^ (2r)) % N1 = 1 % N1
+    rw [← cmri.pow_period N1 p (2t) q (2r) htp, ← e2]; exact h4
   have hr0 : r = 0
     by_contra hne
     exact hmin r hr ⟨by omega, h5⟩
   refine ⟨t, ?_, htp, ?_⟩
   · by_contra hev
-    have hsx : ∃ s : ℕ, t = 2 * s := ⟨t / 2, by omega⟩
+    have hsx : ∃ s : ℕ, t = 2s := ⟨t / 2, by omega⟩
     obtain ⟨s, hs⟩ := hsx
     have e3 : j = 2 * (s * q) := by rw [hjq, hr0, hs]; ring
     rw [e3, mul_mod_right.nat] at hjodd; omega
@@ -722,24 +722,24 @@ import number_theory.hecke_split
 + cmri.stab_of_pow (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
     (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
     (hin : ¬ ∃ r : ℕ, p ∣ r * r + d) (v0 : ℂ → ℝ) (hv0 : cpadic_place p v0)
-    (u i : ℕ) (hu : zmod.is_unit N1 u) (hui : u % N1 = (p ^ (2 * i)) % N1) :
+    (u i : ℕ) (hu : zmod.is_unit N1 u) (hui : u % N1 = (p ^ (2i)) % N1) :
     cnf_same (cm_field d N1) (cmri.pl d N1 v0 u) v0
   have hsp := cm_gal_aut.spec d N1 u hprime hd4 hN1 hnd hu
   have hz := cm_field.zeta_mem d N1 hprime hd4 hN1 hnd
   have hsq := cmfr.sqrt_mem d N1 hprime hd4 hN1 hnd
-  have hFa := cm_frob_pow.aut d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 (2 * i)
-  have hzz : cm_gal_aut d N1 u (zeta_q N1) = cm_frob_pow d N1 p (2 * i) (zeta_q N1)
+  have hFa := cm_frob_pow.aut d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 (2i)
+  have hzz : cm_gal_aut d N1 u (zeta_q N1) = cm_frob_pow d N1 p (2i) (zeta_q N1)
     rw [hsp.2 (zeta_q N1) hz, cm_gal.zeta d N1 u hprime hd4 hN1 hnd hu,
-      cm_frob_pow.zeta d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 (2 * i),
-      zeta_q.pow_mod N1 u hN1, hui, ← zeta_q.pow_mod N1 (p ^ (2 * i)) hN1]
-  have hss : cm_gal_aut d N1 u (quad_sqrt_neg d) = cm_frob_pow d N1 p (2 * i) (quad_sqrt_neg d)
+      cm_frob_pow.zeta d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 (2i),
+      zeta_q.pow_mod N1 u hN1, hui, ← zeta_q.pow_mod N1 (p ^ (2i)) hN1]
+  have hss : cm_gal_aut d N1 u (quad_sqrt_neg d) = cm_frob_pow d N1 p (2i) (quad_sqrt_neg d)
     rw [hsp.2 (quad_sqrt_neg d) hsq,
       cm_gal.fix_quad d N1 u hprime hd4 hN1 hnd hu (quad_sqrt_neg d) (quad_field.sqrt_neg_mem d),
-      cm_frob_pow.sqrt_inert_even d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 hin (2 * i) (by omega)]
+      cm_frob_pow.sqrt_inert_even d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 hin (2i) (by omega)]
   intro x hx
   have e : cmri.pl d N1 v0 u x = v0 (cm_gal_aut d N1 u x) := by rfl
-  rw [e, cmfr.aut_ext d N1 (cm_gal_aut d N1 u) (cm_frob_pow d N1 p (2 * i)) hsp.1 hFa hzz hss x hx]
-  exact cm_frob_pow.same d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v0 hv0 (2 * i) x hx
+  rw [e, cmfr.aut_ext d N1 (cm_gal_aut d N1 u) (cm_frob_pow d N1 p (2i)) hsp.1 hFa hzz hss x hx]
+  exact cm_frob_pow.same d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v0 hv0 (2i) x hx
 
 -- Conversely, a member `σ_u` of Gal(E/K) fixing a place above p has `u ≡ p^(2m)`.
 + cmri.pow_of_stab (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
@@ -747,7 +747,7 @@ import number_theory.hecke_split
     (hin : ¬ ∃ r : ℕ, p ∣ r * r + d) (v0 : ℂ → ℝ) (hv0 : cpadic_place p v0)
     (u : ℕ) (hu : zmod.is_unit N1 u)
     (hs : cnf_same (cm_field d N1) (cmri.pl d N1 v0 u) v0) :
-    ∃ m : ℕ, u % N1 = (p ^ (2 * m)) % N1
+    ∃ m : ℕ, u % N1 = (p ^ (2m)) % N1
   have hd1 : 1 ≤ d := by have h := hprime.1; omega
   have hsp := cm_gal_aut.spec d N1 u hprime hd4 hN1 hnd hu
   have hz := cm_field.zeta_mem d N1 hprime hd4 hN1 hnd
@@ -769,20 +769,20 @@ import number_theory.hecke_split
       cm_gal.fix_quad d N1 u hprime hd4 hN1 hnd hu (quad_sqrt_neg d) (quad_field.sqrt_neg_mem d),
       cm_frob_pow.sqrt_inert_odd d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 hin j (by omega)] at h1
     exact quad_sqrt_neg.ne_zero d hd1 (complex.eq_zero_of_neg_eq (quad_sqrt_neg d) h1.symm)
-  have hmx : ∃ m : ℕ, j = 2 * m := ⟨j / 2, by omega⟩
+  have hmx : ∃ m : ℕ, j = 2m := ⟨j / 2, by omega⟩
   obtain ⟨m, hm⟩ := hmx
   refine ⟨m, ?_⟩
   have h2 := hj (zeta_q N1) hz
   rw [hzu, cm_frob_pow.zeta d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 j, hm] at h2
-  exact cmri.zeta_pow_eq N1 u (p ^ (2 * m)) hN1 h2
+  exact cmri.zeta_pow_eq N1 u (p ^ (2m)) hN1 h2
 
 -- The stabiliser in Gal(E/K) of a place above p is `{p^(2i) mod N1 : i < t}`.
 + cmri.stab_iff (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
     (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
     (hin : ¬ ∃ r : ℕ, p ∣ r * r + d) (v0 : ℂ → ℝ) (hv0 : cpadic_place p v0)
-    (t : ℕ) (ht : 1 ≤ t) (htp : (p ^ (2 * t)) % N1 = 1 % N1) (u : ℕ) (hult : u < N1) :
+    (t : ℕ) (ht : 1 ≤ t) (htp : (p ^ (2t)) % N1 = 1 % N1) (u : ℕ) (hult : u < N1) :
     (zmod.is_unit N1 u ∧ cnf_same (cm_field d N1) (cmri.pl d N1 v0 u) v0)
-      ↔ ∃ i < t, u = (p ^ (2 * i)) % N1
+      ↔ ∃ i < t, u = (p ^ (2i)) % N1
   have hpu := cmfr.unit_of_prime N1 p hN1 hp hpN
   have humod : u % N1 = u := (div_mod_of_lt.nat u N1 hult).2
   constructor
@@ -792,53 +792,53 @@ import number_theory.hecke_split
     have hex : ∃ q r : ℕ, m = t * q + r ∧ r < t :=
       ⟨m / t, m % t, (div_add_mod.nat m t).symm, mod_lt.nat m t (by omega)⟩
     obtain ⟨q, r, hmq, hr⟩ := hex
-    have e2 : 2 * m = 2 * t * q + 2 * r := by rw [hmq]; ring
+    have e2 : 2m = 2t * q + 2r := by rw [hmq]; ring
     refine ⟨r, hr, ?_⟩
-    rw [← cmri.pow_period N1 p (2 * t) q (2 * r) htp, ← e2, ← hm, humod]
+    rw [← cmri.pow_period N1 p (2t) q (2r) htp, ← e2, ← hm, humod]
   · intro hh
     obtain ⟨i, hi, hui⟩ := hh
     have hu : zmod.is_unit N1 u
       rw [hui]
-      exact (zmod.is_unit_mod N1 (p ^ (2 * i))).mpr (cmri.unit_pow N1 p (2 * i) hN1 hpu)
-    have hui' : u % N1 = (p ^ (2 * i)) % N1 := by rw [humod]; exact hui
+      exact (zmod.is_unit_mod N1 (p ^ (2i))).mpr (cmri.unit_pow N1 p (2i) hN1 hpu)
+    have hui' : u % N1 = (p ^ (2i)) % N1 := by rw [humod]; exact hui
     exact ⟨hu, cmri.stab_of_pow d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 hin v0 hv0 u i hu hui'⟩
 
 -- The stabiliser has exactly `t` elements, `t` the order of `p²` modulo N1.
 + cmri.stab_count (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
     (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
     (hin : ¬ ∃ r : ℕ, p ∣ r * r + d) (v0 : ℂ → ℝ) (hv0 : cpadic_place p v0)
-    (t : ℕ) (ht : 1 ≤ t) (htp : (p ^ (2 * t)) % N1 = 1 % N1)
-    (hmin : ∀ s : ℕ, 0 < s → s < t → (p ^ (2 * s)) % N1 ≠ 1 % N1) :
+    (t : ℕ) (ht : 1 ≤ t) (htp : (p ^ (2t)) % N1 = 1 % N1)
+    (hmin : ∀ s : ℕ, 0 < s → s < t → (p ^ (2s)) % N1 ≠ 1 % N1) :
     (∑ u < N1, (if zmod.is_unit N1 u ∧ cnf_same (cm_field d N1) (cmri.pl d N1 v0 u) v0
       then (1 : ℤ) else 0)) = (t : ℤ)
   have hpu := cmfr.unit_of_prime N1 p hN1 hp hpN
-  have hf : ∀ i < t, (fun i => (p ^ (2 * i)) % N1) i < N1
-    intro i hi; exact mod_lt.nat (p ^ (2 * i)) N1 (by omega)
-  have hlt : ∀ i j : ℕ, i < j → j < t → (p ^ (2 * i)) % N1 = (p ^ (2 * j)) % N1 → False
+  have hf : ∀ i < t, (fun i => (p ^ (2i)) % N1) i < N1
+    intro i hi; exact mod_lt.nat (p ^ (2i)) N1 (by omega)
+  have hlt : ∀ i j : ℕ, i < j → j < t → (p ^ (2i)) % N1 = (p ^ (2j)) % N1 → False
     intro i j hij hj h
-    have hcc := cmri.pow_cancel N1 p (2 * i) (2 * j) hpu (by omega) h
-    have e : 2 * j - 2 * i = 2 * (j - i) := by omega
+    have hcc := cmri.pow_cancel N1 p (2i) (2j) hpu (by omega) h
+    have e : 2j - 2i = 2 * (j - i) := by omega
     rw [e] at hcc
     exact hmin (j - i) (by omega) (by omega) hcc
   have hinj : ∀ i < t, ∀ j < t,
-      (fun i => (p ^ (2 * i)) % N1) i = (fun i => (p ^ (2 * i)) % N1) j → i = j
+      (fun i => (p ^ (2i)) % N1) i = (fun i => (p ^ (2i)) % N1) j → i = j
     intro i hi j hj h
-    have h' : (p ^ (2 * i)) % N1 = (p ^ (2 * j)) % N1 := h
+    have h' : (p ^ (2i)) % N1 = (p ^ (2j)) % N1 := h
     by_contra hne
     by_cases hij : i < j
     · exact hlt i j hij hj h'
     · exact hlt j i (by omega) hi h'.symm
-  have hcnt := cmri.count_image N1 (fun i => (p ^ (2 * i)) % N1) t hf hinj
-  have hcnt' : (∑ u < N1, (if ∃ i < t, u = (p ^ (2 * i)) % N1 then (1 : ℤ) else 0)) = (t : ℤ) := hcnt
+  have hcnt := cmri.count_image N1 (fun i => (p ^ (2i)) % N1) t hf hinj
+  have hcnt' : (∑ u < N1, (if ∃ i < t, u = (p ^ (2i)) % N1 then (1 : ℤ) else 0)) = (t : ℤ) := hcnt
   rw [← hcnt']
   apply sum_below.congr; intro u hu
   show (if zmod.is_unit N1 u ∧ cnf_same (cm_field d N1) (cmri.pl d N1 v0 u) v0 then (1 : ℤ) else 0)
-    = (if ∃ i < t, u = (p ^ (2 * i)) % N1 then (1 : ℤ) else 0)
+    = (if ∃ i < t, u = (p ^ (2i)) % N1 then (1 : ℤ) else 0)
   have hiff := cmri.stab_iff d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 hin v0 hv0 t ht htp u hu
   by_cases hA : zmod.is_unit N1 u ∧ cnf_same (cm_field d N1) (cmri.pl d N1 v0 u) v0
   · have hB := hiff.mp hA
     rw [if_pos hA, if_pos hB]
-  · have hB : ¬ ∃ i < t, u = (p ^ (2 * i)) % N1 := by intro hh; exact hA (hiff.mpr hh)
+  · have hB : ¬ ∃ i < t, u = (p ^ (2i)) % N1 := by intro hh; exact hA (hiff.mpr hh)
     rw [if_neg hA, if_neg hB]
 
 -- ====================================================================================
@@ -927,8 +927,8 @@ import number_theory.hecke_split
     (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
     (hin : ¬ ∃ r : ℕ, p ∣ r * r + d) (v0 : ℂ → ℝ) (hv0 : cpadic_place p v0)
     (hc : cnf_same (cm_field d N1) v0 (cplace_conj v0))
-    (t : ℕ) (ht : 1 ≤ t) (htp : (p ^ (2 * t)) % N1 = 1 % N1)
-    (hmin : ∀ s : ℕ, 0 < s → s < t → (p ^ (2 * s)) % N1 ≠ 1 % N1)
+    (t : ℕ) (ht : 1 ≤ t) (htp : (p ^ (2t)) % N1 = 1 % N1)
+    (hmin : ∀ s : ℕ, 0 < s → s < t → (p ^ (2s)) % N1 ≠ 1 % N1)
     (w : ℂ → ℝ) (hw : cpadic_place p w) :
     (∑ u < N1, (if zmod.is_unit N1 u ∧ cnf_same (cm_field d N1) (cmri.pl d N1 v0 u) w
       then (1 : ℤ) else 0)) = (t : ℤ)
@@ -1093,8 +1093,8 @@ import number_theory.hecke_split
     (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
     (hin : ¬ ∃ r : ℕ, p ∣ r * r + d) (v0 : ℂ → ℝ) (hv0 : cpadic_place p v0)
     (hc : cnf_same (cm_field d N1) v0 (cplace_conj v0))
-    (t : ℕ) (ht : 1 ≤ t) (htp : (p ^ (2 * t)) % N1 = 1 % N1)
-    (hmin : ∀ s : ℕ, 0 < s → s < t → (p ^ (2 * s)) % N1 ≠ 1 % N1)
+    (t : ℕ) (ht : 1 ≤ t) (htp : (p ^ (2t)) % N1 = 1 % N1)
+    (hmin : ∀ s : ℕ, 0 < s → s < t → (p ^ (2s)) % N1 ≠ 1 % N1)
     (w : ℕ → ℂ → ℝ) (a : ℂ) (j : ℕ) :
     (∑ u < N1, cmri.term d N1 p v0 w a u j)
       = (if cpadic_place p (w j) then cnf_ord (cm_field d N1) (w j) a * (t : ℤ) else 0)
@@ -1139,7 +1139,7 @@ import number_theory.hecke_split
       ∃ j < M, cnf_same (cm_field d N1) v (w j)) :
     ∃ m : ℕ, cnf_ord (cm_field d N1) v0 (cm_norm_K d N1 a)
       = (∑ j < M, (if cpadic_place p (w j) then cnf_ord (cm_field d N1) (w j) a else 0))
-        * ((2 * m + 1 : ℕ) : ℤ)
+        * ((2m + 1 : ℕ) : ℤ)
   obtain ⟨t, htodd, htp, hmin⟩ := cmri.stab_order d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 hin v0 hv0 hc
   have ht : 1 ≤ t := by omega
   have h1 : cnf_ord (cm_field d N1) v0 (cm_norm_K d N1 a)
@@ -1158,7 +1158,7 @@ import number_theory.hecke_split
     by_cases hA : cpadic_place p (w j)
     · rw [if_pos hA, if_pos hA]
     · rw [if_neg hA, if_neg hA]; ring
-  have hmx : ∃ m : ℕ, t = 2 * m + 1 := ⟨t / 2, by omega⟩
+  have hmx : ∃ m : ℕ, t = 2m + 1 := ⟨t / 2, by omega⟩
   obtain ⟨m, hm⟩ := hmx
   refine ⟨m, ?_⟩
   rw [h1, sum_below.swap.int (fun u j => cmri.term d N1 p v0 w a u j) N1 M, h2,
@@ -1183,7 +1183,7 @@ import number_theory.hecke_split
     (hcov : ∀ v : ℂ → ℝ, cfin_place v → cnf_same (cm_field d N1) v (cplace_conj v) → v a ≠ 1 →
       ∃ j < M, cnf_same (cm_field d N1) v (w j)) :
     ∃ k : ℤ, cnf_ord (cm_field d N1) v0 (cm_norm_K d N1 a)
-      = (∑ j < M, if cpadic_place p (w j) then cnf_ord (cm_field d N1) (w j) a else 0) + 2 * k
+      = (∑ j < M, if cpadic_place p (w j) then cnf_ord (cm_field d N1) (w j) a else 0) + 2k
   by_cases hc : cnf_same (cm_field d N1) v0 (cplace_conj v0)
   · obtain ⟨m, hm⟩ := cmri.norm_fixed d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 hin a ha ha0 v0 hv0 hc
         M w hw hcov

@@ -4,7 +4,7 @@ import cm.uniform_inverse_expansion
 + expansion.affine (C : α → Prop) (G D : α → ℂ) (B : ℝ) (p : 0<B)
     (g : ∀ x, C x → complex.abs (G x)≤B) (d : ∀ x, C x → complex.abs (D x)≤B) :
     expansion C (fun t x => complex.add (G x) (complex.mul (complex.of_real t) (D x))) G D
-  refine ⟨1,2*B,by linarith,by linarith,?_⟩; intro t ht x k
+  refine ⟨1,2B,by linarith,by linarith,?_⟩; intro t ht x k
   have m := expansion.product_bound (complex.of_real t) (D x) 1 B (by rw [complex.abs_of_real]; linarith) (d x k)
   have s := expansion.sum_bound _ _ _ _ (g x k) m
   refine ⟨by linarith,by linarith [g x k],D x,complex.zero,by linarith [d x k],?_,by rfl,?_⟩
@@ -31,7 +31,7 @@ import cm.uniform_inverse_expansion
     expansion C (fun t x => complex.mul (F t x) (G t x)) (fun x => complex.mul (a x) (b x))
       (fun x => complex.add (complex.mul (d x) (b x)) (complex.mul (a x) (e x)))
   obtain ⟨δ,A,s,u,f⟩ := p; obtain ⟨ρ,B,r,v,g⟩ := q
-  refine ⟨min δ ρ,3*A*B,lt_min.real _ _ _ s r,by nlinarith,?_⟩; intro t ht x h
+  refine ⟨min δ ρ,3A*B,lt_min.real _ _ _ s r,by nlinarith,?_⟩; intro t ht x h
   have a1 := lt_of_lt_of_le.real _ _ _ ht (min_le_left.real δ ρ)
   have b1 := lt_of_lt_of_le.real _ _ _ ht (min_le_right.real δ ρ)
   exact expansion.point.mul _ _ _ _ _ _ _ _ _ (f t a1 x h) (g t b1 x h)

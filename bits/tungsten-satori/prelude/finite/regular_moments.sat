@@ -27,16 +27,16 @@ import finite.regular_projector
   apply sum_below.congr; intro j hj; rw [h.2.2 i hi j hj]; ring
 
 + srg.norm (n : ℕ) (d l u : ℝ) (F : ℕ → ℕ → ℝ) (h : srg.regular n d l u F) (x : ℕ → ℝ) :
-    (∑ i < n, (finite_l2.dot n (F i) x)^2) =
-      u*(∑ j < n, x j)^2+(l-u)*finite_l2.dot n x (fp.apply n F x)+(d-u)*finite_l2.dot n x x
-  have b : (∑ i < n, (finite_l2.dot n (F i) x)^2) =
+    (∑ i < n, (finite_l2.dot n (F i) x)²) =
+      u*(∑ j < n, x j)²+(l-u)*finite_l2.dot n x (fp.apply n F x)+(d-u)*finite_l2.dot n x x
+  have b : (∑ i < n, (finite_l2.dot n (F i) x)²) =
       ∑ j < n, x j*finite_l2.dot n (F j) (fp.apply n F x)
-    have a : (∑ i < n, (finite_l2.dot n (F i) x)^2) = finite_l2.dot n (fp.apply n F x) (fp.apply n F x)
+    have a : (∑ i < n, (finite_l2.dot n (F i) x)²) = finite_l2.dot n (fp.apply n F x) (fp.apply n F x)
       unfold finite_l2.dot; unfold fp.apply; apply sum_below.congr; intro i hi; ring
     rw [a]; unfold fp.apply; unfold finite_l2.dot
     apply sum_below.exchange.real; intro i hi j hj; rw [h.1.2.2 i hi j hj]; ring
   rw [b]
-  have e : u*(∑ j < n, x j)^2 = ∑ i < n, x i*(u*(∑ j < n, x j))
+  have e : u*(∑ j < n, x j)² = ∑ i < n, x i*(u*(∑ j < n, x j))
     rw [sum_mul_const.real]; ring
   rw [e]
   have t : (l-u)*finite_l2.dot n x (fp.apply n F x)+(d-u)*finite_l2.dot n x x =

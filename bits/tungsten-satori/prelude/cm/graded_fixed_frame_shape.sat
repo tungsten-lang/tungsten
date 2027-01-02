@@ -20,7 +20,7 @@ import cm.flag_dual_rows
   have h := cuwa.fixes_frame.quotient n b k room A cmat.id nz fix i hi j hj
   rw [cmat.mul_id_right n _ i (b+j) (by omega)] at h; exact h
 
-+ cuwa.fixes_frame.shape (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
++ cuwa.fixes_frame.shape (n b k : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ)
     (pair : cuwa.paired_flag n b k H) (u : cmat.is_unitary n H A) (fix : cuwa.fixes_frame n b k A) :
     cuwa.string_block n b k A
   have fixed : ∀ i<n, ∀ j, b≤j → j≤b+k → A i j=cmat.id i j

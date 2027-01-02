@@ -31,14 +31,14 @@ import cm.cm_lattice_width_product
 + csbe.cells.volume (N K r : ℕ) (B : ℝ) (pos : 1≤B) (c : ℕ → ℝ)
     (hc : ∀ j<N, zmod.is_unit N j → 0<c j ∧ c j≤B*(K:ℝ))
     (size : (((K+1)^(2*euler_totient N) : ℕ):ℝ)≤(csbe.cells N (B*(K:ℝ)) c:ℝ)*(r:ℝ)) :
-    nfmk.jprod N (zmod.is_unit N) (fun j => c j*c j)≤(r:ℝ)*(5*B)^(2*euler_totient N)
+    nfmk.jprod N (zmod.is_unit N) (fun j => c j*c j)≤(r:ℝ)*(5B)^(2*euler_totient N)
   have p : 0<nfmk.jprod N (zmod.is_unit N) (fun j => c j*c j)
     apply nfmk.jprod.pos; intro j hj a; exact mul_pos.real _ _ (hc j hj a).1 (hc j hj a).1
   have g := nfmk.radix_prod_le N (zmod.is_unit N) (B*(K:ℝ)) c hc
   have e : ccm_count N (zmod.is_unit N)=euler_totient N := by unfold ccm_count euler_totient; trivial
   rw [e,←pow_two.real,←pow_mul.real,←mul_assoc.real,mul_pow.real] at g
   have step := pow_le_pow_left.real (K:ℝ) ((K+1:ℕ):ℝ) (2*euler_totient N) (cast_nonneg.real K) ((cast_le.real _ _).mpr (by omega))
-  have k := mul_le_mul_of_nonneg_left.real _ _ ((5*B)^(2*euler_totient N)) step (pow_nonneg.real (5*B) (2*euler_totient N) (by linarith))
+  have k := mul_le_mul_of_nonneg_left.real _ _ ((5B)^(2*euler_totient N)) step (pow_nonneg.real (5B) (2*euler_totient N) (by linarith))
   have small := le_trans.real _ _ _ g k
   have cut := mul_le_mul_of_nonneg_left.real _ _ (r:ℝ) small (cast_nonneg.real r)
   rw [cast_pow.real] at size
@@ -46,5 +46,5 @@ import cm.cm_lattice_width_product
   unfold csbe.cells at h
   by_contra bad
   have pp := pow_pos.real ((K+1:ℕ):ℝ) (2*euler_totient N) ((cast_pos.real _).mpr (by omega))
-  have strict := mul_lt_mul_of_pos_left.real ((r:ℝ)*(5*B)^(2*euler_totient N)) (nfmk.jprod N (zmod.is_unit N) (fun j => c j*c j)) _ (by linarith) pp
+  have strict := mul_lt_mul_of_pos_left.real ((r:ℝ)*(5B)^(2*euler_totient N)) (nfmk.jprod N (zmod.is_unit N) (fun j => c j*c j)) _ (by linarith) pp
   linarith

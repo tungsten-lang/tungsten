@@ -22,8 +22,8 @@ import finite.projection_gram
   rw [sum_add.real,sum_add.real,sum_const.real,sum_const_mul.real,sum_const_mul.real,t,h.2.1 i hi]; ring
 
 + srg.projector (n : ℕ) (d l u : ℝ) (F : ℕ → ℕ → ℝ) (h : srg.regular n d l u F)
-    (a b c r : ℝ) (p : a^2+c^2*(d-u) = r*a)
-    (q : 2*a*b+(n:ℝ)*b^2+2*b*c*d+c^2*u = r*b) (z : 2*a*c+c^2*(l-u) = r*c) :
+    (a b c r : ℝ) (p : a²+c²*(d-u) = r*a)
+    (q : 2a*b+(n:ℝ)*b²+2b*c*d+c²*u = r*b) (z : 2a*c+c²*(l-u) = r*c) :
     fpr.law n r (srg.op a b c F)
   intro i hi j hj
   rw [srg.action n a b c F i hi,srg.op_sum n d l u F h a b c j hj]
@@ -33,8 +33,8 @@ import finite.projection_gram
 
 + srg.gram (n k : ℕ) (d l u : ℝ) (F : ℕ → ℕ → ℝ) (h : srg.regular n d l u F)
     (a b c r : ℝ) (w : 0 < r) (t : (n:ℝ)*(a+b) = (k:ℝ)*r)
-    (p : a^2+c^2*(d-u) = r*a) (q : 2*a*b+(n:ℝ)*b^2+2*b*c*d+c^2*u = r*b)
-    (z : 2*a*c+c^2*(l-u) = r*c) :
+    (p : a²+c²*(d-u) = r*a) (q : 2a*b+(n:ℝ)*b²+2b*c*d+c²*u = r*b)
+    (z : 2a*c+c²*(l-u) = r*c) :
     ∃ X, ∀ i < n, ∀ j < n, finite_l2.dot k (X i) (X j) = srg.op a b c F i j
   apply fpr.gram n r w k _ (srg.projector n d l u F h a b c r p q z)
   rw [←t,←sum_const.real]; apply sum_below.congr

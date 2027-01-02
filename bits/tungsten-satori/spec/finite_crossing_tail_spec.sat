@@ -1,7 +1,7 @@
 import finite.crossing_tail
 
 -- Three lines sharing a coordinate. Their squared norms are three.
--> tvq.arm (i j : ℕ) : ℝ := if j = 0 ∨ j = 2*i+1 ∨ j = 2*i+2 then 1 else 0
+-> tvq.arm (i j : ℕ) : ℝ := if j = 0 ∨ j = 2i+1 ∨ j = 2i+2 then 1 else 0
 -> tvq.star (i : ℕ) : ℕ → ℕ → ℝ := smq.dyad (tvq.arm i)
 
 + tvq.crossing : fbt.cross 7 3 tvq.star

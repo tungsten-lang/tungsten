@@ -11,7 +11,7 @@ import rh.section_flag_tests
 + jz.upper (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
     (b : ez.ready P E r) (p : ℕ) (g : hz.geometry P E p) (k n : ℕ)
     (A : ℕ → τ) (a : jz.flag P E n A) :
-    jz.total P E (n*p^k) (jz.refine P E (p^k) A)≤((p^k:ℕ):ℝ)^2*jz.total P E n A
+    jz.total P E (n*p^k) (jz.refine P E (p^k) A)≤((p^k:ℕ):ℝ)²*jz.total P E n A
   have u : 2≤p := g.1.1.1
   have q := pow_pos.nat p k (by omega)
   unfold jz.total

@@ -164,16 +164,16 @@ import modular.binary_quadratic_forms
 
 + sernau.ppow_coprime_decomp (d p e R : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7)
     (hp : is_prime_nat p) (he : 1 ≤ e) (hR : 1 ≤ R) (hnd : ¬ (p ∣ R)) :
-    sernau.ok_sq_sum d ((p ^ e) * R) = (∑ j < e / 2 + 1, sernau.ok_roots d (p ^ (e - 2 * j))) * sernau.ok_sq_sum d R ∧
+    sernau.ok_sq_sum d ((p ^ e) * R) = (∑ j < e / 2 + 1, sernau.ok_roots d (p ^ (e - 2j))) * sernau.ok_sq_sum d R ∧
     sernau.quad_conv_int d ((p ^ e) * R) = (∑ i < e + 1, legendre_sym d (p ^ i)) * sernau.quad_conv_int d R
   have hp2 : 2 ≤ p := hp.1; have hd_odd : d % 2 = 1 := by have h := div_add_mod.nat d 8; omega
   have hpe_pos : 0 < p ^ e := pow_pos.nat p e (by omega)
   have hN_pos : 0 < (p ^ e) * R := mul_pos.nat (p ^ e) R hpe_pos (by omega)
   have hpow_add : ∀ a b : ℕ, p ^ (a + b) = (p ^ a) * (p ^ b) := by intro a b; exact pow_add.nat p a b
   have hvp_pp : vp p p = 1
-    have hge1 : 1 ≤ vp p p := (vp.le_iff_pow_dvd p p 1 hp2 (by omega)).mpr (by have hp1 : p ^ 1 = p := (by have e1 : (1 : ℕ) = 0 + 1 := (by rfl); rw [e1, pow_succ.nat, pow_zero.nat]; ring); rw [hp1]; exact (dvd.iff_exists p p (by omega)).mpr ⟨1, by ring⟩)
+    have hge1 : 1 ≤ vp p p := (vp.le_iff_pow_dvd p p 1 hp2 (by omega)).mpr (by have hp1 : p¹ = p := (by have e1 : (1 : ℕ) = 0 + 1 := (by rfl); rw [e1, pow_succ.nat, pow_zero.nat]; ring); rw [hp1]; exact (dvd.iff_exists p p (by omega)).mpr ⟨1, by ring⟩)
     by_contra hgt1; have hd2 := (vp.le_iff_pow_dvd p p 2 hp2 (by omega)).mp (by omega)
-    have hp_sq : p ^ 2 = p * p := (by have e2 : (2 : ℕ) = (0 + 1) + 1 := (by rfl); rw [e2, pow_succ.nat, pow_succ.nat, pow_zero.nat]; ring)
+    have hp_sq : p² = p * p := (by have e2 : (2 : ℕ) = (0 + 1) + 1 := (by rfl); rw [e2, pow_succ.nat, pow_succ.nat, pow_zero.nat]; ring)
     rw [hp_sq] at hd2; have hle := le_of_dvd.nat p (p * p) (by omega) hd2
     have hm := mul_le_mul_of_nonneg_left.nat 2 p p hp2 (by omega); omega
   have hvp_R : vp p R = 0 := vp.eq_zero_of_not_dvd p R hp2 (by omega) hnd
@@ -202,7 +202,7 @@ import modular.binary_quadratic_forms
   constructor
   · set N := (p ^ e) * R with hN_def
     have hrow_g : ∀ g < N + 1, (if 1 ≤ g ∧ (g * g) ∣ N then sernau.ok_roots d (N / (g * g)) else 0) =
-        ∑ j < e / 2 + 1, ∑ h < R + 1, if 1 ≤ h ∧ (h * h) ∣ R ∧ g = (p ^ j) * h then sernau.ok_roots d (p ^ (e - 2 * j)) * sernau.ok_roots d (R / (h * h)) else 0
+        ∑ j < e / 2 + 1, ∑ h < R + 1, if 1 ≤ h ∧ (h * h) ∣ R ∧ g = (p ^ j) * h then sernau.ok_roots d (p ^ (e - 2j)) * sernau.ok_roots d (R / (h * h)) else 0
       intro g hg
       by_cases hcond : 1 ≤ g ∧ (g * g) ∣ N
       · obtain ⟨hg1, hggN⟩ := hcond; rw [if_pos ⟨hg1, hggN⟩]
@@ -214,41 +214,41 @@ import modular.binary_quadratic_forms
         have hnd_h0 : ¬ (p ∣ h0) := by intro hph0; obtain ⟨t, ht⟩ := (dvd.iff_exists p h0 (by omega)).mp hph0; exact hsp.2 ((dvd.iff_exists (p ^ (j0 + 1)) g (pow_pos.nat p (j0 + 1) (by omega))).mpr ⟨t, by rw [hh0_eq, ht, pow_succ.nat]; ring⟩)
         obtain ⟨qn, hqn⟩ := (dvd.iff_exists (g * g) N (mul_pos.nat g g (by omega) (by omega))).mp hggN
         have hqn_pos : 0 < qn := by by_contra h0z; have hz : qn = 0 := (by omega); rw [hz] at hqn; omega
-        have hvp_gg : vp p (g * g) = 2 * j0 := by rw [vp.mul p g g hp (by omega) (by omega), ← hj0_def]; ring
-        have h2j0_le : 2 * j0 ≤ e := by have hv := vp.mul p (g * g) qn hp (mul_pos.nat g g (by omega) (by omega)) hqn_pos; rw [← hqn, hvp_N, hvp_gg] at hv; omega
+        have hvp_gg : vp p (g * g) = 2j0 := by rw [vp.mul p g g hp (by omega) (by omega), ← hj0_def]; ring
+        have h2j0_le : 2j0 ≤ e := by have hv := vp.mul p (g * g) qn hp (mul_pos.nat g g (by omega) (by omega)) hqn_pos; rw [← hqn, hvp_N, hvp_gg] at hv; omega
         have hj0_lt : j0 < e / 2 + 1 := by have h := div_add_mod.nat e 2; omega
         have hnd_hh0 : ¬ (p ∣ (h0 * h0)) := by intro hd; obtain h1 | h2 := hp.2 h0 h0 hd; exact hnd_h0 h1; exact hnd_h0 h2
         have hhh0_dvd_R : (h0 * h0) ∣ R
-          have hp2j : (p ^ j0) * (p ^ j0) = p ^ (2 * j0) := by have h2j : j0 + j0 = 2 * j0 := (by ring); rw [← hpow_add j0 j0, h2j]
-          have he_sp : e = 2 * j0 + (e - 2 * j0) := by omega
-          have hpe_sp : p ^ e = (p ^ (2 * j0)) * (p ^ (e - 2 * j0)) := by rw [← hpow_add (2 * j0) (e - 2 * j0), ← he_sp]
-          have hgg_eq : g * g = (p ^ (2 * j0)) * (h0 * h0) := by have hr : g * g = ((p ^ j0) * (p ^ j0)) * (h0 * h0) := (by rw [hh0_eq]; ring); rw [hr, hp2j]
-          have hcan_z : ((p ^ (2 * j0) : ℕ) : ℤ) * (((h0 * h0) * qn : ℕ) : ℤ) = ((p ^ (2 * j0) : ℕ) : ℤ) * (((p ^ (e - 2 * j0)) * R : ℕ) : ℤ)
+          have hp2j : (p ^ j0) * (p ^ j0) = p ^ (2j0) := by have h2j : j0 + j0 = 2j0 := (by ring); rw [← hpow_add j0 j0, h2j]
+          have he_sp : e = 2j0 + (e - 2j0) := by omega
+          have hpe_sp : p ^ e = (p ^ (2j0)) * (p ^ (e - 2j0)) := by rw [← hpow_add (2j0) (e - 2j0), ← he_sp]
+          have hgg_eq : g * g = (p ^ (2j0)) * (h0 * h0) := by have hr : g * g = ((p ^ j0) * (p ^ j0)) * (h0 * h0) := (by rw [hh0_eq]; ring); rw [hr, hp2j]
+          have hcan_z : ((p ^ (2j0) : ℕ) : ℤ) * (((h0 * h0) * qn : ℕ) : ℤ) = ((p ^ (2j0) : ℕ) : ℤ) * (((p ^ (e - 2j0)) * R : ℕ) : ℤ)
             have hc1 : (N : ℤ) = (((g * g) * qn : ℕ) : ℤ) := by rw [hqn]
             rw [hN_def, hpe_sp, hgg_eq] at hc1
             simp [cast_mul.int] at hc1 ⊢; linear_combination -hc1
-          have hp2j_pos : (1 : ℤ) ≤ ((p ^ (2 * j0) : ℕ) : ℤ) := (cast_le.int 1 (p ^ (2 * j0))).mpr (by have hp0 := pow_pos.nat p (2 * j0) (by omega); omega)
-          have hcan_nat : (h0 * h0) * qn = (p ^ (e - 2 * j0)) * R
-            apply (cast_inj.int ((h0 * h0) * qn) ((p ^ (e - 2 * j0)) * R)).mp
-            by_contra hne; by_cases hlt : (((h0 * h0) * qn : ℕ) : ℤ) < (((p ^ (e - 2 * j0)) * R : ℕ) : ℤ)
-            · have hm := mul_le_mul_of_nonneg_left.int ((((h0 * h0) * qn : ℕ) : ℤ) + 1) (((p ^ (e - 2 * j0)) * R : ℕ) : ℤ) ((p ^ (2 * j0) : ℕ) : ℤ) (by omega) (by omega); omega
-            · have hm := mul_le_mul_of_nonneg_left.int ((((p ^ (e - 2 * j0)) * R : ℕ) : ℤ) + 1) (((h0 * h0) * qn : ℕ) : ℤ) ((p ^ (2 * j0) : ℕ) : ℤ) (by omega) (by omega); omega
-          exact hcop_dvd_pe (e - 2 * j0) R (h0 * h0) (by have hp0 := mul_pos.nat h0 h0 (by omega) (by omega); omega) hnd_hh0 ((dvd.iff_exists (h0 * h0) ((p ^ (e - 2 * j0)) * R) (mul_pos.nat h0 h0 (by omega) (by omega))).mpr ⟨qn, hcan_nat.symm⟩)
+          have hp2j_pos : (1 : ℤ) ≤ ((p ^ (2j0) : ℕ) : ℤ) := (cast_le.int 1 (p ^ (2j0))).mpr (by have hp0 := pow_pos.nat p (2j0) (by omega); omega)
+          have hcan_nat : (h0 * h0) * qn = (p ^ (e - 2j0)) * R
+            apply (cast_inj.int ((h0 * h0) * qn) ((p ^ (e - 2j0)) * R)).mp
+            by_contra hne; by_cases hlt : (((h0 * h0) * qn : ℕ) : ℤ) < (((p ^ (e - 2j0)) * R : ℕ) : ℤ)
+            · have hm := mul_le_mul_of_nonneg_left.int ((((h0 * h0) * qn : ℕ) : ℤ) + 1) (((p ^ (e - 2j0)) * R : ℕ) : ℤ) ((p ^ (2j0) : ℕ) : ℤ) (by omega) (by omega); omega
+            · have hm := mul_le_mul_of_nonneg_left.int ((((p ^ (e - 2j0)) * R : ℕ) : ℤ) + 1) (((h0 * h0) * qn : ℕ) : ℤ) ((p ^ (2j0) : ℕ) : ℤ) (by omega) (by omega); omega
+          exact hcop_dvd_pe (e - 2j0) R (h0 * h0) (by have hp0 := mul_pos.nat h0 h0 (by omega) (by omega); omega) hnd_hh0 ((dvd.iff_exists (h0 * h0) ((p ^ (e - 2j0)) * R) (mul_pos.nat h0 h0 (by omega) (by omega))).mpr ⟨qn, hcan_nat.symm⟩)
         have hh0_lt : h0 < R + 1 := by have hle := le_of_dvd.nat R (h0 * h0) (by omega) hhh0_dvd_R; have hm := mul_le_mul_of_nonneg_left.nat 1 h0 h0 hh0_ge1 (by omega); omega
         obtain ⟨qR0, hqR0⟩ := (dvd.iff_exists (h0 * h0) R (mul_pos.nat h0 h0 (by omega) (by omega))).mp hhh0_dvd_R
         have hqR0_pos : 1 ≤ qR0 := by by_contra h0z; have hz : qR0 = 0 := (by omega); rw [hz] at hqR0; omega
         have hqR0_div : R / (h0 * h0) = qR0 := (div_mod_unique.nat R (h0 * h0) qR0 0 (by omega) (mul_pos.nat h0 h0 (by omega) (by omega))).1.symm
-        have hN_div : N / (g * g) = (p ^ (e - 2 * j0)) * qR0
-          have hp2j : (p ^ j0) * (p ^ j0) = p ^ (2 * j0) := by have h2j : j0 + j0 = 2 * j0 := (by ring); rw [← hpow_add j0 j0, h2j]
-          have he_sp : (2 * j0) + (e - 2 * j0) = e := by omega
-          have hpe_sp : p ^ e = (p ^ (2 * j0)) * (p ^ (e - 2 * j0)) := by rw [← hpow_add (2 * j0) (e - 2 * j0), he_sp]
-          have hprod : (g * g) * ((p ^ (e - 2 * j0)) * qR0) + 0 = N
+        have hN_div : N / (g * g) = (p ^ (e - 2j0)) * qR0
+          have hp2j : (p ^ j0) * (p ^ j0) = p ^ (2j0) := by have h2j : j0 + j0 = 2j0 := (by ring); rw [← hpow_add j0 j0, h2j]
+          have he_sp : (2j0) + (e - 2j0) = e := by omega
+          have hpe_sp : p ^ e = (p ^ (2j0)) * (p ^ (e - 2j0)) := by rw [← hpow_add (2j0) (e - 2j0), he_sp]
+          have hprod : (g * g) * ((p ^ (e - 2j0)) * qR0) + 0 = N
             rw [hN_def, hpe_sp, hqR0, hh0_eq]
-            have hr : (p ^ j0 * h0) * (p ^ j0 * h0) * (p ^ (e - 2 * j0) * qR0) + 0 = ((p ^ j0) * (p ^ j0)) * p ^ (e - 2 * j0) * (h0 * h0 * qR0) := by ring
+            have hr : (p ^ j0 * h0) * (p ^ j0 * h0) * (p ^ (e - 2j0) * qR0) + 0 = ((p ^ j0) * (p ^ j0)) * p ^ (e - 2j0) * (h0 * h0 * qR0) := by ring
             rw [hr, hp2j]
-          exact (div_mod_unique.nat N (g * g) ((p ^ (e - 2 * j0)) * qR0) 0 hprod.symm (mul_pos.nat g g (by omega) (by omega))).1.symm
+          exact (div_mod_unique.nat N (g * g) ((p ^ (e - 2j0)) * qR0) 0 hprod.symm (mul_pos.nat g g (by omega) (by omega))).1.symm
         have hnd_qR0 : ¬ (p ∣ qR0) := by intro hd; obtain ⟨w, hw⟩ := (dvd.iff_exists p qR0 (by omega)).mp hd; exact hnd ((dvd.iff_exists p R (by omega)).mpr ⟨(h0 * h0) * w, by rw [hqR0, hw]; ring⟩)
-        have hok_mul := sernau.ok_roots_mul_coprime d (p ^ (e - 2 * j0)) qR0 (by have hp0 := pow_pos.nat p (e - 2 * j0) (by omega); omega) hqR0_pos (sernau.coprime_ppow_bezout p (e - 2 * j0) qR0 hp hqR0_pos hnd_qR0)
+        have hok_mul := sernau.ok_roots_mul_coprime d (p ^ (e - 2j0)) qR0 (by have hp0 := pow_pos.nat p (e - 2j0) (by omega); omega) hqR0_pos (sernau.coprime_ppow_bezout p (e - 2j0) qR0 hp hqR0_pos hnd_qR0)
         have hun_jh : ∀ j < e / 2 + 1, ∀ h < R + 1, (1 ≤ h ∧ (h * h) ∣ R ∧ g = (p ^ j) * h) → j = j0 ∧ h = h0
           intro j _ h _ ⟨hh1, hhR, hgj⟩
           have hnd_h : ¬ (p ∣ h) := by intro hph; obtain ⟨u1, hu1⟩ := (dvd.iff_exists p h (by omega)).mp hph; obtain ⟨u2, hu2⟩ := (dvd.iff_exists (h * h) R (mul_pos.nat h h (by omega) (by omega))).mp hhR; exact hnd ((dvd.iff_exists p R (by omega)).mpr ⟨p * u1 * u1 * u2, by rw [hu2, hu1]; ring⟩)
@@ -267,10 +267,10 @@ import modular.binary_quadratic_forms
         rw [if_pos ⟨hh0_ge1, hhh0_dvd_R, hh0_eq⟩, hqR0_div, hN_div, hok_mul]
       · rw [if_neg hcond]; symm
         apply hzero_fn; intro j hj; apply hzero_fn; intro h hh
-        rw [if_neg (by intro ⟨hh1, hhR, hgj⟩; apply hcond; have hpj_pos := pow_pos.nat p j (by omega); have hg1 : 1 ≤ g := (by rw [hgj]; have hp0 := mul_pos.nat (p ^ j) h hpj_pos (by omega); omega); obtain ⟨qR0, hqR0⟩ := (dvd.iff_exists (h * h) R (mul_pos.nat h h (by omega) (by omega))).mp hhR; have hp2j : (p ^ j) * (p ^ j) = p ^ (2 * j) := (by have h2j : j + j = 2 * j := (by ring); rw [← hpow_add j j, h2j]); have he_sp : (2 * j) + (e - 2 * j) = e := (by have hd := div_add_mod.nat e 2; omega); have hpe_sp : p ^ e = (p ^ (2 * j)) * (p ^ (e - 2 * j)) := (by rw [← hpow_add (2 * j) (e - 2 * j), he_sp]); exact ⟨hg1, (dvd.iff_exists (g * g) N (mul_pos.nat g g (by omega) (by omega))).mpr ⟨(p ^ (e - 2 * j)) * qR0, by rw [hN_def, hpe_sp, hqR0, hgj]; have hr : (p ^ j * h) * (p ^ j * h) * (p ^ (e - 2 * j) * qR0) = ((p ^ j) * (p ^ j)) * p ^ (e - 2 * j) * (h * h * qR0) := (by ring); rw [hr, hp2j]⟩⟩)]
+        rw [if_neg (by intro ⟨hh1, hhR, hgj⟩; apply hcond; have hpj_pos := pow_pos.nat p j (by omega); have hg1 : 1 ≤ g := (by rw [hgj]; have hp0 := mul_pos.nat (p ^ j) h hpj_pos (by omega); omega); obtain ⟨qR0, hqR0⟩ := (dvd.iff_exists (h * h) R (mul_pos.nat h h (by omega) (by omega))).mp hhR; have hp2j : (p ^ j) * (p ^ j) = p ^ (2j) := (by have h2j : j + j = 2j := (by ring); rw [← hpow_add j j, h2j]); have he_sp : (2j) + (e - 2j) = e := (by have hd := div_add_mod.nat e 2; omega); have hpe_sp : p ^ e = (p ^ (2j)) * (p ^ (e - 2j)) := (by rw [← hpow_add (2j) (e - 2j), he_sp]); exact ⟨hg1, (dvd.iff_exists (g * g) N (mul_pos.nat g g (by omega) (by omega))).mpr ⟨(p ^ (e - 2j)) * qR0, by rw [hN_def, hpe_sp, hqR0, hgj]; have hr : (p ^ j * h) * (p ^ j * h) * (p ^ (e - 2j) * qR0) = ((p ^ j) * (p ^ j)) * p ^ (e - 2j) * (h * h * qR0) := (by ring); rw [hr, hp2j]⟩⟩)]
     have hcol_jh : ∀ j < e / 2 + 1, ∀ h < R + 1,
-        (∑ g < N + 1, if 1 ≤ h ∧ (h * h) ∣ R ∧ g = (p ^ j) * h then sernau.ok_roots d (p ^ (e - 2 * j)) * sernau.ok_roots d (R / (h * h)) else 0) =
-        sernau.ok_roots d (p ^ (e - 2 * j)) * (if 1 ≤ h ∧ (h * h) ∣ R then sernau.ok_roots d (R / (h * h)) else 0)
+        (∑ g < N + 1, if 1 ≤ h ∧ (h * h) ∣ R ∧ g = (p ^ j) * h then sernau.ok_roots d (p ^ (e - 2j)) * sernau.ok_roots d (R / (h * h)) else 0) =
+        sernau.ok_roots d (p ^ (e - 2j)) * (if 1 ≤ h ∧ (h * h) ∣ R then sernau.ok_roots d (R / (h * h)) else 0)
       intro j hj h hh
       by_cases hc : 1 ≤ h ∧ (h * h) ∣ R
       · rw [if_pos hc]
@@ -282,16 +282,16 @@ import modular.binary_quadratic_forms
           have hm2 := mul_le_mul_of_nonneg_left.nat h R (p ^ e) (by omega) (by omega); omega
         have hp_hc : 1 ≤ h ∧ (h * h) ∣ R ∧ (p ^ j) * h = (p ^ j) * h := ⟨hc.1, hc.2, by rfl⟩
         rw [hsingle (N + 1) ((p ^ j) * h) _ hg_lt (by intro g _ hne; rw [if_neg (by intro hr; exact hne hr.2.2)]), if_pos hp_hc]
-      · rw [if_neg hc]; have hm0 : sernau.ok_roots d (p ^ (e - 2 * j)) * 0 = 0 := (by ring); rw [hm0]; apply hzero_fn; intro g _; rw [if_neg (by intro hr; exact hc ⟨hr.1, hr.2.1⟩)]
+      · rw [if_neg hc]; have hm0 : sernau.ok_roots d (p ^ (e - 2j)) * 0 = 0 := (by ring); rw [hm0]; apply hzero_fn; intro g _; rw [if_neg (by intro hr; exact hc ⟨hr.1, hr.2.1⟩)]
     have hmul_sum : ∀ (M c : ℕ) (f : ℕ → ℕ), (∑ k < M, f k * c) = (∑ k < M, f k) * c := by intro M c f; induction M with u ihu; simp [sum_below_zero]; (rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ihu]; ring)
     have hmul_sum_l : ∀ (M c : ℕ) (f : ℕ → ℕ), (∑ k < M, c * f k) = c * (∑ k < M, f k) := by intro M c f; induction M with u ihu; simp [sum_below_zero]; (rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, ihu]; ring)
     unfold sernau.ok_sq_sum; rw [sum_congr.nat _ _ (N + 1) hrow_g, sum_swap.nat]
-    have hsw : (∑ j < e / 2 + 1, ∑ g < N + 1, ∑ h < R + 1, if 1 ≤ h ∧ (h * h) ∣ R ∧ g = (p ^ j) * h then sernau.ok_roots d (p ^ (e - 2 * j)) * sernau.ok_roots d (R / (h * h)) else 0) =
-        ∑ j < e / 2 + 1, ∑ h < R + 1, ∑ g < N + 1, if 1 ≤ h ∧ (h * h) ∣ R ∧ g = (p ^ j) * h then sernau.ok_roots d (p ^ (e - 2 * j)) * sernau.ok_roots d (R / (h * h)) else 0 :=
+    have hsw : (∑ j < e / 2 + 1, ∑ g < N + 1, ∑ h < R + 1, if 1 ≤ h ∧ (h * h) ∣ R ∧ g = (p ^ j) * h then sernau.ok_roots d (p ^ (e - 2j)) * sernau.ok_roots d (R / (h * h)) else 0) =
+        ∑ j < e / 2 + 1, ∑ h < R + 1, ∑ g < N + 1, if 1 ≤ h ∧ (h * h) ∣ R ∧ g = (p ^ j) * h then sernau.ok_roots d (p ^ (e - 2j)) * sernau.ok_roots d (R / (h * h)) else 0 :=
       sum_congr.nat _ _ (e / 2 + 1) (by intro j _; exact sum_swap.nat _ (N + 1) (R + 1))
     rw [hsw]
-    have hev : (∑ j < e / 2 + 1, ∑ h < R + 1, ∑ g < N + 1, if 1 ≤ h ∧ (h * h) ∣ R ∧ g = (p ^ j) * h then sernau.ok_roots d (p ^ (e - 2 * j)) * sernau.ok_roots d (R / (h * h)) else 0) =
-        ∑ j < e / 2 + 1, sernau.ok_roots d (p ^ (e - 2 * j)) * (∑ h < R + 1, if 1 ≤ h ∧ (h * h) ∣ R then sernau.ok_roots d (R / (h * h)) else 0)
+    have hev : (∑ j < e / 2 + 1, ∑ h < R + 1, ∑ g < N + 1, if 1 ≤ h ∧ (h * h) ∣ R ∧ g = (p ^ j) * h then sernau.ok_roots d (p ^ (e - 2j)) * sernau.ok_roots d (R / (h * h)) else 0) =
+        ∑ j < e / 2 + 1, sernau.ok_roots d (p ^ (e - 2j)) * (∑ h < R + 1, if 1 ≤ h ∧ (h * h) ∣ R then sernau.ok_roots d (R / (h * h)) else 0)
       apply sum_congr.nat; intro j hj; rw [sum_congr.nat _ _ (R + 1) (hcol_jh j hj), hmul_sum_l]
     rw [hev, hmul_sum]
   · set N := (p ^ e) * R with hN_def
@@ -387,7 +387,7 @@ import modular.binary_quadratic_forms
     have h := div_add_mod.nat d 8
     have hm : (d + 1) % 4 = 0 := (div_mod_unique.nat (d + 1) 4 (2 * (d / 8) + 2) 0 (by omega) (by decide)).2.symm
     have h2 := div_add_mod.nat (d + 1) 4; omega
-  have hok_id : ∀ t : ℕ, 4 * sernau.ok_poly d t = (2 * t + 1) * (2 * t + 1) + d := by intro t; unfold sernau.ok_poly; linear_combination h4cd
+  have hok_id : ∀ t : ℕ, 4 * sernau.ok_poly d t = (2t + 1) * (2t + 1) + d := by intro t; unfold sernau.ok_poly; linear_combination h4cd
   have hzero_fn : ∀ (N : ℕ) (f : ℕ → ℕ), (∀ u < N, f u = 0) → (∑ u < N, f u) = 0 := by intro N f; induction N with _ u ihu hall; (rw [sum_below_zero]); (rw [succ_eq_add_one.nat, sum_below_succ, ihu (by intro j hj; exact hall j (by omega)), hall u (by omega)]; omega)
   have hsingle : ∀ (N a : ℕ) (f : ℕ → ℕ), a < N → (∀ u < N, u ≠ a → f u = 0) → (∑ u < N, f u) = f a
     intro N a f; induction N with _ _ u ihu ha hall; omega; rw [succ_eq_add_one.nat] at ha hall ⊢; rw [sum_below_succ]
@@ -429,15 +429,15 @@ import modular.binary_quadratic_forms
         · have hn_hc : ¬ (P * s + t0 = P * s + t0 ∧ sernau.ok_poly d (P * s + t0) % (P * p) = 0) := by intro hr; exact hc hr.2
           rw [if_neg hn_hc, if_neg hc]
       rw [sum_congr.nat _ _ p heval_s]
-      have hpoly_s : ∀ s : ℕ, sernau.ok_poly d (P * s + t0) = sernau.ok_poly d t0 + P * (s * (2 * t0 + 1) + P * s * s) := by intro s; unfold sernau.ok_poly; ring
+      have hpoly_s : ∀ s : ℕ, sernau.ok_poly d (P * s + t0) = sernau.ok_poly d t0 + P * (s * (2t0 + 1) + P * s * s) := by intro s; unfold sernau.ok_poly; ring
       by_cases hmodP : sernau.ok_poly d t0 % P = 0
       · rw [if_pos hmodP]
         obtain ⟨q0, hq0⟩ := (dvd.iff_exists P (sernau.ok_poly d t0) hP_pos).mp hmodP
-        have hnd_u : ¬ (p ∣ (2 * t0 + 1))
+        have hnd_u : ¬ (p ∣ (2t0 + 1))
           intro hpu
           by_cases hp_eq2 : p = 2
-          · rw [hp_eq2] at hpu; unfold dvd at hpu; have hm := add_mul_mod.nat 1 t0 2; simp at hm; rw [add_comm.nat (2 * t0) 1] at hpu; omega
-          · obtain ⟨qu, hqu⟩ := (dvd.iff_exists p (2 * t0 + 1) (by omega)).mp hpu
+          · rw [hp_eq2] at hpu; unfold dvd at hpu; have hm := add_mul_mod.nat 1 t0 2; simp at hm; rw [add_comm.nat (2t0) 1] at hpu; omega
+          · obtain ⟨qu, hqu⟩ := (dvd.iff_exists p (2t0 + 1) (by omega)).mp hpu
             have hp_ok : p ∣ (4 * sernau.ok_poly d t0) := (dvd.iff_exists p (4 * sernau.ok_poly d t0) (by omega)).mpr ⟨4 * qP * q0, by rw [hq0, hqP]; ring⟩
             rw [hok_id t0, hqu] at hp_ok
             obtain ⟨qd, hqd⟩ := (dvd.iff_exists p ((p * qu) * (p * qu) + d) (by omega)).mp hp_ok
@@ -446,26 +446,26 @@ import modular.binary_quadratic_forms
               by_contra hgt; have hm := mul_le_mul_of_nonneg_left.nat (qd + 1) (p * qu * qu) p (by omega) (by omega)
               have hr : p * (qd + 1) = p * qd + p := (by ring); rw [hr, hr2] at hm; omega
             exact hnd_pd ((dvd.iff_exists p d (by omega)).mpr ⟨qd - p * qu * qu, by have hm : p * (p * qu * qu + (qd - p * qu * qu)) = p * (p * qu * qu) + p * (qd - p * qu * qu) := (by ring); have hs : p * qu * qu + (qd - p * qu * qu) = qd := (by omega); rw [hs, hr2] at hm; omega⟩)
-        have hp1_eq : p ^ 1 = p := by have e1 : (1 : ℕ) = 0 + 1 := (by rfl); rw [e1, pow_succ.nat, pow_zero.nat]; ring
-        obtain ⟨uz, vz, huv⟩ := sernau.coprime_ppow_bezout p 1 (2 * t0 + 1) hp (by omega) hnd_u
+        have hp1_eq : p¹ = p := by have e1 : (1 : ℕ) = 0 + 1 := (by rfl); rw [e1, pow_succ.nat, pow_zero.nat]; ring
+        obtain ⟨uz, vz, huv⟩ := sernau.coprime_ppow_bezout p 1 (2t0 + 1) hp (by omega) hnd_u
         rw [hp1_eq] at huv
-        have hiff_s : ∀ s : ℕ, sernau.ok_poly d (P * s + t0) % (P * p) = 0 ↔ (q0 + s * (2 * t0 + 1)) % p = 0
+        have hiff_s : ∀ s : ℕ, sernau.ok_poly d (P * s + t0) % (P * p) = 0 ↔ (q0 + s * (2t0 + 1)) % p = 0
           intro s; rw [hpoly_s s, hq0]
-          have hfac : P * q0 + P * (s * (2 * t0 + 1) + P * s * s) = P * (q0 + s * (2 * t0 + 1)) + (P * p) * (qP * s * s) := by rw [hqP]; ring
+          have hfac : P * q0 + P * (s * (2t0 + 1) + P * s * s) = P * (q0 + s * (2t0 + 1)) + (P * p) * (qP * s * s) := by rw [hqP]; ring
           rw [hfac, add_mul_mod.nat]
           constructor
-          · intro hmPp; obtain ⟨qs, hqs⟩ := (dvd.iff_exists (P * p) (P * (q0 + s * (2 * t0 + 1))) (mul_pos.nat P p hP_pos (by omega))).mp hmPp
-            have hcan : q0 + s * (2 * t0 + 1) = p * qs
-              apply (cast_inj.int (q0 + s * (2 * t0 + 1)) (p * qs)).mp
-              have hz : (P : ℤ) * (((q0 + s * (2 * t0 + 1) : ℕ) : ℤ) - ((p * qs : ℕ) : ℤ)) = 0
-                have hc : ((P * (q0 + s * (2 * t0 + 1)) : ℕ) : ℤ) = (((P * p) * qs : ℕ) : ℤ) := by rw [hqs]
+          · intro hmPp; obtain ⟨qs, hqs⟩ := (dvd.iff_exists (P * p) (P * (q0 + s * (2t0 + 1))) (mul_pos.nat P p hP_pos (by omega))).mp hmPp
+            have hcan : q0 + s * (2t0 + 1) = p * qs
+              apply (cast_inj.int (q0 + s * (2t0 + 1)) (p * qs)).mp
+              have hz : (P : ℤ) * (((q0 + s * (2t0 + 1) : ℕ) : ℤ) - ((p * qs : ℕ) : ℤ)) = 0
+                have hc : ((P * (q0 + s * (2t0 + 1)) : ℕ) : ℤ) = (((P * p) * qs : ℕ) : ℤ) := by rw [hqs]
                 simp [cast_mul.int] at hc ⊢; linear_combination hc
               have hPz : (1 : ℤ) ≤ (P : ℤ) := (cast_le.int 1 P).mpr (by omega)
-              set df_s := ((q0 + s * (2 * t0 + 1) : ℕ) : ℤ) - ((p * qs : ℕ) : ℤ)
+              set df_s := ((q0 + s * (2t0 + 1) : ℕ) : ℤ) - ((p * qs : ℕ) : ℤ)
               by_contra hne; by_cases hp_d : 1 ≤ df_s; (have hm := mul_le_mul_of_nonneg_left.int 1 df_s (P : ℤ) hp_d (by omega); omega); (have hm := mul_le_mul_of_nonneg_left.int df_s (-1) (P : ℤ) (by omega) (by omega); omega)
-            exact (div_mod_unique.nat (q0 + s * (2 * t0 + 1)) p qs 0 (by omega) (by omega)).2.symm
-          · intro hmp; obtain ⟨qs, hqs⟩ := (dvd.iff_exists p (q0 + s * (2 * t0 + 1)) (by omega)).mp hmp
-            exact (div_mod_unique.nat (P * (q0 + s * (2 * t0 + 1))) (P * p) qs 0 (by rw [hqs]; ring) (mul_pos.nat P p hP_pos (by omega))).2.symm
+            exact (div_mod_unique.nat (q0 + s * (2t0 + 1)) p qs 0 (by omega) (by omega)).2.symm
+          · intro hmp; obtain ⟨qs, hqs⟩ := (dvd.iff_exists p (q0 + s * (2t0 + 1)) (by omega)).mp hmp
+            exact (div_mod_unique.nat (P * (q0 + s * (2t0 + 1))) (P * p) qs 0 (by rw [hqs]; ring) (mul_pos.nat P p hP_pos (by omega))).2.symm
         set z0 : ℤ := -(q0 : ℤ) * vz with hz0_def
         set abs_z := nat_of_int (if 0 ≤ z0 then z0 else -z0) with habsz_def
         have habsz_ge : -(abs_z : ℤ) ≤ z0 := by by_cases h0 : 0 ≤ z0; (have he : (abs_z : ℤ) = z0 := (by rw [habsz_def, if_pos h0]; exact int_of_nat_of_int _ h0); omega); (have he : (abs_z : ℤ) = -z0 := (by rw [habsz_def, if_neg h0]; exact int_of_nat_of_int _ (by omega)); omega)
@@ -476,22 +476,22 @@ import modular.binary_quadratic_forms
         have hd_sh := div_add_mod.nat sh p; have hs0_lt := mod_lt.nat sh p (by omega)
         rw [← hs0_def, ← hqs0_def] at hd_sh; rw [← hs0_def] at hs0_lt
         have hsh_z : (sh : ℤ) = (p : ℤ) * (qs0 : ℤ) + (s0 : ℤ) := by have hc : (sh : ℤ) = ((p * qs0 + s0 : ℕ) : ℤ) := (by rw [hd_sh]); rw [cast_add.int, cast_mul.int] at hc; exact hc
-        have hs0_sol : (q0 + s0 * (2 * t0 + 1)) % p = 0
-          set kw_z := (q0 : ℤ) * uz + ((2 * t0 + 1 : ℕ) : ℤ) * (((abs_z + 1 : ℕ) : ℤ) - (qs0 : ℤ)) with hkw_def
-          have hz_sol : ((q0 + s0 * (2 * t0 + 1) : ℕ) : ℤ) = (p : ℤ) * kw_z
+        have hs0_sol : (q0 + s0 * (2t0 + 1)) % p = 0
+          set kw_z := (q0 : ℤ) * uz + ((2t0 + 1 : ℕ) : ℤ) * (((abs_z + 1 : ℕ) : ℤ) - (qs0 : ℤ)) with hkw_def
+          have hz_sol : ((q0 + s0 * (2t0 + 1) : ℕ) : ℤ) = (p : ℤ) * kw_z
             rw [cast_add.int, cast_mul.int, hkw_def]
-            linear_combination -(q0 : ℤ) * huv + ((2 * t0 + 1 : ℕ) : ℤ) * (hsh_eq - hsh_z + hz0_def)
-          have hkw_nn : 0 ≤ kw_z := by by_contra hn; have hm := mul_le_mul_of_nonneg_left.int kw_z (-1) (p : ℤ) (by omega) (cast_nonneg.int p); have hp1_z : (1 : ℤ) ≤ (p : ℤ) := (cast_le.int 1 p).mpr (by omega); have hnn := cast_nonneg.int (q0 + s0 * (2 * t0 + 1)); omega
+            linear_combination -(q0 : ℤ) * huv + ((2t0 + 1 : ℕ) : ℤ) * (hsh_eq - hsh_z + hz0_def)
+          have hkw_nn : 0 ≤ kw_z := by by_contra hn; have hm := mul_le_mul_of_nonneg_left.int kw_z (-1) (p : ℤ) (by omega) (cast_nonneg.int p); have hp1_z : (1 : ℤ) ≤ (p : ℤ) := (cast_le.int 1 p).mpr (by omega); have hnn := cast_nonneg.int (q0 + s0 * (2t0 + 1)); omega
           set kw := nat_of_int kw_z with hkw_n; have hkw_eq : (kw : ℤ) = kw_z := by rw [hkw_n]; exact int_of_nat_of_int _ hkw_nn
-          have hnat_sol : q0 + s0 * (2 * t0 + 1) = p * kw := (cast_inj.int _ (p * kw)).mp (by rw [cast_mul.int, hkw_eq]; exact hz_sol)
-          exact (div_mod_unique.nat (q0 + s0 * (2 * t0 + 1)) p kw 0 (by omega) (by omega)).2.symm
-        have hun_s : ∀ s < p, (q0 + s * (2 * t0 + 1)) % p = 0 → s = s0
+          have hnat_sol : q0 + s0 * (2t0 + 1) = p * kw := (cast_inj.int _ (p * kw)).mp (by rw [cast_mul.int, hkw_eq]; exact hz_sol)
+          exact (div_mod_unique.nat (q0 + s0 * (2t0 + 1)) p kw 0 (by omega) (by omega)).2.symm
+        have hun_s : ∀ s < p, (q0 + s * (2t0 + 1)) % p = 0 → s = s0
           intro s hs hms
-          obtain ⟨k1, hk1_eq⟩ := (dvd.iff_exists p (q0 + s * (2 * t0 + 1)) (by omega)).mp hms
-          obtain ⟨k2, hk2_eq⟩ := (dvd.iff_exists p (q0 + s0 * (2 * t0 + 1)) (by omega)).mp hs0_sol
+          obtain ⟨k1, hk1_eq⟩ := (dvd.iff_exists p (q0 + s * (2t0 + 1)) (by omega)).mp hms
+          obtain ⟨k2, hk2_eq⟩ := (dvd.iff_exists p (q0 + s0 * (2t0 + 1)) (by omega)).mp hs0_sol
           have hz_diff : (s : ℤ) - (s0 : ℤ) = (p : ℤ) * (((s : ℤ) - (s0 : ℤ)) * uz + ((k1 : ℤ) - (k2 : ℤ)) * vz)
-            have hc1 : ((q0 + s * (2 * t0 + 1) : ℕ) : ℤ) = ((p * k1 : ℕ) : ℤ) := by rw [hk1_eq]
-            have hc2 : ((q0 + s0 * (2 * t0 + 1) : ℕ) : ℤ) = ((p * k2 : ℕ) : ℤ) := by rw [hk2_eq]
+            have hc1 : ((q0 + s * (2t0 + 1) : ℕ) : ℤ) = ((p * k1 : ℕ) : ℤ) := by rw [hk1_eq]
+            have hc2 : ((q0 + s0 * (2t0 + 1) : ℕ) : ℤ) = ((p * k2 : ℕ) : ℤ) := by rw [hk2_eq]
             rw [cast_add.int, cast_mul.int, cast_mul.int] at hc1 hc2
             linear_combination -((s : ℤ) - (s0 : ℤ)) * huv + vz * (hc1 - hc2)
           set dw := ((s : ℤ) - (s0 : ℤ)) * uz + ((k1 : ℤ) - (k2 : ℤ)) * vz
@@ -502,7 +502,7 @@ import modular.binary_quadratic_forms
           rw [hdw0] at hz_diff; exact (cast_inj.int s s0).mp (by omega)
         rw [hsingle p s0 (fun s => if sernau.ok_poly d (P * s + t0) % (P * p) = 0 then (1 : ℕ) else 0) hs0_lt (by intro s hs hne; exact if_neg (by intro hc; exact hne (hun_s s hs ((hiff_s s).mp hc)))), if_pos ((hiff_s s0).mpr hs0_sol)]
       · rw [if_neg hmodP]; apply hzero_fn; intro s _
-        exact if_neg (by intro hc; obtain ⟨qs, hqs⟩ := (dvd.iff_exists (P * p) (sernau.ok_poly d (P * s + t0)) (mul_pos.nat P p hP_pos (by omega))).mp hc; rw [hpoly_s s] at hqs; apply hmodP; have hmd_eq : (sernau.ok_poly d t0 + P * (s * (2 * t0 + 1) + P * s * s)) % P = sernau.ok_poly d t0 % P := add_mul_mod.nat _ _ P; have hmd0 : ((P * p) * qs) % P = 0 := (div_mod_unique.nat ((P * p) * qs) P (p * qs) 0 (by ring) hP_pos).2.symm; rw [hqs, hmd0] at hmd_eq; exact hmd_eq.symm)
+        exact if_neg (by intro hc; obtain ⟨qs, hqs⟩ := (dvd.iff_exists (P * p) (sernau.ok_poly d (P * s + t0)) (mul_pos.nat P p hP_pos (by omega))).mp hc; rw [hpoly_s s] at hqs; apply hmodP; have hmd_eq : (sernau.ok_poly d t0 + P * (s * (2t0 + 1) + P * s * s)) % P = sernau.ok_poly d t0 % P := add_mul_mod.nat _ _ P; have hmd0 : ((P * p) * qs) % P = 0 := (div_mod_unique.nat ((P * p) * qs) P (p * qs) 0 (by ring) hP_pos).2.symm; rw [hqs, hmd0] at hmd_eq; exact hmd_eq.symm)
     rw [sum_congr.nat _ _ (P * p) hrow_t, sum_swap.nat]
     have hsw2 : (∑ t0 < P, ∑ t < P * p, ∑ s < p, if t = P * s + t0 ∧ sernau.ok_poly d (P * s + t0) % (P * p) = 0 then 1 else 0) =
         ∑ t0 < P, ∑ s < p, ∑ t < P * p, if t = P * s + t0 ∧ sernau.ok_poly d (P * s + t0) % (P * p) = 0 then 1 else 0 :=

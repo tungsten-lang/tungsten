@@ -6,8 +6,8 @@ prop_structure dsnear.opposite (n : ℕ) (s : ℕ → ℝ) (w l : ℕ → ℤ) (
   dim : 1≤n
   sign : cmat.is_sign_vec n s
   gaussian : 1≤T → ∀ g, cmat.is_indef_unitary n s g →
-    sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))≤10*((1/(10 : ℝ)^13)/T) →
-    ∃ k : ℝ, 0≤k ∧ k≤1 ∧ complex.abs (complex.sub (complex.mul (ψ g) (complex.exp (dsnear.linear n w g))) (complex.of_real k))≤k/10+exp (-(100*T))
+    sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))≤10*((1/(10 : ℝ)¹³)/T) →
+    ∃ k : ℝ, 0≤k ∧ k≤1 ∧ complex.abs (complex.sub (complex.mul (ψ g) (complex.exp (dsnear.linear n w g))) (complex.of_real k))≤k/10+exp (-(100T))
   half : 1≤T → ∀ g, cmat.is_indef_unitary n s g → dsnear.small n s l T g → 1/2≤complex.abs (ψ g)
 
 + dsnear.opposite.of_average (n : ℕ) (s : ℕ → ℝ) (w l : ℕ → ℤ) (T : ℝ) (ψ : (ℕ → ℕ → ℂ) → ℂ)

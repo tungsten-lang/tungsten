@@ -46,7 +46,7 @@ import finite.semidefinite_gram
     rw [fp.read n j v hj,v_def]
   rw [z]; unfold fsw.form; unfold finite_l2.dot; rw [←sum_add.real]
   apply sum_below.congr; intro i hi
-  have e : w i*(finite_l2.dot k (B i) (A j))^2 = w i+fp.unit j i
+  have e : w i*(finite_l2.dot k (B i) (A j))² = w i+fp.unit j i
     rw [spn.value k n B A (fsw.turn k n A B w h).1 i j hi hj,fp.sym n _ (fp.id n) i j hi hj]
     linear_combination (fp.unit j i)*((fsw.turn k n A B w h).2 i hi)
   change w i*mxf.mix k A B x (A j) i*mxf.mix k A B y (A j) i =

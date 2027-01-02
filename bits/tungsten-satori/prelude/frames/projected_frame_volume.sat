@@ -10,7 +10,7 @@ import number_theory.cm_split_units
 -> cuwa.frame_volume (n b k : ℕ) (R : ℕ → ℝ) (Y : ℕ → ℕ → ℂ) : ℝ :=
   complex.abs (cmat.det (k+1) (cuwa.frame_product n b (cuwa.frame_projection b k R) (cmat.inv n Y)))
 
-+ cuwa.frame_volume.pos (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.frame_volume.pos (n b k : ℕ) (len : n=b+(2k+1))
     (H : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (rows : cuwa.split_rows n b k H)
     (R : ℕ → ℝ) (p : ∀ i<k, 0<R i) (Y : ℕ → ℕ → ℂ) (reg : cmat.det n Y≠complex.zero)
     (u : cmat.is_unitary n H Y) :

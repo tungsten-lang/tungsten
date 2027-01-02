@@ -1161,7 +1161,7 @@ import number_theory.dirichlet_conductor
     have hIsub := c_has_integral.sub (gamma_integrand w) (gauss_beta_fn m m w) (1 / (m : ℝ)) (m : ℝ) (gamma_trunc w (1 / (m : ℝ)) (m : ℝ)) (gauss_beta_int m m w (1 / (m : ℝ))) hI1 hI2
     set C := exp 1 * Mw / (m : ℝ) with hC
     have hC_nn : 0 ≤ C := by rw [hC]; exact div_nonneg.real (exp 1 * Mw) (m : ℝ) (by nlinarith [exp_pos 1]) (by linarith)
-    have hmaj_int : darboux.has_integral (fun t => C * exp (-(t / 2))) (1 / (m : ℝ)) (m : ℝ) (2 * C * (exp (-((1 / (m : ℝ)) / 2)) - exp (-((m : ℝ) / 2))))
+    have hmaj_int : darboux.has_integral (fun t => C * exp (-(t / 2))) (1 / (m : ℝ)) (m : ℝ) (2C * (exp (-((1 / (m : ℝ)) / 2)) - exp (-((m : ℝ) / 2))))
       have hcont_m : ∀ t, 1 / (m : ℝ) ≤ t → t ≤ (m : ℝ) → continuous_at (fun x => C * exp (-(x / 2))) t
         intro t _ _
         have hlin : continuous_at (fun x => -(x / 2)) t
@@ -1169,7 +1169,7 @@ import number_theory.dirichlet_conductor
           have hf : (fun x => (-(1 / 2) : ℝ) * x) = (fun x => -(x / 2)) := by funext x; ring
           rw [hf] at h; exact h
         exact continuous_at.mul (fun _ => C) (fun x => exp (-(x / 2))) t (continuous_at.const C t) (continuous_at.exp_comp (fun x => -(x / 2)) t hlin)
-      have hderiv_m : ∀ t, 1 / (m : ℝ) ≤ t → t ≤ (m : ℝ) → has_deriv_within (fun x => -2 * C * exp (-(x / 2))) (fun z => 1 / (m : ℝ) ≤ z ∧ z ≤ (m : ℝ)) t (C * exp (-(t / 2)))
+      have hderiv_m : ∀ t, 1 / (m : ℝ) ≤ t → t ≤ (m : ℝ) → has_deriv_within (fun x => -2C * exp (-(x / 2))) (fun z => 1 / (m : ℝ) ≤ z ∧ z ≤ (m : ℝ)) t (C * exp (-(t / 2)))
         intro t _ _
         set S := (fun (z : ℝ) => 1 / (m : ℝ) ≤ z ∧ z ≤ (m : ℝ))
         have hlin : has_deriv_within (fun x => -(x / 2)) S t (-(1 / 2))
@@ -1178,12 +1178,12 @@ import number_theory.dirichlet_conductor
           have hv : (-(1 / 2) : ℝ) * 1 = -(1 / 2) := by ring
           rw [hf, hv] at h; exact h
         have hexp := has_deriv_within.exp_comp (fun x => -(x / 2)) S t (-(1 / 2)) hlin
-        have hsc := has_deriv_within.scale (-2 * C) (fun x => exp (-(x / 2))) S t (exp (-(t / 2)) * -(1 / 2)) hexp
-        have hf : (fun x => (-2 * C) * exp (-(x / 2))) = (fun x => -2 * C * exp (-(x / 2))) := by funext x; ring
-        have hv : (-2 * C) * (exp (-(t / 2)) * -(1 / 2)) = C * exp (-(t / 2)) := by ring
+        have hsc := has_deriv_within.scale (-2C) (fun x => exp (-(x / 2))) S t (exp (-(t / 2)) * -(1 / 2)) hexp
+        have hf : (fun x => (-2C) * exp (-(x / 2))) = (fun x => -2C * exp (-(x / 2))) := by funext x; ring
+        have hv : (-2C) * (exp (-(t / 2)) * -(1 / 2)) = C * exp (-(t / 2)) := by ring
         rw [hf, hv] at hsc; exact hsc
-      have hraw := darboux.fundamental (fun t => -2 * C * exp (-(t / 2))) (fun t => C * exp (-(t / 2))) (1 / (m : ℝ)) (m : ℝ) hem hcont_m hderiv_m
-      have hv : -2 * C * exp (-((m : ℝ) / 2)) - -2 * C * exp (-((1 / (m : ℝ)) / 2)) = 2 * C * (exp (-((1 / (m : ℝ)) / 2)) - exp (-((m : ℝ) / 2))) := by ring
+      have hraw := darboux.fundamental (fun t => -2C * exp (-(t / 2))) (fun t => C * exp (-(t / 2))) (1 / (m : ℝ)) (m : ℝ) hem hcont_m hderiv_m
+      have hv : -2C * exp (-((m : ℝ) / 2)) - -2C * exp (-((1 / (m : ℝ)) / 2)) = 2C * (exp (-((1 / (m : ℝ)) / 2)) - exp (-((m : ℝ) / 2))) := by ring
       rw [hv] at hraw; exact hraw
     have hpt_diff : ∀ t, 1 / (m : ℝ) ≤ t → t ≤ (m : ℝ) → complex.abs (complex.sub (gamma_integrand w t) (gauss_beta_fn m m w t)) ≤ C * exp (-(t / 2))
       intro t ht1 ht2
@@ -1224,17 +1224,17 @@ import number_theory.dirichlet_conductor
       have hre2 : (exp 1 / (m : ℝ)) * (Mw * exp (-(t / 2))) = C * exp (-(t / 2))
         rw [hC, div_def.real (exp 1) (m : ℝ), div_def.real (exp 1 * Mw) (m : ℝ)]; ring
       linarith
-    have hcomp := c_has_integral.abs_le_integral (fun t => complex.sub (gamma_integrand w t) (gauss_beta_fn m m w t)) (fun t => C * exp (-(t / 2))) (1 / (m : ℝ)) (m : ℝ) (2 * C * (exp (-((1 / (m : ℝ)) / 2)) - exp (-((m : ℝ) / 2)))) (complex.sub (gamma_trunc w (1 / (m : ℝ)) (m : ℝ)) (gauss_beta_int m m w (1 / (m : ℝ)))) hem hIsub hmaj_int hpt_diff
+    have hcomp := c_has_integral.abs_le_integral (fun t => complex.sub (gamma_integrand w t) (gauss_beta_fn m m w t)) (fun t => C * exp (-(t / 2))) (1 / (m : ℝ)) (m : ℝ) (2C * (exp (-((1 / (m : ℝ)) / 2)) - exp (-((m : ℝ) / 2)))) (complex.sub (gamma_trunc w (1 / (m : ℝ)) (m : ℝ)) (gauss_beta_int m m w (1 / (m : ℝ)))) hem hIsub hmaj_int hpt_diff
     have hexp_le1 : exp (-((1 / (m : ℝ)) / 2)) - exp (-((m : ℝ) / 2)) ≤ 1
       have h1 : exp (-((1 / (m : ℝ)) / 2)) ≤ 1
         have h := (exp_le_exp (-((1 / (m : ℝ)) / 2)) 0).mpr (by linarith)
         rw [exp_zero] at h; exact h
       have h2 := exp_pos (-((m : ℝ) / 2))
       linarith
-    have hfin : 2 * C * (exp (-((1 / (m : ℝ)) / 2)) - exp (-((m : ℝ) / 2))) ≤ 2 * C
-      have hm1 := mul_le_mul_of_nonneg_left.real (exp (-((1 / (m : ℝ)) / 2)) - exp (-((m : ℝ) / 2))) 1 (2 * C) hexp_le1 (by linarith)
+    have hfin : 2C * (exp (-((1 / (m : ℝ)) / 2)) - exp (-((m : ℝ) / 2))) ≤ 2C
+      have hm1 := mul_le_mul_of_nonneg_left.real (exp (-((1 / (m : ℝ)) / 2)) - exp (-((m : ℝ) / 2))) 1 (2C) hexp_le1 (by linarith)
       linarith
-    have h2C : 2 * C = (2 * exp 1 * Mw) / (m : ℝ)
+    have h2C : 2C = (2 * exp 1 * Mw) / (m : ℝ)
       rw [hC, div_def.real (exp 1 * Mw) (m : ℝ), div_def.real (2 * exp 1 * Mw) (m : ℝ)]; ring
     linarith
   -- Combine the 3 bounds: |gamma_trunc - J| <= C1/(N+2), |J - Q| <= (N+2)^(-Re w)/Re(w), |Q - gamma| -> 0!

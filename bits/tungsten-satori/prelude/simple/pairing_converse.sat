@@ -7,7 +7,7 @@ import simple.pairing_residual
   unfold spn.rest; rw [spn.swap x i j l m]; congr 1
   apply sum_below.congr; intro t ht; ring
 
-+ spn.factor (k r : ℕ) (y : 2*r = k*(k+1)) (x : ℝ)
++ spn.factor (k r : ℕ) (y : 2r = k*(k+1)) (x : ℝ)
     (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) :
     ∃ U V, ∀ i < k, ∀ j < k, ∀ l < k, ∀ m < k,
       spn.rest k r x A B i j l m = U i j*V l m
@@ -30,9 +30,9 @@ import simple.pairing_residual
   · rw [spn.symmetric k r x A B i j l m,spn.symmetric k r x A B s t l m]; exact w m hm l hl (by omega)
 
 -> spn.left (k : ℕ) (x : ℝ) (A B : ℕ → ℕ → ℝ) (i t : ℕ) : ℝ :=
-  (2*x/spn.gap k A B t)*A t i
+  (2x/spn.gap k A B t)*A t i
 
-+ spn.simple (k r : ℕ) (y : 2*r = k*(k+1)) (x : ℝ)
++ spn.simple (k r : ℕ) (y : 2r = k*(k+1)) (x : ℝ)
     (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) :
     ∃ U V, sfm.simple x x k r U V (spn.left k x A B) (sdl.cols A) (sdl.cols B) (sdl.cols B)
   obtain ⟨U,V,h⟩ := spn.factor k r y x A B p

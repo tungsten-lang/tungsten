@@ -20,7 +20,7 @@ import rh.partition_reduced_cancellation
 
 + ix.inverse (D : GaussianDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
     (fr : bp.frame D p) (red : rc.local D p K A) (s : nf.space K) (x y g : α) (o : β)
-    (opp : (K.len (K.join (A y) (K.join (A g) o)))^2≤0)
+    (opp : (K.len (K.join (A y) (K.join (A g) o)))²≤0)
     (pos : 0≤D.inner x y) (cost : -D.inner x g≤K.inner (A x) o) :
     D.inner x y=0 ∧ K.join (K.join (A g) o) (A (D.space.join x y))=A x
   have h := ix.opposite K s _ _ (A x) opp

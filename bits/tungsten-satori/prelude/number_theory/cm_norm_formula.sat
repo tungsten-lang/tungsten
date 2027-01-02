@@ -149,7 +149,7 @@ import number_theory.padic_places_exist
   refine ⟨hf, ?_⟩
   intro x hx hx1
   obtain ⟨a, s, ha, hs, hvs, hxs⟩ := cnf.local_frac (cm_field d N1) (2 * euler_totient N1) hnf
-      (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG p v hv x hx hx1
+      (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG p v hv x hx hx1
   have haI : cm_int d N1 a := (cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd a).mpr ha
   have hsI : cm_int d N1 s := (cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd s).mpr hs
   have hca : v (complex.sub (cpow_nat a (p ^ f)) a) < 1 := h a haI
@@ -356,7 +356,7 @@ import number_theory.padic_places_exist
 -- Every automorphism of ℂ agrees on E with a member of the full family.
 + cmnf.idx_exists (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
     (hnd : ¬ (d ∣ N1)) (s : ℂ → ℂ) (hs : cfield_aut s) :
-    ∃ i : ℕ, i < 2 * N1 ∧ zmod.is_unit N1 (i % N1) ∧ ∀ x : ℂ, cm_field d N1 x → cm_full_gal d N1 i x = s x
+    ∃ i : ℕ, i < 2N1 ∧ zmod.is_unit N1 (i % N1) ∧ ∀ x : ℂ, cm_field d N1 x → cm_full_gal d N1 i x = s x
   have hcm := cm_field.ccm_type d N1 hprime hd4 hN1 hnd
   obtain ⟨u, hu, hU, hc⟩ := hcm.complete s hs
   have hum : u % N1 = u := (div_mod_of_lt.nat u N1 hu).2
@@ -368,13 +368,13 @@ import number_theory.padic_places_exist
     intro x hx; rw [cm_full_gal.ge_apply d N1 u x, h2 x hx]
 
 -- `i % N1 = i - N1` on the upper half.
-+ cmnf.mod_upper (N1 i : ℕ) (h1 : N1 ≤ i) (h2 : i < 2 * N1) : i % N1 = i - N1
++ cmnf.mod_upper (N1 i : ℕ) (h1 : N1 ≤ i) (h2 : i < 2N1) : i % N1 = i - N1
   have e : i = N1 * 1 + (i - N1) := by omega
   exact (div_mod_unique.nat i N1 1 (i - N1) e (by omega)).2.symm
 
 -- The members of the full family are pairwise distinct on E.
 + cmnf.idx_inj (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
-    (hnd : ¬ (d ∣ N1)) (i k : ℕ) (hi : i < 2 * N1) (hk : k < 2 * N1) (hui : zmod.is_unit N1 (i % N1))
+    (hnd : ¬ (d ∣ N1)) (i k : ℕ) (hi : i < 2N1) (hk : k < 2N1) (hui : zmod.is_unit N1 (i % N1))
     (huk : zmod.is_unit N1 (k % N1))
     (h : ∀ x : ℂ, cm_field d N1 x → cm_full_gal d N1 i x = cm_full_gal d N1 k x) : i = k
   have hcm := cm_field.ccm_type d N1 hprime hd4 hN1 hnd
@@ -433,14 +433,14 @@ import number_theory.padic_places_exist
 
 -- The index of the member of the full family equal to `F^j` on E.
 -> cmnf.fidx (d N1 p j i : ℕ) : Prop :=
-  i < 2 * N1 ∧ zmod.is_unit N1 (i % N1) ∧ ∀ x : ℂ, cm_field d N1 x → cm_full_gal d N1 i x = cm_frob_pow d N1 p j x
+  i < 2N1 ∧ zmod.is_unit N1 (i % N1) ∧ ∀ x : ℂ, cm_field d N1 x → cm_full_gal d N1 i x = cm_frob_pow d N1 p j x
 
 -- The stabiliser of a place above `p ∤ 2·d·N1` in the full family has `f` elements, `f` the residue
 -- degree.
 + cmnf.stab_count (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
     (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
     (v : ℂ → ℝ) (hv : cpadic_place p v) :
-    (∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1) ∧
+    (∑ i < 2N1, (if zmod.is_unit N1 (i % N1) ∧
         cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) v then (1 : ℤ) else 0))
       = ((cnf_res_deg (cm_field d N1) p v : ℕ) : ℤ)
   have hex : ∀ j : ℕ, ∃ i : ℕ, cmnf.fidx d N1 p j i
@@ -452,7 +452,7 @@ import number_theory.padic_places_exist
   have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
   have hf1 : 1 ≤ cnf_res_deg (cm_field d N1) p v :=
     (cnf_res_deg.spec (cm_field d N1) (2 * euler_totient N1) hnf p v hv).1.1
-  have hgl : ∀ j < cnf_res_deg (cm_field d N1) p v, g j < 2 * N1
+  have hgl : ∀ j < cnf_res_deg (cm_field d N1) p v, g j < 2N1
     intro j hj; exact (hg j).1
   have hinj : ∀ j < cnf_res_deg (cm_field d N1) p v, ∀ k < cnf_res_deg (cm_field d N1) p v,
       g j = g k → j = k
@@ -460,7 +460,7 @@ import number_theory.padic_places_exist
     apply cmnf.frob_inj d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v hv j k hj hk
     intro x hx
     rw [← (hg j).2.2 x hx, ← (hg k).2.2 x hx, hjk]
-  have hcnt := cmri.count_image (2 * N1) g (cnf_res_deg (cm_field d N1) p v) hgl hinj
+  have hcnt := cmri.count_image (2N1) g (cnf_res_deg (cm_field d N1) p v) hgl hinj
   rw [← hcnt]
   apply sum_below.congr; intro i hi
   show (if zmod.is_unit N1 (i % N1) ∧ cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) v
@@ -505,7 +505,7 @@ import number_theory.padic_places_exist
   rw [cm_field.embed_eq d N1 i hi x, (cm_gal_aut.spec d N1 (i % N1) hprime hd4 hN1 hnd hu).2 x hx]
 
 + cmnf.rep_hi (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
-    (hnd : ¬ (d ∣ N1)) (i : ℕ) (hi1 : N1 ≤ i) (hi2 : i < 2 * N1) (hu : zmod.is_unit N1 (i % N1))
+    (hnd : ¬ (d ∣ N1)) (i : ℕ) (hi1 : N1 ≤ i) (hi2 : i < 2N1) (hu : zmod.is_unit N1 (i % N1))
     (x : ℂ) (hx : cm_field d N1 x) : cm_full_gal d N1 i x = complex.conj (cm_gal d N1 (i % N1) x)
   rw [cm_field.embed_eq_conj d N1 i hi1 hi2 x, (cm_gal_aut.spec d N1 (i % N1) hprime hd4 hN1 hnd hu).2 x hx]
 
@@ -515,7 +515,7 @@ import number_theory.padic_places_exist
   else (if j < N1 then N1 + (i % N1 * (j % N1)) % N1 else (i % N1 * (j % N1)) % N1)
 
 + cmnf.cmp_spec (N1 i j : ℕ) (hN1 : 1 ≤ N1) :
-    cmnf.cmp N1 i j < 2 * N1 ∧ (cmnf.cmp N1 i j) % N1 = (i % N1 * (j % N1)) % N1 ∧
+    cmnf.cmp N1 i j < 2N1 ∧ (cmnf.cmp N1 i j) % N1 = (i % N1 * (j % N1)) % N1 ∧
       (cmnf.cmp N1 i j < N1 ↔ (i < N1 ↔ j < N1))
   have hr : (i % N1 * (j % N1)) % N1 < N1 := mod_lt.nat (i % N1 * (j % N1)) N1 (by omega)
   have hlo : (i % N1 * (j % N1)) % N1 % N1 = (i % N1 * (j % N1)) % N1 := mod_mod.nat (i % N1 * (j % N1)) N1
@@ -549,7 +549,7 @@ import number_theory.padic_places_exist
       · intro _; exact hr
 
 -- Two indices below `2·N1` with the same residue on the same half are equal.
-+ cmnf.idx_eq (N1 a b : ℕ) (hN1 : 1 ≤ N1) (ha : a < 2 * N1) (hb : b < 2 * N1) (hm : a % N1 = b % N1)
++ cmnf.idx_eq (N1 a b : ℕ) (hN1 : 1 ≤ N1) (ha : a < 2N1) (hb : b < 2N1) (hm : a % N1 = b % N1)
     (hh : a < N1 ↔ b < N1) : a = b
   by_cases hal : a < N1
   · have hbl : b < N1 := hh.mp hal
@@ -563,7 +563,7 @@ import number_theory.padic_places_exist
 
 -- Composing with the inverse index undoes the composition.
 + cmnf.cmp_cancel (N1 i k j : ℕ) (hN1 : 1 ≤ N1) (hik : (i % N1 * (k % N1)) % N1 = 1 % N1)
-    (hh : i < N1 ↔ k < N1) (hj : j < 2 * N1) : cmnf.cmp N1 k (cmnf.cmp N1 i j) = j
+    (hh : i < N1 ↔ k < N1) (hj : j < 2N1) : cmnf.cmp N1 k (cmnf.cmp N1 i j) = j
   obtain ⟨c1, c2, c3⟩ := cmnf.cmp_spec N1 i j hN1
   obtain ⟨d1, d2, d3⟩ := cmnf.cmp_spec N1 k (cmnf.cmp N1 i j) hN1
   have hjl : j % N1 < N1 := mod_lt.nat j N1 (by omega)
@@ -600,7 +600,7 @@ import number_theory.padic_places_exist
 
 -- The composite index is the composite automorphism on E.
 + cmnf.cmp_apply (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
-    (hnd : ¬ (d ∣ N1)) (i j : ℕ) (hi : i < 2 * N1) (hj : j < 2 * N1) (hui : zmod.is_unit N1 (i % N1))
+    (hnd : ¬ (d ∣ N1)) (i j : ℕ) (hi : i < 2N1) (hj : j < 2N1) (hui : zmod.is_unit N1 (i % N1))
     (huj : zmod.is_unit N1 (j % N1)) (x : ℂ) (hx : cm_field d N1 x) :
     cm_full_gal d N1 (cmnf.cmp N1 i j) x = cm_full_gal d N1 i (cm_full_gal d N1 j x)
   obtain ⟨c1, c2, c3⟩ := cmnf.cmp_spec N1 i j hN1
@@ -639,14 +639,14 @@ import number_theory.padic_places_exist
 + cm_field.decomp_count (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
     (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
     (v w : ℂ → ℝ) (hv : cpadic_place p v) (hw : cpadic_place p w) :
-    (∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1) ∧
+    (∑ i < 2N1, (if zmod.is_unit N1 (i % N1) ∧
         cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) w then (1 : ℤ) else 0))
       = ((cnf_res_deg (cm_field d N1) p w : ℕ) : ℤ)
   have hG := cm_field.norm_data d N1 hprime hd4 hN1 hnd
   obtain ⟨i0, hi0, hu0, hs0⟩ := cm_field.places_transitive d N1 hprime hd4 hN1 hnd p v w hv hw
   have hu0' := hu0
   obtain ⟨b, hb, hub⟩ := hu0'
-  have hkex : ∃ k0 : ℕ, k0 < 2 * N1 ∧ k0 % N1 = b ∧ (i0 < N1 ↔ k0 < N1)
+  have hkex : ∃ k0 : ℕ, k0 < 2N1 ∧ k0 % N1 = b ∧ (i0 < N1 ↔ k0 < N1)
     by_cases hl : i0 < N1
     · refine ⟨b, by omega, (div_mod_of_lt.nat b N1 hb).2, ?_⟩
       constructor
@@ -662,20 +662,20 @@ import number_theory.padic_places_exist
   have hki : (k0 % N1 * (i0 % N1)) % N1 = 1 % N1
     have e : k0 % N1 * (i0 % N1) = i0 % N1 * (k0 % N1) := by ring
     rw [e]; exact hik
-  have hpi : ∀ u < 2 * N1, (fun u => cmnf.cmp N1 i0 u) u < 2 * N1
+  have hpi : ∀ u < 2N1, (fun u => cmnf.cmp N1 i0 u) u < 2N1
     intro u hu; exact (cmnf.cmp_spec N1 i0 u hN1).1
-  have hpj : ∀ u < 2 * N1, (fun u => cmnf.cmp N1 k0 u) u < 2 * N1
+  have hpj : ∀ u < 2N1, (fun u => cmnf.cmp N1 k0 u) u < 2N1
     intro u hu; exact (cmnf.cmp_spec N1 k0 u hN1).1
-  have h1 : ∀ u < 2 * N1, (fun u => cmnf.cmp N1 k0 u) ((fun u => cmnf.cmp N1 i0 u) u) = u
+  have h1 : ∀ u < 2N1, (fun u => cmnf.cmp N1 k0 u) ((fun u => cmnf.cmp N1 i0 u) u) = u
     intro u hu; exact cmnf.cmp_cancel N1 i0 k0 u hN1 hik hk0h hu
-  have h2 : ∀ u < 2 * N1, (fun u => cmnf.cmp N1 i0 u) ((fun u => cmnf.cmp N1 k0 u) u) = u
+  have h2 : ∀ u < 2N1, (fun u => cmnf.cmp N1 i0 u) ((fun u => cmnf.cmp N1 k0 u) u) = u
     intro u hu; exact cmnf.cmp_cancel N1 k0 i0 u hN1 hki hk0h.symm hu
   have hperm := cmri.sum_perm (fun i => if zmod.is_unit N1 (i % N1) ∧
-      cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) w then (1 : ℤ) else 0) (2 * N1)
+      cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) w then (1 : ℤ) else 0) (2N1)
       (fun u => cmnf.cmp N1 i0 u) (fun u => cmnf.cmp N1 k0 u) hpi hpj h1 h2
-  have hperm' : (∑ u < 2 * N1, (if zmod.is_unit N1 ((cmnf.cmp N1 i0 u) % N1) ∧
+  have hperm' : (∑ u < 2N1, (if zmod.is_unit N1 ((cmnf.cmp N1 i0 u) % N1) ∧
       cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 (cmnf.cmp N1 i0 u) z)) w then (1 : ℤ) else 0))
-      = ∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1) ∧
+      = ∑ i < 2N1, (if zmod.is_unit N1 (i % N1) ∧
         cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) w then (1 : ℤ) else 0) := hperm
   have hsc := cmnf.stab_count d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 w hw
   rw [← hperm', ← hsc]
@@ -730,17 +730,17 @@ import number_theory.padic_places_exist
 + cmnf.ord_norm (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
     (hnd : ¬ (d ∣ N1)) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
     (x : ℂ) (hx : cm_field d N1 x) (hx0 : x ≠ complex.zero) :
-    cm_field d N1 (cprod_c (2 * N1)
+    cm_field d N1 (cprod_c (2N1)
         (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)) ∧
-      cprod_c (2 * N1) (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)
+      cprod_c (2N1) (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)
         ≠ complex.zero ∧
-      cnf_ord (cm_field d N1) v (cprod_c (2 * N1)
+      cnf_ord (cm_field d N1) v (cprod_c (2N1)
           (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one))
-        = ∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1) then cnf_ord (cm_field d N1) v (cm_full_gal d N1 i x) else 0)
+        = ∑ i < 2N1, (if zmod.is_unit N1 (i % N1) then cnf_ord (cm_field d N1) v (cm_full_gal d N1 i x) else 0)
   have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
   have hE := hnf.1
   have hG := cm_field.norm_data d N1 hprime hd4 hN1 hnd
-  have hfac : ∀ r < 2 * N1,
+  have hfac : ∀ r < 2N1,
       cm_field d N1 (if zmod.is_unit N1 (r % N1) then cm_full_gal d N1 r x else complex.one) ∧
       (if zmod.is_unit N1 (r % N1) then cm_full_gal d N1 r x else complex.one) ≠ complex.zero ∧
       cnf_ord (cm_field d N1) v (if zmod.is_unit N1 (r % N1) then cm_full_gal d N1 r x else complex.one)
@@ -752,7 +752,7 @@ import number_theory.padic_places_exist
     · rw [if_neg hur, if_neg hur]
       exact ⟨hE.1.2.1, complex.one_ne_zero,
         cnf_ord.one (cm_field d N1) (2 * euler_totient N1) hnf l v hv⟩
-  have hrec : ∀ t ≤ 2 * N1,
+  have hrec : ∀ t ≤ 2N1,
       cm_field d N1 (cprod_c t (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)) ∧
       cprod_c t (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)
         ≠ complex.zero ∧
@@ -769,7 +769,7 @@ import number_theory.padic_places_exist
       rw [cprod_c.succ_eq, sum_below_succ]
       refine ⟨hE.1.2.2.2.2 _ _ i1 f1, complex.mul_ne_zero _ _ i2 f2, ?_⟩
       rw [cnf_ord.mul (cm_field d N1) (2 * euler_totient N1) hnf l v hv _ _ i1 f1 i2 f2, i3, f3]
-  exact hrec (2 * N1) (by omega)
+  exact hrec (2N1) (by omega)
 
 -- `v(n) < 1` for a natural number divisible by the prime below `v`.
 + cmnf.val_lt_of_dvd (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (n : ℕ) (hn : l ∣ n) :
@@ -868,7 +868,7 @@ import number_theory.padic_places_exist
     (v : ℂ → ℝ) (hv : cpadic_place p v) (x : ℂ) (hx : cm_field d N1 x) (hx0 : x ≠ complex.zero)
     (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list (cm_field d N1) M w)
     (hcov : ∀ u : ℂ → ℝ, cfin_place u → u x ≠ 1 → ∃ j < M, cnf_same (cm_field d N1) u (w j))
-    (i : ℕ) (hi : i < 2 * N1) :
+    (i : ℕ) (hi : i < 2N1) :
     (if zmod.is_unit N1 (i % N1) then cnf_ord (cm_field d N1) v (cm_full_gal d N1 i x) else 0)
       = ∑ j < M, cmnf.term d N1 p v w x i j
   have hG := cm_field.norm_data d N1 hprime hd4 hN1 hnd
@@ -907,13 +907,13 @@ import number_theory.padic_places_exist
 + cmnf.term_col (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
     (hnd : ¬ (d ∣ N1)) (p : ℕ) (hp : is_prime_nat p) (hpN : ¬ (p ∣ N1)) (hpd : p ≠ d) (hp2 : p ≠ 2)
     (v : ℂ → ℝ) (hv : cpadic_place p v) (x : ℂ) (w : ℕ → ℂ → ℝ) (j : ℕ) :
-    (∑ i < 2 * N1, cmnf.term d N1 p v w x i j)
+    (∑ i < 2N1, cmnf.term d N1 p v w x i j)
       = (if cpadic_place p (w j)
         then cnf_ord (cm_field d N1) (w j) x * ((cnf_res_deg (cm_field d N1) p (w j) : ℕ) : ℤ) else 0)
   by_cases hA : cpadic_place p (w j)
   · have hdc := cm_field.decomp_count d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v (w j) hv hA
-    have hpt : (∑ i < 2 * N1, cmnf.term d N1 p v w x i j)
-        = ∑ i < 2 * N1, cnf_ord (cm_field d N1) (w j) x * (if zmod.is_unit N1 (i % N1) ∧
+    have hpt : (∑ i < 2N1, cmnf.term d N1 p v w x i j)
+        = ∑ i < 2N1, cnf_ord (cm_field d N1) (w j) x * (if zmod.is_unit N1 (i % N1) ∧
           cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) (w j) then (1 : ℤ) else 0)
       apply sum_below.congr; intro i hi
       show cmnf.term d N1 p v w x i j = cnf_ord (cm_field d N1) (w j) x * (if zmod.is_unit N1 (i % N1) ∧
@@ -929,7 +929,7 @@ import number_theory.padic_places_exist
         rw [if_neg hB, if_neg hB']; ring
     rw [if_pos hA, hpt, sum_const_mul.int (cnf_ord (cm_field d N1) (w j) x)
       (fun i => if zmod.is_unit N1 (i % N1) ∧ cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) (w j)
-        then (1 : ℤ) else 0) (2 * N1), hdc]
+        then (1 : ℤ) else 0) (2N1), hdc]
   · rw [if_neg hA]
     apply cmri.sum_zero; intro i hi
     show cmnf.term d N1 p v w x i j = 0
@@ -1032,16 +1032,16 @@ import number_theory.padic_places_exist
       = ∑ j < M, cdiv_of (cm_field d N1) N0 x (w j) * vp p (cplace_norm (cm_field d N1) (w j)) := hvpR
   obtain ⟨hPE, hP0, hPo⟩ := cmnf.ord_norm d N1 hprime hd4 hN1 hnd p v hv x hx.1 hx0
   have hNP := cm_field.norm_eq d N1 hprime hd4 hN1 hnd x hx.1
-  have hsum : (∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1)
+  have hsum : (∑ i < 2N1, (if zmod.is_unit N1 (i % N1)
         then cnf_ord (cm_field d N1) v (cm_full_gal d N1 i x) else 0))
       = ∑ j < M, (if cpadic_place p (w j)
         then cnf_ord (cm_field d N1) (w j) x * ((cnf_res_deg (cm_field d N1) p (w j) : ℕ) : ℤ) else 0)
-    have h1 : (∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1)
+    have h1 : (∑ i < 2N1, (if zmod.is_unit N1 (i % N1)
           then cnf_ord (cm_field d N1) v (cm_full_gal d N1 i x) else 0))
-        = ∑ i < 2 * N1, ∑ j < M, cmnf.term d N1 p v w x i j
+        = ∑ i < 2N1, ∑ j < M, cmnf.term d N1 p v w x i j
       apply sum_below.congr; intro i hi
       exact cmnf.term_row d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v hv x hx.1 hx0 M w hwl hcov i hi
-    rw [h1, sum_below.swap.int (fun i j => cmnf.term d N1 p v w x i j) (2 * N1) M]
+    rw [h1, sum_below.swap.int (fun i j => cmnf.term d N1 p v w x i j) (2N1) M]
     apply sum_below.congr; intro j hj
     exact cmnf.term_col d N1 hprime hd4 hN1 hnd p hp hpN hpd hp2 v hv x w j
   have hvp : ((vp p (cmnf.R d N1 N0 x M w) : ℕ) : ℤ)
@@ -1106,7 +1106,7 @@ import number_theory.padic_places_exist
       exact hz' M (by omega)
     have hndv : ¬ (p ∣ cmnf.R d N1 N0 x M w)
       intro hdv
-      have hdv1 : p ^ 1 ∣ cmnf.R d N1 N0 x M w := by rw [pow_one.nat]; exact hdv
+      have hdv1 : p¹ ∣ cmnf.R d N1 N0 x M w := by rw [pow_one.nat]; exact hdv
       have h1 := (vp.le_iff_pow_dvd p (cmnf.R d N1 N0 x M w) 1 hp2 hRpos').mpr hdv1
       rw [hvpR', hz] at h1
       omega

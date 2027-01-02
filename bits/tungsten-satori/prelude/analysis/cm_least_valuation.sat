@@ -1351,7 +1351,7 @@ import analysis.cm_jet_count
 -- v(2k) bounded below (the closure part of Hensel's lemma).
 + clv.sqrt_zp (p : ℕ) (v : ℂ → ℝ) (hv : cpadic_place p v) (β : ℂ) (m : ℕ)
     (hβ : complex.mul β β = complex.neg (complex.of_real (m : ℝ))) (c0 : ℝ) (hc0 : 0 < c0)
-    (hk : ∀ n : ℕ, ∃ k q : ℕ, k * k + m = p ^ n * q ∧ c0 ≤ v (complex.of_real ((2 * k : ℕ) : ℝ))) : cv_zp v β
+    (hk : ∀ n : ℕ, ∃ k q : ℕ, k * k + m = p ^ n * q ∧ c0 ≤ v (complex.of_real ((2k : ℕ) : ℝ))) : cv_zp v β
   intro eps heps
   have hp2 : 2 ≤ p := hv.1.1
   have hr0 := rpow.pos (p : ℝ) (-1)
@@ -1378,17 +1378,17 @@ import analysis.cm_jet_count
       ring
     rw [e4, cpadic_place.neg p v hv]
   rw [hkq] at hprod
-  have hult : v (complex.of_real ((2 * k : ℕ) : ℝ)) ≤
+  have hult : v (complex.of_real ((2k : ℕ) : ℝ)) ≤
       max (v (complex.add β (complex.of_real (k : ℝ)))) (v (complex.sub β (complex.of_real (k : ℝ))))
-    have e6 : complex.of_real ((2 * k : ℕ) : ℝ) = complex.sub (complex.add β (complex.of_real (k : ℝ))) (complex.sub β (complex.of_real (k : ℝ)))
-      have e7 : 2 * k = k + k := by omega
+    have e6 : complex.of_real ((2k : ℕ) : ℝ) = complex.sub (complex.add β (complex.of_real (k : ℝ))) (complex.sub β (complex.of_real (k : ℝ)))
+      have e7 : 2k = k + k := by omega
       rw [e7, cast_add.real, complex.of_real_add]
       ring
     rw [e6]
     exact is_ultrametric_norm.sub_le_max v (cpadic_place.ultrametric p v hv) (complex.add β (complex.of_real (k : ℝ))) (complex.sub β (complex.of_real (k : ℝ)))
   have hA0 := cpadic_place.nonneg p v hv (complex.add β (complex.of_real (k : ℝ)))
   have hB0 := cpadic_place.nonneg p v hv (complex.sub β (complex.of_real (k : ℝ)))
-  have hc1 := cpadic_place.nat_le_one p v hv (2 * k)
+  have hc1 := cpadic_place.nat_le_one p v hv (2k)
   by_cases hcase : v (complex.sub β (complex.of_real (k : ℝ))) ≤ v (complex.add β (complex.of_real (k : ℝ)))
   · have hm := max_le.real (v (complex.add β (complex.of_real (k : ℝ)))) (v (complex.sub β (complex.of_real (k : ℝ))))
         (v (complex.add β (complex.of_real (k : ℝ)))) (by linarith) hcase
@@ -1433,7 +1433,7 @@ import analysis.cm_jet_count
 
 -- Hensel's lemma for square roots modulo powers of the odd prime p = D + 1 (in ℕ): from k0² + m ≡ 0 (mod p) and
 -- 2 k0 w ≡ 1 (mod p) one gets k ≡ k0 (mod p) with k² + m ≡ 0 modulo every p^(N+1).
-+ clv.hensel_odd (D m k0 w s0 q0 : ℕ) (hw : 2 * k0 * w = (D + 1) * s0 + 1) (hq0 : k0 * k0 + m = (D + 1) * q0) :
++ clv.hensel_odd (D m k0 w s0 q0 : ℕ) (hw : 2k0 * w = (D + 1) * s0 + 1) (hq0 : k0 * k0 + m = (D + 1) * q0) :
     ∀ N : ℕ, ∃ k j q : ℕ, k = k0 + (D + 1) * j ∧ k * k + m = (D + 1) ^ (N + 1) * q
   intro N
   induction N with r ih
@@ -1446,17 +1446,17 @@ import analysis.cm_jet_count
     rw [pow_succ_left.nat (D + 1) r] at hkq
     rw [pow_succ_left.nat (D + 1) (r + 1), pow_succ_left.nat (D + 1) r]
     refine ⟨k + (D + 1) * (D + 1) ^ r * (q * w * D), j + (D + 1) ^ r * (q * w * D),
-        q + q * D * (s0 + 2 * j * w) + (D + 1) ^ r * ((q * w * D) * (q * w * D)), ?_, ?_⟩
+        q + q * D * (s0 + 2j * w) + (D + 1) ^ r * ((q * w * D) * (q * w * D)), ?_, ?_⟩
     · rw [hk]
       ring
-    · have hw2 : 2 * k * w = (D + 1) * (s0 + 2 * j * w) + 1
-        have e : 2 * k * w = 2 * k0 * w + (D + 1) * (2 * j * w)
+    · have hw2 : 2k * w = (D + 1) * (s0 + 2j * w) + 1
+        have e : 2k * w = 2k0 * w + (D + 1) * (2j * w)
           rw [hk]
           ring
         rw [e, hw]
         ring
       have e1 : (k + (D + 1) * (D + 1) ^ r * (q * w * D)) * (k + (D + 1) * (D + 1) ^ r * (q * w * D)) + m =
-          (k * k + m) + (2 * k * w) * (q * D * ((D + 1) * (D + 1) ^ r)) +
+          (k * k + m) + (2k * w) * (q * D * ((D + 1) * (D + 1) ^ r)) +
             (D + 1) * (D + 1) ^ r * ((D + 1) * (D + 1) ^ r * ((q * w * D) * (q * w * D))) := by ring
       rw [e1, hkq, hw2]
       ring
@@ -1478,38 +1478,38 @@ import analysis.cm_jet_count
   obtain ⟨β, hβ⟩ := hex
   rw [clv.cpow_two] at hβ
   refine ⟨β, ?_, hβ⟩
-  have h2k0 : ¬ (p ∣ 2 * k0)
+  have h2k0 : ¬ (p ∣ 2k0)
     intro hd
     have hor := hp.2 2 k0 hd
     obtain hd2 | hdk := hor
     · have hle := le_of_dvd.nat 2 p (by omega) hd2
       omega
     · exact hk0 hdk
-  have hinv := fp.mul_inv_mod p (2 * k0) hp h2k0
-  have hdm := div_add_mod.nat (2 * k0 * fp.inv p (2 * k0)) p
+  have hinv := fp.mul_inv_mod p (2k0) hp h2k0
+  have hdm := div_add_mod.nat (2k0 * fp.inv p (2k0)) p
   rw [hinv] at hdm
   have hD : p = (p - 1) + 1 := by omega
-  have hw : 2 * k0 * fp.inv p (2 * k0) = ((p - 1) + 1) * ((2 * k0 * fp.inv p (2 * k0)) / p) + 1
+  have hw : 2k0 * fp.inv p (2k0) = ((p - 1) + 1) * ((2k0 * fp.inv p (2k0)) / p) + 1
     rw [← hD]
     omega
   have hq0' : k0 * k0 + m = ((p - 1) + 1) * q0
     rw [← hD]
     exact hq0
-  have hhen := clv.hensel_odd (p - 1) m k0 (fp.inv p (2 * k0)) ((2 * k0 * fp.inv p (2 * k0)) / p) q0 hw hq0'
+  have hhen := clv.hensel_odd (p - 1) m k0 (fp.inv p (2k0)) ((2k0 * fp.inv p (2k0)) / p) q0 hw hq0'
   apply clv.sqrt_zp p v hv β m hβ 1 (by linarith)
   intro n
   by_cases hn : n = 0
   · refine ⟨k0, k0 * k0 + m, ?_, ?_⟩
     · rw [hn, pow_zero.nat]
       ring
-    · have hpos : 0 < 2 * k0
+    · have hpos : 0 < 2k0
         by_contra h0
-        have hz : 2 * k0 = 0 := by omega
+        have hz : 2k0 = 0 := by omega
         apply h2k0
-        show (2 * k0) % p = 0
+        show (2k0) % p = 0
         rw [hz]
         exact clv.zero_mod p
-      rw [cpadic_place.nat_unit p v hv (2 * k0) hpos h2k0]
+      rw [cpadic_place.nat_unit p v hv (2k0) hpos h2k0]
       linarith
   · have hh := hhen (n - 1)
     obtain ⟨k, j, q, hk, hkq⟩ := hh
@@ -1517,25 +1517,25 @@ import analysis.cm_jet_count
     rw [← hD, hn1] at hkq
     rw [← hD] at hk
     refine ⟨k, q, hkq, ?_⟩
-    have h2k : ¬ (p ∣ 2 * k)
+    have h2k : ¬ (p ∣ 2k)
       intro hd
       apply h2k0
-      have e : 2 * k = 2 * k0 + p * (2 * j)
+      have e : 2k = 2k0 + p * (2j)
         rw [hk]
         ring
-      have hm := add_mul_mod.nat (2 * k0) (2 * j) p
+      have hm := add_mul_mod.nat (2k0) (2j) p
       rw [← e] at hm
-      show (2 * k0) % p = 0
+      show (2k0) % p = 0
       rw [← hm]
       exact hd
-    have hpos : 0 < 2 * k
+    have hpos : 0 < 2k
       by_contra h0
-      have hz : 2 * k = 0 := by omega
+      have hz : 2k = 0 := by omega
       apply h2k
-      show (2 * k) % p = 0
+      show (2k) % p = 0
       rw [hz]
       exact clv.zero_mod p
-    rw [cpadic_place.nat_unit p v hv (2 * k) hpos h2k]
+    rw [cpadic_place.nat_unit p v hv (2k) hpos h2k]
     linarith
 
 -- Four complex numbers as a family.
@@ -1635,35 +1635,35 @@ import analysis.cm_jet_count
     have h8n : 1 ≤ 8 ^ n := one_le_pow.nat 8 n (by decide)
     have e8 : 8 ^ (n + 2) = 8 ^ n * 64
       rw [pow_add.nat 8 n 2]
-      have e64 : (8 : ℕ) ^ 2 = 64 := by decide
+      have e64 : (8 : ℕ)² = 64 := by decide
       rw [e64]
-    have e82 : (8 : ℕ) ^ 2 = 64 := by decide
-    have hu : (8 ^ (n + 2) - 63) % (8 ^ 2) = 1 % (8 ^ 2)
+    have e82 : (8 : ℕ)² = 64 := by decide
+    have hu : (8 ^ (n + 2) - 63) % (8²) = 1 % (8²)
       have e : 8 ^ (n + 2) - 63 = 1 + 64 * (8 ^ n - 1) := by omega
       rw [e, e82, add_mul_mod.nat 1 (8 ^ n - 1) 64]
     have hh := sernau.hensel_quad_square_mod_pow 8 (n + 2) (8 ^ (n + 2) - 63) (by decide) (by decide) (by omega) hu
     obtain ⟨c, hc, hcu⟩ := hh
     have hlt : 8 ^ (n + 2) - 63 < 8 ^ (n + 2) := by omega
     rw [(div_mod_of_lt.nat (8 ^ (n + 2) - 63) (8 ^ (n + 2)) hlt).2] at hc
-    have hdm := div_add_mod.nat ((1 + 2 * c) * (1 + 2 * c)) (8 ^ (n + 2))
+    have hdm := div_add_mod.nat ((1 + 2c) * (1 + 2c)) (8 ^ (n + 2))
     rw [hc] at hdm
-    have e2 : 8 ^ (n + 2) = 2 ^ n * 2 ^ (2 * n + 6)
-      have e3 : (8 : ℕ) = 2 ^ 3 := by decide
-      rw [e3, ← pow_mul.nat 2 3 (n + 2), ← pow_add.nat 2 n (2 * n + 6)]
-      have e4 : 3 * (n + 2) = n + (2 * n + 6) := by ring
+    have e2 : 8 ^ (n + 2) = 2 ^ n * 2 ^ (2n + 6)
+      have e3 : (8 : ℕ) = 2³ := by decide
+      rw [e3, ← pow_mul.nat 2 3 (n + 2), ← pow_add.nat 2 n (2n + 6)]
+      have e4 : 3 * (n + 2) = n + (2n + 6) := by ring
       rw [e4]
-    refine ⟨1 + 2 * c, 2 ^ (2 * n + 6) * ((1 + 2 * c) * (1 + 2 * c) / 8 ^ (n + 2) + 1), ?_, ?_⟩
-    · have e5 : (1 + 2 * c) * (1 + 2 * c) + 63 = 8 ^ (n + 2) * ((1 + 2 * c) * (1 + 2 * c) / 8 ^ (n + 2) + 1) := by omega
+    refine ⟨1 + 2c, 2 ^ (2n + 6) * ((1 + 2c) * (1 + 2c) / 8 ^ (n + 2) + 1), ?_, ?_⟩
+    · have e5 : (1 + 2c) * (1 + 2c) + 63 = 8 ^ (n + 2) * ((1 + 2c) * (1 + 2c) / 8 ^ (n + 2) + 1) := by omega
       rw [e5, e2]
       ring
-    · have hodd : ¬ (2 ∣ (1 + 2 * c))
+    · have hodd : ¬ (2 ∣ (1 + 2c))
         intro hd
         have hm := add_mul_mod.nat 1 c 2
-        have hd2 : (1 + 2 * c) % 2 = 0 := hd
+        have hd2 : (1 + 2c) % 2 = 0 := hd
         rw [hm] at hd2
         have h12 : 1 % 2 = 1 := by decide
         omega
-      rw [cpadic_place.nat_mul 2 v hv 2 (1 + 2 * c), cpadic_place.nat_unit 2 v hv (1 + 2 * c) (by omega) hodd]
+      rw [cpadic_place.nat_mul 2 v hv 2 (1 + 2c), cpadic_place.nat_unit 2 v hv (1 + 2c) (by omega) hodd]
       linarith
   refine ⟨clv.four (complex.of_real ((6 : ℕ) : ℝ)) (complex.of_real ((5 : ℕ) : ℝ)) (complex.of_real ((0 : ℕ) : ℝ)) β, ?_, ?_⟩
   · exact clv.four_all (cv_zp v) (complex.of_real ((6 : ℕ) : ℝ)) (complex.of_real ((5 : ℕ) : ℝ)) (complex.of_real ((0 : ℕ) : ℝ)) β

@@ -4,7 +4,7 @@ import symmetric_coordinates
 import finite.gram_inverse
 
 -> sqf.frame (k n : ℕ) (A B : ℕ → ℕ → ℝ) (d b : ℝ) : Prop :=
-  ∀ i < n, ∀ j < n, (finite_l2.dot k (A i) (B j))^2 = d*fp.unit i j+b
+  ∀ i < n, ∀ j < n, (finite_l2.dot k (A i) (B j))² = d*fp.unit i j+b
 
 -> sqf.P (a b : ℕ → ℕ) (A : ℕ → ℕ → ℝ) (i s : ℕ) : ℝ :=
   symc.mult (a s) (b s)*(A i (a s)*A i (b s))
@@ -13,7 +13,7 @@ import finite.gram_inverse
 
 + sqf.square (k n : ℕ) (a b : ℕ → ℕ) (h : symc.basis k n a b)
     (A B : ℕ → ℕ → ℝ) (i j : ℕ) :
-    finite_l2.dot n (sqf.P a b A i) (sqf.Q a b B j) = (finite_l2.dot k (A i) (B j))^2
+    finite_l2.dot n (sqf.P a b A i) (sqf.Q a b B j) = (finite_l2.dot k (A i) (B j))²
   let f := fun u v => (A i u*B j u)*(A i v*B j v)
   have t : ∀ u v, f u v = f v u := by intro u v; rw [f_def]; ring
   have e : finite_l2.dot n (sqf.P a b A i) (sqf.Q a b B j) = ∑ u < k, ∑ v < k, f u v
@@ -34,7 +34,7 @@ import finite.gram_inverse
 
 + sqf.column (k n : ℕ) (a b : ℕ → ℕ) (h : symc.basis k n a b)
     (A B : ℕ → ℕ → ℝ) (d e c : ℝ) (p : sqf.frame k n A B d e)
-    (u : c*e = d+(n:ℝ)*e) (v : c*d ≠ 0) (s t : ℕ) (l : s < n) (m : t < n) :
+    (u : ce = d+(n:ℝ)*e) (v : c*d ≠ 0) (s t : ℕ) (l : s < n) (m : t < n) :
     symc.mult (a s) (b s)*(c*sqf.sum n A B (a s) (b s) (a t) (b t)-
       sqf.form n A (a s) (b s)*sqf.form n B (a t) (b t)) = c*d*(if s = t then 1 else 0)
   rw [←fbi.inverse n _ _ d e c (sqf.gram k n a b h A B d e p) u v s t l m]

@@ -12,20 +12,20 @@ import rh.cone_near_uniform_transfer
 + vx.normalize (K : ResidueCone β) (h : tx.space K) (W Δ : ℝ) (v w : β)
     (p : 0<W) (short : K.len w≤W*K.len v)
     (hit : W*(K.len v)^2-Δ≤K.inner v w) :
-    W*(K.dist v (K.scale (1/W) w))^2≤2*Δ
+    W*(K.dist v (K.scale (1/W) w))²≤2Δ
   have s : 0≤1/W := by linarith [one_div_pos.real W p]
   have a := vx.divide _ _ _ p short
   have n := mul_nonneg.real _ _ s (h.2.1 w)
   have e : W*(1/W)=1 := by field_simp <;> linarith
-  have r : ((1/W)*K.len w)^2≤(K.len v)^2 := by nlinarith
+  have r : ((1/W)*K.len w)²≤(K.len v)² := by nlinarith
   rw [h.1.1.2.2.1,tx.len K h w _ s,h.1.1.2.1 _ s]
   have j : W*((1/W)*K.inner v w)=K.inner v w := by rw [←mul_assoc.real,e];ring
   linarith [mul_le_mul_of_nonneg_left.real _ _ W r (by linarith)]
 
 + vx.error (q t M Δ d R : ℝ) (p : 0<q) (s : 0<t) (n : 0≤d)
-    (cost : 8*M^2*Δ≤t*d^2) (bound : q^2*t*R^2≤2*Δ) :
-    2*M*R≤d/q
-  have a := mul_le_mul_of_nonneg_left.real _ _ (4*M^2) bound (by nlinarith)
-  have e : t*(2*M*R*q)^2≤t*d^2 := by linarith
-  have b : (2*M*R*q)^2≤d^2 := by nlinarith
+    (cost : 8M²*Δ≤t*d²) (bound : q²*t*R²≤2Δ) :
+    2M*R≤d/q
+  have a := mul_le_mul_of_nonneg_left.real _ _ (4M²) bound (by nlinarith)
+  have e : t*(2M*R*q)²≤t*d² := by linarith
+  have b : (2M*R*q)²≤d² := by nlinarith
   apply (le_div_iff.real _ _ _ p).mpr;nlinarith

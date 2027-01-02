@@ -470,9 +470,9 @@ import number_theory.prime_rationals
       exact mul_nonneg.real (w j) _ (hw j hj) (by nlinarith)
     have hexp : (∑ j < M, w j * ((W * x j - S) * (W * x j - S))) = W * (W * Q - S * S)
       have h1 : (∑ j < M, w j * ((W * x j - S) * (W * x j - S))) =
-          (W * W) * Q - 2 * W * S * S + S * S * W
+          (W * W) * Q - 2W * S * S + S * S * W
         have hrow : ∀ K : ℕ, (∑ j < K, w j * ((W * x j - S) * (W * x j - S))) =
-            (W * W) * (∑ j < K, w j * (x j * x j)) - 2 * W * S * (∑ j < K, w j * x j) + (S * S) * (∑ j < K, w j)
+            (W * W) * (∑ j < K, w j * (x j * x j)) - 2W * S * (∑ j < K, w j * x j) + (S * S) * (∑ j < K, w j)
           intro K; induction K with r ihr
           · rw [sum_below_zero, sum_below_zero, sum_below_zero, sum_below_zero]; ring
           · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ, ihr]; ring

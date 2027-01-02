@@ -6,8 +6,8 @@ import rh.parabolic_mean_conditions
 -> hn.single (K : ResidueCone β) (R : ResidueCone ε) (Y : ParabolicBundle β ε) : Prop :=
   nf.space R ∧ (∀ g, Y.finite g → 0≤Y.deg g) ∧
   (∀ y, Y.finite (Y.constant y) ∧ Y.deg (Y.constant y)=0 ∧
-    Y.contact 0 y (Y.constant y)=(K.len y)^2 ∧ (R.len (Y.constant y))^2=(K.len y)^2) ∧
-  (∀ y g, 2*Y.contact 0 y g≤(K.len y)^2+(R.len g)^2) ∧
+    Y.contact 0 y (Y.constant y)=(K.len y)² ∧ (R.len (Y.constant y))²=(K.len y)²) ∧
+  (∀ y g, 2*Y.contact 0 y g≤(K.len y)²+(R.len g)²) ∧
   ∀ y, ∃ g, hn.gradient R Y (fun w => Y.contact 0 y w-Y.deg w) g
 
 + hn.pole (K : ResidueCone β) (R : ResidueCone ε) (Y : ParabolicBundle β ε)

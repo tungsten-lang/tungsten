@@ -11,7 +11,7 @@
   set step := a+1
   use step; ring
 
-+ unfold_value (x : ℤ) : ∃ y : ℤ, y*y = x^2+2*x+1
++ unfold_value (x : ℤ) : ∃ y : ℤ, y*y = x²+2x+1
   set y := x+1
   use y; rw [y_def]; ring
 

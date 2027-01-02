@@ -1211,7 +1211,7 @@ def fitd.forms_mod_lift (O : α → Prop) (r0 : α) (radd : α → α → α) (r
   refine ⟨hq, ?_⟩
   rw [hq] at hdm; omega
 
-+ fitd.div_lt_of_lt_mul (m d k : ℕ) (hd : 0 < d) (hk : k < m * d) :
++ fitd.div_lt_of_lt_mul (m d k : ℕ) (hd : 0 < d) (hk : k < md) :
     k / d < m ∧ k % d < d
   have hdm := div_add_mod.nat k d
   have hlt := mod_lt.nat k d hd

@@ -561,7 +561,7 @@ private + fh4_zsum_le_one_of_inj (m : ℕ) (P : ℕ → Prop)
     (hdp : fock_howe.is_dual_pair R C σ ε ε') (hg : orb.has_gap R ε l h) (r : ℕ) (hr : r < R) :
     2 * fock_howe.rel_weight R C σ ε ε' γ l r =
     l r + (∑ j < R, ε r * ε j * fock_howe.int_sgn (l j - l r)) -
-    (2 * γ - ((C : ℤ) - ∑ c < C, fock_howe.pair_sign σ ε ε' r c))
+    (2γ - ((C : ℤ) - ∑ c < C, fock_howe.pair_sign σ ε ε' r c))
   unfold fock_howe.rel_weight
   have h2L := orb.two_mul_lowest_k_type R ε l h hg r hr
   have hrho : orb.two_rho R l (fun a b => ε a ≠ ε b) r - orb.two_rho R l (fun a b => ε a = ε b) r =
@@ -591,7 +591,7 @@ private + fh4_zsum_le_one_of_inj (m : ℕ) (P : ℕ → Prop)
         · rw [if_neg (by intro p; exact h1 p.2), if_pos ⟨hεeq, h2⟩, if_neg (by intro p; exact hεeq p.1), if_neg (by intro p; exact hεeq p.1), if_pos (by omega)]; omega
         · rw [if_neg (by intro p; exact h1 p.2), if_neg (by intro p; exact h2 p.2), if_neg (by intro p; exact hεeq p.1), if_neg (by intro p; exact hεeq p.1), if_neg (by omega), if_neg (by omega)]; omega
   have hvac : 2 * fock_howe.vacuum_weight C σ ε' γ (ε r) =
-      2 * γ - ((C : ℤ) - ∑ c < C, fock_howe.pair_sign σ ε ε' r c)
+      2γ - ((C : ℤ) - ∑ c < C, fock_howe.pair_sign σ ε ε' r c)
     unfold fock_howe.vacuum_weight
     have hsum_c : 2 * (∑ c < C, if σ * ε r * ε' c ≠ 1 then (1 : ℤ) else 0) =
         (C : ℤ) - ∑ c < C, fock_howe.pair_sign σ ε ε' r c
@@ -860,7 +860,7 @@ private + fh4_zsum_le_one_of_inj (m : ℕ) (P : ℕ → Prop)
     0 ≤ s * fock_howe.rel_weight R C σ ε ε' γ l r
   set A := fun j : ℕ => s * fock_howe.centred_param C γ l j + (R : ℤ) - (C : ℤ) with hA_def
   -- Every `A j` (`j < R`) is odd, and `A` is injective on `< R`!
-  have hA_odd : ∀ j < R, ∃ m : ℤ, A j = 2 * m + 1
+  have hA_odd : ∀ j < R, ∃ m : ℤ, A j = 2m + 1
     intro j hj
     obtain ⟨k, hk⟩ := hm.1.2.1 j hj
     rw [hA_def]; unfold fock_howe.centred_param
@@ -1109,7 +1109,7 @@ private + fh4_zsum_le_one_of_inj (m : ℕ) (P : ℕ → Prop)
     by_cases hc : 1 ≤ A j ∧ A j ≤ A r; (rw [if_pos hc, if_pos hc]; omega); (rw [if_neg hc, if_neg hc]; omega)
   rw [h2_cnt] at hsum_ineq
   have h2rw := fock_howe.two_mul_rel_weight R C (500 * (R + C) * (R + C) * (R + C)) σ ε ε' γ l hdp hm.1 r hr
-  have hAr_eq : A r = s * (l r - 2 * γ + (C : ℤ)) + (R : ℤ) - (C : ℤ)
+  have hAr_eq : A r = s * (l r - 2γ + (C : ℤ)) + (R : ℤ) - (C : ℤ)
     rw [hA_def]; unfold fock_howe.centred_param; trivial
   cases hs with hs1 hs2
   · rw [hs1] at hsum_ineq; rw [hs1] at hAr_eq; rw [hs1]; omega
@@ -1131,8 +1131,8 @@ private + fh4_zsum_le_one_of_inj (m : ℕ) (P : ℕ → Prop)
       (glmod.casimir_all C sernau.mvps_zero sernau.mvps_add
         (fock_howe.osc_rows C R (-σ) ε' ε γ' (fun c r => var r c) (fun v => -η v)) P)
       (sernau.mvps_smul
-        (complex.of_real (((2 * γ + 2 * γ' - (R : ℤ) - (C : ℤ)) * ((∑ a < R, ν a) - (R : ℤ) * γ) +
-          ((R : ℤ) * γ * γ - (C : ℤ) * γ' * γ' + 2 * γ' * (R : ℤ) * (C : ℤ) - (R : ℤ) * (R : ℤ) * (C : ℤ)) : ℤ) : ℝ))
+        (complex.of_real (((2γ + 2γ' - (R : ℤ) - (C : ℤ)) * ((∑ a < R, ν a) - (R : ℤ) * γ) +
+          ((R : ℤ) * γ * γ - (C : ℤ) * γ' * γ' + 2γ' * (R : ℤ) * (C : ℤ) - (R : ℤ) * (R : ℤ) * (C : ℤ)) : ℤ) : ℝ))
         P)
   -- First show `total_deg_op P d = ((∑ a < R, ν a) - R * γ) * P d`:
   have hN : ∀ d : ℕ → ℕ, fock_howe.total_deg_op R C var η P d =
@@ -1168,8 +1168,8 @@ private + fh4_zsum_le_one_of_inj (m : ℕ) (P : ℕ → Prop)
   unfold sernau.mvps_add sernau.mvps_smul
   congr 1
   rw [int_cast_add.real, complex.of_real_add, int_cast_mul.real]
-  have hm : complex.of_real (((2 * γ + 2 * γ' - (R : ℤ) - (C : ℤ) : ℤ) : ℝ) * (((∑ a < R, ν a) - (R : ℤ) * γ : ℤ) : ℝ)) =
-      complex.mul (complex.of_real ((2 * γ + 2 * γ' - (R : ℤ) - (C : ℤ) : ℤ) : ℝ))
+  have hm : complex.of_real (((2γ + 2γ' - (R : ℤ) - (C : ℤ) : ℤ) : ℝ) * (((∑ a < R, ν a) - (R : ℤ) * γ : ℤ) : ℝ)) =
+      complex.mul (complex.of_real ((2γ + 2γ' - (R : ℤ) - (C : ℤ) : ℤ) : ℝ))
                   (complex.of_real (((∑ a < R, ν a) - (R : ℤ) * γ : ℤ) : ℝ)) := by
     apply complex.ext <;> simp <;> ring
   rw [hm]; ring

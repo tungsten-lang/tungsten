@@ -2,7 +2,7 @@
 import finite.normal_rows
 import finite.eighteen_rank
 
-+ fja.signs (k n d c m0 : ℕ) (nz : 0 < k) (l : 3*c < 2*d) (three : 3 ≤ m0)
++ fja.signs (k n d c m0 : ℕ) (nz : 0 < k) (l : 3c < 2d) (three : 3 ≤ m0)
     (A : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ) (p : ∀ i < d, smq.sym (M i))
     (g : fbt.cross k d M) (u v w : ℕ → ℝ)
     (f : fpl.normal d (fbt.B k M u) w) (q : fpl.normal d (fbt.B k M v) w)

@@ -28,7 +28,7 @@ import arith
     have upper : D ≤ p+1
       by_contra bad
       have h := mul_nonneg.int m (D-p-2) (by omega) (by omega)
-      have expand : m * (D-p-2) = m * (D-p) - 2*m := by ring
+      have expand : m * (D-p-2) = m * (D-p) - 2m := by ring
       linarith
     have eq : D = p+1 := by omega
     have one : D-p = 1 := by omega
@@ -70,10 +70,10 @@ import arith
 
 -- Sign of the difference between two losses (t-x)^2/x and (t-y)^2/y.
 + scale_rounding.gap (x y t : ℝ) :
-    y*(t-x)^2 - x*(t-y)^2 = (y-x)*(t^2-x*y) := by ring
+    y*(t-x)² - x*(t-y)² = (y-x)*(t^2-x*y) := by ring
 
 + scale_rounding.prefer_left (x y t : ℝ) (order : x < y) :
-    y*(t-x)^2 ≤ x*(t-y)^2 ↔ t^2 ≤ x*y
+    y*(t-x)² ≤ x*(t-y)² ↔ t² ≤ x*y
   have gap := scale_rounding.gap x y t
   constructor
   · intro h
@@ -81,8 +81,8 @@ import arith
     have pos := mul_pos.real (y-x) (t^2-x*y) (by linarith) (by linarith)
     linarith
   · intro h
-    have pos := mul_nonneg.real (y-x) (x*y-t^2) (by linarith) (by linarith)
-    have expand : (y-x)*(x*y-t^2) = 0-(y-x)*(t^2-x*y) := by ring
+    have pos := mul_nonneg.real (y-x) (x*y-t²) (by linarith) (by linarith)
+    have expand : (y-x)*(x*y-t²) = 0-(y-x)*(t^2-x*y) := by ring
     linarith
 
 -- A cycle of pre-jump retentions R with gap ratios g, probabilities w
@@ -121,7 +121,7 @@ import arith
 -- Degree-two interpolation on [-1/2,1/2]. Use u=1/2+eta.
 -- The three coefficients are nonnegative and sum to one on [0,1].
 + scale_rounding.paired_square (u : ℝ) :
-    0-(2*u-1)^2 = (0-1)*(1-u)^2 + 2*u*(1-u) + (0-1)*u^2
+    0-(2u-1)² = (0-1)*(1-u)² + 2u*(1-u) + (0-1)*u²
   ring
 
 -- E crosses A at l+1 and B at k. Two multiplicative bounds suffice

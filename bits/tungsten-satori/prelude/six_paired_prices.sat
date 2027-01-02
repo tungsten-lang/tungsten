@@ -11,7 +11,7 @@ import six_joint_prices
 
 + sdp.pair (q R X Y Z T : ℕ) (U V L : ℝ) (h : 0 < q) (r : (R:ℝ)+(R:ℝ) = L)
     (v : sdp.valid q (sdp.Row.mk R X Y Z T)) (s : T ≤ X) (t : T*T ≤ X*Z)
-    (a : (2*U-V)*log (q:ℝ)+L*log (T:ℝ) ≤ L*log (X:ℝ))
+    (a : (2U-V)*log (q:ℝ)+L*log (T:ℝ) ≤ L*log (X:ℝ))
     (b : V*log (q:ℝ)+L*log (T:ℝ) ≤ L*log (Y:ℝ)) :
     sdp.dual q U U V L
   have i : 0 < X := v.1

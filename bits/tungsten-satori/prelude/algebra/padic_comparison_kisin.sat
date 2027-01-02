@@ -466,7 +466,7 @@ private + pck_mat_mul_congr (r0 : α) (radd : α → α → α) (rmul : α → �
     (hX_eq : scr.pow b1 bmul (iSB zS) pl = bmul (scr.pow b1 bmul (iSB pS) 2) evX)
     (hev_split : ∀ G, PS G → ev G = badd (iSB (coeff0 G)) (bmul evX (ev (shift G)))) :
     ∀ D : ℕ, ∀ G, PS G → ∃ s G', S s ∧ PS G' ∧
-      bmul (scr.pow b1 bmul (iSB pS) (2 * D)) (ev G) =
+      bmul (scr.pow b1 bmul (iSB pS) (2D)) (ev G) =
         badd (iSB s) (bmul (scr.pow b1 bmul (iSB zS) (pl * D)) (ev G')) := by
   have hpB := hiSB.map_mem pS hpS
   have hzB := hiSB.map_mem zS hzS
@@ -487,7 +487,7 @@ private + pck_mat_mul_congr (r0 : α) (radd : α → α → α) (rmul : α → �
       rw [hs_next_def]
       exact hS.mul_mem _ _ hp2S (hS.add_mem s _ hsS (hS.mul_mem _ _ (hcoeff0 G' hG'PS) hzD_S))
     refine ⟨s_next, shift G', hs_nextS, hshift G' hG'PS, ?_⟩
-    have h2D1 : 2 * (D + 1) = 2 + 2 * D := by omega
+    have h2D1 : 2 * (D + 1) = 2 + 2D := by omega
     have hplD1 : pl * (D + 1) = pl * D + pl := by ring
     have hzD_B : scr.pow b1 bmul (iSB zS) (pl * D) = iSB (scr.pow s1 smul zS (pl * D)) :=
       (SubRingHom.map_pow S s0 s1 sadd sneg smul BP b0 b1 badd bneg bmul hS iSB hiSB zS hzS (pl * D)).symm
@@ -499,8 +499,8 @@ private + pck_mat_mul_congr (r0 : α) (radd : α → α → α) (rmul : α → �
     have hshB := hev_mem (shift G') (hshift G' hG'PS)
     have hstep1 : bmul (scr.pow b1 bmul (iSB pS) (2 * (D + 1))) (ev G) =
         bmul (scr.pow b1 bmul (iSB pS) 2) (badd (iSB s) (bmul (scr.pow b1 bmul (iSB zS) (pl * D)) (ev G'))) := by
-      rw [h2D1, pck_pow_add BP b0 b1 badd bneg bmul hBP (iSB pS) hpB 2 (2 * D),
-          hBP.mul_assoc _ _ (ev G) hp2B (scr.pow_mem BP b0 b1 badd bneg bmul hBP (iSB pS) hpB (2 * D)) (hev_mem G hG),
+      rw [h2D1, pck_pow_add BP b0 b1 badd bneg bmul hBP (iSB pS) hpB 2 (2D),
+          hBP.mul_assoc _ _ (ev G) hp2B (scr.pow_mem BP b0 b1 badd bneg bmul hBP (iSB pS) hpB (2D)) (hev_mem G hG),
           hD_eq]
     have hstep2 : bmul (scr.pow b1 bmul (iSB pS) 2) (bmul (scr.pow b1 bmul (iSB zS) (pl * D)) (ev G')) =
         badd (bmul (scr.pow b1 bmul (iSB pS) 2) (bmul (iSB (coeff0 G')) (scr.pow b1 bmul (iSB zS) (pl * D))))

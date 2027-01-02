@@ -5,7 +5,7 @@ import frames.rational_read_injection
 import frames.isometry_chart_reads
 import frames.graded_frame_top_rows
 
-+ cuwa.frame_product.outside (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.frame_product.outside (n b k : ℕ) (len : n=b+(2k+1))
     (H A : ℕ → ℕ → ℂ) (sig : cuwa.paired_flag n b k H)
     (off : ∀ i<n, ¬(b≤i ∧ i<b+k) → ∀ j<k+1, A i (b+j)=cmat.id i (b+j)) :
     cmat.eq_on (k+1) (cuwa.frame_product n b H A) (cuwa.frame_product n b H cmat.id)

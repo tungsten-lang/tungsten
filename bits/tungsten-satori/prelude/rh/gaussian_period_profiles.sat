@@ -16,7 +16,7 @@ structure GaussianStrips α :=
       (D.space.dist (Z.point V g τ c w) D.zero)^2≤(g:ℝ)*stair.energy K w
 
 -> stair.shared (p : ℕ) (s c : ℝ) : Prop :=
-  ∃ a : ℝ, 0<a ∧ a≤s ∧ a≤c ∧ 10*s≤(p:ℝ)*a ∧ 10*c≤(p:ℝ)*a
+  ∃ a : ℝ, 0<a ∧ a≤s ∧ a≤c ∧ 10s≤(p:ℝ)*a ∧ 10c≤(p:ℝ)*a
 
 -- IsPeriodSum.inner_digitPoint_eq_profileInner on a common period.
 -> gi.period_inner (D : GaussianDigits α) (Z : GaussianStrips α) (p : ℕ) : Prop :=

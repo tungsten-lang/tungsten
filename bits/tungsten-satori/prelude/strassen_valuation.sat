@@ -51,7 +51,7 @@ import strassen_cuts
 
 + sc.product_error (n k l x y z : ℝ) (pn : 1 ≤ n) (pk : 0 ≤ k) (pl : 0 ≤ l)
     (u : k ≤ n*x) (v : n*x ≤ k+1) (w : l ≤ n*y) (r : n*y ≤ l+1)
-    (lo : k*l ≤ n*n*z) (hi : n*n*z ≤ (k+1)*(l+1)) :
+    (lo : kl ≤ n*n*z) (hi : n*n*z ≤ (k+1)*(l+1)) :
     n*z ≤ n*(x*y)+(x+y+1) ∧ n*(x*y) ≤ n*z+(x+y+1)
   have a := mul_le_mul.real _ _ _ _ u w pl (by linarith)
   have b := mul_le_mul.real _ _ _ _ v r (by linarith) (by linarith)

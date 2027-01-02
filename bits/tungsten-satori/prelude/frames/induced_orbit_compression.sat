@@ -9,7 +9,7 @@ import frames.orbit_quotient_energy
     (A : ℕ → ℕ → ℂ)
     (dim : (d:ℝ)*galg.support_size N S=(N:ℝ)*(n:ℝ))
     (tr : (N:ℝ)*cmat.real_trace n (F e)=galg.support_size N S*cmat.real_trace b A)
-    (en : (N:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (F s))=(galg.support_size N S)^2*cmat.hs_norm_sq b b A)
+    (en : (N:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (F s))=(galg.support_size N S)²*cmat.hs_norm_sq b b A)
     (err : ∀ s<N, cmat.hs_norm_sq n n (galg.table_error W F s)=cmat.hs_norm_sq n n (F s)-
       (2*cmat.real_trace n (F e)-(n:ℝ))*(if S s then 1 else 0)) :
     (N:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (galg.table_error W F s))=
@@ -46,7 +46,7 @@ import frames.orbit_quotient_energy
   galg.orbit_quotient N n d b ρ τ Q P U ∧
   let A := cmat.mul d U (cmat.adj U) in
   (N:ℝ)*cmat.real_trace n (F e)=galg.support_size N S*cmat.real_trace b A ∧
-  (N:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (F s))=(galg.support_size N S)^2*cmat.hs_norm_sq b b A ∧
+  (N:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (F s))=(galg.support_size N S)²*cmat.hs_norm_sq b b A ∧
   (N:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (galg.table_error W F s))=
     (galg.support_size N S)^2*((d:ℝ)-(b:ℝ)+cmat.identity_error b A)
 

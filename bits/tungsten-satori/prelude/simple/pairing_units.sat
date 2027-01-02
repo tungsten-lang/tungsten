@@ -26,12 +26,12 @@ import simple.pairing_rational
     · rw [int_cast_mul.real,int_cast_mul.real,←e,←f]
       linear_combination ((j:ℝ)*(t:ℝ))*(mul_div_cancel.real a b z)
 
-+ spn.fraction (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
++ spn.fraction (k r : ℕ) (l : 3 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) (i : ℕ) (hi : i < r) :
     fpar.fraction (finite_l2.dot k (A i) (B i))
   exact spn.diagonal_in fpar.fraction fpar.fractions ⟨1,1,by decide,by decide⟩ k r l y A B p i hi
 
-+ spn.units (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
++ spn.units (k r : ℕ) (l : 3 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B) :
     r+2 ≤ k + sel.count r (fun i => fpar.unit (finite_l2.dot k (A i) (B i)))
   have g := spn.parity k r l y A B h

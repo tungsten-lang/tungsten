@@ -58,7 +58,7 @@ import cm.graded_link_common_gram
   rw [r,s,fher.lattice_volume.unique d N b k ok F _ u v h g]
 
 + fher.discriminant.square_le (g u i v : ℝ) (pos : 0<g) (up : 0<u) (big : 1≤i) (le : u*i≤v) :
-    (sqrt g*u*i)^2≤g*v^2
+    (sqrt g*u*i)^2≤g*v²
   have nn := mul_nonneg.real u i (by linarith) (by linarith)
   have sq := pow_le_pow_left.real _ _ 2 nn le
   rw [mul_assoc.real (sqrt g) u i,mul_pow.real,sq_sqrt g (by linarith)]
@@ -74,8 +74,8 @@ import cm.graded_link_common_gram
     (R : (ℂ → ℝ) → ℕ → ℕ → ℂ) (D i : ℝ) : Prop :=
   let E := cm_field d N in
   1≤i ∧
-    (∃ C v, fher.constrained E b k r X B R C v ∧ (D*i)^2=fher.gram_norm d N b k B*v^2) ∧
-    ∀ C v, fher.constrained E b k r X B R C v → (D*i)^2≤fher.gram_norm d N b k B*v^2
+    (∃ C v, fher.constrained E b k r X B R C v ∧ (D*i)²=fher.gram_norm d N b k B*v²) ∧
+    ∀ C v, fher.constrained E b k r X B R C v → (D*i)²≤fher.gram_norm d N b k B*v²
 
 + fher.discriminant.readings (d N b k : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
     (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (x : cwct.ok d N b X)

@@ -285,7 +285,7 @@ import arith
     ring
 
 + recurrence.quadratic.real (f : ℕ → ℝ) (a b c : ℝ) (base : f 0 = c)
-    (step : ∀ i, f (i + 1) = f i + 2 * a * (i : ℝ) + (a + b)) (n : ℕ) :
+    (step : ∀ i, f (i + 1) = f i + 2a * (i : ℝ) + (a + b)) (n : ℕ) :
     f n = a * (n : ℝ) * (n : ℝ) + b * (n : ℝ) + c
   induction n with n ih
   · rw [base, cast_zero.real]; ring
@@ -293,7 +293,7 @@ import arith
     ring
 
 + recurrence.cubic.real (f : ℕ → ℝ) (a b c d : ℝ) (base : f 0 = d)
-    (step : ∀ i, f (i + 1) = f i + 3 * a * (i : ℝ) * (i : ℝ) + (3 * a + 2 * b) * (i : ℝ) + (a + b + c)) (n : ℕ) :
+    (step : ∀ i, f (i + 1) = f i + 3a * (i : ℝ) * (i : ℝ) + (3a + 2b) * (i : ℝ) + (a + b + c)) (n : ℕ) :
     f n = a * (n : ℝ) * (n : ℝ) * (n : ℝ) + b * (n : ℝ) * (n : ℝ) + c * (n : ℝ) + d
   induction n with n ih
   · rw [base, cast_zero.real]; ring
@@ -308,7 +308,7 @@ import arith
     ring
 
 + recurrence.quadratic.rat (f : ℕ → ℚ) (a b c : ℚ) (base : f 0 = c)
-    (step : ∀ i, f (i + 1) = f i + 2 * a * (i : ℚ) + (a + b)) (n : ℕ) :
+    (step : ∀ i, f (i + 1) = f i + 2a * (i : ℚ) + (a + b)) (n : ℕ) :
     f n = a * (n : ℚ) * (n : ℚ) + b * (n : ℚ) + c
   induction n with n ih
   · rw [base, cast_zero.rat]; ring
@@ -316,7 +316,7 @@ import arith
     ring
 
 + recurrence.cubic.rat (f : ℕ → ℚ) (a b c d : ℚ) (base : f 0 = d)
-    (step : ∀ i, f (i + 1) = f i + 3 * a * (i : ℚ) * (i : ℚ) + (3 * a + 2 * b) * (i : ℚ) + (a + b + c)) (n : ℕ) :
+    (step : ∀ i, f (i + 1) = f i + 3a * (i : ℚ) * (i : ℚ) + (3a + 2b) * (i : ℚ) + (a + b + c)) (n : ℕ) :
     f n = a * (n : ℚ) * (n : ℚ) * (n : ℚ) + b * (n : ℚ) * (n : ℚ) + c * (n : ℚ) + d
   induction n with n ih
   · rw [base, cast_zero.rat]; ring
@@ -331,7 +331,7 @@ import arith
     ring
 
 + recurrence.quadratic.int (f : ℕ → ℤ) (a b c : ℤ) (base : f 0 = c)
-    (step : ∀ i, f (i + 1) = f i + 2 * a * (i : ℤ) + (a + b)) (n : ℕ) :
+    (step : ∀ i, f (i + 1) = f i + 2a * (i : ℤ) + (a + b)) (n : ℕ) :
     f n = a * (n : ℤ) * (n : ℤ) + b * (n : ℤ) + c
   induction n with n ih
   · rw [base, cast_zero.int]; ring
@@ -339,7 +339,7 @@ import arith
     ring
 
 + recurrence.cubic.int (f : ℕ → ℤ) (a b c d : ℤ) (base : f 0 = d)
-    (step : ∀ i, f (i + 1) = f i + 3 * a * (i : ℤ) * (i : ℤ) + (3 * a + 2 * b) * (i : ℤ) + (a + b + c)) (n : ℕ) :
+    (step : ∀ i, f (i + 1) = f i + 3a * (i : ℤ) * (i : ℤ) + (3a + 2b) * (i : ℤ) + (a + b + c)) (n : ℕ) :
     f n = a * (n : ℤ) * (n : ℤ) * (n : ℤ) + b * (n : ℤ) * (n : ℤ) + c * (n : ℤ) + d
   induction n with n ih
   · rw [base, cast_zero.int]; ring
@@ -354,7 +354,7 @@ import arith
     ring
 
 + recurrence.quadratic.nat (f : ℕ → ℕ) (a b c : ℕ) (base : f 0 = c)
-    (step : ∀ i, f (i + 1) = f i + 2 * a * i + (a + b)) (n : ℕ) :
+    (step : ∀ i, f (i + 1) = f i + 2a * i + (a + b)) (n : ℕ) :
     f n = a * n * n + b * n + c
   induction n with n ih
   · rw [base]; ring
@@ -362,7 +362,7 @@ import arith
     ring
 
 + recurrence.cubic.nat (f : ℕ → ℕ) (a b c d : ℕ) (base : f 0 = d)
-    (step : ∀ i, f (i + 1) = f i + 3 * a * i * i + (3 * a + 2 * b) * i + (a + b + c)) (n : ℕ) :
+    (step : ∀ i, f (i + 1) = f i + 3a * i * i + (3a + 2b) * i + (a + b + c)) (n : ℕ) :
     f n = a * n * n * n + b * n * n + c * n + d
   induction n with n ih
   · rw [base]; ring

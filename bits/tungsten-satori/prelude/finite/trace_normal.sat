@@ -41,7 +41,7 @@ import choice
   refine ⟨y,?_⟩; intro a; rw [z a,s]
 
 + fhn.partial (k d : ℕ) (U : ℕ → ℕ → ℝ) (o : 0 < smq.tr k (sqf.form d U))
-    (h : ((d:ℝ)-2)*smq.inner k (sqf.form d U) (sqf.form d U) < (smq.tr k (sqf.form d U))^2) :
+    (h : ((d:ℝ)-2)*smq.inner k (sqf.form d U) (sqf.form d U) < (smq.tr k (sqf.form d U))²) :
     fci.onto d (fbi.map k U) ∨ ∃ w, fhn.normal d (fbi.map k U) w
   have t : smq.tr d (fhn.gram k U) = smq.tr k (sqf.form d U)
     unfold smq.tr; unfold sqf.form; rw [sum_below.swap.real]

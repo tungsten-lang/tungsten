@@ -1034,7 +1034,7 @@ prop_structure ctf.is_tight_frame (d N1 J : ℕ) (w : ℕ → ℂ) (m : ℕ → 
 + ctf.alpha_list.spec (d N1 : ℕ) (hF : ctp.field_ok d N1) : ctf.alpha_list_ok d N1 (ctf.alpha_list d N1)
   have hnf := cm_field.cnf d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
   have hG := cm_field.norm_data d N1 hF.prime hF.d4 hF.N1_pos hF.not_dvd
-  obtain ⟨M0, lf, w0, hw0, hcov0⟩ := cnf.places_below (cm_field d N1) (2 * euler_totient N1) hnf (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG ((d + 1) / 4)
+  obtain ⟨M0, lf, w0, hw0, hcov0⟩ := cnf.places_below (cm_field d N1) (2 * euler_totient N1) hnf (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG ((d + 1) / 4)
   have cov : ∀ v : ℂ → ℝ, cfin_place v → ctf.alpha_place d N1 v → ∃ j < M0, cnf_same (cm_field d N1) v (w0 j)
     intro v hv hD
     obtain ⟨l, hl⟩ := hv

@@ -157,7 +157,7 @@ import rh.taylor_projection_vanish
 + ae.locate (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
     (T : OrbitTriple α) (z : α) (a d : ℝ) (p u n i k : ℕ) (l r : σ)
     (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (Y : RatioSite ρ α σ)
-    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))²≤0)
     (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
     (act : tz.action P.U A p (sz.mask A p a l r) F L)
     (strip : tz.strip A p u n a d (sz.mask A p a l r) F z)
@@ -204,7 +204,7 @@ import rh.taylor_projection_vanish
   sz.split (tz.chart D Y) Y.left Y.right T (((p^Y.power:ℕ):ℝ)/jz.scale p Y.grid) ∧
   ae.additive (tz.chart D Y).J A Y.left (sz.test A p u (n+1) a d (sz.mask A p a l r)) b ∧
   ∃ w, ae.mark (D Y.idx).geom A Y.left (sz.test A p u (n+1) a d (sz.mask A p a l r)) b e w ∧
-    ∀ i<q^2, ∃ j s, yx.distinct (vz.shift T (L s) (P.node i) j) ∧ x i=L s v ∧
+    ∀ i<q², ∃ j s, yx.distinct (vz.shift T (L s) (P.node i) j) ∧ x i=L s v ∧
       A.mul s (A.mul b e)=A.mul (ac.diff A (ac.label A (A.mul b e) w T.lo T.mid T.hi) (P.node i) T.lo) (A.mul b e) ∧
       A.mul (ac.diff A (ac.label A (A.mul b e) w T.lo T.mid T.hi) j (P.node i)) (A.mul b e)=A.mul b e
 
@@ -212,7 +212,7 @@ import rh.taylor_projection_vanish
     (T : OrbitTriple α) (v : α) (d : ℝ) (p u n q : ℕ) (l r : σ)
     (L : σ → α → α) (x : ℕ → α) (b e : σ) (I : σ → Prop) : Prop :=
   ∃ w, ac.separated A (A.mul b e) w ∧ ae.seed D P A T (P.U.scale d v) d p u n l r L w b I ∧
-    ∀ i<q^2, ∃ j s, yx.distinct (vz.shift T (L s) (P.node i) j) ∧ x i=L s v ∧
+    ∀ i<q², ∃ j s, yx.distinct (vz.shift T (L s) (P.node i) j) ∧ x i=L s v ∧
       A.mul s (A.mul b e)=A.mul (ac.diff A (ac.label A (A.mul b e) w T.lo T.mid T.hi) (P.node i) T.lo) (A.mul b e) ∧
       A.mul (ac.diff A (ac.label A (A.mul b e) w T.lo T.mid T.hi) j (P.node i)) (A.mul b e)=A.mul b e ∧
       ae.seed D P A (vz.shift T (L s) (P.node i) j) (L s (P.U.scale d v)) d p u n l r L w b I

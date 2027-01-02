@@ -7,7 +7,7 @@ import frames.dual_flag_head
   unfold cmat.eichler.correction cuwa.msub cmat.adj
   apply complex.ext <;> simp <;> ring
 
-+ cuwa.eichler.symmetrize (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
++ cuwa.eichler.symmetrize (n b k : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ)
     (herm : cmat.is_hermitian n H) (sig : cuwa.flag_signature n b k H)
     (dual : cmat.eq_on (k+1) (cuwa.frame_product n b H A) cmat.id)
     (head : ∀ i<b, ∀ j<k, A i (b+j)=complex.zero) :
@@ -42,7 +42,7 @@ import frames.dual_flag_head
   (∀ i<b, ∀ j<k, A i (b+j)=complex.zero) ∧
   ∀ i<k, ∀ j<k, complex.conj (A (b+j) (b+i))=A (b+i) (b+j)
 
-+ cuwa.eichler.reduce_dual (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
++ cuwa.eichler.reduce_dual (n b k : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ)
     (herm : cmat.is_hermitian n H) (sig : cuwa.flag_signature n b k H)
     (dual : cmat.eq_on (k+1) (cuwa.frame_product n b H A) cmat.id) :
     ∃ U, cuwa.real_frame_fix n b k H U ∧ cuwa.reduced_dual n b k H (cmat.mul n U A)

@@ -51,7 +51,7 @@ import dyadic.diagonal_powers
       (dc4.around (seg.power db.old X (r+2)) (seg.power db.old Y (r+2))
         (seg.power db.old U (r+2)) (seg.power db.old V (r+2)))
   have big : 4*2^r ≤ (2:ℕ)^(r+2)
-    rw [pow_add.nat,mul_comm.nat 4]; have e : (2:ℕ)^2 = 4 := by decide
+    rw [pow_add.nat,mul_comm.nat 4]; have e : (2:ℕ)² = 4 := by decide
     rw [e]; omega
   have t := dc4.order d (2^r) (2^(r+2)) big
   have a := dc4.target_form d r
@@ -61,8 +61,8 @@ import dyadic.diagonal_powers
 
 + dc4.limit (x y : ℝ) (f : ∀ r : ℕ, (r:ℝ)*x ≤ ((r:ℝ)+2)*y) : x ≤ y
   by_contra bad
-  obtain ⟨r,h⟩ := exists_nat_gt.real (2*y/(x-y))
-  have a := (div_lt_iff.real (2*y) (r:ℝ) (x-y) (by linarith)).mp h
+  obtain ⟨r,h⟩ := exists_nat_gt.real (2y/(x-y))
+  have a := (div_lt_iff.real (2y) (r:ℝ) (x-y) (by linarith)).mp h
   nlinarith [f r]
 
 + db.cycle_price (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)

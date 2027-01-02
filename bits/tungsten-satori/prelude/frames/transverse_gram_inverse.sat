@@ -20,46 +20,46 @@ import cm.cm_weil_data
   rw [←mul_assoc.real,mul_comm.real (complex.abs (complex.inv z)) M,mul_assoc.real,cwd.abs_inv z non] at a
   exact ⟨non,by linarith⟩
 
-+ cuwa.open_radius.scale (h m : ℕ) (size : 2*h=m) (B : ℝ) (big : 1≤B) (c : ℕ → ℂ)
-    (s : ∀ i<h, complex.abs (c i)≤B^(2*m^2)) :
-    (real_prod h (fun i => complex.norm_sq (c i)))^2≤B^(17*m^3)
-  have le := real_prod.le_of_le h (fun i => complex.norm_sq (c i)) (fun _ => (B^(2*m^2))^2)
++ cuwa.open_radius.scale (h m : ℕ) (size : 2h=m) (B : ℝ) (big : 1≤B) (c : ℕ → ℂ)
+    (s : ∀ i<h, complex.abs (c i)≤B^(2m²)) :
+    (real_prod h (fun i => complex.norm_sq (c i)))^2≤B^(17m³)
+  have le := real_prod.le_of_le h (fun i => complex.norm_sq (c i)) (fun _ => (B^(2m²))²)
     (by intro i hi;exact complex.norm_sq_nonneg _) (by intro i hi;rw [←complex.abs_sq,←pow_two.real];exact pow_le_pow_left.real _ _ 2 (complex.abs_nonneg (c i)) (s i hi))
   have nn : 0≤real_prod h (fun i => complex.norm_sq (c i))
     rw [←cprod_c.norm_product];exact complex.norm_sq_nonneg _
   have w := pow_le_pow_left.real _ _ 2 nn le
-  rw [real_prod.const_eq_pow,←pow_mul.real B (2*m^2) 2,←pow_mul.real B _ h,←pow_mul.real B _ 2] at w
+  rw [real_prod.const_eq_pow,←pow_mul.real B (2m²) 2,←pow_mul.real B _ h,←pow_mul.real B _ 2] at w
   apply le_trans.real _ _ _ w
   apply pow_le_pow_right.real B _ _ big
   rw [←size];nlinarith
 
-+ cmat.entry_bound.cofactors (h m : ℕ) (size : 2*h=m) (large : 1≤m)
++ cmat.entry_bound.cofactors (h m : ℕ) (size : 2h=m) (large : 1≤m)
     (B : ℝ) (big : 1≤B) (dim : (h:ℝ)≤B) (G : ℕ → ℕ → ℂ)
-    (g : cmat.entry_bound h h G (B^(5*m^2))) :
-    cmat.entry_bound h h (cmat.adjugate h G) (B^(17*m^3))
+    (g : cmat.entry_bound h h G (B^(5m²))) :
+    cmat.entry_bound h h (cmat.adjugate h G) (B^(17m³))
   intro i hi j hj;unfold cmat.adjugate cmat.cofactor
   rw [complex.abs_mul,csbk.csign_abs,one_mul.real]
   have d := le_trans.real _ _ _ ((cast_le.real (h-1) h).mpr (by omega)) dim
-  apply le_trans.real _ ((B*B^(5*m^2))^(h-1)) _
-  · apply cmat.det_sup (h-1) B (B^(5*m^2)) (pow_nonneg.real B _ (by linarith)) (by linarith) d
+  apply le_trans.real _ ((B*B^(5m²))^(h-1)) _
+  · apply cmat.det_sup (h-1) B (B^(5m²)) (pow_nonneg.real B _ (by linarith)) (by linarith) d
     intro k hk l hl
     have a : (if k<j then k else k+1)<h := by by_cases lt : k<j <;> simp [lt] <;> omega
     have b : (if l<i then l else l+1)<h := by by_cases lt : l<i <;> simp [lt] <;> omega
     unfold minor_mat;exact g _ a _ b
-  have e : B*B^(5*m^2)=B^(5*m^2+1) := by rw [pow_succ.real];ring
+  have e : B*B^(5m²)=B^(5m²+1) := by rw [pow_succ.real];ring
   rw [e,←pow_mul.real]
   apply pow_le_pow_right.real B _ _ big
-  have u := mul_le_mul_left.nat (5*m^2+1) (h-1) m (by omega)
-  nlinarith [mul_le_mul_right.nat m 1 (m^2) (by nlinarith)]
+  have u := mul_le_mul_left.nat (5m²+1) (h-1) m (by omega)
+  nlinarith [mul_le_mul_right.nat m 1 (m²) (by nlinarith)]
 
-+ cuwa.open_radius.inverse (h k m : ℕ) (size : 2*h=m) (half : k+1=h) (large : 1≤m)
-    (B M : ℝ) (big : 1≤B) (dim : (h:ℝ)≤B) (room : B^(17*m^3)≤M)
-    (c : ℕ → ℂ) (s : ∀ i<h, complex.abs (c i)≤B^(2*m^2))
-    (G Z : ℕ → ℕ → ℂ) (g : cmat.entry_bound h h G (B^(5*m^2)))
++ cuwa.open_radius.inverse (h k m : ℕ) (size : 2h=m) (half : k+1=h) (large : 1≤m)
+    (B M : ℝ) (big : 1≤B) (dim : (h:ℝ)≤B) (room : B^(17m³)≤M)
+    (c : ℕ → ℂ) (s : ∀ i<h, complex.abs (c i)≤B^(2m²))
+    (G Z : ℕ → ℕ → ℂ) (g : cmat.entry_bound h h G (B^(5m²)))
     (rev : cmat.eq_on h Z (cmat.adj G))
     (low : 1≤M*cuwa.frame_disc k 1 (cuwa.scaled_gram c G)) :
-    cmat.det h Z≠complex.zero ∧ cmat.entry_bound h h (cmat.inv h Z) (M^2)
-  have p := le_trans.real _ _ _ (one_le_pow.real B (17*m^3) big) room
+    cmat.det h Z≠complex.zero ∧ cmat.entry_bound h h (cmat.inv h Z) (M²)
+  have p := le_trans.real _ _ _ (one_le_pow.real B (17m³) big) room
   have u : cuwa.frame_disc k 1 (cuwa.scaled_gram c G)≤M*complex.norm_sq (cmat.det h Z)
     have co := le_trans.real _ _ _ (cuwa.open_radius.scale h m size B big c s) room
     have d := mul_le_mul_of_nonneg_right.real _ _ _ co (complex.norm_sq_nonneg (cmat.det h G))
@@ -67,7 +67,7 @@ import cm.cm_weil_data
     rw [half,cuwa.scaled_gram.det,cmat.det_congr h Z (cmat.adj G) rev,cmat.det_adj,complex.norm_sq_conj]
     linarith [complex.norm_sq_nonneg (cmat.det k (cuwa.scaled_gram c G))]
   obtain ⟨nz,bd⟩ := cuwa.open_radius.reciprocal M _ p low (cmat.det h Z) u
-  have a : cmat.entry_bound h h Z (B^(5*m^2))
+  have a : cmat.entry_bound h h Z (B^(5m²))
     intro i hi j hj;rw [rev i hi j hj];exact cmat.entry_bound.adjoint h h G _ g i hi j hj
   have adj := cmat.entry_bound.cofactors h m size large B big dim Z a
   refine ⟨nz,?_⟩

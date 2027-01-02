@@ -324,13 +324,13 @@ import analysis.cm_theta_conjugate
 
 -- c_of_int (2 n n) = (1 + 1) n n.
 + cmm.two_nn (n : ℤ) :
-    c_of_int (2 * n * n) = complex.mul (complex.mul (complex.add complex.one complex.one) (c_of_int n)) (c_of_int n)
+    c_of_int (2n * n) = complex.mul (complex.mul (complex.add complex.one complex.one) (c_of_int n)) (c_of_int n)
   have e2 : (2 : ℤ) = 1 + 1 := by norm_num
   rw [c_of_int.mul, c_of_int.mul, e2, c_of_int.add, c_of_int.one]
 
 -- s (2n² u) = p + p with p = n (n s u).
 + cmm.split_y (n : ℤ) (s u : ℂ) :
-    complex.mul s (complex.mul (c_of_int (2 * n * n)) u)
+    complex.mul s (complex.mul (c_of_int (2n * n)) u)
       = complex.add (complex.mul (c_of_int n) (complex.mul (complex.mul (c_of_int n) s) u))
         (complex.mul (c_of_int n) (complex.mul (complex.mul (c_of_int n) s) u))
   rw [cmm.two_nn n]
@@ -345,28 +345,28 @@ import analysis.cm_theta_conjugate
 + cmm.eq_one (d : ℕ) (hd : d % 8 = 7) (g : ℂ → ℂ) (hg : cfield_aut g) (hgw : g (quad_c0 d) = quad_c0 d)
     (w1 w2 t a1 v1 v2 t' a1' : ℂ) (hC : cm_lat d w1 w2 t a1) (hD : cm_lat d v1 v2 t' a1')
     (n : ℤ) (s w w' c mu : ℂ) (hmu : mu ≠ complex.zero)
-    (hs : quad_int d (complex.mul (c_of_int n) s)) (hv : clattice v1 v2 (complex.mul (c_of_int (2 * n * n)) w'))
+    (hs : quad_int d (complex.mul (c_of_int n) s)) (hv : clattice v1 v2 (complex.mul (c_of_int (2n * n)) w'))
     (hθ : ctaylor (cm_theta w1 w2 t) = (fun k => g (ctaylor (cm_theta v1 v2 t') k)))
     (hT : cmm.transp g w1 w2 t v1 v2 t' w w' mu)
-    (hser : ctaylor (fun z => complex.mul c (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z)))
-      = (fun k => g (ctaylor (fun z => cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) z)) k))) :
+    (hser : ctaylor (fun z => complex.mul c (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z)))
+      = (fun k => g (ctaylor (fun z => cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) z)) k))) :
     c = complex.one
   have hC0 := cm_lat.to0 d w1 w2 t a1 hC
   have hD0 := cm_lat.to0 d v1 v2 t' a1' hD
   have ha : quad_int d (complex.neg (complex.mul (c_of_int n) s)) := cmm.qi_neg d (complex.mul (c_of_int n) s) hs
   obtain ⟨N, hN⟩ := cmm.apply_mul_eq_pow_mul d hd g hg hgw w1 w2 t v1 v2 t' a1' w w' mu hD hT (complex.neg (complex.mul (c_of_int n) s)) ha
-  have hF := cm_tw.comp_int_mul_mem d v1 v2 t' a1' hD n s (complex.mul (c_of_int (2 * n * n)) w') hs hv
-  have hGan : ∀ z : ℂ, is_canalytic_at (fun u => complex.mul c (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) u))) z
+  have hF := cm_tw.comp_int_mul_mem d v1 v2 t' a1' hD n s (complex.mul (c_of_int (2n * n)) w') hs hv
+  have hGan : ∀ z : ℂ, is_canalytic_at (fun u => complex.mul c (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) u))) z
     intro z
-    exact is_canalytic_at.const_mul c (fun u => cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) u)) z
-        (wlg.an_scale (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t)) (c_of_int n) z
-          (ctt.tw_an w1 w2 t a1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) hC0 (complex.mul (c_of_int n) z)))
-  have h_shift : complex.mul c (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t)
+    exact is_canalytic_at.const_mul c (fun u => cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) u)) z
+        (wlg.an_scale (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t)) (c_of_int n) z
+          (ctt.tw_an w1 w2 t a1 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) hC0 (complex.mul (c_of_int n) z)))
+  have h_shift : complex.mul c (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t)
         (complex.mul (c_of_int n) (complex.mul (complex.neg (complex.mul (c_of_int n) s)) w)))
-      = complex.mul (cpow_nat mu (nat_of_int (n * n) * N)) (g (cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t')
+      = complex.mul (cpow_nat mu (nat_of_int (n * n) * N)) (g (cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t')
         (complex.mul (c_of_int n) (complex.mul (complex.neg (complex.mul (c_of_int n) s)) w'))))
-    exact hN (nat_of_int (n * n)) (fun z => cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) z))
-        (fun z => complex.mul c (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z)))
+    exact hN (nat_of_int (n * n)) (fun z => cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) z))
+        (fun z => complex.mul c (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z)))
         hF hser hGan
   rw [cmm.split_y n s w, cmm.split_y n s w', cmm.split_a n s w, cmm.split_a n s w',
     cm_tw.add_self_neg w1 w2 t (complex.mul (c_of_int n) (complex.mul (complex.mul (c_of_int n) s) w)),
@@ -388,14 +388,14 @@ import analysis.cm_theta_conjugate
         hPD hPser hPCan
   rw [cmm.split_a n s w, cmm.split_a n s w', cm_theta.neg w1 w2 t a1 hC0, cm_theta.neg v1 v2 t' a1' hD0] at h_plain
   -- the values at 0
-  have hFan0 : is_canalytic_at (fun u => cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) u)) complex.zero :=
-    wlg.an_scale (cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t')) (c_of_int n) complex.zero
-      (ctt.tw_an v1 v2 t' a1' (complex.mul s (complex.mul (c_of_int (2 * n * n)) w')) hD0 (complex.mul (c_of_int n) complex.zero))
-  have hG0 : ctaylor (fun u => complex.mul c (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) u))) 0
-      = g (ctaylor (fun u => cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) u)) 0)
+  have hFan0 : is_canalytic_at (fun u => cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) u)) complex.zero :=
+    wlg.an_scale (cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t')) (c_of_int n) complex.zero
+      (ctt.tw_an v1 v2 t' a1' (complex.mul s (complex.mul (c_of_int (2n * n)) w')) hD0 (complex.mul (c_of_int n) complex.zero))
+  have hG0 : ctaylor (fun u => complex.mul c (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) u))) 0
+      = g (ctaylor (fun u => cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) u)) 0)
     rw [hser]
-  rw [ctaylor.at_zero (fun u => complex.mul c (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) u))) (hGan complex.zero),
-    ctaylor.at_zero (fun u => cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) u)) hFan0,
+  rw [ctaylor.at_zero (fun u => complex.mul c (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) u))) (hGan complex.zero),
+    ctaylor.at_zero (fun u => cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) u)) hFan0,
     complex.mul_zero, cmm.split_y n s w, cmm.split_y n s w'] at hG0
   by_cases hp : cm_theta w1 w2 t (complex.mul (c_of_int n) (complex.mul (complex.mul (c_of_int n) s) w)) = complex.zero
   · have hq : cm_theta v1 v2 t' (complex.mul (c_of_int n) (complex.mul (complex.mul (c_of_int n) s) w')) = complex.zero
@@ -461,14 +461,14 @@ import analysis.cm_theta_conjugate
     cm_mono w1 w2 t a1 i j l (complex.mul a w) = complex.zero ↔ cm_mono v1 v2 t' a1' i j l (complex.mul a w') = complex.zero
   have hC0 := cm_lat.to0 d w1 w2 t a1 hC
   have hD0 := cm_lat.to0 d v1 v2 t' a1' hD
-  exact cmm.apply_mul_eq_zero_iff d hd g hg hgw w1 w2 t v1 v2 t' a1' w w' mu hD hmu hT a ha (i + 2 * j + 3 * l)
+  exact cmm.apply_mul_eq_zero_iff d hd g hg hgw w1 w2 t v1 v2 t' a1' w w' mu hD hmu hT a ha (i + 2j + 3l)
       (cm_mono v1 v2 t' a1' i j l) (cm_mono w1 w2 t a1 i j l) (cm_mono.mem v1 v2 t' a1' hD0 i j l)
       (cm_conj.taylor_monomial_eq d hd g hg hgw v1 v2 t' a1' w1 w2 t a1 hD hC hga i j l) (cms.mono_an w1 w2 t a1 hC0 i j l)
 
 -- n ((b − (n s + n s)) u) + s (2n² u) = (n b) u.
 + cmm.alg_pt (n : ℤ) (s b u : ℂ) :
     complex.add (complex.mul (c_of_int n) (complex.mul (complex.sub b (complex.add (complex.mul (c_of_int n) s) (complex.mul (c_of_int n) s))) u))
-      (complex.mul s (complex.mul (c_of_int (2 * n * n)) u))
+      (complex.mul s (complex.mul (c_of_int (2n * n)) u))
       = complex.mul (complex.mul (c_of_int n) b) u
   rw [cmm.two_nn n]
   ring
@@ -478,40 +478,40 @@ import analysis.cm_theta_conjugate
 + cmm.point (d : ℕ) (hd : d % 8 = 7) (g : ℂ → ℂ) (hg : cfield_aut g) (hgw : g (quad_c0 d) = quad_c0 d)
     (w1 w2 t a1 v1 v2 t' a1' : ℂ) (hC : cm_lat d w1 w2 t a1) (hD : cm_lat d v1 v2 t' a1') (hga : a1 = g a1')
     (n : ℤ) (hn : n ≠ 0) (w w' mu : ℂ) (hmu : mu ≠ complex.zero) (hT : cmm.transp g w1 w2 t v1 v2 t' w w' mu)
-    (hL : ∀ l : ℂ, clattice w1 w2 l ↔ ∃ a : ℂ, quad_int d a ∧ complex.mul (complex.mul (c_of_int (2 * n * n)) w) a = l)
-    (hv : clattice v1 v2 (complex.mul (c_of_int (2 * n * n)) w')) (s : ℂ) (hs : quad_int d (complex.mul (c_of_int n) s)) :
-    ctaylor (fun z => cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z))
-      = (fun k => g (ctaylor (fun z => cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) z)) k))
+    (hL : ∀ l : ℂ, clattice w1 w2 l ↔ ∃ a : ℂ, quad_int d a ∧ complex.mul (complex.mul (c_of_int (2n * n)) w) a = l)
+    (hv : clattice v1 v2 (complex.mul (c_of_int (2n * n)) w')) (s : ℂ) (hs : quad_int d (complex.mul (c_of_int n) s)) :
+    ctaylor (fun z => cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z))
+      = (fun k => g (ctaylor (fun z => cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) z)) k))
   have hC0 := cm_lat.to0 d w1 w2 t a1 hC
   have hD0 := cm_lat.to0 d v1 v2 t' a1' hD
   have hθ : ctaylor (cm_theta w1 w2 t) = (fun k => g (ctaylor (cm_theta v1 v2 t') k)) :=
     cm_conj.taylor_theta_eq d hd g hg hgw v1 v2 t' a1' w1 w2 t a1 hD hC hga
-  have hF := cm_tw.comp_int_mul_mem d v1 v2 t' a1' hD n s (complex.mul (c_of_int (2 * n * n)) w') hs hv
+  have hF := cm_tw.comp_int_mul_mem d v1 v2 t' a1' hD n s (complex.mul (c_of_int (2n * n)) w') hs hv
   have hTr := hT (nat_of_int (n * n))
-      (fun z => cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) z)) hF
+      (fun z => cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) z)) hF
   obtain ⟨G, hGs, hGt, hGv⟩ := hTr
   have hGs' : cth_space w1 w2 (nat_of_int (n * n)) (fun l => cpow_nat (cm_mult w1 w2 t l) (nat_of_int (n * n))) G := hGs
   have hGan : ∀ z : ℂ, is_canalytic_at G z := hGs'.1
   have hone : quad_int d complex.one
     rw [← c_of_int.one]
     exact quad_int.of_int d 1
-  have hOm : clattice w1 w2 (complex.mul (c_of_int (2 * n * n)) w)
-    apply (hL (complex.mul (c_of_int (2 * n * n)) w)).mpr
-    exact ⟨complex.one, hone, complex.mul_one (complex.mul (c_of_int (2 * n * n)) w)⟩
-  have hH := cm_tw.comp_int_mul_mem d w1 w2 t a1 hC n s (complex.mul (c_of_int (2 * n * n)) w) hs hOm
+  have hOm : clattice w1 w2 (complex.mul (c_of_int (2n * n)) w)
+    apply (hL (complex.mul (c_of_int (2n * n)) w)).mpr
+    exact ⟨complex.one, hone, complex.mul_one (complex.mul (c_of_int (2n * n)) w)⟩
+  have hH := cm_tw.comp_int_mul_mem d w1 w2 t a1 hC n s (complex.mul (c_of_int (2n * n)) w) hs hOm
   have hcn : c_of_int n ≠ complex.zero
     intro h0
     rw [← c_of_int.zero] at h0
     exact hn (c_of_int.inj n 0 h0)
-  have hsimple : ∀ z : ℂ, cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z) = complex.zero →
-      ∃ V : ℂ, has_cderiv_at (fun u => cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) u)) z V ∧ V ≠ complex.zero
+  have hsimple : ∀ z : ℂ, cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z) = complex.zero →
+      ∃ V : ℂ, has_cderiv_at (fun u => cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) u)) z V ∧ V ≠ complex.zero
     intro z hz
-    exact cmm.tw_simple w1 w2 t a1 hC0 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (c_of_int n) hcn z hz
-  have hvan : ∀ z : ℂ, cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z) = complex.zero →
+    exact cmm.tw_simple w1 w2 t a1 hC0 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (c_of_int n) hcn z hz
+  have hvan : ∀ z : ℂ, cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z) = complex.zero →
       G z = complex.zero
     intro z hz
     obtain ⟨b, hb, hzb⟩ := cm_tw.zero_quad_int d w1 w2 t a1 hC0 n s w z hn hL hz
-    have hth := ctt.tw_zero w1 w2 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z) hz
+    have hth := ctt.tw_zero w1 w2 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z) hz
     rw [hzb, cmm.alg_pt n s b w] at hth
     have hnb : quad_int d (complex.mul (c_of_int n) b) := cmm.qi_int_mul d n b hb
     have hm := cmm.mono_zero d hd g hg hgw w1 w2 t a1 v1 v2 t' a1' w w' mu hC hD hga hmu hT (complex.mul (c_of_int n) b) hnb 1 0 0
@@ -522,22 +522,22 @@ import analysis.cm_theta_conjugate
         (cmm.qi_add d (complex.mul (c_of_int n) s) (complex.mul (c_of_int n) s) hs hs)
     have hiff := cmm.apply_mul_eq_zero_iff d hd g hg hgw w1 w2 t v1 v2 t' a1' w w' mu hD hmu hT
         (complex.sub b (complex.add (complex.mul (c_of_int n) s) (complex.mul (c_of_int n) s))) hab (nat_of_int (n * n))
-        (fun u => cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) u)) G hF hGt hGan
+        (fun u => cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) u)) G hF hGt hGan
     rw [hzb]
     apply hiff.mpr
-    show cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) (complex.mul (complex.sub b (complex.add (complex.mul (c_of_int n) s) (complex.mul (c_of_int n) s))) w')) = complex.zero
+    show cm_tw v1 v2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t') (complex.mul (c_of_int n) (complex.mul (complex.sub b (complex.add (complex.mul (c_of_int n) s) (complex.mul (c_of_int n) s))) w')) = complex.zero
     rw [cmt.tw_eq, cmm.alg_pt n s b w', hthD, complex.mul_zero]
   obtain ⟨c, hc⟩ := cm_sections.eq_const_mul_simple w1 w2 t a1 hC0 (nat_of_int (n * n)) G
-      (fun u => cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) u))
+      (fun u => cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) u))
       hH hGs hsimple hvan
-  have hGc : G = (fun z => complex.mul c (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z)))
+  have hGc : G = (fun z => complex.mul c (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z)))
     funext z
     exact hc z
   rw [hGc] at hGt
   have hc1 := cmm.eq_one d hd g hg hgw w1 w2 t a1 v1 v2 t' a1' hC hD n s w w' c mu hmu hs hv hθ hT hGt
   rw [hc1] at hGt
-  have e1 : (fun z => complex.mul complex.one (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z)))
-      = (fun z => cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z))
+  have e1 : (fun z => complex.mul complex.one (cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z)))
+      = (fun z => cm_tw w1 w2 1 (complex.mul s (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t) (complex.mul (c_of_int n) z))
     funext z
     ring
   rw [e1] at hGt
@@ -562,7 +562,7 @@ import analysis.cm_theta_conjugate
   have hC0 := cm_lat.to0 d w1 w2 t a1 hC
   have hD0 := cm_lat.to0 d v1 v2 t' a1' hD
   -- Ω = 2n² w
-  have hc2 : c_of_int (2 * n * n) ≠ complex.zero
+  have hc2 : c_of_int (2n * n) ≠ complex.zero
     intro h0
     rw [← c_of_int.zero] at h0
     have k0 := c_of_int.inj _ _ h0
@@ -572,11 +572,11 @@ import analysis.cm_theta_conjugate
       · have hneg : n < 0 := by omega
         nlinarith
     nlinarith
-  have hwex : ∃ w : ℂ, Om = complex.mul (c_of_int (2 * n * n)) w
-    refine ⟨complex.mul (complex.inv (c_of_int (2 * n * n))) Om, ?_⟩
-    have k1 := complex.mul_inv_cancel (c_of_int (2 * n * n)) hc2
-    have e : complex.mul (c_of_int (2 * n * n)) (complex.mul (complex.inv (c_of_int (2 * n * n))) Om)
-        = complex.mul (complex.mul (c_of_int (2 * n * n)) (complex.inv (c_of_int (2 * n * n)))) Om := by ring
+  have hwex : ∃ w : ℂ, Om = complex.mul (c_of_int (2n * n)) w
+    refine ⟨complex.mul (complex.inv (c_of_int (2n * n))) Om, ?_⟩
+    have k1 := complex.mul_inv_cancel (c_of_int (2n * n)) hc2
+    have e : complex.mul (c_of_int (2n * n)) (complex.mul (complex.inv (c_of_int (2n * n))) Om)
+        = complex.mul (complex.mul (c_of_int (2n * n)) (complex.inv (c_of_int (2n * n)))) Om := by ring
     rw [e, k1, complex.one_mul]
   obtain ⟨w, hOm⟩ := hwex
   have hone : quad_int d complex.one
@@ -585,7 +585,7 @@ import analysis.cm_theta_conjugate
   have hOmL : clattice w1 w2 Om
     apply (hL Om).mpr
     exact ⟨complex.one, hone, (complex.mul_one Om).symm⟩
-  have hL' : ∀ l : ℂ, clattice w1 w2 l ↔ ∃ a : ℂ, quad_int d a ∧ complex.mul (complex.mul (c_of_int (2 * n * n)) w) a = l
+  have hL' : ∀ l : ℂ, clattice w1 w2 l ↔ ∃ a : ℂ, quad_int d a ∧ complex.mul (complex.mul (c_of_int (2n * n)) w) a = l
     intro l
     rw [← hOm]
     constructor
@@ -598,24 +598,24 @@ import analysis.cm_theta_conjugate
   -- the transport from D to C at w
   obtain ⟨w', mu, hmu, hT⟩ := cmm.transport d hd s g hs hw hinv w1 w2 t a1 v1 v2 t' a1' hC hD ha w
   -- v = 2n² w′ is a period of D: σ̃_C² vanishes at 2n² w = Ω
-  have hq2 : quad_int d (c_of_int (2 * n * n)) := quad_int.of_int d (2 * n * n)
-  have hm := cmm.mono_zero d hd g hg hgw w1 w2 t a1 v1 v2 t' a1' w w' mu hC hD hga hmu hT (c_of_int (2 * n * n)) hq2 0 1 0
+  have hq2 : quad_int d (c_of_int (2n * n)) := quad_int.of_int d (2n * n)
+  have hm := cmm.mono_zero d hd g hg hgw w1 w2 t a1 v1 v2 t' a1' w w' mu hC hD hga hmu hT (c_of_int (2n * n)) hq2 0 1 0
   rw [cgc.mono010, cgc.mono010] at hm
-  have hsC : cpow_nat (cwsg_n w1 w2 (complex.mul (c_of_int (2 * n * n)) w)) 2 = complex.zero
+  have hsC : cpow_nat (cwsg_n w1 w2 (complex.mul (c_of_int (2n * n)) w)) 2 = complex.zero
     rw [← hOm, (cwsg_n.zero_iff w1 w2 hC.pos Om).mpr hOmL]
     ring
   have hsD := hm.mp hsC
-  have hv : clattice v1 v2 (complex.mul (c_of_int (2 * n * n)) w') :=
-    (cwsg_n.zero_iff v1 v2 hD.pos (complex.mul (c_of_int (2 * n * n)) w')).mp
-      (cgc.eq_zero_of_sq (cwsg_n v1 v2 (complex.mul (c_of_int (2 * n * n)) w')) hsD)
-  refine ⟨complex.mul (c_of_int (2 * n * n)) w', hv, ?_⟩
+  have hv : clattice v1 v2 (complex.mul (c_of_int (2n * n)) w') :=
+    (cwsg_n.zero_iff v1 v2 hD.pos (complex.mul (c_of_int (2n * n)) w')).mp
+      (cgc.eq_zero_of_sq (cwsg_n v1 v2 (complex.mul (c_of_int (2n * n)) w')) hsD)
+  refine ⟨complex.mul (c_of_int (2n * n)) w', hv, ?_⟩
   intro i hi
   have hpt := cmm.point d hd g hg hgw w1 w2 t a1 v1 v2 t' a1' hC hD hga n hn w w' mu hmu hT hL' hv (x i) (hint i hi)
-  have hUC := ctt.tw_an w1 w2 t a1 (complex.mul (x i) (complex.mul (c_of_int (2 * n * n)) w)) hC0 complex.zero
-  have hUD := ctt.tw_an v1 v2 t' a1' (complex.mul (x i) (complex.mul (c_of_int (2 * n * n)) w')) hD0 complex.zero
-  rw [ctaylor.rescale (cm_tw w1 w2 1 (complex.mul (x i) (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t)) (c_of_int n) hUC,
-    ctaylor.rescale (cm_tw v1 v2 1 (complex.mul (x i) (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t')) (c_of_int n) hUD,
-    cgc.aut_resc g hg (c_of_int n) (ctaylor (cm_tw v1 v2 1 (complex.mul (x i) (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t'))),
+  have hUC := ctt.tw_an w1 w2 t a1 (complex.mul (x i) (complex.mul (c_of_int (2n * n)) w)) hC0 complex.zero
+  have hUD := ctt.tw_an v1 v2 t' a1' (complex.mul (x i) (complex.mul (c_of_int (2n * n)) w')) hD0 complex.zero
+  rw [ctaylor.rescale (cm_tw w1 w2 1 (complex.mul (x i) (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t)) (c_of_int n) hUC,
+    ctaylor.rescale (cm_tw v1 v2 1 (complex.mul (x i) (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t')) (c_of_int n) hUD,
+    cgc.aut_resc g hg (c_of_int n) (ctaylor (cm_tw v1 v2 1 (complex.mul (x i) (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t'))),
     cgc.fix_c_of_int g hg n] at hpt
   have hcn : c_of_int n ≠ complex.zero
     intro h0
@@ -623,20 +623,20 @@ import analysis.cm_theta_conjugate
     exact hn (c_of_int.inj n 0 h0)
   rw [hOm]
   funext j
-  have hj : sernau.fps_rescale (c_of_int n) (ctaylor (cm_tw w1 w2 1 (complex.mul (x i) (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t))) j
-      = sernau.fps_rescale (c_of_int n) (fun m => g (ctaylor (cm_tw v1 v2 1 (complex.mul (x i) (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t')) m)) j
+  have hj : sernau.fps_rescale (c_of_int n) (ctaylor (cm_tw w1 w2 1 (complex.mul (x i) (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t))) j
+      = sernau.fps_rescale (c_of_int n) (fun m => g (ctaylor (cm_tw v1 v2 1 (complex.mul (x i) (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t')) m)) j
     rw [hpt]
-  have e1 : sernau.fps_rescale (c_of_int n) (ctaylor (cm_tw w1 w2 1 (complex.mul (x i) (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t))) j
-      = complex.mul (cpow_nat (c_of_int n) j) (ctaylor (cm_tw w1 w2 1 (complex.mul (x i) (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t)) j) := by rfl
-  have e2 : sernau.fps_rescale (c_of_int n) (fun m => g (ctaylor (cm_tw v1 v2 1 (complex.mul (x i) (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t')) m)) j
-      = complex.mul (cpow_nat (c_of_int n) j) (g (ctaylor (cm_tw v1 v2 1 (complex.mul (x i) (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t')) j)) := by rfl
+  have e1 : sernau.fps_rescale (c_of_int n) (ctaylor (cm_tw w1 w2 1 (complex.mul (x i) (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t))) j
+      = complex.mul (cpow_nat (c_of_int n) j) (ctaylor (cm_tw w1 w2 1 (complex.mul (x i) (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t)) j) := by rfl
+  have e2 : sernau.fps_rescale (c_of_int n) (fun m => g (ctaylor (cm_tw v1 v2 1 (complex.mul (x i) (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t')) m)) j
+      = complex.mul (cpow_nat (c_of_int n) j) (g (ctaylor (cm_tw v1 v2 1 (complex.mul (x i) (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t')) j)) := by rfl
   rw [e1, e2] at hj
   have hj2 := ths.cancel (cpow_nat (c_of_int n) j)
-      (ctaylor (cm_tw w1 w2 1 (complex.mul (x i) (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t)) j)
-      (g (ctaylor (cm_tw v1 v2 1 (complex.mul (x i) (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t')) j))
+      (ctaylor (cm_tw w1 w2 1 (complex.mul (x i) (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t)) j)
+      (g (ctaylor (cm_tw v1 v2 1 (complex.mul (x i) (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t')) j))
       (cpow_nat.ne_zero (c_of_int n) hcn j) hj
-  show s (ctaylor (cm_tw w1 w2 1 (complex.mul (x i) (complex.mul (c_of_int (2 * n * n)) w)) (cm_theta w1 w2 t)) j) = ctaylor (cm_tw v1 v2 1 (complex.mul (x i) (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t')) j
-  rw [hj2, (hinv (ctaylor (cm_tw v1 v2 1 (complex.mul (x i) (complex.mul (c_of_int (2 * n * n)) w')) (cm_theta v1 v2 t')) j)).1]
+  show s (ctaylor (cm_tw w1 w2 1 (complex.mul (x i) (complex.mul (c_of_int (2n * n)) w)) (cm_theta w1 w2 t)) j) = ctaylor (cm_tw v1 v2 1 (complex.mul (x i) (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t')) j
+  rw [hj2, (hinv (ctaylor (cm_tw v1 v2 1 (complex.mul (x i) (complex.mul (c_of_int (2n * n)) w')) (cm_theta v1 v2 t')) j)).1]
 
 #axioms cfield_aut.symm
 #axioms cfield_aut.exists_symm

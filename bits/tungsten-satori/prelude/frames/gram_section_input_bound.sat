@@ -7,20 +7,20 @@ import frames.synthesis_input_duality
     (k m n : ℕ) (w d : ℕ → ℝ) (A : ℕ → ℕ → ℕ → ℂ) (D : ℝ) : Prop :=
   ∀ φ : ℕ → ℂ, ∃ (V : ℕ → (ℕ → ℕ) → ℂ) (U : ℕ → (ℕ → (ℕ → ℕ) → ℂ) → Prop),
     (∀ i<k*m, V i (fun _ => 0)=amp.grid_response n d A φ (i/m) (i%m)) ∧ U 0 V ∧
-    sgrid.chain N (f*(2*h^2)) (k*m) (fun i => w (i/m)) (sgrid.rate h P) U ∧
-    ∀ W, U (f*(2*h^2)) W →
+    sgrid.chain N (f*(2h²)) (k*m) (fun i => w (i/m)) (sgrid.rate h P) U ∧
+    ∀ W, U (f*(2h²)) W →
       sgrid.integral f h b N P Z (sgrid.norm (k*m) (fun i => w (i/m)) W)≤
-        (real_prod f P)^(1500*h^2)*(D*(∑ j<n, d j*complex.norm_sq (φ j)))
+        (real_prod f P)^(1500h²)*(D*(∑ j<n, d j*complex.norm_sq (φ j)))
 
 + amp.grid_cost.section (f h b N : ℕ) (P : ℕ → ℝ) (Z : ℕ → ℕ → ℕ → ℂ)
     (reg : sgrid.regular f h P Z) (mesh : 0<N)
     (k m n : ℕ) (w d : ℕ → ℝ) (A : ℕ → ℕ → ℕ → ℂ)
     (nw : ∀ i<k, 0≤w i) (nd : ∀ j<n, 0≤d j) (D : ℝ) (nn : 0≤D)
     (q : sgrid.input_estimates f h b N P Z k m n w d A D) :
-    sgrid.floor f h b Z*amp.grid_cost k m n w d A≤(real_prod f P)^(2000*h^2)*D
+    sgrid.floor f h b Z*amp.grid_cost k m n w d A≤(real_prod f P)^(2000h²)*D
   have np := real_prod.pos f P (by intro i hi;linarith [(reg i hi).1])
   have nc := (sgrid.regular.floor f h b N P Z reg mesh).1
-  apply amp.grid_cost.response k m n w d A nw _ _ nc (mul_nonneg.real _ _ (pow_nonneg.real (real_prod f P) (2000*h^2) (by linarith)) nn)
+  apply amp.grid_cost.response k m n w d A nw _ _ nc (mul_nonneg.real _ _ (pow_nonneg.real (real_prod f P) (2000h²) (by linarith)) nn)
   intro φ
   obtain ⟨V,U,center,uv,step,cap⟩ := q φ
   have ne : 0≤∑ j<n, d j*complex.norm_sq (φ j)
@@ -30,4 +30,4 @@ import frames.synthesis_input_duality
   have tr := sgrid.regular.chain f h b N (k*m) P Z reg mesh (fun i => w (i/m)) weights V U uv step _ (mul_nonneg.real _ _ nn ne) cap
   have eq : sgrid.norm (k*m) (fun i => w (i/m)) V (fun _ => 0)=amp.family_energy k m w (amp.grid_response n d A φ)
     rw [←amp.flat_weight.energy];unfold sgrid.norm;apply sum_congr.real;intro i hi;rw [center i hi]
-  rw [eq] at tr;rw [mul_assoc.real ((real_prod f P)^(2000*h^2))];exact tr
+  rw [eq] at tr;rw [mul_assoc.real ((real_prod f P)^(2000h²))];exact tr

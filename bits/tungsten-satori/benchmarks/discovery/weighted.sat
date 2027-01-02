@@ -1,16 +1,16 @@
 import arith
 
-+ problem.power_route (x : ℝ) : x^2 = x*x
++ problem.power_route (x : ℝ) : x² = x*x
 
-+ problem.nonnegative_route (x : ℚ) (hx : 0 ≤ x) : 0 ≤ x^4
++ problem.nonnegative_route (x : ℚ) (hx : 0 ≤ x) : 0 ≤ x⁴
 
 + problem.division_route (x y : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) : 0 ≤ x/y
 
 + problem.absolute_route (x y : ℚ) (hx : 0 ≤ x) (hy : x ≤ y) : |x| ≤ |y|
 
-+ problem.fork_route (x : ℝ) (hx : 0 ≤ x) : (0 ≤ x^3 ∧ x^2 = x*x) ∧ (x^2 = x*x ∧ 0 ≤ x^3)
++ problem.fork_route (x : ℝ) (hx : 0 ≤ x) : (0 ≤ x³ ∧ x² = x*x) ∧ (x² = x*x ∧ 0 ≤ x³)
 
 + problem.power_relation (a b c : ℤ) (n : ℕ) (h : a^n+b^n=c^n) :
-    16*(a^n*b^n*(a^n+b^n))^2 = 16*((a*b*c)^n)^2
+    16*(a^n*b^n*(a^n+b^n))² = 16*((a*b*c)^n)²
 
-+ problem.symbolic_pair (x y : ℚ) (k : ℕ) : (x*y)^k+y^k*x^k = 2*x^k*y^k
++ problem.symbolic_pair (x y : ℚ) (k : ℕ) : (x*y)^k+y^k*x^k = 2x^k*y^k

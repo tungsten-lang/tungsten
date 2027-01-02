@@ -11,7 +11,7 @@ import simple.pairing_two_short
     intro i hi j hj; exact p i (by omega) j (by omega)
   intro h; obtain ⟨A,p⟩ := h
   let a := sqrt ((k:ℝ)+2)
-  have z : a^2 = (k:ℝ)+2 := by rw [a_def,pow_two.real,(sqrt_spec _ (by linarith [cast_nonneg.real k])).2]
+  have z : a² = (k:ℝ)+2 := by rw [a_def,pow_two.real,(sqrt_spec _ (by linarith [cast_nonneg.real k])).2]
   have b : 0 < a
     have t : 0 ≤ a := by rw [a_def]; exact (sqrt_spec _ (by linarith [cast_nonneg.real k])).1
     nlinarith [cast_nonneg.real k]

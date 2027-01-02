@@ -27,13 +27,13 @@ import packing_orders
       (∃ d w : ℕ, ∃ g : ℝ → ℝ → ℝ, g 1 0 = 2 ∧
         (∀ a b : ℝ, (a+b)*(a+b)^n * g (a+b) (-b) - b*b^n * g b a = a*a^n * g a b) ∧
         (∀ a b t : ℝ, (t*a)*(t*a)^n * g (t*a) (t*b) = t^d * (a*a^n * g a b)) ∧
-        (∀ a b t : ℝ, t^w * (t^2*b)*(t^2*b)^n * g (t^2*b) (t^2*a) * (a*b*(a+b))^n =
-          b*b^n * g b a * ((t^2*b)*(t^2*a)*(t^2*b+t^2*a))^n))
+        (∀ a b t : ℝ, t^w * (t²*b)*(t²*b)^n * g (t²*b) (t²*a) * (a*b*(a+b))^n =
+          b*b^n * g b a * ((t²*b)*(t²*a)*(t²*b+t²*a))^n))
 
 + problem.from_delta2 :
     ∃ n : ℕ, ∃ c : ℝ, fps.initial (fps.square (packing.D packing.A packing.B)) n c ∧
       (∃ d w : ℕ, ∃ g : ℝ → ℝ → ℝ, g 1 0 = 2 ∧
         (∀ a b : ℝ, (a+b)*(a+b)^n * g (a+b) (-b) - b*b^n * g b a = a*a^n * g a b) ∧
         (∀ a b t : ℝ, (t*a)*(t*a)^n * g (t*a) (t*b) = t^d * (a*a^n * g a b)) ∧
-        (∀ a b t : ℝ, t^w * (t^2*b)*(t^2*b)^n * g (t^2*b) (t^2*a) * (a*b*(a+b))^n =
-          b*b^n * g b a * ((t^2*b)*(t^2*a)*(t^2*b+t^2*a))^n))
+        (∀ a b t : ℝ, t^w * (t²*b)*(t²*b)^n * g (t²*b) (t²*a) * (a*b*(a+b))^n =
+          b*b^n * g b a * ((t²*b)*(t²*a)*(t²*b+t²*a))^n))

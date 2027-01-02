@@ -65,7 +65,7 @@ import algebra.complex_triangular
     (H v : ℕ → ℂ) (h : cx.block n H) (live : cx.block n v)
     (hit : ¬ P (B H v)) (span : cx.generates n P (kill.weight B H)) :
     ∃ K T u, torus.Decomposition n B P K T ∧ T H ∧ size.List T (rs.root n B P T) 48 u ∧
-      108*(∑ i < 48, complex.re (u i H)^4) = 5*(∑ i < 48, complex.re (u i H)^2)^2
+      108*(∑ i < 48, complex.re (u i H)^4) = 5*(∑ i < 48, complex.re (u i H)^2)²
   obtain ⟨K,T,R,mem,nz⟩ := torus.construct n B P S H v h live hit span
   obtain ⟨C,central⟩ := tri.unconditional n B P S K T R
   have system := rs.system n B P S K T R C central

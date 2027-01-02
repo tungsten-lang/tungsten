@@ -9,7 +9,7 @@ import rh.residue_cone_kernel
   (∀ x y, D.inner y x≤A x y ∧ A x y≤R x y) ∧
   (∀ t : ℝ, 0≤t → ∀ x y, A x (D.scale t y)=t*A x y) ∧
   ∀ a b x y, 2*(A b x-A b y-(A a x-A a y))≤
-    (D.space.dist x y)^2+((bp.len D a)^2+(bp.len D b)^2-2*A b a)
+    (D.space.dist x y)^2+((bp.len D a)²+(bp.len D b)^2-2*A b a)
 
 + bp.kernel.mid (D : GaussianDigits α) (R S : α → α → ℝ) (r : bp.kernel D R) (s : bp.kernel D S) :
     bp.kernel D (bp.mid R S)

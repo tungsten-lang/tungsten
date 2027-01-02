@@ -11,9 +11,9 @@ import simple.pairing_graph
 + trk.independent : (∃ M, fpr.signs 28 3 12 M) ↔ ∃ E, srg.regular 27 10 1 5 E
   exact srg.equivalent 27 3 12 10 1 5 (by decide)
 
-+ trk.forced_graph : spn.sample 47 1128 2 (fun i => 1127*i) (fun i => if i = 0 then 7 else -7) ↔
++ trk.forced_graph : spn.sample 47 1128 2 (fun i => 1127i) (fun i => if i = 0 then 7 else -7) ↔
     ∃ E, srg.regular 1127 486 165 243 E
-  exact spn.sample_graph 2 (fun i => 1127*i) (fun i => if i = 0 then 7 else -7) (by decide) (by decide)
+  exact spn.sample_graph 2 (fun i => 1127i) (fun i => if i = 0 then 7 else -7) (by decide) (by decide)
 
 + trk.backward (E : ℕ → ℕ → ℝ) (h : srg.regular 1127 486 165 243 E) :
     sfm.realizes 47 1128 (-5) (-5)

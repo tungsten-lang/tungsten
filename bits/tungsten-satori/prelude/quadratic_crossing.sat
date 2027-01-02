@@ -27,17 +27,17 @@ import quadratic_interval_sign
   nlinarith [k.1,k.2]
 
 + nx.pivot (weak : Prop) (a b c : ℝ) (p : 0 < a) :
-    nx.hit weak (qm.value a b c ((0-b)/(2*a))) ↔ nx.hit weak (qm.det a b c)
-  have e : 2*a*((0-b)/(2*a))+b = 0
-    have v := mul_div_cancel.real (0-b) (2*a) (by linarith); nlinarith
-  have t := qm.square a b c ((0-b)/(2*a))
+    nx.hit weak (qm.value a b c ((0-b)/(2a))) ↔ nx.hit weak (qm.det a b c)
+  have e : 2a*((0-b)/(2a))+b = 0
+    have v := mul_div_cancel.real (0-b) (2a) (by linarith); nlinarith
+  have t := qm.square a b c ((0-b)/(2a))
   rw [e] at t
-  have u : 4*a*qm.value a b c ((0-b)/(2*a)) = qm.det a b c := by linarith
-  rw [←nx.factor weak (4*a) _ (by linarith),u]
+  have u : 4a*qm.value a b c ((0-b)/(2a)) = qm.det a b c := by linarith
+  rw [←nx.factor weak (4a) _ (by linarith),u]
 
 + nx.where_min (a b l h : ℝ) :
     qm.argmin a b l h = l ∨ qm.argmin a b l h = h ∨
-      nx.turn a b l h ∧ qm.argmin a b l h = (0-b)/(2*a)
+      nx.turn a b l h ∧ qm.argmin a b l h = (0-b)/(2a)
   unfold qm.argmin; by_cases p : 0 < a
   · rw [if_pos p]; by_cases u : 0 ≤ a*(l+l)+b
     · rw [if_pos u]; left; rfl
@@ -65,4 +65,4 @@ import quadratic_interval_sign
     · exact ⟨h,i,by linarith,u⟩
     · have p := nx.bowl a b l h i u.1
       have z := qm.vertex a b c l h p u.1.1 u.1.2
-      exact ⟨(0-b)/(2*a),z.1,z.2.1,(nx.pivot weak a b c p).mpr u.2⟩
+      exact ⟨(0-b)/(2a),z.1,z.2.1,(nx.pivot weak a b c p).mpr u.2⟩

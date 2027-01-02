@@ -435,7 +435,7 @@ import cm.determinant_frequency_gauss
   · by_cases o : a = 1
     · exact o
     · have two : 2 ≤ a := by omega
-      have big : 2 * L ≤ a * L := by nlinarith
+      have big : 2L ≤ a * L := by nlinarith
       omega
 
 -- If κ equals the vacuum value for γ and for γ† (Θ_(ω_c(γ) vac) = c Θ_(vac∘γ), Θ_(ω_c'(γ†) vac) = c' Θ_(vac∘γ†), c, c' ≠ 0),

@@ -41,7 +41,7 @@ def btwo.is_steep (d M : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (B : ℝ) : Pr
   (∀ i < M, s (d + i) = (-1 : ℝ) ^ i) ∧
   (∀ x < d, w x = 0) ∧
   (∀ i < M, ∀ j < M, i < j → w (d + j) < w (d + i)) ∧
-  (∀ i < M, -(3 * B) ≤ (w (d + i) : ℝ) ∧ (w (d + i) : ℝ) ≤ -B)
+  (∀ i < M, -(3B) ≤ (w (d + i) : ℝ) ∧ (w (d + i) : ℝ) ≤ -B)
 
 def btwo.is_two_factor (s1 : α) (smul : α → α → α)
     (d M m : ℕ) (s s' : ℕ → ℝ) (w1 w2 : ℕ → ℤ)
@@ -60,7 +60,7 @@ def btwo.is_two_factor (s1 : α) (smul : α → α → α)
   (∀ x < d, τ x < m) ∧
   (∀ x < d, ∀ y < d, τ x = τ y → x = y) ∧
   (∀ x < d, s' (τ x) = 1 ∧ w2 (τ x) = 0) ∧
-  (∀ i < m, ∀ i' < m, (0 : ℝ) ≤ (w2 i : ℝ) ∧ (s' i ≠ s' i' → (w2 i : ℝ) ≤ 3 * B)) ∧
+  (∀ i < m, ∀ i' < m, (0 : ℝ) ≤ (w2 i : ℝ) ∧ (s' i ≠ s' i' → (w2 i : ℝ) ≤ 3B)) ∧
   (∀ u : ℕ → ℕ → ℂ, cmat.is_two_sided_unitary d u →
     ∃ s0 : α,
       (∀ i < d + M, ∀ r < d + M, dsnear.mat_sub (j1 s0) cmat.id i r = btwo.embed_block d (fun x => x) (dsnear.mat_sub u cmat.id) i r) ∧
@@ -580,7 +580,7 @@ private + btwo_indef_unitary_mul_inv (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_s
     (h : ∀ i < n, ∀ j < n, a * ((v i : ℝ) * (v i : ℝ)) ≤ (w i : ℝ) ∧ (s i ≠ s j → (w i : ℝ) ≤ C)) :
     a * cmat.frob_norm_sq n (cmat.mul n (dsnear.int_diag v) (dsnear.mat_sub g cmat.id)) +
     2 * complex.re (cmat.trace n (cmat.mul n (dsnear.int_diag w) (dsnear.mat_sub g cmat.id))) ≤
-    2 * C * cmat.frob_norm_sq n (dsnear.mat_sub g (cmat.block_diag_part s g))
+    2C * cmat.frob_norm_sq n (dsnear.mat_sub g (cmat.block_diag_part s g))
   set X := dsnear.mat_sub g cmat.id with hX_def
   set S := cmat.diag_real s with hS_def
   set ginv := cmat.mul n (cmat.mul n S (cmat.adj g)) S with hgi_def
@@ -641,7 +641,7 @@ private + btwo_indef_unitary_mul_inv (n : ℕ) (s : ℕ → ℝ) (hs : cmat.is_s
     have hre : 2 * complex.re (complex.mul (complex.of_real (w i : ℝ)) (X i i)) = (w i : ℝ) * (2 * complex.re (X i i)) := by simp; ring
     rw [hre, hdiag_id i hi, ← btwo_sum_below_scale]
     apply sum_below.congr; intro j _; ring
-  have hRHS : 2 * C * cmat.frob_norm_sq n (dsnear.mat_sub g (cmat.block_diag_part s g)) =
+  have hRHS : 2C * cmat.frob_norm_sq n (dsnear.mat_sub g (cmat.block_diag_part s g)) =
       sum_below n (fun i => sum_below n (fun j => (if s i = s j then (0 : ℝ) else 2 * C) * complex.norm_sq (X i j)))
     unfold cmat.frob_norm_sq
     rw [← btwo_sum_below_scale]; apply sum_below.congr; intro i hi
@@ -1681,8 +1681,8 @@ private + btwo_half_pow_lt (C eps : ℝ) (hC : 0 ≤ C) (heps : 0 < eps) :
         hmat.weight_minors m w2 (cmat.mul m (j2 s0) x) = hmat.weight_minors m w2 x) ∧
       cmat.in_max_compact (d + M) s (j1 s0) ∧
       cmat.in_max_compact m s' (j2 s0) ∧
-      sqrt (cmat.frob_norm_sq (d + M) (dsnear.mat_sub (j1 (smul s0 a)) cmat.id)) ≤ 10 * r ∧
-      sqrt (cmat.frob_norm_sq m (dsnear.mat_sub (j2 (smul s0 a)) cmat.id)) ≤ 10 * r
+      sqrt (cmat.frob_norm_sq (d + M) (dsnear.mat_sub (j1 (smul s0 a)) cmat.id)) ≤ 10r ∧
+      sqrt (cmat.frob_norm_sq m (dsnear.mat_sub (j2 (smul s0 a)) cmat.id)) ≤ 10r
   set n := d + M with hn_def
   obtain ⟨hsteep, hj1_u, hj2_u, _, _, hj1_mul, hj2_mul, hph_eq, htr_eq, hph_mul, hre_ph,
           hτ_lt, hτ_inj, hτ_sw, hw2_bd, hex_diag⟩ := H
@@ -1697,7 +1697,7 @@ private + btwo_half_pow_lt (C eps : ℝ) (hC : 0 ≤ C) (heps : 0 < eps) :
   have hg2_u : cmat.is_indef_unitary m s' g2 := by rw [hg2_def]; exact hj2_u a
   -- Step 1: Bound `‖c‖_F^2 ≤ 6 r^2` via `btwo.norm_sq_add_re_trace_le` on `g1` and `g2`!
   have hc_sq : cmat.frob_norm_sq n c ≤ 6 * (r * r)
-    have hR1_hyp : ∀ i < n, ∀ j < n, B * ((χ i : ℝ) * (χ i : ℝ)) ≤ ((-(w1 i) : ℤ) : ℝ) ∧ (s i ≠ s j → ((-(w1 i) : ℤ) : ℝ) ≤ 3 * B)
+    have hR1_hyp : ∀ i < n, ∀ j < n, B * ((χ i : ℝ) * (χ i : ℝ)) ≤ ((-(w1 i) : ℤ) : ℝ) ∧ (s i ≠ s j → ((-(w1 i) : ℤ) : ℝ) ≤ 3B)
       intro i hi j _; constructor
       · rw [hχ_def]; by_cases hid : i < d
         · rw [if_pos hid, hw1_zero i hid]; simp
@@ -1720,12 +1720,12 @@ private + btwo_half_pow_lt (C eps : ℝ) (hC : 0 ≤ C) (heps : 0 < eps) :
               rw [← int_cast_add.real]; have e0 : -(w1 i) + w1 i = 0 := by omega; rw [e0, int_cast_zero.real]
             linarith
           rw [hneg_w]; linarith
-    have hR1 := btwo.norm_sq_add_re_trace_le n s hs g1 hg1_u B (3 * B) χ (fun i => -(w1 i)) hR1_hyp
-    have hR2_hyp : ∀ i < m, ∀ j < m, 0 * ((((fun _ : ℕ => (0 : ℤ)) i : ℤ) : ℝ) * (((fun _ : ℕ => (0 : ℤ)) i : ℤ) : ℝ)) ≤ (w2 i : ℝ) ∧ (s' i ≠ s' j → (w2 i : ℝ) ≤ 3 * B)
+    have hR1 := btwo.norm_sq_add_re_trace_le n s hs g1 hg1_u B (3B) χ (fun i => -(w1 i)) hR1_hyp
+    have hR2_hyp : ∀ i < m, ∀ j < m, 0 * ((((fun _ : ℕ => (0 : ℤ)) i : ℤ) : ℝ) * (((fun _ : ℕ => (0 : ℤ)) i : ℤ) : ℝ)) ≤ (w2 i : ℝ) ∧ (s' i ≠ s' j → (w2 i : ℝ) ≤ 3B)
       intro i hi j hj; constructor
       · simp; exact (hw2_bd i hi j hj).1
       · exact (hw2_bd i hi j hj).2
-    have hR2 := btwo.norm_sq_add_re_trace_le m s' hs' g2 hg2_u 0 (3 * B) (fun _ => (0 : ℤ)) w2 hR2_hyp
+    have hR2 := btwo.norm_sq_add_re_trace_le m s' hs' g2 hg2_u 0 (3B) (fun _ => (0 : ℤ)) w2 hR2_hyp
     have hph0 : complex.re (cmat.trace n (cmat.mul n (dsnear.int_diag (fun i => -(w1 i))) X1)) +
         complex.re (cmat.trace m (cmat.mul m (dsnear.int_diag w2) X2)) = 0
       have hre0 := hre_ph a
@@ -1749,15 +1749,15 @@ private + btwo_half_pow_lt (C eps : ℝ) (hC : 0 ≤ C) (heps : 0 < eps) :
     rw [← hX1_def, ← hc_def] at hR1
     rw [← hX2_def] at hR2
     have hB_le : B * cmat.frob_norm_sq n c ≤ B * (6 * (r * r))
-      have h6B : 0 ≤ 6 * B := by linarith
+      have h6B : 0 ≤ 6B := by linarith
       have hm := mul_le_mul_of_nonneg_left.real _ _ _ hbd h6B
       linarith
     have hB_pos : 0 < B := by linarith
     by_contra hgt
     have hp := mul_pos.real B (cmat.frob_norm_sq n c - 6 * (r * r)) hB_pos (by linarith)
     linarith
-  have hc_norm : sqrt (cmat.frob_norm_sq n c) ≤ 3 * r
-    apply btwo_frob_le_of_sq n c (3 * r) (by linarith)
+  have hc_norm : sqrt (cmat.frob_norm_sq n c) ≤ 3r
+    apply btwo_frob_le_of_sq n c (3r) (by linarith)
     have hrr : 0 ≤ r * r := mul_nonneg.real r r (by linarith) (by linarith)
     linarith
   -- Step 2: Invert `I + (1/2) c` to get `W = (I + (1/2) c)⁻¹` with `‖W - I‖_F ≤ ‖c‖_F`!
@@ -1769,7 +1769,7 @@ private + btwo_half_pow_lt (C eps : ℝ) (hC : 0 ≤ C) (heps : 0 < eps) :
       have hre1 : complex.re (complex.of_real x) = x := by simp
       have him1 : complex.im (complex.of_real x) = 0 := by simp
       rw [hre1, him1]
-      have h0 : x * x + 0 * 0 = x ^ 2 := by ring
+      have h0 : x * x + 0 * 0 = x² := by ring
       rw [h0, sqrt_sq_eq_abs]; exact abs_of_nonneg.real x hx
     rw [habs_of_real (1 / 2) (by linarith)]
   have hhc_sq : cmat.frob_norm_sq n half_c ≤ (sqrt (cmat.frob_norm_sq n c) / 2) * (sqrt (cmat.frob_norm_sq n c) / 2)
@@ -2210,17 +2210,17 @@ private + btwo_half_pow_lt (C eps : ℝ) (hC : 0 ≤ C) (heps : 0 < eps) :
       have h2 := mul_nonneg.real _ _ h1 h1
       have h3 : (-(normT1 - 2 * normc)) * (-(normT1 - 2 * normc)) = (normT1 - 2 * normc) * (normT1 - 2 * normc) := by ring
       linarith
-  have hT1_sq_le : cmat.frob_norm_sq n T1 ≤ (10 * r) * (10 * r)
+  have hT1_sq_le : cmat.frob_norm_sq n T1 ≤ (10r) * (10r)
     have hbd1 : cmat.frob_norm_sq n (dsnear.mat_sub g1 (cmat.block_diag_part s g1)) ≤ r * r
       linarith [btwo_frob_nonneg m (dsnear.mat_sub g2 (cmat.block_diag_part s' g2))]
     have h1 := hinv1.2.2.2
     rw [← hT1_def] at h1
     have h3 : 2 * (normT1 * normc) ≤ (1 / 2) * (normT1 * normT1) + 2 * (normc * normc) := by linarith
     have h4 : (normT1 + normc) * normc = normT1 * normc + normc * normc := by ring
-    have h5 : (10 * r) * (10 * r) = 100 * (r * r) := by ring
+    have h5 : (10r) * (10r) = 100 * (r * r) := by ring
     have hrr : 0 ≤ r * r := mul_nonneg.real r r (by linarith) (by linarith)
     linarith
-  have hT2_sq_le : cmat.frob_norm_sq m T2 ≤ (10 * r) * (10 * r)
+  have hT2_sq_le : cmat.frob_norm_sq m T2 ≤ (10r) * (10r)
     have hbd2 : cmat.frob_norm_sq m (dsnear.mat_sub g2 (cmat.block_diag_part s' g2)) ≤ r * r
       linarith [btwo_frob_nonneg n (dsnear.mat_sub g1 (cmat.block_diag_part s g1))]
     have h1 := hinv2.2.2.2
@@ -2230,11 +2230,11 @@ private + btwo_half_pow_lt (C eps : ℝ) (hC : 0 ≤ C) (heps : 0 < eps) :
     rw [htr12] at h1
     have h3 : 2 * (normT1 * normc) ≤ (1 / 2) * (normT1 * normT1) + 2 * (normc * normc) := by linarith
     have h4 : (normT1 + normc) * normc = normT1 * normc + normc * normc := by ring
-    have h5 : (10 * r) * (10 * r) = 100 * (r * r) := by ring
+    have h5 : (10r) * (10r) = 100 * (r * r) := by ring
     have hrr : 0 ≤ r * r := mul_nonneg.real r r (by linarith) (by linarith)
     linarith
-  have hT1_le : sqrt (cmat.frob_norm_sq n T1) ≤ 10 * r := btwo_frob_le_of_sq n T1 (10 * r) (by linarith) hT1_sq_le
-  have hT2_le : sqrt (cmat.frob_norm_sq m T2) ≤ 10 * r := btwo_frob_le_of_sq m T2 (10 * r) (by linarith) hT2_sq_le
+  have hT1_le : sqrt (cmat.frob_norm_sq n T1) ≤ 10r := btwo_frob_le_of_sq n T1 (10r) (by linarith) hT1_sq_le
+  have hT2_le : sqrt (cmat.frob_norm_sq m T2) ≤ 10r := btwo_frob_le_of_sq m T2 (10r) (by linarith) hT2_sq_le
   rw [ht_def] at hφ_eq; rw [hT1_def, ht_def] at hT1_le; rw [hT2_def, ht_def] at hT2_le
   exact ⟨s0, hφ_eq, hinv1.2.2.1, hinv2.2.2.1, hinv1.2.1, hinv2.2.1, hT1_le, hT2_le⟩
 
@@ -2309,35 +2309,35 @@ private + btwo_exp_half_le_one_add (t : ℝ) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
     (H : btwo.is_two_factor s1 smul d M m s s' w1 w2 j1 j2 τ B φ) (hB : 1 ≤ B)
     (N h_gap : ℕ) (β T g_s : ℝ)
     (hβ : 1 ≤ β) (hT : 1 ≤ T) (hg_nn : 0 ≤ g_s)
-    (hE_le : exp (-(100 * T)) ≤ (1 / β) ^ (100 * N))
-    (hh : (10 : ℝ) ^ 30 * (T * T * T) ≤ (h_gap : ℝ))
+    (hE_le : exp (-(100T)) ≤ (1 / β) ^ (100N))
+    (hh : (10 : ℝ)³⁰ * (T * T * T) ≤ (h_gap : ℝ))
     (ψ1 ψ2 : (ℕ → ℕ → ℂ) → ℂ) (a : α)
-    (hdecay : complex.abs (complex.mul (complex.mul (ψ1 (j1 a)) (ψ2 (j2 a))) (complex.exp (complex.neg (φ a)))) ≤ g_s ^ (18 * N))
+    (hdecay : complex.abs (complex.mul (complex.mul (ψ1 (j1 a)) (ψ2 (j2 a))) (complex.exp (complex.neg (φ a)))) ≤ g_s ^ (18N))
     (hinv : ∀ s0 : α,
       cmat.in_max_compact (d + M) s (j1 s0) → cmat.in_max_compact m s' (j2 s0) →
       (∀ x, cmat.det (d + M) x ≠ complex.zero → hmat.weight_minors (d + M) w1 (cmat.mul (d + M) (j1 s0) x) = hmat.weight_minors (d + M) w1 x) →
       (∀ x, cmat.det m x ≠ complex.zero → hmat.weight_minors m w2 (cmat.mul m (j2 s0) x) = hmat.weight_minors m w2 x) →
       ψ1 (j1 (smul s0 a)) = ψ1 (j1 a) ∧ ψ2 (j2 (smul s0 a)) = ψ2 (j2 a))
     (hgauss1 : ∀ t : α,
-      sqrt (cmat.frob_norm_sq (d + M) (dsnear.mat_sub (j1 t) cmat.id)) ≤ 10 * ((1 / (10 : ℝ) ^ 13) / T) →
+      sqrt (cmat.frob_norm_sq (d + M) (dsnear.mat_sub (j1 t) cmat.id)) ≤ 10 * ((1 / (10 : ℝ)¹³) / T) →
       ∃ κ1 : ℝ, 0 ≤ κ1 ∧ κ1 ≤ 1 ∧
         complex.abs (complex.sub
           (complex.mul (ψ1 (j1 t)) (complex.exp (complex.neg (cmat.trace (d + M) (cmat.mul (d + M) (dsnear.int_diag w1) (dsnear.log_one_add (d + M) (dsnear.mat_sub (j1 t) cmat.id)))))))
-          (complex.of_real κ1)) ≤ κ1 / 10 + exp (-(100 * T)))
+          (complex.of_real κ1)) ≤ κ1 / 10 + exp (-(100T)))
     (hgauss2 : ∀ t : α,
-      sqrt (cmat.frob_norm_sq m (dsnear.mat_sub (j2 t) cmat.id)) ≤ 10 * ((1 / (10 : ℝ) ^ 13) / T) →
+      sqrt (cmat.frob_norm_sq m (dsnear.mat_sub (j2 t) cmat.id)) ≤ 10 * ((1 / (10 : ℝ)¹³) / T) →
       ∃ κ2 : ℝ, 0 ≤ κ2 ∧ κ2 ≤ 1 ∧
         complex.abs (complex.sub
           (complex.mul (ψ2 (j2 t)) (complex.exp (cmat.trace m (cmat.mul m (dsnear.int_diag w2) (dsnear.log_one_add m (dsnear.mat_sub (j2 t) cmat.id))))))
-          (complex.of_real κ2)) ≤ κ2 / 10 + exp (-(100 * T)))
-    (hoff : (complex.abs (complex.mul (complex.mul (ψ1 (j1 a)) (ψ2 (j2 a))) (complex.exp (complex.neg (φ a))))) ^ 4 *
+          (complex.of_real κ2)) ≤ κ2 / 10 + exp (-(100T)))
+    (hoff : (complex.abs (complex.mul (complex.mul (ψ1 (j1 a)) (ψ2 (j2 a))) (complex.exp (complex.neg (φ a)))))⁴ *
       ((complex.norm_sq (cmat.det (d + M) (cmat.block_diag_part s (j1 a))) *
         complex.norm_sq (cmat.det m (cmat.block_diag_part s' (j2 a)))) ^ h_gap) ≤ 1) :
     4 * complex.abs (complex.mul (complex.mul (ψ1 (j1 a)) (ψ2 (j2 a))) (complex.exp (complex.neg (φ a)))) ≤
       8 * (complex.re (complex.mul (complex.mul (ψ1 (j1 a)) (ψ2 (j2 a))) (complex.exp (complex.neg (φ a)))) +
-        16 * ((1 / β) ^ (50 * N)) * (g_s ^ (8 * N)))
+        16 * ((1 / β) ^ (50N)) * (g_s ^ (8N)))
   set θa := complex.mul (complex.mul (ψ1 (j1 a)) (ψ2 (j2 a))) (complex.exp (complex.neg (φ a))) with hθa_def
-  set E := exp (-(100 * T)) with hE_def
+  set E := exp (-(100T)) with hE_def
   set invβ := 1 / β with hinvβ_def
   have hinvβ0 : 0 ≤ invβ
     rw [hinvβ_def]; exact div_nonneg.real 1 β (by linarith) (by linarith)
@@ -2348,63 +2348,63 @@ private + btwo_exp_half_le_one_add (t : ℝ) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
       have hne : β ≠ 0 := by linarith
       rw [← mul_div_assoc.real, mul_one.real, div_self.real _ hne]
     linarith
-  have hE0 : 0 < E := by rw [hE_def]; exact exp_pos (-(100 * T))
+  have hE0 : 0 < E := by rw [hE_def]; exact exp_pos (-(100T))
   have hE1 : E ≤ 1 := by rw [hE_def, exp_le_one_iff]; linarith
   have hre_ge : -(complex.abs θa) ≤ complex.re θa
     have h := complex.re_abs_le θa
     have h1 := neg_abs_le.real (complex.re θa)
     linarith
   -- Case A: small `g_s^(10 N) ≤ invβ^(50 N)`: polar decay directly yields the cone bound!
-  by_cases hA : g_s ^ (10 * N) ≤ invβ ^ (50 * N)
-  · have h18 : g_s ^ (18 * N) = g_s ^ (10 * N) * g_s ^ (8 * N)
-      have he : 18 * N = 10 * N + 8 * N := by omega
+  by_cases hA : g_s ^ (10N) ≤ invβ ^ (50N)
+  · have h18 : g_s ^ (18N) = g_s ^ (10N) * g_s ^ (8N)
+      have he : 18N = 10N + 8N := by omega
       rw [he, pow_add.real]
-    have hbd1 : complex.abs θa ≤ invβ ^ (50 * N) * g_s ^ (8 * N)
-      have hm := mul_le_mul_of_nonneg_right.real _ _ _ hA (btwo_pow_nonneg g_s hg_nn (8 * N))
+    have hbd1 : complex.abs θa ≤ invβ ^ (50N) * g_s ^ (8N)
+      have hm := mul_le_mul_of_nonneg_right.real _ _ _ hA (btwo_pow_nonneg g_s hg_nn (8N))
       linarith
-    have hnn : 0 ≤ invβ ^ (50 * N) * g_s ^ (8 * N) :=
-      mul_nonneg.real _ _ (btwo_pow_nonneg invβ hinvβ0 (50 * N)) (btwo_pow_nonneg g_s hg_nn (8 * N))
+    have hnn : 0 ≤ invβ ^ (50N) * g_s ^ (8N) :=
+      mul_nonneg.real _ _ (btwo_pow_nonneg invβ hinvβ0 (50N)) (btwo_pow_nonneg g_s hg_nn (8N))
     linarith
   -- Otherwise `invβ^(50 N) < g_s^(10 N)`, which implies `invβ^(50 N) ≤ g_s^(8 N)` and `E ≤ invβ^(50 N) * g_s^(8 N)`!
-  have hg8_ge : invβ ^ (50 * N) ≤ g_s ^ (8 * N)
+  have hg8_ge : invβ ^ (50N) ≤ g_s ^ (8N)
     by_cases hg1 : g_s ≤ 1
-    · have ha := btwo_pow_antitone_unit g_s hg_nn hg1 (8 * N) (10 * N) (by omega)
+    · have ha := btwo_pow_antitone_unit g_s hg_nn hg1 (8N) (10N) (by omega)
       linarith
-    · have hge1 := btwo_pow_ge_one g_s (by linarith) (8 * N)
-      have hle1 := btwo_pow_le_one invβ hinvβ0 hinvβ1 (50 * N)
+    · have hge1 := btwo_pow_ge_one g_s (by linarith) (8N)
+      have hle1 := btwo_pow_le_one invβ hinvβ0 hinvβ1 (50N)
       linarith
-  have hE_bd : E ≤ invβ ^ (50 * N) * g_s ^ (8 * N)
-    have h100 : invβ ^ (100 * N) = invβ ^ (50 * N) * invβ ^ (50 * N)
-      have he : 100 * N = 50 * N + 50 * N := by omega
+  have hE_bd : E ≤ invβ ^ (50N) * g_s ^ (8N)
+    have h100 : invβ ^ (100N) = invβ ^ (50N) * invβ ^ (50N)
+      have he : 100N = 50N + 50N := by omega
       rw [he, pow_add.real]
-    have hm := mul_le_mul_of_nonneg_left.real _ _ _ hg8_ge (btwo_pow_nonneg invβ hinvβ0 (50 * N))
+    have hm := mul_le_mul_of_nonneg_left.real _ _ _ hg8_ge (btwo_pow_nonneg invβ hinvβ0 (50N))
     linarith
-  set e := (1 / (10 : ℝ) ^ 13) / T with he_def
-  have h10_13_pos : (0 : ℝ) < (10 : ℝ) ^ 13
-    have h1 : (1 : ℝ) ≤ (10 : ℝ) ^ 13 := btwo_pow_ge_one 10 (by linarith) 13
+  set e := (1 / (10 : ℝ)¹³) / T with he_def
+  have h10_13_pos : (0 : ℝ) < (10 : ℝ)¹³
+    have h1 : (1 : ℝ) ≤ (10 : ℝ)¹³ := btwo_pow_ge_one 10 (by linarith) 13
     linarith
   have he_pos : 0 < e
     rw [he_def]; exact div_pos.real _ T (div_pos.real 1 _ (by linarith) h10_13_pos) (by linarith)
-  have h10_13_ge : (1000 : ℝ) ≤ (10 : ℝ) ^ 13
-    have h3 : (10 : ℝ) ^ 3 = 1000 := by ring
-    have h10 : (1 : ℝ) ≤ (10 : ℝ) ^ 10 := btwo_pow_ge_one 10 (by linarith) 10
-    have hadd : (10 : ℝ) ^ 13 = (10 : ℝ) ^ 3 * (10 : ℝ) ^ 10
+  have h10_13_ge : (1000 : ℝ) ≤ (10 : ℝ)¹³
+    have h3 : (10 : ℝ)³ = 1000 := by ring
+    have h10 : (1 : ℝ) ≤ (10 : ℝ)¹⁰ := btwo_pow_ge_one 10 (by linarith) 10
+    have hadd : (10 : ℝ)¹³ = (10 : ℝ)³ * (10 : ℝ)¹⁰
       have e13 : (13 : ℕ) = 3 + 10 := by omega
       rw [e13, pow_add.real]
-    have hm := mul_le_mul_of_nonneg_left.real 1 ((10 : ℝ) ^ 10) ((10 : ℝ) ^ 3) h10 (by linarith)
+    have hm := mul_le_mul_of_nonneg_left.real 1 ((10 : ℝ)¹⁰) ((10 : ℝ)³) h10 (by linarith)
     linarith
   have he_le : e ≤ 1 / 100
     rw [he_def]
-    have h1 : 1 / (10 : ℝ) ^ 13 ≤ 1 / 100
-      have hm := mul_le_mul_of_nonneg_right.real 100 ((10 : ℝ) ^ 13) (1 / (10 : ℝ) ^ 13) (by linarith) (div_nonneg.real 1 _ (by linarith) (by linarith))
-      have hcan : (10 : ℝ) ^ 13 * (1 / (10 : ℝ) ^ 13) = 1
+    have h1 : 1 / (10 : ℝ)¹³ ≤ 1 / 100
+      have hm := mul_le_mul_of_nonneg_right.real 100 ((10 : ℝ)¹³) (1 / (10 : ℝ)¹³) (by linarith) (div_nonneg.real 1 _ (by linarith) (by linarith))
+      have hcan : (10 : ℝ)¹³ * (1 / (10 : ℝ)¹³) = 1
         rw [← mul_div_assoc.real, mul_one.real, div_self.real _ (by linarith)]
       linarith
-    have h2 : (1 / (10 : ℝ) ^ 13) / T ≤ 1 / (10 : ℝ) ^ 13
-      have h1_nn : 0 ≤ 1 / (10 : ℝ) ^ 13 := div_nonneg.real 1 ((10 : ℝ) ^ 13) (by linarith) (by linarith)
-      have hnn : 0 ≤ (1 / (10 : ℝ) ^ 13) / T := div_nonneg.real (1 / (10 : ℝ) ^ 13) T h1_nn (by linarith)
-      have hm := mul_le_mul_of_nonneg_right.real 1 T ((1 / (10 : ℝ) ^ 13) / T) hT hnn
-      have hcan : T * ((1 / (10 : ℝ) ^ 13) / T) = 1 / (10 : ℝ) ^ 13
+    have h2 : (1 / (10 : ℝ)¹³) / T ≤ 1 / (10 : ℝ)¹³
+      have h1_nn : 0 ≤ 1 / (10 : ℝ)¹³ := div_nonneg.real 1 ((10 : ℝ)¹³) (by linarith) (by linarith)
+      have hnn : 0 ≤ (1 / (10 : ℝ)¹³) / T := div_nonneg.real (1 / (10 : ℝ)¹³) T h1_nn (by linarith)
+      have hm := mul_le_mul_of_nonneg_right.real 1 T ((1 / (10 : ℝ)¹³) / T) hT hnn
+      have hcan : T * ((1 / (10 : ℝ)¹³) / T) = 1 / (10 : ℝ)¹³
         rw [← mul_div_assoc.real, mul_comm.real, mul_div_assoc.real, div_self.real T (by linarith), mul_one.real]
       linarith
     linarith
@@ -2448,7 +2448,7 @@ private + btwo_exp_half_le_one_add (t : ℝ) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
       have hr : complex.re (complex.of_real (κ1 * κ2)) = κ1 * κ2 := by simp
       have hi : complex.im (complex.of_real (κ1 * κ2)) = 0 := by simp
       rw [hr, hi]
-      have h0 : (κ1 * κ2) * (κ1 * κ2) + 0 * 0 = (κ1 * κ2) ^ 2 := by ring
+      have h0 : (κ1 * κ2) * (κ1 * κ2) + 0 * 0 = (κ1 * κ2)² := by ring
       rw [h0, sqrt_sq_eq_abs]; exact abs_of_nonneg.real (κ1 * κ2) hκ_prod_nn
     have hθ_abs_le : complex.abs θa ≤ κ1 * κ2 + complex.abs δ
       rw [hθ_dec]
@@ -2464,7 +2464,7 @@ private + btwo_exp_half_le_one_add (t : ℝ) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
       have hr : complex.re (complex.of_real u) = u := by simp
       have hi : complex.im (complex.of_real u) = 0 := by simp
       rw [hr, hi]
-      have h0 : u * u + 0 * 0 = u ^ 2 := by ring
+      have h0 : u * u + 0 * 0 = u² := by ring
       rw [h0, sqrt_sq_eq_abs]; exact abs_of_nonneg.real u hu
     have hδ_le : complex.abs δ ≤ (21 / 100) * (κ1 * κ2) + (32 / 10) * E
       have ht1 := complex.abs_add_le (complex.add (complex.mul x (complex.of_real κ2)) (complex.mul (complex.of_real κ1) y)) (complex.mul x y)
@@ -2526,53 +2526,53 @@ private + btwo_exp_half_le_one_add (t : ℝ) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
          complex.norm_sq (cmat.det m (cmat.block_diag_part s' (j2 a)))) ^ h_gap
       rw [exp_nat_mul]
       exact btwo_pow_mono _ _ (exp_nonneg ((e * e) / 2)) hexp_base h_gap
-    have h400_le : 400 * T ≤ (h_gap : ℝ) * ((e * e) / 2)
+    have h400_le : 400T ≤ (h_gap : ℝ) * ((e * e) / 2)
       -- `e = 10^{-13} / T`, so `e^2 / 2 = 1 / (2 * 10^{26} * T^2)`, and `h_gap ≥ 10^{30} * T^3`,
       -- giving `h_gap * (e^2 / 2) ≥ 5000 * T ≥ 400 * T`!
-      have h10_26 : (10 : ℝ) ^ 13 * (10 : ℝ) ^ 13 = (10 : ℝ) ^ 26
+      have h10_26 : (10 : ℝ)¹³ * (10 : ℝ)¹³ = (10 : ℝ)²⁶
         have e26 : (26 : ℕ) = 13 + 13 := by omega
         rw [e26, pow_add.real]
-      have h10_30 : (10 : ℝ) ^ 30 = (10 : ℝ) ^ 26 * 10000
+      have h10_30 : (10 : ℝ)³⁰ = (10 : ℝ)²⁶ * 10000
         have e30 : (30 : ℕ) = 26 + 4 := by omega
-        have h4 : (10 : ℝ) ^ 4 = 10000 := by ring
+        have h4 : (10 : ℝ)⁴ = 10000 := by ring
         rw [e30, pow_add.real, h4]
       have hT_ne : T ≠ 0 := by linarith
-      have h10_13_ne : (10 : ℝ) ^ 13 ≠ 0 := by linarith
-      have he_mul : e * ((10 : ℝ) ^ 13 * T) = 1
+      have h10_13_ne : (10 : ℝ)¹³ ≠ 0 := by linarith
+      have he_mul : e * ((10 : ℝ)¹³T) = 1
         rw [he_def]
-        have hstep1 : (1 / (10 : ℝ) ^ 13) / T * T = 1 / (10 : ℝ) ^ 13
+        have hstep1 : (1 / (10 : ℝ)¹³) / T * T = 1 / (10 : ℝ)¹³
           rw [mul_comm.real, ← mul_div_assoc.real, mul_comm.real, mul_div_assoc.real, div_self.real T hT_ne, mul_one.real]
-        have hstep2 : (1 / (10 : ℝ) ^ 13) * (10 : ℝ) ^ 13 = 1
+        have hstep2 : (1 / (10 : ℝ)¹³) * (10 : ℝ)¹³ = 1
           rw [mul_comm.real, ← mul_div_assoc.real, mul_one.real, div_self.real _ h10_13_ne]
-        have hre : (1 / (10 : ℝ) ^ 13) / T * ((10 : ℝ) ^ 13 * T) = ((1 / (10 : ℝ) ^ 13) / T * T) * (10 : ℝ) ^ 13 := by ring
+        have hre : (1 / (10 : ℝ)¹³) / T * ((10 : ℝ)¹³T) = ((1 / (10 : ℝ)¹³) / T * T) * (10 : ℝ)¹³ := by ring
         rw [hre, hstep1, hstep2]
-      have hee_mul : (e * e) * ((10 : ℝ) ^ 26 * (T * T)) = 1
-        have h1 : (e * e) * ((10 : ℝ) ^ 26 * (T * T)) = (e * ((10 : ℝ) ^ 13 * T)) * (e * ((10 : ℝ) ^ 13 * T))
+      have hee_mul : (e * e) * ((10 : ℝ)²⁶ * (T * T)) = 1
+        have h1 : (e * e) * ((10 : ℝ)²⁶ * (T * T)) = (e * ((10 : ℝ)¹³T)) * (e * ((10 : ℝ)¹³T))
           rw [← h10_26]; ring
         rw [h1, he_mul]; ring
-      have hlb : 5000 * T = ((10 : ℝ) ^ 30 * (T * T * T)) * ((e * e) / 2)
-        have h1 : ((10 : ℝ) ^ 30 * (T * T * T)) * ((e * e) / 2) = 5000 * T * ((e * e) * ((10 : ℝ) ^ 26 * (T * T)))
+      have hlb : 5000T = ((10 : ℝ)³⁰ * (T * T * T)) * ((e * e) / 2)
+        have h1 : ((10 : ℝ)³⁰ * (T * T * T)) * ((e * e) / 2) = 5000T * ((e * e) * ((10 : ℝ)²⁶ * (T * T)))
           rw [h10_30]; ring
         rw [h1, hee_mul]; ring
       have hee2 : 0 ≤ (e * e) / 2 := by linarith
       have hm := mul_le_mul_of_nonneg_right.real _ _ _ hh hee2
       linarith
-    have hexp400_le : exp (400 * T) ≤
+    have hexp400_le : exp (400T) ≤
         (complex.norm_sq (cmat.det (d + M) (cmat.block_diag_part s (j1 a))) *
          complex.norm_sq (cmat.det m (cmat.block_diag_part s' (j2 a)))) ^ h_gap
-      have hm := (exp_le_exp (400 * T) ((h_gap : ℝ) * ((e * e) / 2))).mpr h400_le
+      have hm := (exp_le_exp (400T) ((h_gap : ℝ) * ((e * e) / 2))).mpr h400_le
       linarith
-    have habs4_le : (complex.abs θa) ^ 4 ≤ E ^ 4
-      have hθ4_nn : 0 ≤ (complex.abs θa) ^ 4 := btwo_pow_nonneg _ (complex.abs_nonneg θa) 4
+    have habs4_le : (complex.abs θa)⁴ ≤ E⁴
+      have hθ4_nn : 0 ≤ (complex.abs θa)⁴ := btwo_pow_nonneg _ (complex.abs_nonneg θa) 4
       have hm1 := mul_le_mul_of_nonneg_left.real _ _ _ hexp400_le hθ4_nn
-      have hprod_le : (complex.abs θa) ^ 4 * exp (400 * T) ≤ 1 := by linarith
-      have hE4_eq : E ^ 4 = exp (-(400 * T))
+      have hprod_le : (complex.abs θa)⁴ * exp (400T) ≤ 1 := by linarith
+      have hE4_eq : E⁴ = exp (-(400T))
         rw [hE_def, ← exp_nat_mul]
-        have he4 : ((4 : ℕ) : ℝ) * -(100 * T) = -(400 * T) := by simp; ring
+        have he4 : ((4 : ℕ) : ℝ) * -(100T) = -(400T) := by simp; ring
         rw [he4]
-      have hmul_E4 := mul_le_mul_of_nonneg_right.real _ _ _ hprod_le (exp_nonneg (-(400 * T)))
-      have hcan : (complex.abs θa) ^ 4 * exp (400 * T) * exp (-(400 * T)) = (complex.abs θa) ^ 4
-        rw [mul_assoc.real, exp_neg_mul' (400 * T), mul_one.real]
+      have hmul_E4 := mul_le_mul_of_nonneg_right.real _ _ _ hprod_le (exp_nonneg (-(400T)))
+      have hcan : (complex.abs θa)⁴ * exp (400T) * exp (-(400T)) = (complex.abs θa)⁴
+        rw [mul_assoc.real, exp_neg_mul' (400T), mul_one.real]
       rw [hcan, one_mul.real, ← hE4_eq] at hmul_E4
       exact hmul_E4
     have habs_le_E : complex.abs θa ≤ E
@@ -2588,8 +2588,8 @@ private + btwo_exp_half_le_one_add (t : ℝ) (ht0 : 0 ≤ t) (ht1 : t ≤ 1) :
         have hid : (complex.abs θa * complex.abs θa - E * E) * (complex.abs θa * complex.abs θa + E * E) =
             (complex.abs θa * complex.abs θa) * (complex.abs θa * complex.abs θa) - (E * E) * (E * E) := by ring
         linarith
-      have hp1 : E ^ 4 = (E * E) * (E * E) := by ring
-      have hp2 : (complex.abs θa) ^ 4 = (complex.abs θa * complex.abs θa) * (complex.abs θa * complex.abs θa) := by ring
+      have hp1 : E⁴ = (E * E) * (E * E) := by ring
+      have hp2 : (complex.abs θa)⁴ = (complex.abs θa * complex.abs θa) * (complex.abs θa * complex.abs θa) := by ring
       linarith
     linarith
 
@@ -2782,25 +2782,25 @@ private + btwo_cpow_of_real (x : ℝ) (k : ℕ) :
       rw [← succ_eq_add_one.nat]; rfl
     rw [hpow, ihr, pow_succ.real]; apply complex.ext <;> simp <;> ring
 
-private + btwo_neg_one_pow_two_mul (k : ℕ) : ((-1 : ℝ) ^ (2 * k)) = 1
-  apply nat.induct (fun k => ((-1 : ℝ) ^ (2 * k)) = 1)
+private + btwo_neg_one_pow_two_mul (k : ℕ) : ((-1 : ℝ) ^ (2k)) = 1
+  apply nat.induct (fun k => ((-1 : ℝ) ^ (2k)) = 1)
   · have h0 : 2 * 0 = 0 := by omega
     rw [h0, pow_zero.real]
   · intro r ihr
-    have hs : 2 * (r + 1) = (2 * r + 1) + 1 := by omega
+    have hs : 2 * (r + 1) = (2r + 1) + 1 := by omega
     rw [hs, pow_succ.real, pow_succ.real, ihr]; ring
 
-private + btwo_neg_one_pow_sub_even (K a : ℕ) (ha : a ≤ 2 * K) :
-    ((-1 : ℝ) ^ (2 * K - a)) = ((-1 : ℝ) ^ a)
-  have hsum : a + (2 * K - a) = 2 * K := by omega
-  have h1 : ((-1 : ℝ) ^ a) * ((-1 : ℝ) ^ (2 * K - a)) = 1
+private + btwo_neg_one_pow_sub_even (K a : ℕ) (ha : a ≤ 2K) :
+    ((-1 : ℝ) ^ (2K - a)) = ((-1 : ℝ) ^ a)
+  have hsum : a + (2K - a) = 2K := by omega
+  have h1 : ((-1 : ℝ) ^ a) * ((-1 : ℝ) ^ (2K - a)) = 1
     rw [← pow_add.real, hsum, btwo_neg_one_pow_two_mul K]
   have h2 : ((-1 : ℝ) ^ a) * ((-1 : ℝ) ^ a) = 1
-    have h2a : a + a = 2 * a := by omega
+    have h2a : a + a = 2a := by omega
     rw [← pow_add.real, h2a, btwo_neg_one_pow_two_mul a]
-  have h3 : ((-1 : ℝ) ^ (2 * K - a)) = ((-1 : ℝ) ^ a) * (((-1 : ℝ) ^ a) * ((-1 : ℝ) ^ (2 * K - a)))
-    have hr : ((-1 : ℝ) ^ a) * (((-1 : ℝ) ^ a) * ((-1 : ℝ) ^ (2 * K - a))) =
-        (((-1 : ℝ) ^ a) * ((-1 : ℝ) ^ a)) * ((-1 : ℝ) ^ (2 * K - a)) := by ring
+  have h3 : ((-1 : ℝ) ^ (2K - a)) = ((-1 : ℝ) ^ a) * (((-1 : ℝ) ^ a) * ((-1 : ℝ) ^ (2K - a)))
+    have hr : ((-1 : ℝ) ^ a) * (((-1 : ℝ) ^ a) * ((-1 : ℝ) ^ (2K - a))) =
+        (((-1 : ℝ) ^ a) * ((-1 : ℝ) ^ a)) * ((-1 : ℝ) ^ (2K - a)) := by ring
     rw [hr, h2]; ring
   rw [h3, h1]; ring
 
@@ -2943,8 +2943,8 @@ private + btwo_div_mul_div (x y u v : ℝ) (hu : u ≠ 0) (hv : v ≠ 0) :
       have h1 := (hc_ge 0 (by omega)).1
       have hp := mul_pos.real (c 0) (c 0) (by linarith) (by linarith)
       linarith
-    have hS : sum_below (2 * ϱ + 2) (fun i => (((-1 : ℝ) ^ i) / (c (i + 1) * c (i + 1))) * (((t i : ℤ) : ℝ) ^ 0)) = 1 / (c 0 * c 0)
-      have hcon : sum_below (2 * ϱ + 2) (fun i => (((-1 : ℝ) ^ i) / (c (i + 1) * c (i + 1))) * (((t i : ℤ) : ℝ) ^ 0)) =
+    have hS : sum_below (2 * ϱ + 2) (fun i => (((-1 : ℝ) ^ i) / (c (i + 1) * c (i + 1))) * (((t i : ℤ) : ℝ)⁰)) = 1 / (c 0 * c 0)
+      have hcon : sum_below (2 * ϱ + 2) (fun i => (((-1 : ℝ) ^ i) / (c (i + 1) * c (i + 1))) * (((t i : ℤ) : ℝ)⁰)) =
           sum_below (2 * ϱ + 2) (fun i => ((-1 : ℝ) ^ i) / (c (i + 1) * c (i + 1)))
         apply sum_below.congr _ _ (2 * ϱ + 2); intro i _; rw [pow_zero.real, mul_one.real]
       rw [hcon]; linarith
@@ -2990,22 +2990,22 @@ private + btwo_csum_of_real (n : ℕ) (F : ℕ → ℝ) :
 -- `d_vec`, `R_mat`, `col_r` satisfying signed orthogonality, entry bounds `≤ (6 B)^{4 K + 1}`,
 -- and the real intertwining identity `R_mat (2 K + 1 + k) a * x a = x (2 K + 1 + k) * R_mat (2 K + 1 + k) a + col_r k * d_vec a`.
 private + btwo_restriction_lagrange_blocks (K : ℕ) (B : ℝ) (hB : 1 ≤ B) (x : ℕ → ℤ)
-    (hx_anti : ∀ i < 4 * K + 1, ∀ j < 4 * K + 1, i < j → x j < x i)
-    (hx_diff_bd : ∀ i < 4 * K + 1, ∀ j < 4 * K + 1, |((x i : ℤ) : ℝ) - ((x j : ℤ) : ℝ)| ≤ 6 * B) :
+    (hx_anti : ∀ i < 4K + 1, ∀ j < 4K + 1, i < j → x j < x i)
+    (hx_diff_bd : ∀ i < 4K + 1, ∀ j < 4K + 1, |((x i : ℤ) : ℝ) - ((x j : ℤ) : ℝ)| ≤ 6B) :
     ∃ (d_vec : ℕ → ℝ) (R_mat : ℕ → ℕ → ℝ) (col_r : ℕ → ℝ),
-      (∀ a < 2 * K + 1, ∀ b < 2 * K + 1,
-        sum_below (2 * K) (fun k => ((-1 : ℝ) ^ k) * (R_mat (2 * K + 1 + k) a * R_mat (2 * K + 1 + k) b)) +
+      (∀ a < 2K + 1, ∀ b < 2K + 1,
+        sum_below (2K) (fun k => ((-1 : ℝ) ^ k) * (R_mat (2K + 1 + k) a * R_mat (2K + 1 + k) b)) +
           d_vec a * d_vec b = if a = b then ((-1 : ℝ) ^ a) else 0) ∧
-      (∀ a < 2 * K + 1, |d_vec a| ≤ (6 * B) ^ (4 * K + 1)) ∧
-      (∀ k < 2 * K, ∀ a < 2 * K + 1, |R_mat (2 * K + 1 + k) a| ≤ (6 * B) ^ (4 * K + 1)) ∧
-      (∀ k < 2 * K, ∀ a < 2 * K + 1,
-        R_mat (2 * K + 1 + k) a * ((x a : ℤ) : ℝ) =
-          ((x (2 * K + 1 + k) : ℤ) : ℝ) * R_mat (2 * K + 1 + k) a + col_r k * d_vec a)
+      (∀ a < 2K + 1, |d_vec a| ≤ (6B) ^ (4K + 1)) ∧
+      (∀ k < 2K, ∀ a < 2K + 1, |R_mat (2K + 1 + k) a| ≤ (6B) ^ (4K + 1)) ∧
+      (∀ k < 2K, ∀ a < 2K + 1,
+        R_mat (2K + 1 + k) a * ((x a : ℤ) : ℝ) =
+          ((x (2K + 1 + k) : ℤ) : ℝ) * R_mat (2K + 1 + k) a + col_r k * d_vec a)
   set M := 2 * K with hM_def
-  set N := 2 * M + 1 with hN_def
-  have hN_eq : N = 4 * K + 1 := by omega
+  set N := 2M + 1 with hN_def
+  have hN_eq : N = 4K + 1 := by omega
   have hx_anti_N : ∀ i < N, ∀ j < N, i < j → x j < x i := fun i hi j hj hij => hx_anti i (by omega) j (by omega) hij
-  have hx_diff_N : ∀ i < N, ∀ j < N, |((x i : ℤ) : ℝ) - ((x j : ℤ) : ℝ)| ≤ 6 * B := fun i hi j hj => hx_diff_bd i (by omega) j (by omega)
+  have hx_diff_N : ∀ i < N, ∀ j < N, |((x i : ℤ) : ℝ) - ((x j : ℤ) : ℝ)| ≤ 6B := fun i hi j hj => hx_diff_bd i (by omega) j (by omega)
   obtain ⟨c, hc_spec, hc_eval⟩ := cpoly.exists_lagrange_weights N (by omega) x hx_anti_N
   set r_L : ℕ → ℕ → ℝ := fun a y => (∏ j < M + 1, if j = a then (1 : ℝ) else (((x y : ℤ) : ℝ) - ((x j : ℤ) : ℝ))) / c y with hrL_def
   set r_R : ℕ → ℝ := fun y => (∏ k < M, (((x y : ℤ) : ℝ) - ((x (M + 1 + k) : ℤ) : ℝ))) / c y with hrR_def
@@ -3063,14 +3063,14 @@ private + btwo_restriction_lagrange_blocks (K : ℕ) (B : ℝ) (hB : 1 ≤ B) (x
     set pts : ℕ → ℂ := fun t =>
       if t < M then complex.of_real ((x (if t < a then t else t + 1) : ℤ) : ℝ)
       else complex.of_real ((x (if t - M < b then t - M else t - M + 1) : ℤ) : ℝ) with hpts_def
-    obtain ⟨coeff, hcoeff_lead, hcoeff_eval⟩ := btwo_exists_prod_linear_poly (2 * M) pts
+    obtain ⟨coeff, hcoeff_lead, hcoeff_eval⟩ := btwo_exists_prod_linear_poly (2M) pts
     have hP_eval : ∀ y < N, cpoly_eval coeff N (complex.of_real ((x y : ℤ) : ℝ)) =
         complex.of_real
           ((∏ j < M + 1, if j = a then (1 : ℝ) else (((x y : ℤ) : ℝ) - ((x j : ℤ) : ℝ))) *
            (∏ j < M + 1, if j = b then (1 : ℝ) else (((x y : ℤ) : ℝ) - ((x j : ℤ) : ℝ))))
       intro y _
       rw [hN_def, hcoeff_eval]
-      have h2M : 2 * M = M + M := by omega
+      have h2M : 2M = M + M := by omega
       have hsp := btwo_cprod_split M M (fun t => complex.sub (complex.of_real ((x y : ℤ) : ℝ)) (pts t))
       rw [← h2M] at hsp; rw [hsp]
       have hA : cprod_c M (fun t => complex.sub (complex.of_real ((x y : ℤ) : ℝ)) (pts t)) =
@@ -3089,7 +3089,7 @@ private + btwo_restriction_lagrange_blocks (K : ℕ) (B : ℝ) (hB : 1 ≤ B) (x
         rw [hcon, btwo_cprod_of_real, btwo_prod_erase_eq_shift M b (fun j => ((x y : ℤ) : ℝ) - ((x j : ℤ) : ℝ)) hb]
       rw [hA, hB]; apply complex.ext <;> simp <;> ring
     have hev := hc_eval coeff
-    have hNsub : N - 1 = 2 * M := by omega
+    have hNsub : N - 1 = 2M := by omega
     rw [hNsub, hcoeff_lead] at hev
     have hre1 : (1 : ℝ) = sum_below N (fun y => ((-1 : ℝ) ^ y) * (r_L a y * r_L b y))
       have h1 : complex.re complex.one = complex.re (csum N (fun y =>
@@ -3160,8 +3160,8 @@ private + btwo_restriction_lagrange_blocks (K : ℕ) (B : ℝ) (hB : 1 ≤ B) (x
     rw [hsp, hfirst, hsecond] at hsum_all
     linarith
   -- Entry bounds `|d_vec a| ≤ (6 B)^(4 K + 1)` and `|R_mat (M + 1 + k) a| ≤ (6 B)^(4 K + 1)`:
-  have h6B_ge1 : 1 ≤ 6 * B := by linarith
-  have h6B_nn : 0 ≤ 6 * B := by linarith
+  have h6B_ge1 : 1 ≤ 6B := by linarith
+  have h6B_nn : 0 ≤ 6B := by linarith
   have habs_div : ∀ u v : ℝ, 0 < v → |u / v| = |u| / v
     intro u v hv
     have hne : v ≠ 0 := by linarith
@@ -3178,24 +3178,24 @@ private + btwo_restriction_lagrange_blocks (K : ℕ) (B : ℝ) (hB : 1 ≤ B) (x
     have hm := mul_le_mul_of_nonneg_right.real 1 v (u / v) hv hnn
     rw [one_mul.real, mul_comm.real, btwo_div_mul_cancel u v hne] at hm
     exact hm
-  have hpow_le : ∀ p q : ℕ, p ≤ q → (6 * B) ^ p ≤ (6 * B) ^ q
+  have hpow_le : ∀ p q : ℕ, p ≤ q → (6B) ^ p ≤ (6B) ^ q
     intro p q hpq
     have hd : q = p + (q - p) := by omega
     rw [hd, pow_add.real]
-    have h1 := btwo_pow_ge_one (6 * B) h6B_ge1 (q - p)
-    have hm := mul_le_mul_of_nonneg_left.real _ _ _ h1 (btwo_pow_nonneg (6 * B) h6B_nn p)
+    have h1 := btwo_pow_ge_one (6B) h6B_ge1 (q - p)
+    have hm := mul_le_mul_of_nonneg_left.real _ _ _ h1 (btwo_pow_nonneg (6B) h6B_nn p)
     linarith
-  have hrL_bd : ∀ a < M + 1, ∀ y < N, |r_L a y| ≤ (6 * B) ^ M
+  have hrL_bd : ∀ a < M + 1, ∀ y < N, |r_L a y| ≤ (6B) ^ M
     intro a ha y hy; rw [hrL_def]
     have hcy_ge := (hc_spec y hy).1
-    have hprod_le : |(∏ j < M + 1, if j = a then (1 : ℝ) else (((x y : ℤ) : ℝ) - ((x j : ℤ) : ℝ)))| ≤ (6 * B) ^ M
+    have hprod_le : |(∏ j < M + 1, if j = a then (1 : ℝ) else (((x y : ℤ) : ℝ) - ((x j : ℤ) : ℝ)))| ≤ (6B) ^ M
       rw [← btwo_prod_erase_eq_shift M a (fun j => ((x y : ℤ) : ℝ) - ((x j : ℤ) : ℝ)) ha]
-      apply btwo_prod_abs_le M _ (6 * B) h6B_nn
+      apply btwo_prod_abs_le M _ (6B) h6B_nn
       intro t ht; exact hx_diff_N y hy (if t < a then t else t + 1) (by omega)
     rw [habs_div _ (c y) (by linarith)]
     have h1 := hdiv_le _ (c y) (abs_nonneg.real (∏ j < M + 1, if j = a then (1 : ℝ) else (((x y : ℤ) : ℝ) - ((x j : ℤ) : ℝ)))) hcy_ge
     linarith
-  have hd_bd_M : ∀ a < M + 1, |d_vec a| ≤ (6 * B) ^ M
+  have hd_bd_M : ∀ a < M + 1, |d_vec a| ≤ (6B) ^ M
     intro a ha; rw [hdvec_def, hrR_def, abs_mul.real]
     have hneg1 : |((-1 : ℝ) ^ a)| = 1
       apply nat.induct (fun a => |((-1 : ℝ) ^ a)| = 1)
@@ -3205,33 +3205,33 @@ private + btwo_restriction_lagrange_blocks (K : ℕ) (B : ℝ) (hB : 1 ≤ B) (x
         rw [h1]; ring
     rw [hneg1, mul_one.real]
     have hca_ge := (hc_spec a (by omega)).1
-    have hprod_le : |(∏ k < M, (((x a : ℤ) : ℝ) - ((x (M + 1 + k) : ℤ) : ℝ)))| ≤ (6 * B) ^ M
-      apply btwo_prod_abs_le M _ (6 * B) h6B_nn
+    have hprod_le : |(∏ k < M, (((x a : ℤ) : ℝ) - ((x (M + 1 + k) : ℤ) : ℝ)))| ≤ (6B) ^ M
+      apply btwo_prod_abs_le M _ (6B) h6B_nn
       intro k hk; exact hx_diff_N a (by omega) (M + 1 + k) (by omega)
     rw [habs_div _ (c a) (by linarith)]
     have h1 := hdiv_le _ (c a) (abs_nonneg.real (∏ k < M, (((x a : ℤ) : ℝ) - ((x (M + 1 + k) : ℤ) : ℝ)))) hca_ge
     linarith
-  have hd_bd : ∀ a < 2 * K + 1, |d_vec a| ≤ (6 * B) ^ (4 * K + 1)
+  have hd_bd : ∀ a < 2K + 1, |d_vec a| ≤ (6B) ^ (4K + 1)
     intro a ha
     have h1 := hd_bd_M a (by omega)
-    have h2 := hpow_le M (4 * K + 1) (by omega)
+    have h2 := hpow_le M (4K + 1) (by omega)
     linarith
-  have hR_bd : ∀ k < 2 * K, ∀ a < 2 * K + 1, |R_mat (2 * K + 1 + k) a| ≤ (6 * B) ^ (4 * K + 1)
+  have hR_bd : ∀ k < 2K, ∀ a < 2K + 1, |R_mat (2K + 1 + k) a| ≤ (6B) ^ (4K + 1)
     intro k hk a ha; rw [hRmat_def, abs_mul.real]
     have hda := hd_bd_M a (by omega)
     have hrl := hrL_bd a (by omega) (M + 1 + k) (by omega)
     have hm1 := mul_le_mul_of_nonneg_right.real _ _ _ hda (abs_nonneg.real (r_L a (M + 1 + k)))
-    have hm2 := mul_le_mul_of_nonneg_left.real _ _ _ hrl (btwo_pow_nonneg (6 * B) h6B_nn M)
-    have h2M : (6 * B) ^ M * (6 * B) ^ M = (6 * B) ^ (2 * M)
-      have e2 : 2 * M = M + M := by omega
+    have hm2 := mul_le_mul_of_nonneg_left.real _ _ _ hrl (btwo_pow_nonneg (6B) h6B_nn M)
+    have h2M : (6B) ^ M * (6B) ^ M = (6B) ^ (2M)
+      have e2 : 2M = M + M := by omega
       rw [e2, pow_add.real]
-    have hle := hpow_le (2 * M) (4 * K + 1) (by omega)
+    have hle := hpow_le (2M) (4K + 1) (by omega)
     rw [← hM_def]; linarith
   -- Real intertwining column `col_r`:
   set col_r : ℕ → ℝ := fun k => -((∏ t < M + 1, (((x (M + 1 + k) : ℤ) : ℝ) - ((x t : ℤ) : ℝ))) / c (M + 1 + k)) with hcolr_def
-  have hinter_r : ∀ k < 2 * K, ∀ a < 2 * K + 1,
-      R_mat (2 * K + 1 + k) a * ((x a : ℤ) : ℝ) =
-        ((x (2 * K + 1 + k) : ℤ) : ℝ) * R_mat (2 * K + 1 + k) a + col_r k * d_vec a
+  have hinter_r : ∀ k < 2K, ∀ a < 2K + 1,
+      R_mat (2K + 1 + k) a * ((x a : ℤ) : ℝ) =
+        ((x (2K + 1 + k) : ℤ) : ℝ) * R_mat (2K + 1 + k) a + col_r k * d_vec a
     intro k hk a ha
     rw [← hM_def, hRmat_def, hrL_def, hcolr_def]
     set y := M + 1 + k with hy_def
@@ -3249,8 +3249,8 @@ private + btwo_restriction_lagrange_blocks (K : ℕ) (B : ℝ) (hB : 1 ≤ B) (x
       ring
     rw [hmul_er] at hL
     linarith
-  have hR_orth' : ∀ a < 2 * K + 1, ∀ b < 2 * K + 1,
-      sum_below (2 * K) (fun k => ((-1 : ℝ) ^ k) * (R_mat (2 * K + 1 + k) a * R_mat (2 * K + 1 + k) b)) +
+  have hR_orth' : ∀ a < 2K + 1, ∀ b < 2K + 1,
+      sum_below (2K) (fun k => ((-1 : ℝ) ^ k) * (R_mat (2K + 1 + k) a * R_mat (2K + 1 + k) b)) +
         d_vec a * d_vec b = if a = b then ((-1 : ℝ) ^ a) else 0
     intro a ha b hb; rw [← hM_def]; exact hR_orth a (by omega) b (by omega)
   rw [hM_def]; exact ⟨d_vec, R_mat, col_r, hR_orth', hd_bd, hR_bd, hinter_r⟩
@@ -3275,21 +3275,21 @@ private + btwo_nat_rev_rev (d M j : ℕ) (h1 : d ≤ j) (h2 : j < d + M + 1) : d
 private + btwo_nat_shift_cancel (d M k : ℕ) : d + (M + 1 + k - (M + 1)) = d + k := by omega
 private + btwo_nat_rev_lt (M i j : ℕ) (hj : j < M + 1) (hij : i < j) : M - j < M - i := by omega
 private + btwo_nat_sub_lt_sub (M i j : ℕ) (hi : ¬(i < M + 1)) (hij : i < j) : i - (M + 1) < j - (M + 1) := by omega
-private + btwo_nat_sub_lt_M (K i : ℕ) (hge : ¬(i < 2 * K + 1)) (hi : i < 4 * K + 1) : i - (2 * K + 1) < 2 * K := by omega
+private + btwo_nat_sub_lt_M (K i : ℕ) (hge : ¬(i < 2K + 1)) (hi : i < 4K + 1) : i - (2K + 1) < 2K := by omega
 private + btwo_nat_not_add_lt (a b : ℕ) : ¬(a + b < a) := by omega
 
 private + btwo_restriction_cauchy_matrix (d K : ℕ) (s s' : ℕ → ℝ)
     (w w' : ℕ → ℤ) (B : ℝ) (hB : 1 ≤ B)
-    (H : btwo.is_steep d (2 * K) s w B)
-    (H' : btwo.is_steep d (2 * K + 1) s' w' B) :
+    (H : btwo.is_steep d (2K) s w B)
+    (H' : btwo.is_steep d (2K + 1) s' w' B) :
     ∃ ω : ℕ → ℕ → ℂ,
-      cmat.is_indef_unitary (d + 2 * K + 1) s' ω ∧
-      sqrt (cmat.frob_norm_sq (d + 2 * K + 1) ω) ≤ ((d + 2 * K + 1 : ℕ) : ℝ) * ((6 * B) ^ (4 * K + 1)) ∧
-      (∀ i < d + 2 * K + 1, ∀ j < d + 2 * K + 1, (i < d ∨ j < d) → ω i j = cmat.id i j) ∧
-      ∃ col : ℕ → ℂ, ∀ i < d + 2 * K, ∀ j < d + 2 * K + 1,
-        cmat.mul (d + 2 * K + 1) ω (dsnear.int_diag (fun t => -(w' t))) i j =
-          complex.add (cmat.mul (d + 2 * K + 1) (dsnear.int_diag w) ω i j)
-            (complex.mul (col i) (ω (d + 2 * K) j))
+      cmat.is_indef_unitary (d + 2K + 1) s' ω ∧
+      sqrt (cmat.frob_norm_sq (d + 2K + 1) ω) ≤ ((d + 2K + 1 : ℕ) : ℝ) * ((6B) ^ (4K + 1)) ∧
+      (∀ i < d + 2K + 1, ∀ j < d + 2K + 1, (i < d ∨ j < d) → ω i j = cmat.id i j) ∧
+      ∃ col : ℕ → ℂ, ∀ i < d + 2K, ∀ j < d + 2K + 1,
+        cmat.mul (d + 2K + 1) ω (dsnear.int_diag (fun t => -(w' t))) i j =
+          complex.add (cmat.mul (d + 2K + 1) (dsnear.int_diag w) ω i j)
+            (complex.mul (col i) (ω (d + 2K) j))
   obtain ⟨hs_pos, hs_alt, hw_zero, hw_anti, hw_mem⟩ := H
   obtain ⟨hs'_pos, hs'_alt, hw'_zero, hw'_anti, hw'_mem⟩ := H'
   set M := 2 * K with hM_def
@@ -3300,7 +3300,7 @@ private + btwo_restriction_cauchy_matrix (d K : ℕ) (s s' : ℕ → ℝ)
       rw [← int_cast_add.real]; have e0 : -z + z = 0 := by omega; rw [e0, int_cast_zero.real]
     linarith
   set x : ℕ → ℤ := fun y => if y < M + 1 then -(w' (d + (M - y))) else w (d + (y - (M + 1))) with hx_def
-  have hx_bd : ∀ y < 4 * K + 1, -(3 * B) ≤ ((x y : ℤ) : ℝ) ∧ ((x y : ℤ) : ℝ) ≤ 3 * B
+  have hx_bd : ∀ y < 4K + 1, -(3B) ≤ ((x y : ℤ) : ℝ) ∧ ((x y : ℤ) : ℝ) ≤ 3B
     intro y hy; rw [hx_def]
     by_cases hym : y < M + 1
     · rw [if_pos hym, hint_neg]
@@ -3310,10 +3310,10 @@ private + btwo_restriction_cauchy_matrix (d K : ℕ) (s s' : ℕ → ℝ)
       have hyM : y - (M + 1) < M := by rw [hM_def]; rw [hM_def] at hym; exact btwo_nat_sub_lt_M K y hym hy
       have hm1 := hw_mem (y - (M + 1)) hyM
       constructor <;> linarith
-  have hx_diff_bd : ∀ i < 4 * K + 1, ∀ j < 4 * K + 1, |((x i : ℤ) : ℝ) - ((x j : ℤ) : ℝ)| ≤ 6 * B
+  have hx_diff_bd : ∀ i < 4K + 1, ∀ j < 4K + 1, |((x i : ℤ) : ℝ) - ((x j : ℤ) : ℝ)| ≤ 6B
     intro i hi j hj; have h1 := hx_bd i hi; have h2 := hx_bd j hj
-    exact (abs_le.real (((x i : ℤ) : ℝ) - ((x j : ℤ) : ℝ)) (6 * B)).mpr ⟨by linarith, by linarith⟩
-  have hx_anti : ∀ i < 4 * K + 1, ∀ j < 4 * K + 1, i < j → x j < x i
+    exact (abs_le.real (((x i : ℤ) : ℝ) - ((x j : ℤ) : ℝ)) (6B)).mpr ⟨by linarith, by linarith⟩
+  have hx_anti : ∀ i < 4K + 1, ∀ j < 4K + 1, i < j → x j < x i
     intro i hi j hj hij; rw [hx_def]
     by_cases him : i < M + 1
     · rw [if_pos him]
@@ -3470,8 +3470,8 @@ private + btwo_restriction_cauchy_matrix (d K : ℕ) (s s' : ℕ → ℝ)
         have hMl : M < M + 1 := btwo_nat_lt_succ M
         rw [hs'_alt M hMl, hM_def, btwo_neg_one_pow_two_mul K, ← hM_def, hω_bot_i, hω_bot_j,
             complex.of_real_one, complex.mul_one_l, btwo_of_real_mul]
-      have ha_lt : M - (i - d) < 2 * K + 1 := by rw [← hM_def]; exact btwo_nat_sub_lt M (i - d)
-      have hb_lt : M - (j - d) < 2 * K + 1 := by rw [← hM_def]; exact btwo_nat_sub_lt M (j - d)
+      have ha_lt : M - (i - d) < 2K + 1 := by rw [← hM_def]; exact btwo_nat_sub_lt M (i - d)
+      have hb_lt : M - (j - d) < 2K + 1 := by rw [← hM_def]; exact btwo_nat_sub_lt M (j - d)
       have horth_ab := hR_orth (M - (i - d)) ha_lt (M - (j - d)) hb_lt
       rw [← hM_def] at horth_ab
       rw [hhead0, complex.add_zero_l, hmid, hlast, btwo_of_real_add, horth_ab]
@@ -3482,16 +3482,16 @@ private + btwo_restriction_cauchy_matrix (d K : ℕ) (s s' : ℕ → ℝ)
         have hsi : s' i = ((-1 : ℝ) ^ (M - (i - d)))
           have hs1 := hs'_alt (i - d) hi_lt
           rw [← hi_eq] at hs1; rw [hs1, hM_def]
-          have hle_M : i - d ≤ 2 * K := by rw [← hM_def]; exact btwo_nat_sub_le_of_lt d M i hi_m
+          have hle_M : i - d ≤ 2K := by rw [← hM_def]; exact btwo_nat_sub_le_of_lt d M i hi_m
           exact (btwo_neg_one_pow_sub_even K (i - d) hle_M).symm
         rw [hsi]; rfl
       · have hab : M - (i - d) ≠ M - (j - d)
           intro e; exact hij (btwo_nat_sub_eq_of_rev d M i j hi_ge hi_m hj_ge hj_m e)
         rw [if_neg hab, if_neg hij, complex.of_real_zero]
   -- Check 2: Frobenius norm bound `‖ω‖_F ≤ m * (6 B)^(4 K + 1)`!
-  have hω_bd : sqrt (cmat.frob_norm_sq m ω) ≤ ((m : ℕ) : ℝ) * ((6 * B) ^ (4 * K + 1))
-    set P := (6 * B) ^ (4 * K + 1) with hP_def
-    have hP_ge1 : 1 ≤ P := by rw [hP_def]; exact btwo_pow_ge_one (6 * B) (by linarith) (4 * K + 1)
+  have hω_bd : sqrt (cmat.frob_norm_sq m ω) ≤ ((m : ℕ) : ℝ) * ((6B) ^ (4K + 1))
+    set P := (6B) ^ (4K + 1) with hP_def
+    have hP_ge1 : 1 ≤ P := by rw [hP_def]; exact btwo_pow_ge_one (6B) (by linarith) (4K + 1)
     have hP_nn : 0 ≤ P := by linarith
     have hre_sq : ∀ u : ℝ, |u| ≤ P → complex.norm_sq (complex.of_real u) ≤ P * P
       intro u hu; unfold complex.norm_sq; simp
@@ -3524,11 +3524,11 @@ private + btwo_restriction_cauchy_matrix (d K : ℕ) (s s' : ℕ → ℝ)
           have hi_eq : i = d + (i - d) := btwo_nat_eq_add_sub d i hi_ge
           rw [hi_eq, hj_eq, hω_mid (i - d) hi_lt (j - d) hj_lt]
           apply hre_sq; rw [hM_def]
-          have hi2 : i - d < 2 * K := by rw [← hM_def]; exact hi_lt
-          exact hR_bd (i - d) hi2 (2 * K - (j - d)) (btwo_nat_sub_lt (2 * K) (j - d))
+          have hi2 : i - d < 2K := by rw [← hM_def]; exact hi_lt
+          exact hR_bd (i - d) hi2 (2K - (j - d)) (btwo_nat_sub_lt (2K) (j - d))
         · have hi_eq : i = d + M := by omega
           rw [hi_eq, hj_eq, hω_bot (j - d) hj_lt]
-          apply hre_sq; rw [hM_def]; exact hd_bd (2 * K - (j - d)) (btwo_nat_sub_lt (2 * K) (j - d))
+          apply hre_sq; rw [hM_def]; exact hd_bd (2K - (j - d)) (btwo_nat_sub_lt (2K) (j - d))
     have hfrob_le : cmat.frob_norm_sq m ω ≤ (((m : ℕ) : ℝ) * P) * (((m : ℕ) : ℝ) * P)
       unfold cmat.frob_norm_sq
       have hconst : ∀ n0 : ℕ, ∀ c0 : ℝ, sum_below n0 (fun _ => c0) = ((n0 : ℕ) : ℝ) * c0
@@ -3604,8 +3604,8 @@ private + btwo_restriction_cauchy_matrix (d K : ℕ) (s s' : ℕ → ℝ)
         have hge_M1 : ¬(M + 1 + (i - d) < M + 1) := btwo_nat_not_add_lt (M + 1) (i - d)
         have hxy : x (M + 1 + (i - d)) = w i
           rw [hx_def, if_neg hge_M1, btwo_nat_shift_cancel d M (i - d), ← hi_eq]
-        have hk2 : i - d < 2 * K := by rw [← hM_def]; exact hk_lt
-        have ha2 : M - (j - d) < 2 * K + 1 := by rw [← hM_def]; exact ha_lt_M
+        have hk2 : i - d < 2K := by rw [← hM_def]; exact hk_lt
+        have ha2 : M - (j - d) < 2K + 1 := by rw [← hM_def]; exact ha_lt_M
         have hreal_id := hinter_r (i - d) hk2 (M - (j - d)) ha2
         rw [← hM_def] at hreal_id
         rw [hω_ij, hω_nj, hcol_i, ← hxa, ← hxy, btwo_of_real_mul, btwo_of_real_mul, btwo_of_real_mul, btwo_of_real_add, hreal_id]
@@ -3619,25 +3619,25 @@ private + btwo_restriction_cauchy_matrix (d K : ℕ) (s s' : ℕ → ℝ)
 -- `j2(a) := ω⁻¹ (j1(a) ⊕ 1) ω` forms a `btwo.is_two_factor` pair for `(w, -w')` with zero phase
 -- and `j2(a) - I = ω⁻¹ ((j1(a) - I) ⊕ 0) ω`.
 + btwo.exists_is_two_factor_restriction (s1 : α) (smul : α → α → α)
-    (d K : ℕ) (s s' : ℕ → ℝ) (hs : cmat.is_sign_vec (d + 2 * K) s) (hs' : cmat.is_sign_vec (d + 2 * K + 1) s')
+    (d K : ℕ) (s s' : ℕ → ℝ) (hs : cmat.is_sign_vec (d + 2K) s) (hs' : cmat.is_sign_vec (d + 2K + 1) s')
     (w w' : ℕ → ℤ) (B : ℝ) (hB : 1 ≤ B)
-    (H : btwo.is_steep d (2 * K) s w B) (H' : btwo.is_steep d (2 * K + 1) s' w' B)
+    (H : btwo.is_steep d (2K) s w B) (H' : btwo.is_steep d (2K + 1) s' w' B)
     (j1 : α → ℕ → ℕ → ℂ)
-    (hj1_u : ∀ a, cmat.is_indef_unitary (d + 2 * K) s (j1 a))
-    (hj1_1 : ∀ i < d + 2 * K, ∀ j < d + 2 * K, j1 s1 i j = cmat.id i j)
-    (hj1_mul : ∀ a b i, i < d + 2 * K → ∀ j < d + 2 * K, j1 (smul a b) i j = cmat.mul (d + 2 * K) (j1 a) (j1 b) i j)
+    (hj1_u : ∀ a, cmat.is_indef_unitary (d + 2K) s (j1 a))
+    (hj1_1 : ∀ i < d + 2K, ∀ j < d + 2K, j1 s1 i j = cmat.id i j)
+    (hj1_mul : ∀ a b i, i < d + 2K → ∀ j < d + 2K, j1 (smul a b) i j = cmat.mul (d + 2K) (j1 a) (j1 b) i j)
     (hex_u : ∀ u, cmat.is_two_sided_unitary d u →
-      ∃ s0 : α, ∀ i < d + 2 * K, ∀ j < d + 2 * K,
+      ∃ s0 : α, ∀ i < d + 2K, ∀ j < d + 2K,
         dsnear.mat_sub (j1 s0) cmat.id i j = btwo.embed_block d (fun x => x) (dsnear.mat_sub u cmat.id) i j) :
     ∃ ω : ℕ → ℕ → ℂ,
-      let ω_inv := cmat.mul (d + 2 * K + 1) (cmat.mul (d + 2 * K + 1) (cmat.diag_real s') (cmat.adj ω)) (cmat.diag_real s') in
-      let j2 := fun a => cmat.mul (d + 2 * K + 1) (cmat.mul (d + 2 * K + 1) ω_inv (btwo.ext1 (d + 2 * K) (j1 a))) ω in
-      cmat.is_indef_unitary (d + 2 * K + 1) s' ω ∧
-      sqrt (cmat.frob_norm_sq (d + 2 * K + 1) ω) ≤ ((d + 2 * K + 1 : ℕ) : ℝ) * ((6 * B) ^ (4 * K + 1)) ∧
-      btwo.is_two_factor s1 smul d (2 * K) (d + 2 * K + 1) s s' w (fun t => -(w' t)) j1 j2 (fun x => x) B (fun _ => complex.zero) ∧
-      ∀ a i j, i < d + 2 * K + 1 → j < d + 2 * K + 1 →
+      let ω_inv := cmat.mul (d + 2K + 1) (cmat.mul (d + 2K + 1) (cmat.diag_real s') (cmat.adj ω)) (cmat.diag_real s') in
+      let j2 := fun a => cmat.mul (d + 2K + 1) (cmat.mul (d + 2K + 1) ω_inv (btwo.ext1 (d + 2K) (j1 a))) ω in
+      cmat.is_indef_unitary (d + 2K + 1) s' ω ∧
+      sqrt (cmat.frob_norm_sq (d + 2K + 1) ω) ≤ ((d + 2K + 1 : ℕ) : ℝ) * ((6B) ^ (4K + 1)) ∧
+      btwo.is_two_factor s1 smul d (2K) (d + 2K + 1) s s' w (fun t => -(w' t)) j1 j2 (fun x => x) B (fun _ => complex.zero) ∧
+      ∀ a i j, i < d + 2K + 1 → j < d + 2K + 1 →
         dsnear.mat_sub (j2 a) cmat.id i j =
-          cmat.mul (d + 2 * K + 1) (cmat.mul (d + 2 * K + 1) ω_inv (btwo.ext0 (d + 2 * K) (dsnear.mat_sub (j1 a) cmat.id))) ω i j
+          cmat.mul (d + 2K + 1) (cmat.mul (d + 2K + 1) ω_inv (btwo.ext0 (d + 2K) (dsnear.mat_sub (j1 a) cmat.id))) ω i j
   obtain ⟨ω, hω_u, hω_bd, hω_id_block, col, hω_intertwine⟩ :=
     btwo_restriction_cauchy_matrix d K s s' w w' B hB H H'
   set n := d + 2 * K with hn_def
@@ -3652,7 +3652,7 @@ private + btwo_restriction_cauchy_matrix (d K : ℕ) (s s' : ℕ → ℝ)
     · have hik : i = d + (i - d) := by omega
       rw [hik, H'.2.1 (i - d) (by omega), H.2.1 (i - d) (by omega)]
   have hs'_n : s' n = 1
-    rw [hn_def, H'.2.1 (2 * K) (by omega), btwo_neg_one_pow_two_mul K]
+    rw [hn_def, H'.2.1 (2K) (by omega), btwo_neg_one_pow_two_mul K]
   -- Basic inverse identities: `ω_inv * ω = I_m` and `ω * ω_inv = I_m`!
   have hωi_mul_ω : ∀ i < m, ∀ j < m, cmat.mul m ω_inv ω i j = cmat.id i j
     intro i hi j hj
@@ -3994,7 +3994,7 @@ private + btwo_restriction_cauchy_matrix (d K : ℕ) (s s' : ℕ → ℝ)
     intro x hx; constructor
     · exact H'.1 x hx
     · have h0 := H'.2.2.1 x hx; omega
-  have hw2_bd : ∀ i < m, ∀ i' < m, 0 ≤ ((-(w' i) : ℤ) : ℝ) ∧ (s' i ≠ s' i' → ((-(w' i) : ℤ) : ℝ) ≤ 3 * B)
+  have hw2_bd : ∀ i < m, ∀ i' < m, 0 ≤ ((-(w' i) : ℤ) : ℝ) ∧ (s' i ≠ s' i' → ((-(w' i) : ℤ) : ℝ) ≤ 3B)
     intro i hi i' _
     have hneg_r : ((-(w' i) : ℤ) : ℝ) = -((w' i : ℤ) : ℝ)
       have h0 : ((-(w' i) : ℤ) : ℝ) + ((w' i : ℤ) : ℝ) = 0
@@ -4103,7 +4103,7 @@ private + btwo_restriction_cauchy_matrix (d K : ℕ) (s s' : ℕ → ℝ)
     intro _ _; ring
   have hre_ph : ∀ a : α, complex.re complex.zero = 0
     intro _; simp
-  have htwo : btwo.is_two_factor s1 smul d (2 * K) m s s' w (fun t => -(w' t)) j1 j2 (fun x => x) B (fun _ => complex.zero)
+  have htwo : btwo.is_two_factor s1 smul d (2K) m s s' w (fun t => -(w' t)) j1 j2 (fun x => x) B (fun _ => complex.zero)
     unfold btwo.is_two_factor; rw [← hn_def]
     exact ⟨H, hj1_u, hj2_u, hj1_1, hj2_1, hj1_mul, hj2_mul, hph_zero, htr_eq, hph_mul, hre_ph, hτ_lt, hτ_inj, hτ_sw, hw2_bd, hex_diag⟩
   refine ⟨ω, hω_u, hω_bd, ?_, ?_⟩

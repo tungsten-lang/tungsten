@@ -8,7 +8,7 @@ import dyadic.laser_planes
 
 + dlx.q9 : dwg.sound (dwg.Cap.mk 54 27 155)
   apply dwg.shrink 54 27 155 166 (by decide)
-  exact db.radix_cap (dlx.Plan.mk 9 9898 4242 2828 2828 (2^8512) (2^6867) 3 2 2 25730) 8964 4482 (by decide)
+  exact db.radix_cap (dlx.Plan.mk 9 9898 4242 2828 2828 (2⁸⁵¹²) (2⁶⁸⁶⁷) 3 2 2 25730) 8964 4482 (by decide)
 
 + dlx.q10 : dwg.sound (dwg.Cap.mk 38 38 127)
   apply dwg.shrink 38 38 127 403 (by decide)

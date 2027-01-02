@@ -27,7 +27,7 @@ import rh.parabolic_contact_addition
 
 + yx.cancel (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (c : yx.constants P)
     (one : yx.single P) (i j : ℕ) (x y : α) (g : δ) (f : P.X.finite g)
-    (opp : (P.U.len (P.U.join x y))^2≤0) :
+    (opp : (P.U.len (P.U.join x y))²≤0) :
     P.X.contact i x g+P.X.contact j y g≤P.X.deg g
   have a := yx.ascent P m h c i x y g
   have z : P.U.len (P.U.join x y)=0 := by nlinarith

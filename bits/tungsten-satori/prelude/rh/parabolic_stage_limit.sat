@@ -7,14 +7,14 @@ import rh.parabolic_stage_reduction
     (D : ℕ → ℝ) (y z : ℕ → β) (b : β) : Prop :=
   (∀ i<m, A.Q.U.dist (y i) (z i)≤D i+e) ∧
   A.Q.N*A.Q.U.dist (A.Q.read z) b≤1 ∧ 1≤A.Q.N*e ∧
-  A.Q.U.inner (tx.point A) b≤I+e ∧ M^2*t^2≤M^2*(A.Q.U.len (tx.point A))^2+e^2
+  A.Q.U.inner (tx.point A) b≤I+e ∧ M²*t²≤M²*(A.Q.U.len (tx.point A))²+e²
 
 -> tx.flag (A : TaylorStage α β γ δ ε) (i : ℕ) (M c u : ℝ) (x : α) (y : β) : Prop :=
   tx.along A.S x y ∧ A.P.U.len x≤M*u ∧ A.P.N*A.d*c≤A.P.X.contact (A.P.node i) (A.P.U.scale A.P.N x) A.w
 
 + tx.estimate (A : TaylorStage α β γ δ ε) (m : ℕ) (M Δ t I η e : ℝ)
     (D c u : ℕ → ℝ) (x : ℕ → α) (y z : ℕ → β) (b : β)
-    (nm : 0≤M) (n : 0≤η) (pe : 0<e) (full : M^2*(M^2-t^2)≤η^2)
+    (nm : 0≤M) (n : 0≤η) (pe : 0<e) (full : M²*(M^2-t²)≤η²)
     (a : tx.valid A m M Δ) (ap : tx.approx A m M t I e D y z b)
     (nu : ∀ i<m, 0≤u i) (f : ∀ i<m, tx.flag A i M (c i) (u i) (x i) (y i)) :
     (∑ i<m, c i)-Δ≤I+M*(∑ i<m, D i)+η*(∑ i<m, u i)+(1+M*((m:ℝ)+1)+(∑ i<m, u i))*e
@@ -30,9 +30,9 @@ import rh.parabolic_stage_reduction
 
 + tx.erase (a b c : ℝ) (h : ∀ e : ℝ, 0<e → a≤b+c*e) : a≤b
   by_contra bad
-  have p : 0<1+c^2 := by nlinarith
+  have p : 0<1+c² := by nlinarith
   have n : 0<a-b := by linarith
   have e := div_pos.real _ _ n p
-  have l : (1+c^2)*((a-b)/(1+c^2))=a-b := by field_simp <;> nlinarith
-  have z : 0<1+c^2-c := by nlinarith [sq_nonneg.real (2*c-1)]
+  have l : (1+c²)*((a-b)/(1+c²))=a-b := by field_simp <;> nlinarith
+  have z : 0<1+c^2-c := by nlinarith [sq_nonneg.real (2c-1)]
   linarith [h _ e,mul_pos.real _ _ z e]

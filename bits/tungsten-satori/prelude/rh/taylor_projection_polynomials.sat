@@ -105,7 +105,7 @@ import rh.taylor_projection_images
 + ae.observe (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
     (T : OrbitTriple α) (z : α) (a d : ℝ) (p u n i k : ℕ) (l r : σ)
     (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (Y : RatioSite ρ α σ)
-    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))²≤0)
     (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
     (act : tz.action P.U A p (sz.mask A p a l r) F L)
     (strip : tz.strip A p u n a d (sz.mask A p a l r) F z)
@@ -136,7 +136,7 @@ import rh.taylor_projection_images
   have row := sz.dual (tz.chart D Y) A Y.left Y.right F z (L s z) p u n a d (sz.mask A p a l r) hd s strip sh (orbit s)
   have bands := ae.bands (tz.chart D Y) A Y.left Y.right L z p u n l r d base pull P.U b hd axes.1
   have by0 : ae.band (tz.chart D Y) T.y 0 d := by rw [id];exact bands A.one
-  have len : (P.U.len T.y)^2=(P.U.len (L s z))^2
+  have len : (P.U.len T.y)²=(P.U.len (L s z))²
     rw [id,pz.length P.U space _ (act A.one).2,pz.length P.U space _ (act s).2]
   have az := (nz.geometry _ _ _ o (tz.chart D Y) P.U j form).2
   have chart : mz.chart (D Y.idx).geom (D Y.idx).rank (tz.chart D Y) P.U :=
@@ -161,12 +161,12 @@ import rh.taylor_projection_images
 + ae.paired (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
     (T : OrbitTriple α) (v : α) (a d : ℝ) (p u n q k : ℕ) (l r : σ)
     (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (Q : ℕ → RatioSite ρ α σ) (x : ℕ → α) (H G : α → α)
-    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))²≤0)
     (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
     (act : tz.action P.U A p (sz.mask A p a l r) F L)
     (prof : pz.profile P.U T v p u n a P.N d F (pz.system A p (sz.mask A p a l r)) H G)
     (fam : ac.tz_family D P A T v d p u n q k l r L Q x) :
-    ∃ label : ℕ → σ, ∃ N : ℕ, ∀ i<q^2, ∃ S : OrbitTriple α, ∃ s, x i=L s v ∧ S.lo=P.node i ∧
+    ∃ label : ℕ → σ, ∃ N : ℕ, ∀ i<q², ∃ S : OrbitTriple α, ∃ s, x i=L s v ∧ S.lo=P.node i ∧
       yx.distinct S ∧ pz.move P.U T S (L s) ∧ ∀ t, N<t →
         ae.observed D P T (Q t) p t (L (label t) (P.U.scale d v)) d ∧
         ∃ Z, ae.observed D P S Z p t (L (label t) (P.U.scale d v)) d ∧
@@ -186,7 +186,7 @@ import rh.taylor_projection_images
     (fun i (S : OrbitTriple α) (s : σ) => yx.distinct S ∧ S.lo=P.node i ∧ pz.move P.U T S (L s) ∧ x i=L s v)
     (fun i S s t => ∃ Z, ac.tz_raw D P A S (L s (P.U.scale d v)) d p u n t l r L Z ∧
       A.mul b (A.add (tz.point D Z p e) (A.mul s e))=A.mul b (tz.point D (Q t) p e))
-    (q^2) (by intro i hi;obtain ⟨S,s,h,lo,mv,ex,g⟩ := moves i hi;exact ⟨S,s,⟨h,lo,mv,ex⟩,g⟩)
+    (q²) (by intro i hi;obtain ⟨S,s,h,lo,mv,ex,g⟩ := moves i hi;exact ⟨S,s,⟨h,lo,mv,ex⟩,g⟩)
   set w := tz.list D A (sz.test A p u n a d (sz.mask A p a l r)) e p Q with ew
   refine ⟨w,m+N,?_⟩;intro i hi
   obtain ⟨S,s,⟨ds,lo,move,ex⟩,other⟩ := all i hi
@@ -208,13 +208,13 @@ import rh.taylor_projection_images
 + ae.spans (D : ρ → FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (P : UnitPencil α δ) (A : CommRing σ)
     (T : OrbitTriple α) (v : α) (a d : ℝ) (p u n q k : ℕ) (l r : σ)
     (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (x : ℕ → α) (H G : α → α)
-    (np : 0<P.N) (space : tx.space P.U) (dist : yx.distinct T) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (np : 0<P.N) (space : tx.space P.U) (dist : yx.distinct T) (opp : (P.U.len (P.U.join T.down T.up))²≤0)
     (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
     (act : tz.action P.U A p (sz.mask A p a l r) F L)
     (prof : pz.profile P.U T v p u n a P.N d F (pz.system A p (sz.mask A p a l r)) H G)
     (fam : ae.atlas D Y P A T v d p u n q l r F L x (sz.generator A p u n (sz.piece u n l r)) (tz.dual A p u n k (sz.piece u n l r)) a) :
     ∃ Q : ℕ → RatioSite (FlagSite σ τ η δ) α σ, ac.tz_family ac.ab_table (ad.install D Y P p) A T v d p u n q k l r L Q x ∧
-    ∃ label : ℕ → σ, ∃ N : ℕ, ∀ i<q^2, ∃ S : OrbitTriple α, ∃ s, x i=L s v ∧ S.lo=P.node i ∧
+    ∃ label : ℕ → σ, ∃ N : ℕ, ∀ i<q², ∃ S : OrbitTriple α, ∃ s, x i=L s v ∧ S.lo=P.node i ∧
       yx.distinct S ∧ pz.move P.U T S (L s) ∧ ∀ t, N<t →
         ae.observed (fun M : FlagSite σ τ η δ => M) (ad.install D Y P p) T (Q t) p t (L (label t) (P.U.scale d v)) d ∧
         ∃ Z, ae.observed (fun M : FlagSite σ τ η δ => M) (ad.install D Y P p) S Z p t (L (label t) (P.U.scale d v)) d ∧

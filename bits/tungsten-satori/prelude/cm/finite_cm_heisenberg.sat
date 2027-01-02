@@ -90,10 +90,10 @@ import cm.cm_weil_finite_cocycle
       ctd.fin_heis d N m (X n) F z=ctd.fin_heis d N m (Y n) F z
   obtain ⟨K,l⟩ := finlim.heisenberg d N m field _ (finlim.interleave d N m X Y x y eq) F f
   refine ⟨K,?_⟩; intro n hn z rz
-  have h := l (2*n) (by omega) 1 z rz
-  have a : (2*n)%2=0 := by omega
-  have b : (2*n+1)%2≠0 := by omega
-  have c : (2*n)/2=n := by omega
-  have e : (2*n+1)/2=n := by omega
+  have h := l (2n) (by omega) 1 z rz
+  have a : (2n)%2=0 := by omega
+  have b : (2n+1)%2≠0 := by omega
+  have c : (2n)/2=n := by omega
+  have e : (2n+1)/2=n := by omega
   unfold finlim.weave at h; rw [if_pos a,if_neg b,c,e] at h
   exact h

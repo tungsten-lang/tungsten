@@ -4,15 +4,15 @@
 import rh.parabolic_fibre_average
 
 + yx.gap (K : ResidueCone β) (k : tx.space K) (g w z : β) (t X Y : ℝ)
-    (p : 0<t) (u : (K.dist w (K.scale t g))^2≤2*t*X)
-    (v : (K.dist w (K.scale t z))^2≤2*t*Y) :
-    t*(K.dist g z)^2≤4*(X+Y)
+    (p : 0<t) (u : (K.dist w (K.scale t g))²≤2t*X)
+    (v : (K.dist w (K.scale t z))²≤2t*Y) :
+    t*(K.dist g z)²≤4*(X+Y)
   have a := tx.triangle K k (K.scale t g) w (K.scale t z)
   have r : K.dist (K.scale t g) w=K.dist w (K.scale t g)
     apply tx.root _ _ (k.2.2 (K.scale t g) w) (k.2.2 w (K.scale t g))
     rw [k.1.1.2.2.1,k.1.1.2.2.1,k.1.1.1 _ w];ring
   rw [r] at a
-  have e : (K.dist (K.scale t g) (K.scale t z))^2≤4*t*(X+Y)
+  have e : (K.dist (K.scale t g) (K.scale t z))²≤4t*(X+Y)
     nlinarith [k.2.2 (K.scale t g) (K.scale t z),sq_nonneg.real (K.dist w (K.scale t g)-K.dist w (K.scale t z))]
   rw [tx.scaled _ k.1 _ _ _ (by linarith)] at e;nlinarith
 
@@ -24,7 +24,7 @@ import rh.parabolic_fibre_average
   apply h.2.1.1.2.2
   apply yx.limit _ (4*(P.X.deg g+P.X.deg u))
   intro b nb
-  obtain ⟨n,p⟩ := exists_nat_gt.real (3*b)
+  obtain ⟨n,p⟩ := exists_nat_gt.real (3b)
   have a : 0<n := (cast_pos.real n).mp (by linarith)
   obtain ⟨r,v,w,q,c⟩ := meet n a
   have l := yx.close P m h z n r v w q T g t (by intro i hi;exact (c i hi).1)

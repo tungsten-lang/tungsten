@@ -12,9 +12,9 @@ import frames.relative_gram_energy
 
 + amp.normalized_taper_loss (E T R M u v a b ε : ℝ)
     (pu : 0<u) (pv : 0<v) (ha : 1≤a) (hb : 1≤b) (ua : u≤a) (vb : v≤b)
-    (r : 0≤R) (cost : T≤R) (room : 4*R≤M)
-    (main : (4*E-ε)/(u*v)≤M) (ep : 0<ε) :
-    (2*E+2*T-ε)/(a*b)≤M
+    (r : 0≤R) (cost : T≤R) (room : 4R≤M)
+    (main : (4E-ε)/(u*v)≤M) (ep : 0<ε) :
+    (2E+2T-ε)/(a*b)≤M
   have p := mul_pos.real u v pu pv
   have q := mul_pos.real a b (by linarith) (by linarith)
   have w := mul_le_mul.real u a v b ua vb (by linarith) (by linarith)

@@ -18,7 +18,7 @@ import finite.normal_obstruction
     (p : fva.profile k n d U r c N)
     (j : ∀ i < n, ∀ l < n, fpl.joint d (fbi.map k (U i)) (fbi.map k (U l)))
     (b s u : ℝ) (bc : b ≤ c) (small : b ≤ 2)
-    (room : s*s*(d:ℝ)*((d:ℝ)-1) < r*(2*s*u*c+u*u*(b-c))) :
+    (room : s*s*(d:ℝ)*((d:ℝ)-1) < r*(2s*u*c+u*u*(b-c))) :
     ∃ i < n, ∃ l < n, i ≠ l ∧ smq.inner d (N i) (N l) < b ∧
       fxt.thin d (fbi.map k (U i)) (fbi.map k (U l)) ∧
       ∃ v, fpl.normal d (fbi.map k (U i)) v ∧ fhn.active d v (fbi.map k (U l))

@@ -11,7 +11,7 @@ import cm.cm_lattice_index_count
 
 + cmat.double_ball.neighbor (n : ℕ) (K R : ℝ) (le : R≤1)
     (X Y : ℕ → ℕ → ℂ) (core : cmat.double_ball n K X) (close : cmat.rball n R X Y) :
-    cmat.double_ball n (2*K) Y
+    cmat.double_ball n (2K) Y
   obtain ⟨⟨u,p,a⟩,⟨v,q,b⟩⟩ := close
   have nn := le_trans.real _ _ _ (cmat.radius.nn n X) core.2.1
   have c := mul_le_mul_of_nonneg_left.real _ _ K le nn
@@ -44,8 +44,8 @@ import cm.cm_lattice_index_count
     (fineM : ∀ j<euler_totient N, packing.fine (M j))
     (loc : ∀ j<euler_totient N, packing.rescaled (cmat.is_unitary n H) (B j) (W j) (fun t => cmat.rball n (1/M j t)) (F j))
     (K : ℝ) (big : sqrt (n:ℝ)≤K)
-    (wide : ∀ z, C z → fgl.bounded_sample N n (2*K) z → D z)
-    (width : ∀ j<euler_totient N, ∀ z, cmat.is_unitary n H z → cmat.double_ball n (2*K) z → W j z)
+    (wide : ∀ z, C z → fgl.bounded_sample N n (2K) z → D z)
+    (width : ∀ j<euler_totient N, ∀ z, cmat.is_unitary n H z → cmat.double_ball n (2K) z → W j z)
     (u : (ℕ → ℕ → ℕ → ℂ) → ℝ)
     (live : ∀ x, u x≠0 → fgl.bounded_sample N n K x)
     (R b δ T J : ℝ) (p : 0<R) (le : R≤1) (pb : 0<b) (pd : 0<δ) :

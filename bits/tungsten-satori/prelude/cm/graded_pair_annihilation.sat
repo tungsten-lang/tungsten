@@ -24,18 +24,18 @@ import cm.graded_isotropic_basis
   rw [id,cmat.mul_id_left n _ (b+i) j (by omega)] at y
   exact ⟨x,y⟩
 
-+ cuwa.pair_coordinates.tails (E : ℂ → Prop) (n b k p : ℕ) (len : n=b+(2*k+1))
++ cuwa.pair_coordinates.tails (E : ℂ → Prop) (n b k p : ℕ) (len : n=b+(2k+1))
     (H A D Q X Y : ℕ → ℕ → ℂ) (pair : cuwa.pair_coordinates E n b k p A D Q)
     (unit : cmat.is_unitary n H A) (j : ℕ) (image : ∀ t<n, cmat.mul n A X t j=Y t j)
     (zero : ∀ t<p+k, cmat.mul n (cmat.adj (cuwa.isotropic_pair b p A)) (cmat.mul n H Y) t j=complex.zero)
-    (fixed : ∀ i<k, ∀ t<n, H (b+i) t=cmat.id (b+2*k-i) t)
+    (fixed : ∀ i<k, ∀ t<n, H (b+i) t=cmat.id (b+2k-i) t)
     (r : ℕ) (hr : r<n) (lo : b+k<r) :
     X r j=complex.zero ∧ Y r j=complex.zero
-  have i : b+2*k-r<k := by omega
+  have i : b+2k-r<k := by omega
   have e := cuwa.pair_coordinates.vanish E n b k p H A D Q X Y pair unit j image zero _ i (by omega)
-  have h : ∀ Z : ℕ → ℕ → ℂ, cmat.mul n H Z (b+(b+2*k-r)) j=Z r j
-    intro Z; have sub : b+2*k-(b+2*k-r)=r := by omega
-    have row := fixed (b+2*k-r) i; rw [sub] at row
+  have h : ∀ Z : ℕ → ℕ → ℂ, cmat.mul n H Z (b+(b+2k-r)) j=Z r j
+    intro Z; have sub : b+2k-(b+2k-r)=r := by omega
+    have row := fixed (b+2k-r) i; rw [sub] at row
     unfold cmat.mul
     have id := cmat.mul_id_left n Z r j hr; unfold cmat.mul at id; rw [←id]
     apply csum.congr; intro x hx; rw [row x hx]

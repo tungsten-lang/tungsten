@@ -7,7 +7,7 @@ import rh.section_deficit_formula
 
 -> dz.mark (H : JetSpaces β) (R : ℕ) (d D : ℕ → ℝ) (r a : ℝ) : Prop :=
   dz.filtrations H R r ∧ dz.at_mark H ∧ dz.away H ∧
-  (∀ k, d k=H.B.rank (H.C k)) ∧ D=dz.dim H.B H.C H.Z (2*R) ∧
+  (∀ k, d k=H.B.rank (H.C k)) ∧ D=dz.dim H.B H.C H.Z (2R) ∧
   cz.slope (dz.weight R (dz.dim H.B H.I H.Z) (dz.dim H.B H.I H.O)) a
 
 + dz.point (H : JetSpaces β) (R : ℕ) (d D : ℕ → ℝ) (r a x : ℝ)

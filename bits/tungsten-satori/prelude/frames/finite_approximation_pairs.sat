@@ -8,9 +8,9 @@ import frames.finite_approximation_fibres
     (nn : ∀ i<r, 0≤b (u i))
     (each : ∀ i<r, fin_filter.approx (fin_filter.separated (fun a => P a ∧ link a=u i) R)
       (fun n A => ∑ a<n, w (A a)) (b (u i))) :
-    fin_filter.approx (fin_filter.separated P R) (fun n A => (∑ a<n, w (A a))^2)
+    fin_filter.approx (fin_filter.separated P R) (fun n A => (∑ a<n, w (A a))²)
       (∑ i<r, ∑ j<r, b (u i)*b (u j))
-  have z : (∑ i<r, ∑ j<r, b (u i)*b (u j))=(∑ i<r, b (u i))^2
+  have z : (∑ i<r, ∑ j<r, b (u i)*b (u j))=(∑ i<r, b (u i))²
     simp only [sum_const_mul.real,sum_mul_const.real]; ring
   rw [z]
   exact fin_filter.approx.square _ _ _ (sum_nonneg.real _ _ nn) (fin_filter.approx.fibres P R link w a0 same b r u inj each)

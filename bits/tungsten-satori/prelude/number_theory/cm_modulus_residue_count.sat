@@ -53,12 +53,12 @@ private + cmrc_pow_mul_nat (a b c : ℕ) : (a ^ b) ^ c = a ^ (b * c)
     ∃ v : ℕ → ℕ → ℂ,
       ctd.rep_system (ctd.integer_rows E n)
         (ctd.scaled_group (complex.of_real (k : ℝ)) (ctd.integer_rows E n))
-        (k ^ (2 * g * n)) v
+        (k ^ (2g * n)) v
   have hk_ne : complex.of_real (k : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero k (by omega)
   obtain ⟨t, ht_int, ht_cov, ht_sep⟩ := ccm_lattice.scalar_residue_table E r J phi g b L k hk
-  obtain ⟨v, hv⟩ := ctd.integer_rows.representatives E field n (k ^ (2 * g))
+  obtain ⟨v, hv⟩ := ctd.integer_rows.representatives E field n (k ^ (2g))
     (complex.of_real (k : ℝ)) hk_ne t ht_int ht_cov ht_sep
-  rw [cmrc_pow_mul_nat k (2 * g) n] at hv
+  rw [cmrc_pow_mul_nat k (2g) n] at hv
   exact ⟨v, hv⟩
 
 #axioms cmrc.scalar_int_rep_system
@@ -974,7 +974,7 @@ private + cmrc_cast_prod_pow_real (M : ℕ) (q e : ℕ → ℕ) :
   obtain ⟨B, hB⟩ := cnf.unit_almost_all (cm_field d N1) (2 * euler_totient N1) nf γ hγ_int.1 hγ_ne
   obtain ⟨M0, pr, w0, hfin0, hcov0⟩ :=
     cnf.places_below (cm_field d N1) (2 * euler_totient N1) nf
-      (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1)
+      (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1)
       (cm_field.norm_data d N1 F.prime F.d4 F.N1_pos F.not_dvd) B
   have hsmall : ∀ u : ℂ → ℝ, cfin_place u → u γ ≠ 1 → ∃ i < M0, cnf_same (cm_field d N1) u (w0 i)
     intro u fu hne1

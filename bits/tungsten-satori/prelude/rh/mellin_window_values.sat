@@ -13,15 +13,15 @@ import rh.entire_window_transform
   unfold cpow_real;rw [e,complex.exp_zero]
 
 + mellin.window.values (q : ℝ) (p : 2≤q) :
-    mellin.wtransform q complex.one=complex.of_real (darboux.integral 1 (2*q) (mellin.window q)) ∧
+    mellin.wtransform q complex.one=complex.of_real (darboux.integral 1 (2q) (mellin.window q)) ∧
     mellin.wtransform q complex.zero=complex.of_real (log q)
-  have m := darboux.agrees.continuous darboux.integral darboux.integral_agrees 1 (2*q) (mellin.window q) (by linarith) (by intro x l r;exact mellin.window.cont q x)
+  have m := darboux.agrees.continuous darboux.integral darboux.integral_agrees 1 (2q) (mellin.window q) (by linarith) (by intro x l r;exact mellin.window.cont q x)
   constructor
   · apply c_has_integral.unique _ _ _ _ _ (mellin.wexists q complex.one p)
-    apply c_has_integral.congr _ _ _ _ _ (compact.of_real _ 1 (2*q) _ (by linarith) m)
+    apply c_has_integral.congr _ _ _ _ _ (compact.of_real _ 1 (2q) _ (by linarith) m)
     intro x l r;unfold mellin.integrand;rw [complex.sub_self,mellin.power_zero];ring
   apply c_has_integral.unique _ _ _ _ _ (mellin.wexists q complex.zero p)
-  apply c_has_integral.congr _ _ _ _ _ (compact.of_real _ 1 (2*q) _ (by linarith) (mellin.window.masses q p).2)
+  apply c_has_integral.congr _ _ _ _ _ (compact.of_real _ 1 (2q) _ (by linarith) (mellin.window.masses q p).2)
   intro x l r;unfold mellin.integrand
   rw [mellin.down complex.zero x (by linarith),mellin.power_zero];ring
 

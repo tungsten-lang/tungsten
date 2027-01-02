@@ -5,11 +5,11 @@ import cm.bessel_orbit_moment
 
 + bframe.ambient.weighted_tail (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2k+2))
     (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y)
     (R : ℝ) (r : 0≤R) (S : Mat n n) (u : bframe.member d k N S) (low : R≤cmat.radius n (bframe.orbit n W Y S))
     (j : ℕ) (D z : ℝ) (large : 36*(Q.N+j)≤Q.gap) (pd : 0≤D)
-    (pz : 0≤z) (price : z≤D^(18*j))
+    (pz : 0≤z) (price : z≤D^(18j))
     (far : z≠1 → 2*sqrt (n : ℝ)*D≤cmat.radius n (bframe.orbit n W Y S)) :
     z*complex.abs (K (cmat.mul n S Y))*R^(10*Q.N)≤(2*sqrt (n : ℝ))^(10*Q.N)*(fcoord.envelope n (bframe.orbit n W Y S))^(8*Q.N)
   by_cases one : z=1

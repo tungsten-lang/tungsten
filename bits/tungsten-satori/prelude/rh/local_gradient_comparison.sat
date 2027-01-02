@@ -16,7 +16,7 @@ import rh.finite_flag_frames
     (p u j q : ℕ) (a : ℝ) (x : ℕ → α) (input : mz.frames D A p u j q a x) :
     nz.frames D A p u j q a x
   obtain ⟨h,b,v,k,d,f⟩ := input
-  have r : nz.base A.P (q^2) := ⟨h.1,h.2.1,h.2.2.1⟩
+  have r : nz.base A.P (q²) := ⟨h.1,h.2.1,h.2.2.1⟩
   have l : nz.units A.P
     intro y;have e := h.2.1.1 y;exact ⟨by linarith [e.1],e.2⟩
   refine ⟨⟨h.1,l,h.2.2.1⟩,b,v,k,d,?_⟩;intro gaps

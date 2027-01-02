@@ -239,7 +239,7 @@ import number_theory.nf_class_finite
         (i * D v + Dk (nfce.idx E N0 hc Dk D j) v) + e * D v
     rw [he]
     ring
-  have hq := nfce.quot E (2 * g) hnf N0 hN1 x y hxi hx0 hxS hyi hy0 hyS (cdiv_smul e D) hyx
+  have hq := nfce.quot E (2g) hnf N0 hN1 x y hxi hx0 hxS hyi hy0 hyS (cdiv_smul e D) hyx
   obtain ⟨hzi, hz0, hzS, hzd⟩ := hq
   obtain ⟨q, hfq⟩ := nfu.dvd_fact e hc (by omega) (by omega)
   refine ⟨cpow_nat (complex.mul y (complex.inv x)) q,
@@ -247,7 +247,7 @@ import number_theory.nf_class_finite
   · intro v hv hb
     obtain ⟨l, hl⟩ := hv
     rw [cpadic_place.pow l v hl, hzS v ⟨l, hl⟩ hb, one_pow.real]
-  · rw [cdiv_of.pow E (2 * g) hnf N0 hN1 _ hzi hz0 q, hzd, hfq]
+  · rw [cdiv_of.pow E (2g) hnf N0 hN1 _ hzi hz0 q, hzd, hfq]
     funext v
     show q * (e * D v) = (e * q) * D v
     ring

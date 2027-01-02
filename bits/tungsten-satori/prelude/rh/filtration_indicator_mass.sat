@@ -9,7 +9,7 @@ import rh.filtration_indicator_integral
     K.inner (mz.atom C A) C.a=r A
   obtain ⟨B,b,d⟩ := mz.top P r C K h
   have z := mz.null P r C K h
-  have q : ∀ e : ℝ, 0<e → K.inner (mz.atom C A) C.a≤r A+2*e ∧ r A≤K.inner (mz.atom C A) C.a+2*e
+  have q : ∀ e : ℝ, 0<e → K.inner (mz.atom C A) C.a≤r A+2e ∧ r A≤K.inner (mz.atom C A) C.a+2e
     intro e p
     obtain ⟨u,f⟩ := (h.2.2.1.1 (mz.atom C A)).2.2 e p
     obtain ⟨v,g⟩ := (h.2.2.1.1 (mz.origin C)).2.2 e p

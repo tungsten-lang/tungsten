@@ -3899,7 +3899,7 @@ private + sh_mul_mod_right (e k : ℕ) (he : 0 < e) : (e * k) % e = 0
       rw [hsum, sh_mod_self e he0]
 
 + shint.zmod_pow_eq (e : ℕ) (he : 1 ≤ e) (σ k : ℕ) :
-    fg.pow 0 (shint.zmod_mul e) σ k = (k * σ) % e
+    fg.pow 0 (shint.zmod_mul e) σ k = (kσ) % e
   have he0 : 0 < e := by omega
   induction k with t iht
   · rw [fg.pow.zero, zero_mul.nat, sh_mod_eq_of_lt 0 e he0]
@@ -4006,7 +4006,7 @@ private + sh_mul_mod_right (e k : ℕ) (he : 0 < e) : (e * k) % e = 0
   have heq1 := hfib_eq1 τ hτ_lt; omega
 
 + shint.zmod_gen_mul_ne_zero (e σ i : ℕ) (he : 1 ≤ e) (hgen : shint.is_zmod_gen e σ)
-    (hi1 : 1 ≤ i) (hie : i < e) : 1 ≤ (i * σ) % e ∧ (i * σ) % e < e
+    (hi1 : 1 ≤ i) (hie : i < e) : 1 ≤ (iσ) % e ∧ (iσ) % e < e
   have he0 : 0 < e := by omega
   have hlt := mod_lt.nat (i * σ) he0
   have hnz : (i * σ) % e ≠ 0
@@ -4031,7 +4031,7 @@ private + sh_ff_pow_mul (q' : ℕ) (add' : ℕ → ℕ → ℕ) (neg' : ℕ → 
 
 + shint.frob_act_iter (q q' : ℕ) (add' : ℕ → ℕ → ℕ) (neg' : ℕ → ℕ) (mul' : ℕ → ℕ → ℕ) (inv' : ℕ → ℕ)
     (hf' : FinField q' add' neg' mul' inv') (σ x : ℕ) (hx : x < q') (k : ℕ) :
-    th90.iter (shint.frob_act q mul' σ) k x = shint.frob_act q mul' (k * σ) x
+    th90.iter (shint.frob_act q mul' σ) k x = shint.frob_act q mul' (kσ) x
   induction k with t iht
   · rw [th90.iter.zero, zero_mul.nat]; unfold shint.frob_act
     rw [pow_zero.nat]
@@ -4372,22 +4372,22 @@ private + sh_ff_pow_mul (q' : ℕ) (add' : ℕ → ℕ → ℕ) (neg' : ℕ → 
   have hmod_sub_add : ∀ k < m, ∀ i < m, ∀ j < m,
       (((k + m - i) % m) + m - j) % m = (k + m - (i + j) % m) % m
     intro k hk i hi j hj
-    have hL : (((k + m - i) % m) + m - j) % m = (k + 2 * m - i - j) % m
+    have hL : (((k + m - i) % m) + m - j) % m = (k + 2m - i - j) % m
       have hd := div_add_mod.nat (k + m - i) m
-      have hq : k + 2 * m - i - j = ((k + m - i) % m + m - j) + m * ((k + m - i) / m)
+      have hq : k + 2m - i - j = ((k + m - i) % m + m - j) + m * ((k + m - i) / m)
         have hlt := mod_lt.nat (k + m - i) hm0; omega
       rw [hq, sh_add_mul_mod_left _ m _ hm0]
-    have hR : (k + m - (i + j) % m) % m = (k + 2 * m - i - j) % m
+    have hR : (k + m - (i + j) % m) % m = (k + 2m - i - j) % m
       by_cases hij : i + j < m
       · rw [sh_mod_eq_of_lt (i + j) m hij]
-        have h1 : k + 2 * m - i - j = (k + m - (i + j)) + m * 1 := by omega
+        have h1 : k + 2m - i - j = (k + m - (i + j)) + m * 1 := by omega
         rw [h1, sh_add_mul_mod_left _ m 1 hm0]
       · have hmod : (i + j) % m = i + j - m
           have hq : (i + j - m) + m * 1 = i + j := by omega
           have h1 := sh_add_mul_mod_left (i + j - m) m 1 hm0
           rw [hq, sh_mod_eq_of_lt (i + j - m) m (by omega)] at h1; exact h1
         rw [hmod]
-        have h1 : k + m - (i + j - m) = k + 2 * m - i - j := by omega
+        have h1 : k + m - (i + j - m) = k + 2m - i - j := by omega
         rw [h1]
     rw [hL, hR]
   -- Verify `SubCommRing B b0 b1 badd bneg bmul`!
@@ -8043,7 +8043,7 @@ private + sh_has_virt_lift_mul_piece (q q' e : ℕ)
   have hGL := fmat.gl_is_group q fadd fneg fmul finv hf r
   have hid_hom : FinFieldHom q fadd fneg fmul finv q fadd fneg fmul finv (fun a => a) :=
     ⟨fun _ ha => ha, rfl, rfl, fun _ _ _ _ => rfl, fun _ _ _ _ => rfl⟩
-  have h1 : q = q ^ 1 := (pow_one.nat q).symm
+  have h1 : q = q¹ := (pow_one.nat q).symm
   have hirr := green.is_irr_char_label_char q fadd fneg fmul finv Q Kadd Kneg Kmul Kinv hf ιK D R hsp T hT c r hrR hc
   have hch_r := galg.is_char_of_irr _ _ _ _ hirr
   have hbc_id : ∀ g < fmat.gl_card q fadd fneg fmul r, shint.gl_base_change q q fadd fneg fmul fadd fneg fmul (fun a => a) r g = g

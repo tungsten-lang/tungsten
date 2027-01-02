@@ -27,11 +27,11 @@ import cm.residue_row_count
     (C D : α → Prop) (E : α → α → Prop) (F : α → ℕ → ℕ → ℕ → ℂ)
     (inside : ∀ x, C x → D x → fgl.arch.rectangle N n R (F x))
     (ref : ∀ x y, C x → D x → C y → D y → fgl.arch.nearby N n (fgl.arch.patch n (fun _ => 1)) 0 (F x) (F y) → E x y) :
-    rule_packing C D E ((6^(euler_totient N)*(real_prod (euler_totient N) R)^2)^(2*(n*n)))
+    rule_packing C D E ((6^(euler_totient N)*(real_prod (euler_totient N) R)²)^(2*(n*n)))
   set U := fun i => fcoord.chart n (fun x => F x i) with hU
   have dim : ∀ i, (U i).d=2*(n*n) := by intro i;rw [hU];rfl
   rw [←real_prod.const_eq_pow (euler_totient N) 6,←real_prod.powers (euler_totient N) 2 R,←real_prod.mul,←real_prod.powers]
-  apply rule_packing.rect C D E (euler_totient N) (fun i x y => (U i).dist x y<1/R i) (fun i => (6*(R i)^2)^(2*(n*n)))
+  apply rule_packing.rect C D E (euler_totient N) (fun i x y => (U i).dist x y<1/R i) (fun i => (6*(R i)²)^(2*(n*n)))
   · intro i hi;rw [←dim i]
     have norm : box_seminorm (U i).d (U i).p := by rw [hU];exact fcoord.seminorm n
     apply RuleChart.factor.radius (U i) norm _ (R i) (one i hi)
@@ -53,7 +53,7 @@ import cm.residue_row_count
     (B : ℝ) (big : sqrt (n:ℝ)≤B)
     (Z : ℕ → ℕ → (ℕ → ℕ → ℂ) → Prop) :
     ∃ k : ℕ, ∃ T : ℕ → (ℕ → ℕ → ℕ → ℂ) → ℕ → ℕ → ℕ → ℂ,
-      (k:ℝ)≤(6^(euler_totient N)*(real_prod (euler_totient N) R)^2)^(2*(n*n)) ∧
+      (k:ℝ)≤(6^(euler_totient N)*(real_prod (euler_totient N) R)²)^(2*(n*n)) ∧
       (∀ i<k, ∀ x, C x → C (T i x)) ∧
       (∀ i<k, ∀ t x y, C x → C y → fgl.arch.nearby N n Z t (T i x) (T i y) → fgl.arch.nearby N n Z t x y) ∧
       (∀ x, C x → D x → ∃ i, i<k ∧ fgl.bounded_sample N n (B+1) (T i x))
@@ -71,12 +71,12 @@ import cm.residue_row_count
   exact ⟨i,hi,fgl.arch.ball.inside N n 1 (B+1) (by linarith) _ ball⟩
 
 + fgl.arch.rectangle.price (B X : ℝ) (b : 6≤B) (pos : 0≤X)
-    (n f t : ℕ) (room : 2*f+4*t≤n^5) (volume : X≤B^t) :
-    (6^f*X^2)^(2*(n*n))≤B^(n^7)
+    (n f t : ℕ) (room : 2f+4t≤n⁵) (volume : X≤B^t) :
+    (6^f*X²)^(2*(n*n))≤B^(n⁷)
   have p := pow_le_pow_left.real 6 B f (by linarith) b
   have q := pow_le_pow_left.real X (B^t) 2 pos volume
   have a := mul_le_mul.real _ _ _ _ p q (by nlinarith) (pow_nonneg.real B f (by linarith))
-  have z := pow_le_pow_left.real _ _ (2*(n*n)) (mul_nonneg.real (6^f) (X^2) (pow_nonneg.real 6 f (by linarith)) (by nlinarith)) a
+  have z := pow_le_pow_left.real _ _ (2*(n*n)) (mul_nonneg.real (6^f) (X²) (pow_nonneg.real 6 f (by linarith)) (by nlinarith)) a
   rw [←pow_mul.real,←pow_add.real,←pow_mul.real] at z
   apply le_trans.real _ _ _ z
   apply pow_le_pow_right.real B _ _ (by linarith)

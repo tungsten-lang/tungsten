@@ -4,21 +4,21 @@ import cm.packing_factor_chart
 import cm.normalized_matrix_layers
 import cm.bessel_orbit_distance
 
--> fcoord.zoom (a ε : ℝ) : ℝ := 1+4*a/ε
+-> fcoord.zoom (a ε : ℝ) : ℝ := 1+4a/ε
 
 + fcoord.zoom.low (a ε : ℝ) (nn : 0≤a) (p : 0<ε) : 1≤fcoord.zoom a ε
   unfold fcoord.zoom
-  linarith [div_nonneg.real (4*a) ε (by linarith) (by linarith)]
+  linarith [div_nonneg.real (4a) ε (by linarith) (by linarith)]
 
 + fcoord.zoom.test (a ε : ℝ) (nn : 0≤a) (p : 0<ε) (x y : ℝ) (u : 0≤x) (v : 0≤y)
     (near : fcoord.zoom a ε*x*(fcoord.zoom a ε*y)<4) : x*y*a≤ε
   set D := fcoord.zoom a ε with hD
   have l := fcoord.zoom.low a ε nn p
   rw [←hD] at l
-  have gap : 4*a≤D*D*ε
-    have g : D*ε=ε+4*a
+  have gap : 4a≤D*D*ε
+    have g : D*ε=ε+4a
       rw [hD]; unfold fcoord.zoom
-      linarith [mul_div_cancel.real (4*a) ε (by linarith)]
+      linarith [mul_div_cancel.real (4a) ε (by linarith)]
     have h := mul_le_mul_of_nonneg_left.real _ _ (D*ε) l (by linarith)
     linarith
   have b := mul_le_mul_of_nonneg_left.real _ _ _ gap (mul_nonneg.real _ _ u v)
@@ -28,13 +28,13 @@ import cm.bessel_orbit_distance
     (C : α → Prop) (E : α → α → Prop) (F : α → ℕ → ℕ → ℂ)
     (low : ∀ x, C x → 1≤cmat.radius n (F x))
     (test : ∀ x y, C x → C y → cmat.radius n (dsnear.mat_sub (F y) (F x))*cmat.radius n (F x)*a≤ε → E x y) :
-    packing.factor C E (fun x => (1/(fcoord.zoom a ε*cmat.radius n (F x)))^(8*N)) (2*16^(8*N))
+    packing.factor C E (fun x => (1/(fcoord.zoom a ε*cmat.radius n (F x)))^(8N)) (2*16^(8N))
   set D := fcoord.zoom a ε with hD
   have l : 1≤D := by rw [hD]; exact fcoord.zoom.low a ε nn p
   set U := (fcoord.chart n F).scale D with hU
   have s : box_seminorm U.d U.p
     rw [hU]; exact RuleChart.scale.norm (fcoord.chart n F) D (fcoord.chart.norm n F) (by linarith)
-  have d : U.d≤2*N
+  have d : U.d≤2N
     have t : U.d=2*(n*n) := by rw [hU]; rfl
     rw [t]; omega
   have rad : ∀ x, U.size x=D*cmat.radius n (F x)
@@ -50,16 +50,16 @@ import cm.bessel_orbit_distance
   simp only [rad] at r; exact r
 
 -> bframe.weight (n N : ℕ) (W : Mat n n) (ε : ℝ) (A : Mat n n) : ℝ :=
-  (1/(fcoord.zoom (bframe.distortion n W) ε*cmat.radius n A))^(8*N)
+  (1/(fcoord.zoom (bframe.distortion n W) ε*cmat.radius n A))^(8N)
 
-+ bframe.orbit.factor (n N d k : ℕ) (M ε : ℝ) (p : 0<ε) (size : n=d+(2*k+2)) (dim : n*n≤N)
++ bframe.orbit.factor (n N d k : ℕ) (M ε : ℝ) (p : 0<ε) (size : n=d+(2k+2)) (dim : n*n≤N)
     (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (W : Mat n n) (w : cmat.det n W≠complex.zero)
     (C : α → Prop) (S Y : α → ℕ → ℕ → ℂ) (X : α → α → ℕ → ℕ → ℂ)
     (mem : ∀ x, C x → bframe.member d k M (S x))
     (unit : ∀ x, C x → cmat.is_indef_unitary n s (bframe.orbit n W (Y x) (S x)))
     (rel : ∀ x y, C x → C y → cmat.eq_on n (Y y) (cmat.mul n (X x y) (Y x))) :
     packing.factor C (fun x y => bframe.near d k M ε (X x y))
-      (fun x => bframe.weight n N W ε (bframe.orbit n W (Y x) (S x))) (2*16^(8*N))
+      (fun x => bframe.weight n N W ε (bframe.orbit n W (Y x) (S x))) (2*16^(8N))
   have hn : 1≤n := by omega
   unfold bframe.weight
   apply fcoord.factor n N hn dim (bframe.distortion n W) ε (bframe.distortion.nn n W) p C (fun x y => bframe.near d k M ε (X x y)) (fun x => bframe.orbit n W (Y x) (S x))

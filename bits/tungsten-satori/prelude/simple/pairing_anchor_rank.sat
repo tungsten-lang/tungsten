@@ -30,7 +30,7 @@ import simple.pairing_anchors
     (f : sqf.frame 47 1110 A A 48 1) (r : flr.detect 1128 1204 (fcm.matrix 47 1110 a b A 0 1)) :
     ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1110, B i = A i) ∧
       ∀ x, finite_l2.dot 47 x x = 7 →
-        ((∀ i < 1110, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, 1110 ≤ i ∧ fqh.line 47 x (B i))
+        ((∀ i < 1110, (finite_l2.dot 47 (A i) x)² = 1) ↔ ∃ i < 1128, 1110 ≤ i ∧ fqh.line 47 x (B i))
   have q : fcm.test 47 1110 A 0 1 := (fcm.rank 47 1128 1110 a b h A 0 1).mpr r
   have g := fcm.recognize 47 1110 18 (by decide) (by decide) fcm.eighteen 7 A (by decide) (by decide) f ⟨0,by decide,1,by decide,q⟩
   have y : 1110+18 = 1128 := by decide

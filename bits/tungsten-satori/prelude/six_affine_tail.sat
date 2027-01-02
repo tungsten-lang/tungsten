@@ -7,9 +7,9 @@ structure sdp.Tail := (A : ℕ) (B : ℕ) (C : ℕ) (D : ℕ) (Z : ℕ) (T : ℕ
 -> sdp.sufficient (H U V R : ℕ) (t : sdp.Tail) : Prop :=
   0 < t.Z ∧ t.A+t.C = t.T ∧ t.B+t.D+t.Z = 2*t.T ∧
   t.T ≤ t.A*H+t.B ∧ t.T*t.T ≤ (t.A*H+t.B)*t.Z ∧
-  V ≤ 2*U ∧ 2*U-V ≤ 2*R ∧ V ≤ 2*R ∧
-  wlp.majorant t.A t.B t.T (2*U-V) (2*R-(2*U-V)) ∧
-  wlp.majorant t.C t.D t.T V (2*R-V)
+  V ≤ 2U ∧ 2U-V ≤ 2R ∧ V ≤ 2R ∧
+  wlp.majorant t.A t.B t.T (2U-V) (2R-(2U-V)) ∧
+  wlp.majorant t.C t.D t.T V (2R-V)
 
 + sdp.affine (q A B T p L : ℕ) (h : 0 < q) (k : p ≤ L)
     (u : wlp.majorant A B T p (L-p)) :
@@ -20,7 +20,7 @@ structure sdp.Tail := (A : ℕ) (B : ℕ) (C : ℕ) (D : ℕ) (Z : ℕ) (T : ℕ
 
 + sdp.tail (H U V R : ℕ) (t : sdp.Tail) (p : sdp.sufficient H U V R t)
     (q : ℕ) (h : 0 < q) (e : H ≤ q) :
-    sdp.dual q (U:ℝ) (U:ℝ) (V:ℝ) ((2*R:ℕ):ℝ)
+    sdp.dual q (U:ℝ) (U:ℝ) (V:ℝ) ((2R:ℕ):ℝ)
   obtain ⟨z,a,b,c,d,w,i,j,f,g⟩ := p
   have s := mul_le_mul_left.nat t.A _ _ e
   have m := mul_le_mul_right.nat t.Z (t.A*H+t.B) (t.A*q+t.B) (by omega)
@@ -32,7 +32,7 @@ structure sdp.Tail := (A : ℕ) (B : ℕ) (C : ℕ) (D : ℕ) (Z : ℕ) (T : ℕ
     linarith [congrArg (fun n => n*q) a]
   have y := sdp.affine q t.A t.B t.T _ _ h i f
   have two : ((2:ℕ):ℝ) = 2 := by decide
-  have l : ((2*U-V:ℕ):ℝ) = 2*(U:ℝ)-(V:ℝ) := by rw [cast_sub.real _ _ w,cast_mul.real,two]
-  have r : (R:ℝ)+(R:ℝ) = ((2*R:ℕ):ℝ) := by rw [cast_mul.real,two]; ring
+  have l : ((2U-V:ℕ):ℝ) = 2*(U:ℝ)-(V:ℝ) := by rw [cast_sub.real _ _ w,cast_mul.real,two]
+  have r : (R:ℝ)+(R:ℝ) = ((2R:ℕ):ℝ) := by rw [cast_mul.real,two]; ring
   rw [l] at y
   exact sdp.pair q R _ _ _ _ _ _ _ h r u (by omega) (by omega) y (sdp.affine q t.C t.D t.T _ _ h j g)

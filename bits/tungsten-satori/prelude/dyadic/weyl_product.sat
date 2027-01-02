@@ -38,7 +38,7 @@ import dyadic.digits
 + dwey.join (k i j : ℕ) (x y a b u v : ℝ)
     (p : a-b = x*db.bit (i = j ∧ i < k)) (q : i ≥ k → j ≥ k → a = x)
     (h : u-v = y*db.bit (i = j ∧ i = k)) (g : i ≠ k → j ≠ k → u = y) :
-    a*u-b*v = x*y*db.bit (i = j ∧ i < k+1) ∧ (¬i < k+1 → ¬j < k+1 → a*u = x*y)
+    a*u-b*v = x*y*db.bit (i = j ∧ i < k+1) ∧ (¬i < k+1 → ¬j < k+1 → au = x*y)
   constructor
   · unfold db.bit at p h ⊢
     by_cases l : i = j ∧ i < k

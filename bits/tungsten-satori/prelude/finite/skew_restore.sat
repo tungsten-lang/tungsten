@@ -5,9 +5,9 @@ import finite.skew_selection
 + fja.restore (k n d : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (a c : ℝ)
     (h : smq.data k (n+d) T (a^2-1) c) (t : ∀ i < n+d, smq.tr k (T i) = a)
     (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i))
-    (r : flr.detect k n A) (o : 0 < n) (u : 16 < d) (lt : d < k) (p : 0 < a) (ar : a^2 = (k:ℝ)+2)
+    (r : flr.detect k n A) (o : 0 < n) (u : 16 < d) (lt : d < k) (p : 0 < a) (ar : a² = (k:ℝ)+2)
     (bound : (d:ℝ)*((d:ℝ)-1) < 8*(a^2-1)) :
-    ∃ x, finite_l2.dot k x x = a ∧ ∀ i < n, (finite_l2.dot k (A i) x)^2 = 1
+    ∃ x, finite_l2.dot k x x = a ∧ ∀ i < n, (finite_l2.dot k (A i) x)² = 1
   have g := h.2.2.2.2.2
   let M := fbt.tail n T
   have v : ∀ i < d, smq.sym (M i)

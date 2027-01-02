@@ -83,7 +83,7 @@ import analysis.cm_sections
 
 -- Adding one more monomial of degree m stays in the span.
 + cmsp.span_add_mono (w1 w2 t a1 : ℂ) (m : ℕ) (q : ℂ → ℂ) (hq : cm_span_mono w1 w2 t a1 m q) (k : ℂ) (a b c : ℕ)
-    (hc : c ≤ 1) (hd : a + 2 * b + 3 * c = m) :
+    (hc : c ≤ 1) (hd : a + 2b + 3c = m) :
     cm_span_mono w1 w2 t a1 m (fun z => complex.add (q z) (complex.mul k (cm_mono w1 w2 t a1 a b c z)))
   obtain ⟨N, coef, ea, eb, ec, hv, he⟩ := hq
   refine ⟨N + 1, (fun j => if j < N then coef j else k), (fun j => if j < N then ea j else a),
@@ -487,7 +487,7 @@ import analysis.cm_sections
   ring
 
 -- Every degree r + 1 ≥ 2 is 2b + 3c with c ≤ 1.
-+ cmsp.exps (r : ℕ) (hr : r ≠ 0) : ∃ b c : ℕ, c ≤ 1 ∧ 0 + 2 * b + 3 * c = r + 1
++ cmsp.exps (r : ℕ) (hr : r ≠ 0) : ∃ b c : ℕ, c ≤ 1 ∧ 0 + 2b + 3c = r + 1
   obtain ⟨q, hq⟩ := parity_quotient.nat (r + 1)
   obtain h | h := hq
   · exact ⟨q, 0, by omega, by omega⟩
@@ -514,7 +514,7 @@ import analysis.cm_sections
     cm_sections w1 w2 t m F := h
 
 -- The step: subtract a multiple of a monomial without θ, divide by θ, use degree r.
-+ cmsp.step (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (r b c : ℕ) (hc : c ≤ 1) (hd : 0 + 2 * b + 3 * c = r + 1)
++ cmsp.step (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (r b c : ℕ) (hc : c ≤ 1) (hd : 0 + 2b + 3c = r + 1)
     (ih : ∀ g : ℂ → ℂ, cm_sections w1 w2 t r g → cm_span_mono w1 w2 t a1 r g)
     (f : ℂ → ℂ) (hf : cm_sections w1 w2 t (r + 1) f) (k : ℂ)
     (hk : complex.mul k (cm_mono w1 w2 t a1 0 b c (complex.neg t)) = f (complex.neg t)) :

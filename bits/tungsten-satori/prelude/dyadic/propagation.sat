@@ -13,7 +13,7 @@ import dyadic.reindex
   rw [cast_pow.real,e]; linarith
 
 + dt.scale (c h : ℕ) (a x y : ℝ) (w : seg.dyadic h a) (e : seg.error (c+h) x y) :
-    seg.error c (a*x) (a*y)
+    seg.error c (a*x) (ay)
   obtain ⟨z,t⟩ := e; obtain ⟨p,i,v⟩ := w
   use i*z; rw [int_cast_mul.real,←v]
   have eq : a*x-a*y-2^c*(2^h*a*(z:ℝ)) = a*(x-y-2^(c+h)*(z:ℝ)) := by rw [pow_add.real]; ring

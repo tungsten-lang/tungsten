@@ -4,7 +4,7 @@ import finite.symmetric_border
 import finite.frame_quadrature
 
 + smq.dyad_inner (k : ℕ) (x y : ℕ → ℝ) :
-    smq.inner k (smq.dyad x) (smq.dyad y) = (finite_l2.dot k x y)^2
+    smq.inner k (smq.dyad x) (smq.dyad y) = (finite_l2.dot k x y)²
   unfold smq.inner; unfold finite_l2.dot; rw [pow_two.real,←sum_mul_const.real]
   apply sum_below.congr; intro i hi; rw [←sum_const_mul.real]
   apply sum_below.congr; intro j hj; rw [smq.dyad]; ring
@@ -19,13 +19,13 @@ import finite.frame_quadrature
 -> fqm.scale (k : ℕ) (a : ℝ) : ℝ := ((k:ℝ)+1)*a/2
 
 + fqm.diagonal (k n : ℕ) (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a)
-    (z : a^2 = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1)
+    (z : a² = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1)
     (i : ℕ) (hi : i < n) : finite_l2.dot k (A i) (A i) = a
   have g := h i hi i hi; rw [fp.unit,if_pos (by rfl)] at g
   have w := fp.norm k (A i); nlinarith
 
-+ fqm.parameters (k n : ℕ) (y : 2*n = k*(k+1)) (a : ℝ) (z : a^2 = (k:ℝ)+2) :
-    a*fqm.scale k a = fpr.value k n ∧ 2*(fqm.scale k a)^2 = fpr.value k n*((k:ℝ)+1)
++ fqm.parameters (k n : ℕ) (y : 2n = k*(k+1)) (a : ℝ) (z : a² = (k:ℝ)+2) :
+    a*fqm.scale k a = fpr.value k n ∧ 2*(fqm.scale k a)² = fpr.value k n*((k:ℝ)+1)
   have v := fqm.value k n y
   have b : a*fqm.scale k a = fpr.value k n
     rw [fqm.scale]; linear_combination (((k:ℝ)+1)/2)*z-(1/2)*v
@@ -33,7 +33,7 @@ import finite.frame_quadrature
   rw [←b,fqm.scale]; ring
 
 + fqm.border (k n : ℕ) (y : 2*(n+1) = k*(k+1)) (a : ℝ) (A : ℕ → ℕ → ℝ)
-    (p : 0 < a) (z : a^2 = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    (p : 0 < a) (z : a² = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
     smq.data k (n+1) (smq.fill n (fqm.dyads A) (fqm.scale k a)) ((k:ℝ)+1) (fqm.scale k a)
   obtain ⟨u,v⟩ := fqm.parameters k (n+1) y a z
   have b := (fpr.balance k (n+1) y a _ p z u).2

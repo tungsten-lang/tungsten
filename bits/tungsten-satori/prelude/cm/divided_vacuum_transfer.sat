@@ -11,14 +11,14 @@ import cm.isometric_point_period
     J.fiber_sum T f v=complex.zero
   unfold MetricFrame.fiber_sum; apply csum.zero_of_all_zero; intro b bb; rw [if_neg (by intro eq; exact miss ⟨b,bb,eq.symm⟩)]
 
-+ complex.weil_index_phase (k : ℕ) (beta : ℂ) (pos : 0<k) (eq : (k : ℝ)=(complex.abs beta)^2) :
++ complex.weil_index_phase (k : ℕ) (beta : ℂ) (pos : 0<k) (eq : (k : ℝ)=(complex.abs beta)²) :
     let a := complex.inv (complex.conj beta) in complex.mul a (cmat.nat_entry k)=beta ∧ complex.mul (complex.conj beta) a=complex.one
   have den : cmat.nat_entry k=complex.mul (complex.conj beta) beta := by unfold cmat.nat_entry; rw [eq,pow_two.real,complex.abs_sq,complex.mul_comm,complex.mul_conj]
   have nz : complex.conj beta≠complex.zero := by intro z; have bad := complex.of_real_nat_ne_zero k pos; apply bad; change cmat.nat_entry k=complex.zero; rw [den,z,complex.zero_mul]
   constructor; (rw [den,←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul]); (exact complex.mul_inv_cancel _ nz)
 
 + SplitPrincipalPlaces.weil_push_mean (V : SplitPrincipalPlaces) (B : DividedBlock) (A : ℕ → ℕ → ℕ → ℕ) (beta : ℂ)
-    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (index : ((V.residue_index B A : ℕ) : ℝ)=(complex.abs beta)^2) :
+    (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k)) (index : ((V.residue_index B A : ℕ) : ℝ)=(complex.abs beta)²) :
     let J := V.sample_frame B in let T := V.refined_left B A in ∀ (f : Vec J.ambient) (v : ℕ), J.weil_push T beta f v=complex.mul beta (J.fiber_mean T f v)
   intro f v; set J := V.sample_frame B with hJ; set T := V.refined_left B A with hT; set k := V.residue_index B A with hk
   have pos := SplitPrincipalPlaces.residue_index_pos V B A valid; rw [←hk] at pos
@@ -79,7 +79,7 @@ prop_structure SplitPrincipalPlaces.divided_vacuum (V : SplitPrincipalPlaces) (B
   norm : let J := V.sample_frame B in let T := V.refined_left B A in let f := J.weil_push T beta (fun _ => complex.one) in J.sample_pairing f f=cmat.nat_entry J.ambient
 
 + SplitPrincipalPlaces.divided_vacuum_of_index (V : SplitPrincipalPlaces) (B : DividedBlock) (A : ℕ → ℕ → ℕ → ℕ) (beta : ℂ) (valid : ∀ k<V.count, cpadic_place (V.prime k) (V.place k))
-    (index : ((V.residue_index B A : ℕ) : ℝ)=(complex.abs beta)^2) : V.divided_vacuum B A beta
+    (index : ((V.residue_index B A : ℕ) : ℝ)=(complex.abs beta)²) : V.divided_vacuum B A beta
   set J := V.sample_frame B with hJ; set T := V.refined_left B A with hT; set U := V.refined_left B (fun k i j => A k j i) with hU
   set one := fun (_ : ℕ) => complex.one with ho; set f := J.weil_push T beta one with hf; set box := J.image_box T with hb
   have pos : ∀ k<V.count, 0<V.prime k := by intro k kk; have pr := (valid k kk).1.1; omega

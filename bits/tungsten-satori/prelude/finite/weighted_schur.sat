@@ -3,7 +3,7 @@
 import finite.schur_span
 
 + fse.offset (n : ℕ) (P : ℕ → ℕ → ℝ) (v : ℕ → ℝ)
-    (h : ∀ i < n, ∀ j < n, (P i j)^2 = fp.unit i j+v j)
+    (h : ∀ i < n, ∀ j < n, (P i j)² = fp.unit i j+v j)
     (a : 1+(∑ j < n, v j) ≠ 0) (w : ℕ → ℝ) (z : fse.product n P P w = 0) :
     ∀ i < n, w i = 0
   have g : ∀ j < n, w j+v j*(∑ i < n, w i) = 0
@@ -32,5 +32,5 @@ import finite.schur_span
   have l := fse.split n Y P Q T c x z w; rw [y] at l
   have r := fse.nonneg n P P w
   by_contra bad
-  have q := mul_pos.real x ((finite_l2.dot n w T)^2+fse.product n P P w) p (by nlinarith)
+  have q := mul_pos.real x ((finite_l2.dot n w T)²+fse.product n P P w) p (by nlinarith)
   linarith [fse.nonneg n P Q w]

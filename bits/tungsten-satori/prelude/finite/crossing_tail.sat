@@ -18,8 +18,8 @@ import finite.crossing_moments
 + fbt.restore (k n d : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (a c : ℝ)
     (h : smq.data k (n+d) T (a^2-1) c) (t : ∀ i < n+d, smq.tr k (T i) = a)
     (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i))
-    (r : flr.detect k n A) (o : 0 < n) (u : 0 < d) (l : ((d:ℝ)-1)^2 < a^2) :
-    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+    (r : flr.detect k n A) (o : 0 < n) (u : 0 < d) (l : ((d:ℝ)-1)² < a²) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)² = 1
   have g := h.2.2.2.2.2
   let M := fbt.tail n T
   have v : ∀ i < d, smq.sym (M i)

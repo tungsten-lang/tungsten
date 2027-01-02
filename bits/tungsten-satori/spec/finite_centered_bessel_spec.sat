@@ -6,5 +6,5 @@ import finite.centered_bessel
   have e := fsv.spread k H P X h t g r
   linarith [fsv.residual k H P X h (by linarith)]
 
-+ svt.spread : 25*1105+46^2*13 = 393+460*119
++ svt.spread : 25*1105+46²*13 = 393+460*119
   decide

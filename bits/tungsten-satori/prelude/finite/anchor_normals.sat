@@ -23,7 +23,7 @@ import finite.coordinate_pivots
 
 + fcm.isolate (k : ℕ) (x y : ℕ → ℝ) (a : ℝ)
     (p : finite_l2.dot k x x = a) (q : finite_l2.dot k y y = a)
-    (e : (finite_l2.dot k x y)^2 = 1) (b : a^2 ≠ 1) :
+    (e : (finite_l2.dot k x y)² = 1) (b : a² ≠ 1) :
     ∃ u, 2*finite_l2.dot k u x = 1 ∧ finite_l2.dot k u y = 0
   let v := fun i => a*x i-finite_l2.dot k x y*y i
   have h : ∀ z, finite_l2.dot k v z = a*finite_l2.dot k x z-finite_l2.dot k x y*finite_l2.dot k y z

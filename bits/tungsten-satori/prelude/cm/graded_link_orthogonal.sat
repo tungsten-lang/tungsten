@@ -7,7 +7,7 @@ import cm.graded_link_dual
   ∀ z t, L z t → cuwa.middle_pair b c x z=cuwa.middle_pair b c y t
 
 + cuwa.link.lagrangian (E : ℂ → Prop) (field : csubfield E) (star : ∀ z, E z → E (complex.conj z))
-    (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
+    (n b k : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (c : ℂ) (row : ∀ j<n, H (b+k) j=complex.mul c (cmat.id (b+k) j))
     (hg : cmat.gl_over E n H) (iso : fgl.isometry E n H A)
     (x y : ℕ → ℂ) (rx : ∀ i<b+1, E (x i)) (ry : ∀ i<b+1, E (y i)) :

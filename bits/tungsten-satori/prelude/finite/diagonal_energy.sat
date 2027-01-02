@@ -2,14 +2,14 @@
 import finite.diagonal_cost
 
 + fpr.total (m k : ℕ) (Q X Y H : ℕ → ℕ → ℝ) (q : fp.proj m Q)
-    (a : ∀ j < m, ∀ i < m, (H j i)^2 = 1)
+    (a : ∀ j < m, ∀ i < m, (H j i)² = 1)
     (b : ∀ t < k, fp.null m Q (fun i => X i t))
     (e : ∀ i < m, ∀ j < m, i ≠ j → finite_l2.dot k (X i) (Y j) = H j i)
     (c : ℝ) (p : 0 ≤ c) :
     c*(m:ℝ)*(m:ℝ) ≤ (c+1)*(∑ j < m, fpr.energy m Q (H j)) +
-      c*(m:ℝ)+(c^2+c*(m:ℝ))*fp.loss m Q
+      c*(m:ℝ)+(c²+c*(m:ℝ))*fp.loss m Q
   have t : (∑ j < m, c*(m:ℝ)) ≤ ∑ j < m, ((c+1)*fpr.energy m Q (H j) +
-      c+(c^2+c*(m:ℝ))*(1-Q j j))
+      c+(c²+c*(m:ℝ))*(1-Q j j))
     apply sum_le.real; intro j hj
     have g := fpr.cost m Q q (H j) _ j hj c p (a j hj) (fpr.columns m k Q X Y b j)
       (by intro i hi u; exact (e i hi j hj u).symm)
@@ -19,18 +19,18 @@ import finite.diagonal_cost
 
 + fpr.combine (m k a b E c : ℝ) (l : a ≤ k) (u : E ≤ b*a)
     (g : 0 ≤ b) (f : 0 ≤ m) (p : 0 ≤ c)
-    (t : c*m*m ≤ (c+1)*E+c*m+(c^2+c*m)*a) :
-    c*m*m ≤ c*m + ((c+1)*b + c^2+c*m)*k
+    (t : c*m*m ≤ (c+1)*E+c*m+(c²+c*m)*a) :
+    c*m*m ≤ c*m + ((c+1)*b + c²+c*m)*k
   have z := mul_le_mul_of_nonneg_left.real _ _ (c+1) u (by linarith)
-  have y : 0 ≤ (c+1)*b+c^2+c*m := by nlinarith
+  have y : 0 ≤ (c+1)*b+c²+c*m := by nlinarith
   linarith [mul_le_mul_of_nonneg_left.real _ _ _ l y]
 
 + fpr.bound (m k : ℕ) (X Y H : ℕ → ℕ → ℝ)
-    (a : ∀ j < m, ∀ i < m, (H j i)^2 = 1)
+    (a : ∀ j < m, ∀ i < m, (H j i)² = 1)
     (e : ∀ i < m, ∀ j < m, i ≠ j → finite_l2.dot k (X i) (Y j) = H j i)
     (b c : ℝ) (g : 0 ≤ b) (p : 0 ≤ c)
     (u : ∀ Q, fp.proj m Q → (∑ j < m, fpr.energy m Q (H j)) ≤ b*fp.loss m Q) :
-    c*(m:ℝ)*(m:ℝ) ≤ c*(m:ℝ)+((c+1)*b+c^2+c*(m:ℝ))*(k:ℝ)
+    c*(m:ℝ)*(m:ℝ) ≤ c*(m:ℝ)+((c+1)*b+c²+c*(m:ℝ))*(k:ℝ)
   obtain ⟨Q,q,_,l,v⟩ := fp.family m fp.unit (fp.id m) (fun t i => X i t) k
   rw [fp.no_loss,zero_add.real] at l
   exact fpr.combine _ _ _ _ _ _ l (u Q q) g (cast_nonneg.real m) p (fpr.total m k Q X Y H q a v e c p)

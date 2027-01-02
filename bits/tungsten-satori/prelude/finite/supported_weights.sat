@@ -3,14 +3,14 @@
 import finite.normal_pencil
 
 + fva.weights (k n d : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (a r b : ℝ) (h : smq.data k (n+d) T r b)
-    (t : ∀ i < n, smq.tr k (T i) = a) (x : a^2 = (k:ℝ)+2) (pa : 0 < a)
+    (t : ∀ i < n, smq.tr k (T i) = a) (x : a² = (k:ℝ)+2) (pa : 0 < a)
     (Q : ℕ → ℕ → ℝ) (q : fp.proj k Q)
     (u : ∀ j < d, smq.inner k Q (T (n+j)) = 0)
     (w : ℕ → ℝ) (e : w = fun i => 2*smq.inner k Q (T i)) :
-    fsv.synth k n T w (stq.mix (2*r) (r*smq.tr k Q) Q fp.unit) ∧
+    fsv.synth k n T w (stq.mix (2r) (r*smq.tr k Q) Q fp.unit) ∧
       (∑ i < n, w i) = r*smq.tr k Q*a
   have sy : fsv.sym k Q := by intro i hi j hj; exact fp.sym k Q q i j hi hj
-  have v : fsv.synth k n T w (stq.mix (2*r) (r*smq.tr k Q) Q fp.unit)
+  have v : fsv.synth k n T w (stq.mix (2r) (r*smq.tr k Q) Q fp.unit)
     intro i hi j hj
     have m := fsv.resolve k (n+d) T r b h Q sy i j hi hj
     rw [sum_below.split.real] at m
@@ -21,7 +21,7 @@ import finite.normal_pencil
       rw [←sum_const_mul.real]; apply sum_below.congr; intro l hl; rw [e]; ring
     rw [f,stq.mix]; linarith
   refine ⟨v,?_⟩
-  have m : (∑ i < n, w i)*a = smq.tr k (stq.mix (2*r) (r*smq.tr k Q) Q fp.unit)
+  have m : (∑ i < n, w i)*a = smq.tr k (stq.mix (2r) (r*smq.tr k Q) Q fp.unit)
     rw [←stq.identity,smq.swap,←fsv.pair k n T w _ v,←sum_mul_const.real]
     apply sum_below.congr; intro i hi; rw [smq.swap,stq.identity,t i hi]
   rw [stq.trace,fov.id] at m
@@ -46,7 +46,7 @@ import finite.normal_pencil
     (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = r*fp.unit i j+1)
     (P Q : ℕ → ℕ → ℝ) (b : Q = stq.mix 1 (-1) fp.unit P)
     (u : ∀ i < d, ∀ j < k, fov.fix k P (M i j))
-    (w : ℕ → ℝ) (m : ℝ) (h : fsv.synth k n T w (stq.mix (2*r) m Q fp.unit)) :
+    (w : ℕ → ℝ) (m : ℝ) (h : fsv.synth k n T w (stq.mix (2r) m Q fp.unit)) :
     fsv.synth d n (fun i => fhn.gram k (fbt.rows k M (A i))) w
       (stq.mix m 0 (fva.simplex r) (fva.simplex r))
   intro i hi j hj

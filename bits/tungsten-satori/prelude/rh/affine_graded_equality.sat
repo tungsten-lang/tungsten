@@ -19,7 +19,7 @@ import rh.affine_graded_limit
   apply k.1.2.2;rw [k.1.1.2.2.1];nlinarith [k.2.1 y]
 
 + rz.bound (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
-    (T : OrbitTriple α) (g : δ) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (T : OrbitTriple α) (g : δ) (opp : (P.U.len (P.U.join T.down T.up))²≤0)
     (q : hn.gradient P.B P.X (yx.sum P T) g) : P.B.len g≤P.U.len T.y
   have a := yx.cancel P m h.1 h.2.1 (yx.one P h.2.2) T.lo T.hi T.down T.up g q.1 opp
   have b := q.2.1;unfold yx.sum at b
@@ -31,7 +31,7 @@ import rh.affine_graded_limit
     (z : C.span=iz.span P E r) (u : bz.base C U.U) (l : bz.linear C)
     (w : ez.stable P C) (g : hz.geometry P E p) (a : nz.model P E r p U Z C (bz.nodes T i))
     (space : az.space U.U C.a C.H r (C.B^2)) (ap : pl.apart 4 (bz.nodes T i))
-    (x : δ) (q : hn.gradient U.B U.X (yx.sum U T) x) (opp : (U.U.len (U.U.join T.down T.up))^2≤0)
+    (x : δ) (q : hn.gradient U.B U.X (yx.sum U T) x) (opp : (U.U.len (U.U.join T.down T.up))²≤0)
     (v : α) (pos : ∀ y, C.H v 0 y) (len : U.U.len T.y≤U.U.len v)
     (input : rz.presentation P C (yx.four T.down T.y T.up T.up) p v) :
     v=nz.view P E r U C p Z x

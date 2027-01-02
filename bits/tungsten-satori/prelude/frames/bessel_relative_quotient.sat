@@ -3,7 +3,7 @@ import cm.bessel_orbit_distance
 import cm.bessel_frame_inverse
 import modular.cm_unitary_theta
 
-+ bframe.metric.regular (n d k : ℕ) (N : ℝ) (size : n=d+(2*k+2)) (nz : complex.of_real N≠complex.zero)
++ bframe.metric.regular (n d k : ℕ) (N : ℝ) (size : n=d+(2k+2)) (nz : complex.of_real N≠complex.zero)
     (Y : Mat n n) (u : cmat.is_unitary n (bframe.metric d k N) Y) : cmat.det n Y≠complex.zero
   have e : cmat.det n (bframe.metric d k N)≠complex.zero
     unfold bframe.metric; rw [size,cmat.det_block_diag,cmat.det_id,complex.one_mul]
@@ -17,7 +17,7 @@ import modular.cm_unitary_theta
   intro i hi j hj
   exact (cmat.cancel_right_entries n Z (cmat.inv n Y) Y (cmat.inv_mul_eq_id n Y v) i j hj).symm
 
-+ bframe.quot.near (n d k : ℕ) (N ε : ℝ) (size : n=d+(2*k+2)) (Y Z X : Mat n n)
++ bframe.quot.near (n d k : ℕ) (N ε : ℝ) (size : n=d+(2k+2)) (Y Z X : Mat n n)
     (v : cmat.det n Y≠complex.zero) (rel : cmat.eq_on n Z (cmat.mul n X Y))
     (near : bframe.near d k N ε (bframe.quot n Y Z)) : bframe.near d k N ε X
   have e : cmat.eq_on n (bframe.quot n Y Z) X

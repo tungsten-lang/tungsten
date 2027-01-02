@@ -52,7 +52,7 @@ import frames.tight_frame_basis
 + galg.tight_orbit.energy (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
     (n b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e m b τ)
     (c : ℝ) (tight : galg.tight_orbit N n b τ P c) :
-    (N:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (galg.orbit_coeff b τ P s))=(b:ℝ)*c^2
+    (N:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (galg.orbit_coeff b τ P s))=(b:ℝ)*c²
   rw [←galg.orbit_frame.energy N e m v G n b τ P rep,←sum_const.real]
   unfold cmat.hs_norm_sq; apply sum_below.congr; intro i hi
   have e0 : ∀ j<b, complex.norm_sq (cmat.mul (N*n) (galg.orbit_frame n b τ P) (cmat.adj (galg.orbit_frame n b τ P)) i j)=
@@ -61,19 +61,19 @@ import frames.tight_frame_basis
     by_cases h : i=j
     · rw [if_pos h,if_pos h.symm,complex.mul_one]; unfold complex.norm_sq complex.of_real; ring
     · rw [if_neg h,if_neg (by omega),complex.mul_zero]; unfold complex.norm_sq complex.zero; ring
-  rw [sum_below.congr _ _ b e0]; exact sum_below.single.real (fun _ => c^2) b i hi
+  rw [sum_below.congr _ _ b e0]; exact sum_below.single.real (fun _ => c²) b i hi
 
 + galg.tight_orbit.total (N e : ℕ) (m : ℕ → ℕ → ℕ) (v : ℕ → ℕ) (G : FinGroup N e m v)
     (n b : ℕ) (τ : ℕ → ℕ → ℕ → ℂ) (P : ℕ → ℕ → ℂ) (rep : galg.is_unitary_rep N e m b τ)
     (c : ℝ) (tight : galg.tight_orbit N n b τ P c)
     (scale : (b:ℝ)*c=(N:ℝ)*(n:ℝ)) :
-    (b:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (galg.orbit_coeff b τ P s))=(N:ℝ)*(n:ℝ)^2
+    (b:ℝ)*(∑ s<N, cmat.hs_norm_sq n n (galg.orbit_coeff b τ P s))=(N:ℝ)*(n:ℝ)²
   have eq := galg.tight_orbit.energy N e m v G n b τ P rep c tight
   have pos : 0<(N:ℝ) := by have h := (cast_lt.real _ _).mpr (FinGroup.pos _ _ _ _ G); rw [cast_zero.real] at h; exact h
   set E := ∑ s<N, cmat.hs_norm_sq n n (galg.orbit_coeff b τ P s) with he
-  have same : (N:ℝ)*((b:ℝ)*E)=(N:ℝ)*((N:ℝ)*(n:ℝ)^2)
+  have same : (N:ℝ)*((b:ℝ)*E)=(N:ℝ)*((N:ℝ)*(n:ℝ)²)
     calc
       (N:ℝ)*((b:ℝ)*E)=(b:ℝ)*((N:ℝ)*E) := by ring
-      _=((b:ℝ)*c)^2 := by rw [eq]; ring
-      _=(N:ℝ)*((N:ℝ)*(n:ℝ)^2) := by rw [scale]; ring
+      _=((b:ℝ)*c)² := by rw [eq]; ring
+      _=(N:ℝ)*((N:ℝ)*(n:ℝ)²) := by rw [scale]; ring
   nlinarith

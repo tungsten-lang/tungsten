@@ -6,7 +6,7 @@ import rh.integer_box_rotation
 
 -> vx.operations (B : ScalarStage α β γ δ ε) (j : ℕ) : Prop :=
   (∀ I T : FiniteDraw ℕ, 0<I.size → 0<T.size → ∀ z, B.accept j (I.mix T (fun a b => a+b)) z →
-    ∃ Q s, nf.short B.V Q ∧ (B.V.len (Q s))^2=0 ∧ B.accept j I (Q (B.V.join s z))) ∧
+    ∃ Q s, nf.short B.V Q ∧ (B.V.len (Q s))²=0 ∧ B.accept j I (Q (B.V.join s z))) ∧
   (∀ D : FiniteDraw ℕ, ∀ m n : ℕ, 0<m → 0<n → D.size=n*m →
     (∀ f, D.total f=(n:ℝ)*(vx.box m).total f) →
     ∀ y, B.accept j (vx.box m) y → ∃ z, B.accept j D z ∧ B.V.len z=B.V.len y) ∧

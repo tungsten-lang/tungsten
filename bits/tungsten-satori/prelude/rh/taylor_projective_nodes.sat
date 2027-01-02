@@ -25,7 +25,7 @@ import rh.taylor_projective_site
     (L : σ → α → α) (R : ℕ → σ) (I : σ → Prop) (e b : σ) : Prop :=
   vz.origin A p R T A.zero ∧
   (∃ m : ℕ, ∀ i, m<i → ∃ Y, vz.site D P A T (P.U.scale d v) d p u n i l r L R I e b Y) ∧
-  ∀ i<q^2, ∃ j, vz.next A p R (P.node i) j T.hi ∧
+  ∀ i<q², ∃ j, vz.next A p R (P.node i) j T.hi ∧
     ∃ m : ℕ, ∀ t, m<t → ∃ Z, vz.site D P A (vz.shift T (L (R (P.node i))) (P.node i) j)
       (L (R (P.node i)) (P.U.scale d v)) d p u n t l r L R I e b Z
 

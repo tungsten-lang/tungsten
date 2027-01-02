@@ -23,7 +23,7 @@ import finite.parity_projection
 + spm.sign (k r : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
     (p q : ℕ) (a : p < r) (b : q < r) (u : p ≠ q)
     (i j : ℕ) (c : i < r) (d : j < r) (v : i ≠ q) (w : j ≠ p) :
-    ∃ s, s^2 = 1 ∧ spm.entry k A B p q i j = finite_l2.dot k (A i) (B j)-s
+    ∃ s, s² = 1 ∧ spm.entry k A B p q i j = finite_l2.dot k (A i) (B j)-s
   rw [spm.expand]
   refine ⟨finite_l2.dot k (A i) (B q)*finite_l2.dot k (A p) (B q)*finite_l2.dot k (A p) (B j),?_,by rfl⟩
   rw [mul_pow.real,mul_pow.real,(h i c q b).mpr v,(h p a q b).mpr u,(h p a j d).mpr (by omega)]; ring
@@ -32,7 +32,7 @@ import finite.parity_projection
     (p q : ℕ) (a : p < r) (b : q < r) (u : p ≠ q)
     (i j : ℕ) (c : i < r) (d : j < r) (v : i ≠ q) (w : j ≠ p) (t : i ≠ j) :
     fpar.rem (spm.entry k A B p q i j) 0 ∧
-      (spm.entry k A B p q i j ≠ 0 → (spm.entry k A B p q i j)^2 = 4)
+      (spm.entry k A B p q i j ≠ 0 → (spm.entry k A B p q i j)² = 4)
   obtain ⟨s,g,e⟩ := spm.sign k r A B h p q a b u i j c d v w
   rw [e]; have l := (h i c j d).mpr t
   exact ⟨fpar.diff _ _ l g,fpar.doubled _ _ l g⟩

@@ -31,7 +31,7 @@ import finite.parity_signs
   have t : ((2:ℤ):ℝ) = 2 := by decide
   obtain a | a := p <;> obtain ⟨i,e⟩ := a
   · exact ⟨2*i,by rw [int_cast_mul.real,t]; linarith⟩
-  · exact ⟨1+2*i,by rw [int_cast_add.real,int_cast_one.real,int_cast_mul.real,t]; linarith⟩
+  · exact ⟨1+2i,by rw [int_cast_add.real,int_cast_one.real,int_cast_mul.real,t]; linarith⟩
 
 + wph.cross (a b c d : ℝ) (p : fpar.rem a 1) (q : wph.whole b)
     (r : wph.whole c) (s : wph.whole d) : wph.whole (a*b-c*d)

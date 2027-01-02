@@ -10,7 +10,7 @@ import simple.dyadic_gate
   rw [t] at b
   have f := spn.border 4 10 0 8 3 (by decide) (by decide) A B h (by omega) (by decide) (by decide) (by decide)
   have a := wbr.size _ _ _ f
-  have g : (2:ℕ)^3 = 8 := by decide
+  have g : (2:ℕ)³ = 8 := by decide
   rw [g] at a; omega
 
 + sfm.four_rank (x y : ℝ) (p : x ≠ 0) (r : ℕ) (U V A B C D : ℕ → ℕ → ℝ)

@@ -21,7 +21,7 @@ import rh.separated_prime_powers
 + gi.correlation.single (p n m σ : ℕ) (x : ℝ) (hp : 100≤p) (px : 0<x) :
     gi.correlation p n m σ x=0 ∨ ∃ j : ℕ, 1≤j ∧ σ=gi.label (p^j) 0 ∧ stair.band x (p^j) ∧
       gi.correlation p n m σ x=darboux.integral 1 10 (mellin.stack_product 5 (((p^j:ℕ):ℝ)/x) m n)
-  set N := nat_floor (10*x)+1 with e
+  set N := nat_floor (10x)+1 with e
   have eq : gi.correlation p n m σ x=(∑ k<N, stair.term p n m σ x k) := by rw [e];unfold gi.correlation stair.term <;> simp
   by_cases z : gi.correlation p n m σ x=0
   · left;exact z

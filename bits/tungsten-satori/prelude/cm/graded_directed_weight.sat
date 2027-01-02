@@ -20,20 +20,20 @@ import cm.graded_gauge_bounds
 + cuwa.weight_den.gain (n : ℕ) (Δ u s v t a G H : ℝ)
     (pd : 0<Δ) (hu : 1≤u) (hs : 1≤s) (hv : 1≤v) (ht : 1≤t)
     (pa : 0≤a) (small : a≤1) (pg : 0<G) (ph : 0<H)
-    (bound : (Δ*u*s)*(Δ*v*t)≤a^2*(G*H)) :
-    cuwa.weight_den n Δ u t*cuwa.weight_den n Δ v s≤(a^n)^2*(G^(n+1)*H^(n+1))
+    (bound : (Δ*u*s)*(Δ*v*t)≤a²*(G*H)) :
+    cuwa.weight_den n Δ u t*cuwa.weight_den n Δ v s≤(a^n)²*(G^(n+1)*H^(n+1))
   have l : Δ≤Δ*u*s := by have h : Δ≤Δ*u := by nlinarith; nlinarith
   have r : Δ≤Δ*v*t := by have h : Δ≤Δ*v := by nlinarith; nlinarith
   have both := mul_le_mul.real _ _ _ _ l r (by linarith) (by linarith)
   have p := mul_pos.real G H pg ph
-  have top : a^2*(G*H)≤1*(G*H)
+  have top : a²*(G*H)≤1*(G*H)
     exact mul_le_mul_of_nonneg_right.real _ _ (G*H) (by nlinarith) (by linarith)
-  have d : Δ^2≤G*H := by nlinarith
+  have d : Δ²≤G*H := by nlinarith
   have nn : 0≤(Δ*u*s)*(Δ*v*t) := by nlinarith
   have b := pow_le_pow_left.real _ _ n nn bound
   have h := mul_le_mul.real _ _ _ _ d b (pow_nonneg.real _ n nn) (by linarith)
-  have e : (a^2)^n=(a^n)^2 := by rw [←pow_mul.real,mul_comm.nat 2 n,pow_mul.real]
+  have e : (a²)^n=(a^n)² := by rw [←pow_mul.real,mul_comm.nat 2 n,pow_mul.real]
   rw [cuwa.weight_den.product]
-  rw [mul_pow.real (a^2) (G*H) n,e,mul_pow.real G H n] at h
+  rw [mul_pow.real (a²) (G*H) n,e,mul_pow.real G H n] at h
   rw [pow_succ.real G n,pow_succ.real H n]
   linarith

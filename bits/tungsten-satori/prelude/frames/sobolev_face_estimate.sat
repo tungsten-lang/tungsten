@@ -33,7 +33,7 @@ import frames.sobolev_difference_words
     (N:ℝ)*sgrid.norm m w V x≤2*((∑ i<N, sgrid.norm m w V (sgrid.move x j i))+
       (N:ℝ)^2*(∑ i<N, sgrid.norm m w (sgrid.vector_diff j V) (sgrid.move x j i)))
   unfold sgrid.norm sgrid.vector_diff
-  rw [sum_below.swap.real _ N m,sum_below.swap.real _ N m,←sum_const_mul.real,←sum_const_mul.real ((N:ℝ)^2),←sum_add.real,←sum_const_mul.real 2]
+  rw [sum_below.swap.real _ N m,sum_below.swap.real _ N m,←sum_const_mul.real,←sum_const_mul.real ((N:ℝ)²),←sum_add.real,←sum_const_mul.real 2]
   apply sum_le.real;intro a ha;rw [sum_const_mul.real,sum_const_mul.real]
   linarith [mul_le_mul_of_nonneg_left.real _ _ _ (sgrid.line_face N j (V a) x) (nw a ha)]
 
@@ -46,10 +46,10 @@ import frames.sobolev_difference_words
 
 + sgrid.norm.next (N j m : ℕ) (n : 0<N) (w : ℕ → ℝ) (nw : ∀ i<m, 0≤w i)
     (V : ℕ → (ℕ → ℕ) → ℂ) (l : ℕ) (W : ℕ → ℕ → (ℕ → ℕ) → ℂ) (C : ℝ)
-    (edge : ∀ x : ℕ → ℕ, (∀ i, x i<N) → (N:ℝ)^2*sgrid.norm m w (sgrid.vector_diff j V) x≤C*(∑ i<l, sgrid.norm m w (W i) x)) :
+    (edge : ∀ x : ℕ → ℕ, (∀ i, x i<N) → (N:ℝ)²*sgrid.norm m w (sgrid.vector_diff j V) x≤C*(∑ i<l, sgrid.norm m w (W i) x)) :
     (N:ℝ)*sgrid.cube N j (sgrid.norm m w V) (fun _ => 0)≤
       2*(sgrid.cube N (j+1) (sgrid.norm m w V) (fun _ => 0)+C*(∑ i<l, sgrid.cube N (j+1) (sgrid.norm m w (W i)) (fun _ => 0)))
-  have q : (N:ℝ)^2*sgrid.cube N (j+1) (sgrid.norm m w (sgrid.vector_diff j V)) (fun _ => 0)≤C*(∑ i<l, sgrid.cube N (j+1) (sgrid.norm m w (W i)) (fun _ => 0))
+  have q : (N:ℝ)²*sgrid.cube N (j+1) (sgrid.norm m w (sgrid.vector_diff j V)) (fun _ => 0)≤C*(∑ i<l, sgrid.cube N (j+1) (sgrid.norm m w (W i)) (fun _ => 0))
     rw [←sgrid.cube.sum N (j+1) l (fun i => sgrid.norm m w (W i)),←sgrid.cube.scale,←sgrid.cube.scale]
     apply sgrid.cube.le;intro x hx rest;apply edge;intro i
     by_cases hi : i<j+1

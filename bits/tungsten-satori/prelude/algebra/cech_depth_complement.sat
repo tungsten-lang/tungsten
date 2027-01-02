@@ -272,7 +272,7 @@ prop_structure cech.LESHom (A : ℕ → α → Prop) (zA : ℕ → α) (addA : �
 -- `BijectiveUpTo`, `AllBijective`, and commutative-square equivalence (`CechDescent.lean:48-60`):
 -> cech.BijectiveUpTo (A : ℕ → α → Prop) (B : ℕ → β → Prop) (f : ℕ → α → β) (r : ℕ) : Prop :=
   (∀ n x, A n x → B n (f n x)) ∧
-  ∀ n, (2 * n < r → cech.InjOn (A n) (f n)) ∧ (2 * n + 1 < r → cech.SurjOn (A n) (B n) (f n))
+  ∀ n, (2n < r → cech.InjOn (A n) (f n)) ∧ (2n + 1 < r → cech.SurjOn (A n) (B n) (f n))
 
 -> cech.AllBijective (A : ℕ → α → Prop) (B : ℕ → β → Prop) (f : ℕ → α → β) : Prop :=
   ∀ n, cech.BijOn (A n) (B n) (f n)
@@ -283,8 +283,8 @@ prop_structure cech.LESHom (A : ℕ → α → Prop) (zA : ℕ → α) (addA : �
   · intro h r
     refine ⟨fun n x hx => (h n).1 x hx, fun n => ⟨fun _ => (h n).2.1, fun _ => (h n).2.2⟩⟩
   · intro h n
-    have h1 := ((h (2 * n + 1)).2 n).1 (by omega)
-    have h2 := ((h (2 * n + 2)).2 n).2 (by omega)
+    have h1 := ((h (2n + 1)).2 n).1 (by omega)
+    have h2 := ((h (2n + 2)).2 n).2 (by omega)
     exact ⟨fun x hx => (h 0).1 n x hx, h1, h2⟩
 
 + cech.bijective_iff_of_comm_sq (A : α → Prop) (B : β → Prop) (A' : δ → Prop) (B' : ε → Prop)
@@ -453,8 +453,8 @@ prop_structure cech.LESHom (A : ℕ → α → Prop) (zA : ℕ → α) (addA : �
   intro n; constructor
   · intro hlt
     apply cech.AddHom.inj_of_ker_zero (A n) (zA n) (addA n) (negA n) (A' n) (zA' n) (addA' n) (negA' n) (h.les.grpA n) (h.les'.grpA n) (a n) (h.hom_a n)
-    have hker : ∀ (m : ℕ), 2 * m < r → ∀ x, A m x → a m x = zA' m → x = zA m
-      apply nat.induct (fun m => 2 * m < r → ∀ x, A m x → a m x = zA' m → x = zA m)
+    have hker : ∀ (m : ℕ), 2m < r → ∀ x, A m x → a m x = zA' m → x = zA m
+      apply nat.induct (fun m => 2m < r → ∀ x, A m x → a m x = zA' m → x = zA m)
       · intro hlt0 x hx hax
         have hbfx : b 0 (f 0 x) = zB' 0 := by rw [h.comm_f 0 x hx, hax, (h.les'.hom_f 0).map_zero]
         have hfx : f 0 x = zB 0 := cech.AddHom.eq_zero_of_inj (B 0) (zB 0) (addB 0) (negB 0) (B' 0) (zB' 0) (addB' 0) (negB' 0) (h.les.grpB 0) (b 0) (h.hom_b 0) ((hb.2 0).1 hlt0) (f 0 x) ((h.les.hom_f 0).map_mem x hx) hbfx
@@ -468,8 +468,8 @@ prop_structure cech.LESHom (A : ℕ → α → Prop) (zA : ℕ → α) (addA : �
     exact hker n hlt
   · intro hlt y hy
     obtain ⟨w, hw, hbw⟩ := (hb.2 n).2 hlt (f' n y) ((h.les'.hom_f n).map_mem y hy)
-    have hrot_csurj_gen : ∀ (m : ℕ), 2 * m + 1 < r → cech.SurjOn (cech.rot_pred C zC m) (cech.rot_pred C' zC' m) (cech.rot_map (zC' 0) c m)
-      apply nat.induct (fun m => 2 * m + 1 < r → cech.SurjOn (cech.rot_pred C zC m) (cech.rot_pred C' zC' m) (cech.rot_map (zC' 0) c m))
+    have hrot_csurj_gen : ∀ (m : ℕ), 2m + 1 < r → cech.SurjOn (cech.rot_pred C zC m) (cech.rot_pred C' zC' m) (cech.rot_map (zC' 0) c m)
+      apply nat.induct (fun m => 2m + 1 < r → cech.SurjOn (cech.rot_pred C zC m) (cech.rot_pred C' zC' m) (cech.rot_map (zC' 0) c m))
       · intro _ y' hy'; unfold cech.rot_pred at hy'
         refine ⟨zC 0, ?_, ?_⟩
         · unfold cech.rot_pred; trivial
@@ -3424,7 +3424,7 @@ prop_structure cech.AdelicIndex (A R : α → Prop) (r0 r1 : α) (radd : α → 
     (hAI : cech.AdelicIndex A R r0 r1 radd rneg rmul rstar gidx)
     (n : ℕ) (H J : ℕ → ℕ → α) (hH : rmat.valid A n H) (hJ : rmat.valid A n J) :
     gidx (rmat.det r0 r1 radd rneg rmul n (vmat.rmul r0 radd rmul n (vmat.rmul r0 radd rmul n (hmat.conj_trans rstar J) H) J)) =
-      gidx (rmat.det r0 r1 radd rneg rmul n H) * (gidx (rmat.det r0 r1 radd rneg rmul n J)) ^ 2
+      gidx (rmat.det r0 r1 radd rneg rmul n H) * (gidx (rmat.det r0 r1 radd rneg rmul n J))²
   have hA := hAI.star_A.ring
   have hJs : rmat.valid A n (hmat.conj_trans rstar J) := hmat.conj_trans_valid A r0 r1 radd rneg rmul rstar hAI.star_A n n J hJ
   have hJsH : rmat.valid A n (rmat.mul r0 radd rmul n (hmat.conj_trans rstar J) H) := rmat.mul_valid A r0 r1 radd rneg rmul hA n _ H hJs hH
@@ -3436,7 +3436,7 @@ prop_structure cech.AdelicIndex (A R : α → Prop) (r0 r1 : α) (radd : α → 
   have hdH := rmat.det_mem A r0 r1 radd rneg rmul hA n H hH
   have hsdJ := hAI.star_A.star_mem _ hdJ
   rw [hAI.gidx_mul _ _ (hA.mul_mem _ _ hsdJ hdH) hdJ, hAI.gidx_mul _ _ hsdJ hdH, hAI.gidx_star _ hdJ]
-  have hsq : (gidx (rmat.det r0 r1 radd rneg rmul n J)) ^ 2 = gidx (rmat.det r0 r1 radd rneg rmul n J) * gidx (rmat.det r0 r1 radd rneg rmul n J)
+  have hsq : (gidx (rmat.det r0 r1 radd rneg rmul n J))² = gidx (rmat.det r0 r1 radd rneg rmul n J) * gidx (rmat.det r0 r1 radd rneg rmul n J)
     have h2 : (2 : ℕ) = 1 + 1 := by omega
     have h1 : (1 : ℕ) = 0 + 1 := by omega
     rw [h2, pow_succ.real, h1, pow_succ.real, pow_zero.real]; ring
@@ -3534,7 +3534,7 @@ private + cech_jacobi_perp_discriminant_aux
             (cech.mat_smul rmul cinv
               (vmat.rmul r0 radd rmul (σ + τ)
                 (vmat.rmul r0 radd rmul ρ (vmat.rmul r0 radd rmul (σ + τ) J p) (hmat.conj_trans rstar p)) J)))) n)) *
-      ((idx : ℝ) ^ 2) * ((gidx c) ^ ρ) = gidx (rmat.det r0 r1 radd rneg rmul (σ + ρ) N)
+      ((idx : ℝ)²) * ((gidx c) ^ ρ) = gidx (rmat.det r0 r1 radd rneg rmul (σ + ρ) N)
   have hA := hAI.star_A.ring; have hR := hAI.star_R.ring
   have hSA := hAI.star_A; have hSR := hAI.star_R; have hVP := hAI.val_pair
   have hJR : vmat.rvalid R (σ + τ) (σ + τ) J := hJ_gl.1
@@ -4292,16 +4292,16 @@ private + cech_jacobi_perp_discriminant_aux
   have hcc_pow : (gidx cinv) ^ ρ * (gidx c) ^ ρ = 1 := by
     rw [← cech.rpow_mul (gidx cinv) (gidx c) ρ]; have hmul : gidx cinv * gidx c = 1 := by linarith
     rw [hmul, cech.rpow_one ρ]
-  have hda_sq : gidx (rmat.det r0 r1 radd rneg rmul σ a) * gidx (rmat.det r0 r1 radd rneg rmul σ a) * ((idx : ℝ) ^ 2) = 1
+  have hda_sq : gidx (rmat.det r0 r1 radd rneg rmul σ a) * gidx (rmat.det r0 r1 radd rneg rmul σ a) * ((idx : ℝ)²) = 1
     have h2 : (2 : ℕ) = 1 + 1 := by omega
     have h1 : (1 : ℕ) = 0 + 1 := by omega
     rw [h2, pow_succ.real, h1, pow_succ.real, pow_zero.real]
     have hsq : ((idx : ℝ) * gidx (rmat.det r0 r1 radd rneg rmul σ a)) * ((idx : ℝ) * gidx (rmat.det r0 r1 radd rneg rmul σ a)) = 1 := by rw [← hidx_da]; ring
     linarith
   have hfinal : gidx (rmat.det r0 r1 radd rneg rmul σ a) * gidx (rmat.det r0 r1 radd rneg rmul (σ + ρ) N) *
-      (gidx (rmat.det r0 r1 radd rneg rmul σ a) * (gidx cinv) ^ ρ) * (idx : ℝ) ^ 2 * (gidx c) ^ ρ =
+      (gidx (rmat.det r0 r1 radd rneg rmul σ a) * (gidx cinv) ^ ρ) * (idx : ℝ)² * (gidx c) ^ ρ =
       gidx (rmat.det r0 r1 radd rneg rmul (σ + ρ) N) *
-      (gidx (rmat.det r0 r1 radd rneg rmul σ a) * gidx (rmat.det r0 r1 radd rneg rmul σ a) * (idx : ℝ) ^ 2) *
+      (gidx (rmat.det r0 r1 radd rneg rmul σ a) * gidx (rmat.det r0 r1 radd rneg rmul σ a) * (idx : ℝ)²) *
       ((gidx cinv) ^ ρ * (gidx c) ^ ρ) := by ring
   rw [hfinal, hda_sq, hcc_pow]; ring
 
@@ -4333,6 +4333,6 @@ private + cech_jacobi_perp_discriminant_aux
             (cech.mat_smul rmul cinv
               (vmat.rmul r0 radd rmul π
                 (vmat.rmul r0 radd rmul ρ (vmat.rmul r0 radd rmul π J p) (hmat.conj_trans rstar p)) J)))) n)) *
-      ((idx : ℝ) ^ 2) * ((gidx c) ^ ρ) = gidx (rmat.det r0 r1 radd rneg rmul (σ + ρ) N)
+      ((idx : ℝ)²) * ((gidx c) ^ ρ) = gidx (rmat.det r0 r1 radd rneg rmul (σ + ρ) N)
   rw [hπ] at hJ_herm hJ_gl hF hn hFn hp hN hq hidx ⊢
   exact cech_jacobi_perp_discriminant_aux A R r0 r1 radd rneg rmul rstar gidx hAI σ τ ρ J Jinv F n p N c cinv idx hJ_herm hJ_gl hF hn hFn hp hc hcinv hcc hN hq hidx

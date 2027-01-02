@@ -11,7 +11,7 @@ import finite.transversal
   have nf := cm_field.cnf d N field.prime field.d4 field.N1_pos field.not_dvd
   have norm := cm_field.norm_data d N field.prime field.d4 field.N1_pos field.not_dvd
   obtain ⟨B,bd⟩ := (finlim.fixed _ m m G rep).restricted
-  obtain ⟨M0,pr,w0,finite,cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) norm B
+  obtain ⟨M0,pr,w0,finite,cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) norm B
   have small : ∀ w, cfin_place w → ¬cmat.is_val_int w m (G w) → ∃ i<M0, cnf_same (cm_field d N) w (w0 i)
     intro w fw nonint; obtain ⟨p,pw⟩ := fw
     have b : p≤B := by by_contra big; exact nonint (bd p w pw (by omega) 0)

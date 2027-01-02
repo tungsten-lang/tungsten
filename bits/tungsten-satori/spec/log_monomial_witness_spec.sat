@@ -35,7 +35,7 @@ import log.monomial_conflict
 + mlwt.explicit : mlp.check 0 mlwt.point pg_some mlwt.pt
   decide
 
-+ mlwt.equation : (exp (fw.val mlwt.r))^2 = 2
++ mlwt.equation : (exp (fw.val mlwt.r))² = 2
   exact fw.rate mlwt.r (by decide)
 
 + mlwt.wrong : ¬mlp.check 1 mlwt.point pg_some mlwt.unit

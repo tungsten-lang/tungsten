@@ -58,4 +58,4 @@ import integral_endpoints
     have w : 0<((m:ℝ)+1)*y := by nlinarith [cast_nonneg.real m]
     have v := steps.local.window f h ((n:ℝ)<(m:ℝ)+1) (((m:ℝ)+1)*y) (2*(n:ℝ)) (q*(2*(n:ℝ))) w
     simp only [mul_assoc.real,right_distrib.real] at v ⊢;exact v
-  exact aux (2*n)
+  exact aux (2n)

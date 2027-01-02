@@ -3,7 +3,7 @@
 -- Testing the two gradients against one another cancels the degrees.
 import rh.parabolic_fibre_unit
 
-+ tx.cancel (n r a b : ℝ) (p : 0<n) (nn : 0≤b) (l : n*a≤r) (q : r^2≤n*b*r) : a≤b
++ tx.cancel (n r a b : ℝ) (p : 0<n) (nn : 0≤b) (l : na≤r) (q : r²≤n*b*r) : a≤b
   by_contra bad
   have pos : n*b<r := by nlinarith
   have w : 0<r := by nlinarith

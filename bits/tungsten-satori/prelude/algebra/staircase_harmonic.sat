@@ -65,7 +65,7 @@ import algebra.weyl_cartan_products
     (sernau.mvps_prod_pow n (n*r) (fun h => mvpoly.subminor n r h rows (fun j => j)) kp)
     (sernau.mvps_prod_pow n (n*r) (fun h => mvpoly.subminor n r h (fun i => rows (n-1-i)) (fun j => r-1-j)) km)
 
-private + stair_slot (r i j a b : ℕ) (ha : a<r) (hb : b<r) (same : i*r+a=j*r+b) : i=j ∧ a=b
+private + stair_slot (r i j a b : ℕ) (ha : a<r) (hb : b<r) (same : ir+a=jr+b) : i=j ∧ a=b
   have x := div_mod_unique.nat (i*r+a) r i a (by ring) ha
   have y := div_mod_unique.nat (j*r+b) r j b (by ring) hb
   rw [same] at x; obtain ⟨xi,xa⟩ := x; obtain ⟨yj,yb⟩ := y; exact ⟨by omega,by omega⟩

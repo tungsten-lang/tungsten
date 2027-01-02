@@ -836,7 +836,7 @@ private + td_choose2_succ (m : ℕ) : tadic.choose2 (m + 1) = tadic.choose2 m + 
   unfold tadic.choose2
   have h1 : (m + 1) * (m + 1 - 1) = (m + 1) * m := by congr 1; omega
   rw [h1]
-  have hstep_nat : ∀ k : ℕ, (k + 1) * (k + 1 - 1) = k * (k - 1) + 2 * k
+  have hstep_nat : ∀ k : ℕ, (k + 1) * (k + 1 - 1) = k * (k - 1) + 2k
     intro k
     by_cases hk0 : k = 0; (rw [hk0]; decide)
     have hkm : k = (k - 1) + 1 := by omega
@@ -849,7 +849,7 @@ private + td_choose2_succ (m : ℕ) : tadic.choose2 (m + 1) = tadic.choose2 m + 
     · decide
     · intro k ihk
       rw [hstep_nat k, ← ihk]
-      have hdiv := div_mod_unique.nat (2 * (k * (k - 1) / 2) + 2 * k) 2 (k * (k - 1) / 2 + k) 0 (by omega) (by omega)
+      have hdiv := div_mod_unique.nat (2 * (k * (k - 1) / 2) + 2k) 2 (k * (k - 1) / 2 + k) 0 (by omega) (by omega)
       rw [← hdiv.1]; ring
   have ha := heven (m + 1)
   have hb := heven m
@@ -869,7 +869,7 @@ private + td_choose2_dual (N d : ℕ) (hd : d ≤ N) :
           apply nat.induct (fun k => 2 * tadic.choose2 k = k * (k - 1))
           · rw [td_choose2_zero]; decide
           · intro k ihk; rw [td_choose2_succ]
-            have h3 : (k + 1) * (k + 1 - 1) = k * (k - 1) + 2 * k
+            have h3 : (k + 1) * (k + 1 - 1) = k * (k - 1) + 2k
               by_cases hk0 : k = 0; (rw [hk0]; decide)
               have h4 : k + 1 - 1 = k := by omega
               have h5 : k = (k - 1) + 1 := by omega
@@ -1088,7 +1088,7 @@ private + td_choose2_dual (N d : ℕ) (hd : d ≤ N) :
       (vsmul (cpow_nat (complex.of_real q) (n - i - 1)) (y i))) :
     (∀ c : ℂ, cpoly_eval (tadic.hecke_poly q (n + 1) t) (n + 2) c = complex.zero →
       cpoly_eval (tadic.hecke_poly q (n + 1) t) (n + 2) (complex.mul (complex.of_real q) c) ≠ complex.zero →
-      q ^ (n + 1) / (q ^ 2) ≤ complex.norm_sq c) ∧
+      q ^ (n + 1) / (q²) ≤ complex.norm_sq c) ∧
     (∀ (d : ℂ), d ≠ complex.zero → ∀ (k dR : ℕ) (R : ℕ → ℂ), tadic.is_poly dR R →
       tadic.has_root_string (tadic.hecke_poly q (n + 1) t) (n + 2) R dR q (complex.inv d) (k + 1) →
       ∀ v : α, S v →
@@ -1469,7 +1469,7 @@ private + td_choose2_dual (N d : ℕ) (hd : d ≤ N) :
     have hqN1_pos : 0 < qN1 := by linarith
     have hqN1_ne : qN1 ≠ 0 := by linarith
     have hqcN1 : cpow_nat qc (n + 1) = complex.of_real qN1 := by rw [hqN1_def, hqc_def, td_cpow_nat_of_real]
-    have hqnm1_eq : qnm1 = complex.of_real (q ^ (n + 1) / (q ^ 2))
+    have hqnm1_eq : qnm1 = complex.of_real (q ^ (n + 1) / (q²))
       rw [hqnm1_def, hqc_def, td_cpow_nat_of_real, td_of_real_inv q hq_ne, ← complex.of_real_mul]
       congr 1; rw [pow_succ.real, pow_two.real]; field_simp [hq_ne]
     have hconj_qnm1 : complex.conj qnm1 = qnm1 := by rw [hqnm1_eq, complex.conj_of_real]
@@ -1522,12 +1522,12 @@ private + td_choose2_dual (N d : ℕ) (hd : d ≤ N) :
     have hxx_pos : 0 < (ip x x).re := hB.ip_self_pos x hx0
     have hvv_nn : 0 ≤ (ip v v).re := hB.ip_self_nonneg v
     have hF_pos : 0 < qN1 * (qN1 - 1) := by nlinarith
-    have hprod_pos : 0 < (qN1 * (qN1 - 1)) * ((complex.norm_sq c - q ^ (n + 1) / (q ^ 2)) * (ip v v).re) := by nlinarith
+    have hprod_pos : 0 < (qN1 * (qN1 - 1)) * ((complex.norm_sq c - q ^ (n + 1) / (q²)) * (ip v v).re) := by nlinarith
     by_contra hlt
     rw [hqN1_def] at hlt
-    have hle : complex.norm_sq c - q ^ (n + 1) / (q ^ 2) ≤ 0 := by linarith
-    have hnp : (qN1 * (qN1 - 1)) * ((complex.norm_sq c - q ^ (n + 1) / (q ^ 2)) * (ip v v).re) ≤ 0
-      have h1 : (complex.norm_sq c - q ^ (n + 1) / (q ^ 2)) * (ip v v).re ≤ 0 := by nlinarith
+    have hle : complex.norm_sq c - q ^ (n + 1) / (q²) ≤ 0 := by linarith
+    have hnp : (qN1 * (qN1 - 1)) * ((complex.norm_sq c - q ^ (n + 1) / (q²)) * (ip v v).re) ≤ 0
+      have h1 : (complex.norm_sq c - q ^ (n + 1) / (q²)) * (ip v v).re ≤ 0 := by nlinarith
       nlinarith
     linarith
   · -- PART 2: String orthogonality (`ChainLemma.lean:132-159`)!
@@ -1947,7 +1947,7 @@ private + td_choose2_dual (N d : ℕ) (hd : d ≤ N) :
       by_cases hiB : i ≤ B
       · exact ihB i hiB hik
       · have hiS : i = B + 1 := by omega
-        by_cases hlt : 2 * i < k
+        by_cases hlt : 2i < k
         · -- `i - 1 < i` and `|c * q^(i-1)|^2 = q^(n+1 - k + 2i - 2) < q^(n+1) / q^2`, so Part 1 forces `P(c * q^i) = 0`!
           have hprev := ihB B (by omega) (by omega)
           by_contra hne
@@ -1956,29 +1956,29 @@ private + td_choose2_dual (N d : ℕ) (hd : d ≤ N) :
             rw [hiS, td_cpow_nat_succ]; ring
           rw [← hstep_eq] at hne
           have hbd := hcl (complex.mul c (cpow_nat (complex.of_real q) B)) hprev hne
-          have hns_B : complex.norm_sq (complex.mul c (cpow_nat (complex.of_real q) B)) = complex.norm_sq c * (q ^ (2 * B))
+          have hns_B : complex.norm_sq (complex.mul c (cpow_nat (complex.of_real q) B)) = complex.norm_sq c * (q ^ (2B))
             rw [td_cpow_nat_of_real, complex.norm_sq_mul]
-            have hr : complex.norm_sq (complex.of_real (q ^ B)) = q ^ (2 * B)
+            have hr : complex.norm_sq (complex.of_real (q ^ B)) = q ^ (2B)
               unfold complex.norm_sq complex.of_real; simp
-              have h2 : 2 * B = B + B := by omega
+              have h2 : 2B = B + B := by omega
               rw [h2, pow_add.real]; ring
             rw [hr]
           rw [hns_B] at hbd
-          have hmul_k : (q ^ (n + 1) / (q ^ 2)) * (q ^ k) ≤ (complex.norm_sq c * (q ^ (2 * B))) * (q ^ k)
+          have hmul_k : (q ^ (n + 1) / (q²)) * (q ^ k) ≤ (complex.norm_sq c * (q ^ (2B))) * (q ^ k)
             exact mul_le_mul_of_nonneg_right.real _ _ (q ^ k) hbd (by have := pow_pos.real q k hq_pos; linarith)
-          have hR_eq : (complex.norm_sq c * (q ^ (2 * B))) * (q ^ k) = q ^ (n + 1) * (q ^ (2 * B))
-            have h1 : (complex.norm_sq c * (q ^ (2 * B))) * (q ^ k) = (complex.norm_sq c * (q ^ k)) * (q ^ (2 * B)) := by ring
+          have hR_eq : (complex.norm_sq c * (q ^ (2B))) * (q ^ k) = q ^ (n + 1) * (q ^ (2B))
+            have h1 : (complex.norm_sq c * (q ^ (2B))) * (q ^ k) = (complex.norm_sq c * (q ^ k)) * (q ^ (2B)) := by ring
             rw [h1, hnorm]
           rw [hR_eq] at hmul_k
-          have hmul_q2 : (q ^ (n + 1) / (q ^ 2)) * (q ^ k) * (q ^ 2) ≤ q ^ (n + 1) * (q ^ (2 * B)) * (q ^ 2)
-            exact mul_le_mul_of_nonneg_right.real _ _ (q ^ 2) hmul_k (by have := pow_pos.real q 2 hq_pos; linarith)
-          have hL_simp : (q ^ (n + 1) / (q ^ 2)) * (q ^ k) * (q ^ 2) = q ^ (n + 1) * (q ^ k)
-            have hq2_ne : q ^ 2 ≠ 0 := by have := pow_pos.real q 2 hq_pos; linarith
+          have hmul_q2 : (q ^ (n + 1) / (q²)) * (q ^ k) * (q²) ≤ q ^ (n + 1) * (q ^ (2B)) * (q²)
+            exact mul_le_mul_of_nonneg_right.real _ _ (q²) hmul_k (by have := pow_pos.real q 2 hq_pos; linarith)
+          have hL_simp : (q ^ (n + 1) / (q²)) * (q ^ k) * (q²) = q ^ (n + 1) * (q ^ k)
+            have hq2_ne : q² ≠ 0 := by have := pow_pos.real q 2 hq_pos; linarith
             field_simp [hq2_ne]
-          have hR_simp : q ^ (n + 1) * (q ^ (2 * B)) * (q ^ 2) = q ^ (n + 1) * (q ^ (2 * B + 2))
-            rw [pow_add.real q (2 * B) 2]; ring
+          have hR_simp : q ^ (n + 1) * (q ^ (2B)) * (q²) = q ^ (n + 1) * (q ^ (2B + 2))
+            rw [pow_add.real q (2B) 2]; ring
           rw [hL_simp, hR_simp] at hmul_q2
-          have hlt_pow := td_pow_lt_pow q hq (2 * B + 2) k (by omega)
+          have hlt_pow := td_pow_lt_pow q hq (2B + 2) k (by omega)
           have hqN_pos := pow_pos.real q (n + 1) hq_pos
           nlinarith
         · -- `k ≤ 2 * i`, so `j := k - 1 - i < i` and `i + j = k - 1`, use `hecke_poly_dual`!

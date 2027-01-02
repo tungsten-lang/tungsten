@@ -6,7 +6,7 @@ import log.convex
 -> sfm.cost (x : ℝ) : ℝ := x*(x+5)/2-1
 
 + sfm.constant : 0 < 21*log (25/42)+4*log (245/16)
-  have p : 1 < ((25:ℝ)/42)^21*(245/16)^4 := by decide
+  have p : 1 < ((25:ℝ)/42)²¹*(245/16)⁴ := by decide
   have t := log_pos _ p
   rw [log_mul _ _ (by decide) (by decide),log_pow _ _ (by decide),log_pow _ _ (by decide)] at t
   have a : ((21:ℕ):ℝ) = 21 := by decide
@@ -28,7 +28,7 @@ import log.convex
   unfold mxp.score; rw [lt_div_iff.real _ _ _ (log_pos x (by linarith))]
   linarith [sfm.amgm x e]
 
-+ sfm.small : ∀ k < 20, 1 < k → (k:ℝ)^46 < (sfm.cost (k:ℝ))^25
++ sfm.small : ∀ k < 20, 1 < k → (k:ℝ)⁴⁶ < (sfm.cost (k:ℝ))²⁵
   decide
 
 + sfm.positive (k : ℕ) (a : 1 < k) : 0 < sfm.cost (k:ℝ)

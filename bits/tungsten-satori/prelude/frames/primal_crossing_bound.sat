@@ -6,7 +6,7 @@ import cm.frobenius_radius
 + cuwa.dual_rows.ball (n b : ℕ) (A : ℕ → ℕ → ℂ) (i : ℕ) (hi : b+i<n)
     (R : ℝ) (le : cmat.radius n A≤R) :
     cmat.column_ball n (cuwa.dual_rows b A) i R
-  have h : (cmat.radius n A)^2≤R^2 := pow_le_pow_left.real _ _ _ (cmat.radius.nn n A) le
+  have h : (cmat.radius n A)²≤R² := pow_le_pow_left.real _ _ _ (cmat.radius.nn n A) le
   rw [pow_two.real,cmat.radius.square] at h
   unfold cmat.column_ball
   rw [cdot.self_re]
@@ -22,7 +22,7 @@ import cm.frobenius_radius
     (y : cmat.radius n Y≤B) (bound : B*cmat.radius n (cmat.inv n W)≤C)
     (act : cmat.eq_on n (cmat.mul n A Z) Y)
     (box : cuwa.boxed_columns n b (k+1) R (cmat.mul n W (cmat.inv n Z))) :
-    ∀ i<k, ∀ j<k+1, complex.abs (A (b+i) (b+j))≤C^2
+    ∀ i<k, ∀ j<k+1, complex.abs (A (b+i) (b+j))≤C²
   intro i hi j hj
   have a : cmat.radius n (cmat.mul n (cmat.mul n A Z) (cmat.inv n W))≤C
     apply le_trans.real _ _ _ (cmat.radius.mul n (cmat.mul n A Z) (cmat.inv n W))

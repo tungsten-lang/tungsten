@@ -39,7 +39,7 @@ import integral_parameter
   exact continuous_within_box.mul _ _ _ _ _ _ u (continuous_within_box.space (mellin.window q) T X t x (mellin.window.cont q x))
 
 + mellin.bump.integrable (q : ℝ) (p : 2≤q) :
-    darboux.has_integral (mellin.bump q) 0 (2*q) (darboux.integral 0 (2*q) (mellin.bump q))
+    darboux.has_integral (mellin.bump q) 0 (2q) (darboux.integral 0 (2q) (mellin.bump q))
   apply darboux.integral.continuous_within _ _ _ (by linarith)
   intro t a b
-  exact darboux.integral.box_cont (mellin.product q) (Icc 0 (2*q)) 1 (2*q) (by linarith) (by intro s hs x hx;exact mellin.product.joint q _ _ s x) t ⟨a,b⟩
+  exact darboux.integral.box_cont (mellin.product q) (Icc 0 (2q)) 1 (2q) (by linarith) (by intro s hs x hx;exact mellin.product.joint q _ _ s x) t ⟨a,b⟩

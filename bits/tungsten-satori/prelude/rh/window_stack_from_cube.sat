@@ -9,11 +9,11 @@ import rh.prime_error_from_heights
     ∃ a : ℕ, 0<a ∧ ∀ j : ℕ, 0<j → ∀ z : ℝ, z≤cube.house p w n → ∀ v, P (a*j) s n z v →
       height.near X v (C*(sqrt (((a*j:ℕ):ℝ)*(16*(n:ℝ)))/sqrt ((p:ℝ)^w)))
         (cube.price p w n*(((a*j:ℕ):ℝ)*ladder.length q s n)+
-          C*(2*q*s*(((a*j:ℕ):ℝ)*((16*(n:ℝ))^2*log (p:ℝ)))))
+          C*(2q*s*(((a*j:ℕ):ℝ)*((16*(n:ℝ))²*log (p:ℝ)))))
 
 + cube.upper (X : HeightSpace α) (P : ℕ → ℝ → ℕ → ℝ → α → Prop) (q C T : ℝ)
     (p : 2≤q) (nc : 0≤C) (bound : cube.bound X P q C T) :
-    ladder.upper X P q (C*(2*q*(16^2*2))) (max (max C T) 4000000)
+    ladder.upper X P q (C*(2q*(16²*2))) (max (max C T) 4000000)
   intro y top n pn en s ps
   have big : 4000000≤y := by linarith [le_max_right.real (max C T) 4000000]
   have h : max C T≤y := by linarith [le_max_left.real (max C T) 4000000]
@@ -32,7 +32,7 @@ import rh.prime_error_from_heights
 + cube.linear (X : HeightSpace α) (valid : X.valid) (sym : ∀ x y, X.dist x y=X.dist y x)
     (P : ℕ → ℝ → ℕ → ℝ → α → Prop) (q C T : ℝ) (Q d : ℕ) (label : ℕ → ℕ → ℕ)
     (bound : cube.bound X P q C T) (lower : ladder.lower X P q Q d label)
-    (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (primeQ : prime Q) (pd : 0<d) (nc : 0≤C)
+    (p : 2≤q) (cut : (2q)²≤(Q:ℝ)) (primeQ : prime Q) (pd : 0<d) (nc : 0≤C)
     (hit : ∀ k, pcount.rough Q k → ∀ i<d, label k i<d) :
     ∃ K : ℝ, 0≤K ∧
       (∀ σ<d, ∀ u : ℝ, 0<u → pcount.error q Q (pcount.sheet d label σ) u≤K*u) ∧

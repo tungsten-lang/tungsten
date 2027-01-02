@@ -2,7 +2,7 @@
 import simple.walsh_restore
 import simple.walsh_selection
 
-+ spn.border (k r n m d : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
++ spn.border (k r n m d : ℕ) (l : 3 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
     (e : sel.count r (sws.bad k A B) = n) (z : n+3 < k)
     (a : n+m+2 = r) (b : k ≤ n+1+d) : wbr.fit k (m+1) d

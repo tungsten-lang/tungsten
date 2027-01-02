@@ -24,7 +24,7 @@ import dyadic.fiber_optimum
   exact ⟨G,(db.pareto_iff d s H p G).mpr ⟨g,by linarith⟩,a,b⟩
 
 + fo.asymmetric (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H)
-    (z : ℝ) : (∃ G, db.extension d s H G ∧ 2*G db.ap ≤ z ∧ 3*G db.bp ≤ z) ↔ 6*H db.wire ≤ 5*z
+    (z : ℝ) : (∃ G, db.extension d s H G ∧ 2*G db.ap ≤ z ∧ 3*G db.bp ≤ z) ↔ 6*H db.wire ≤ 5z
   rw [db.peak_feasible d s H p 2 3 z (by decide) (by decide),db.optimum,div_le_iff.real _ _ _ (by decide)]
   constructor <;> intro h <;> linarith
 

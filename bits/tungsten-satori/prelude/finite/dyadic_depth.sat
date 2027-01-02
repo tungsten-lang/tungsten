@@ -17,16 +17,16 @@ import finite.dyadic_separation
     ∃ w : ℤ, (1+2*(u:ℝ))*x = 2*2^l*(w:ℝ)
   have e : 1+l+(a-(l+1)) = a := by omega
   have r : (2:ℝ)*2^l*2^(a-(l+1)) = 2^a
-    have b : (2:ℝ)^1 = 2 := by decide
+    have b : (2:ℝ)¹ = 2 := by decide
     rw [←e]
     have z : 1+l+(a-(l+1))-(l+1) = a-(l+1) := by omega
     rw [z,pow_add.real,pow_add.real,b]
-  refine ⟨2^(a-(l+1))*(1+2*v),?_⟩
+  refine ⟨2^(a-(l+1))*(1+2v),?_⟩
   have t : ((2:ℤ):ℝ) = 2 := by decide
   rw [int_cast_mul.real,fwt.power,int_cast_add.real,int_cast_one.real,int_cast_mul.real,t,←mul_assoc.real,r,p]
 
 -> fwt.depth (a : ℕ) (x s : ℝ) (u v : ℤ) : Prop :=
-  2 ≤ a ∧ s^2 = 1 ∧ (1+2*(u:ℝ))*(x-s) = 2^a*(1+2*(v:ℝ))
+  2 ≤ a ∧ s² = 1 ∧ (1+2*(u:ℝ))*(x-s) = 2^a*(1+2*(v:ℝ))
 
 + fwt.opposite (a : ℕ) (x s : ℝ) (u v : ℤ) (h : fwt.depth a x s u v) :
     ∃ w : ℤ, (1+2*(u:ℝ))*(x+s) = 2*(1+2*(w:ℝ))
@@ -42,17 +42,17 @@ import finite.dyadic_separation
   · intro q; obtain ⟨t,b,f⟩ := q; by_contra bad
     have p := h.1
     have c : ((2:ℤ):ℝ) = 2 := by decide
-    have z : (((1+2*u:ℤ):ℝ)) = 1+2*(u:ℝ) := by rw [int_cast_add.real,int_cast_one.real,int_cast_mul.real,c]
+    have z : (((1+2u:ℤ):ℝ)) = 1+2*(u:ℝ) := by rw [int_cast_add.real,int_cast_one.real,int_cast_mul.real,c]
     have g : (t-s)*(t+s) = 0 := by linarith [h.2.1]
     apply fwt.disjoint l (x-t) f
     obtain e | e := (mul_eq_zero.real _ _).mp g
     · have r : t = s := by linarith
-      apply fwt.at a l _ (1+2*u) v
+      apply fwt.at a l _ (1+2u) v
       · rw [z,r]; exact h.2.2
       · omega
     · obtain ⟨w,y⟩ := fwt.opposite a x s u v h
       have r : x-t = x+s := by linarith
-      apply fwt.at 1 l _ (1+2*u) w
+      apply fwt.at 1 l _ (1+2u) w
       · rw [z,r,y]; ring
       · omega
   · intro q

@@ -9,19 +9,19 @@ import dyadic.laser_excess
 + lsp.slice : sel.count 16 (fun w => linw.dot 3 4 2 1 w = linw.dot 3 4 2 3 w) = 4
   decide
 
-+ lsp.uniform : db.laser_check 1280 320 320 640 (2^934) 320 4404
++ lsp.uniform : db.laser_check 1280 320 320 640 (2⁹³⁴) 320 4404
   decide
 
-+ lsp.weighted : db.laser_test 6600 3300 1650 1650 (2^5324) (2^4548) 2 1 1 22200
++ lsp.weighted : db.laser_test 6600 3300 1650 1650 (2⁵³²⁴) (2⁴⁵⁴⁸) 2 1 1 22200
   decide
 
-+ lsp.sparse : ¬ db.laser_test 6600 3300 1650 1650 (2^5324) (2^4547) 2 1 1 22200
++ lsp.sparse : ¬ db.laser_test 6600 3300 1650 1650 (2⁵³²⁴) (2⁴⁵⁴⁷) 2 1 1 22200
   decide
 
-+ lsp.size : ¬ db.laser_test 6600 3300 1650 1650 (2^5325) (2^4548) 2 1 1 22200
++ lsp.size : ¬ db.laser_test 6600 3300 1650 1650 (2⁵³²⁵) (2⁴⁵⁴⁸) 2 1 1 22200
   decide
 
-+ lsp.discount : ¬ db.laser_test 6600 3300 1650 1650 (2^5324) (2^4548) 2 1 1 22197
++ lsp.discount : ¬ db.laser_test 6600 3300 1650 1650 (2⁵³²⁴) (2⁴⁵⁴⁸) 2 1 1 22197
   decide
 
 + lsp.invalid : ¬ trw.room 3 1 1 1 0 1 1 100 ∧ ¬ db.laser_test 3 1 1 1 0 64 1 1 1 20

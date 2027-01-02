@@ -33,7 +33,7 @@ structure RatioSite ρ α σ :=
 + tz.prepare (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
     (T : OrbitTriple α) (z : α) (a d : ℝ) (p u n i : ℕ) (mask : ℝ → σ)
     (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (S : RatioSite ρ α σ)
-    (k : tx.space P.U) (hd : 0<d) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (k : tx.space P.U) (hd : 0<d) (opp : (P.U.len (P.U.join T.down T.up))²≤0)
     (act : tz.action P.U A p mask F L) (strip : tz.strip A p u n a d mask F z)
     (data : tz.site D P A T z d p i F L S) :
     bz.base (tz.chart D S) P.U ∧ bz.linear (tz.chart D S) ∧ ez.stable (D S.idx).geom (tz.chart D S) ∧

@@ -4,7 +4,7 @@ import finite.anchor_residual
 import finite.anchor_threshold
 import finite.residual_selection
 
-+ fcm.ranked (k : ℕ) (u : 9 ≤ k) (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2) (C : ℕ)
++ fcm.ranked (k : ℕ) (u : 9 ≤ k) (a : ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2) (C : ℕ)
     (b0 : fcm.room k ((C+C)+(C+C))) (d : ℕ) :
     ∀ n r, d+r = k+C → 2*(n+d) = k*(k+1) → ∀ A P, sqf.frame k n A A ((k:ℝ)+1) 1 →
       fqr.test k n r a A P → fcm.pins k n A → ∃ B, fqm.data k (n+d) a B ∧ ∀ i < n, B i = A i
@@ -31,7 +31,7 @@ import finite.residual_selection
     refine ⟨B,q,?_⟩; intro i hi; rw [x i (by omega),fbi.more,if_neg (by omega)]
 
 
-+ fcm.regular (k n c : ℕ) (u : 9 ≤ k) (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
++ fcm.regular (k n c : ℕ) (u : 9 ≤ k) (a : ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2)
     (y : 2*(n+(k+c)) = k*(k+1)) (b : fcm.room k ((c+c)+(c+c)))
     (A : ℕ → ℕ → ℝ) (h : sqf.frame k n A A ((k:ℝ)+1) 1)
     (t : fqr.regular k n a A) (q : fcm.pins k n A) :

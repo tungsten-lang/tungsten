@@ -7,7 +7,7 @@ import cm.graded_link_short
 -> cuwa.lift (n b k p : ℕ) (H A : ℕ → ℕ → ℂ) (c : ℂ) : ℕ → ℕ → ℂ :=
   cuwa.lift_map b k p (cmat.adj (cmat.mul n H A)) c
 
-+ cuwa.lift.det (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
++ cuwa.lift.det (n b k p : ℕ) (len : n=b+(2k+1)) (le : p≤k)
     (H A : ℕ → ℕ → ℂ) (c : ℂ) (nz : c≠complex.zero) :
     ∃ e, complex.mul e e=complex.one ∧
       complex.conj (cmat.det (p+1) (cuwa.short_block k p (cuwa.frame_product n b H A)))=
@@ -16,9 +16,9 @@ import cm.graded_link_short
   unfold cuwa.short_block cuwa.short_index cuwa.frame_product cuwa.lift
   exact cuwa.lift_map.det n b k p len le (cmat.adj (cmat.mul n H A)) c nz
 
-+ cuwa.lift.last (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
++ cuwa.lift.last (n b k p : ℕ) (len : n=b+(2k+1)) (le : p≤k)
     (H A : ℕ → ℕ → ℂ) (c : ℂ) (herm : cmat.eq_on n (cmat.adj H) H)
-    (fixed : ∀ i<k, ∀ j<n, H (b+i) j=cmat.id (b+2*k-i) j)
+    (fixed : ∀ i<k, ∀ j<n, H (b+i) j=cmat.id (b+2k-i) j)
     (i j : ℕ) (hi : i<p+k) (hj : j<n) :
     cuwa.lift n b k p H A c (k-p+b+1+i) j=cmat.mul n (cmat.adj (cuwa.isotropic_pair b p A)) H i j
   unfold cuwa.lift cuwa.lift_map

@@ -18,7 +18,7 @@ import algebra.column_update
   rw [cmat.det_mul,nfr.det_set_col_id _ _ (by omega),one,complex.mul_one,t,u,last] at eq
   exact eq
 
-+ cuwa.short_block.output (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
++ cuwa.short_block.output (n b k p : ℕ) (len : n=b+(2k+1)) (le : p≤k)
     (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (c : ℂ)
     (row : ∀ j<n, H (b+k) j=complex.mul c (cmat.id (b+k) j))
     (v : ℕ → ℂ) (s : cuwa.short_input n b k p v)
@@ -36,7 +36,7 @@ import algebra.column_update
   apply (cuwa.paired_flag.read n b k len H pair (b+i) (by omega) (by omega) (cmat.apply n A v)).mpr
   exact late _ (by omega) (by omega)
 
-+ cuwa.short_block.det (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
++ cuwa.short_block.det (n b k p : ℕ) (len : n=b+(2k+1)) (le : p≤k)
     (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (c : ℂ)
     (row : ∀ j<n, H (b+k) j=complex.mul c (cmat.id (b+k) j))
     (z : ℂ) (common : ∀ r, b+p≤r → r≤b+k → cuwa.common_flag n b A z r) :

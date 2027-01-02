@@ -4,7 +4,7 @@ import six_log_capacity
 
 -> cw6.dual (q : ℕ) (U L : ℝ) : Prop :=
   ∃ X Y Z T : ℕ, 0 < X ∧ 0 < Y ∧ 0 < Z ∧ 0 < T ∧ X+Y+Z = T*(q+2) ∧
-    3*U*log (q:ℝ)+3*L*log (T:ℝ) ≤ L*(log (X:ℝ)+2*log (Y:ℝ)) ∧
+    3U*log (q:ℝ)+3L*log (T:ℝ) ≤ L*(log (X:ℝ)+2*log (Y:ℝ)) ∧
     3*log (T:ℝ) ≤ 2*log (X:ℝ)+log (Z:ℝ)
 
 + cw6.accept (q n a b c d e f k : ℕ) (p : 0 < k) (r : a+b+c+d+e+f = n)
@@ -21,9 +21,9 @@ import six_log_capacity
   simp only [cast_add.real] at y ⊢
   linarith [mul_le_mul_of_nonneg_left.real _ _ _ y l,mul_le_mul_of_nonneg_left.real _ _ _ h a1,mul_le_mul_of_nonneg_left.real _ _ _ g b2]
 
-+ cw6.pure_price (X Z T : ℕ) (i : 0 < X) (m : 0 < Z) (s : 0 < T) (g : T^3 ≤ X^2*Z) :
++ cw6.pure_price (X Z T : ℕ) (i : 0 < X) (m : 0 < Z) (s : 0 < T) (g : T³ ≤ X²*Z) :
     3*log (T:ℝ) ≤ 2*log (X:ℝ)+log (Z:ℝ)
-  have r : T^3*1^1 ≤ X^2*Z^1 := by rw [pow_one.nat,pow_one.nat,mul_one.nat]; exact g
+  have r : T³*1¹ ≤ X²*Z¹ := by rw [pow_one.nat,pow_one.nat,mul_one.nat]; exact g
   have b := (log_le_log _ _ ((cast_pos.real _).mpr (mul_pos.nat _ _ (pow_pos.nat T 3 s) (pow_pos.nat 1 1 (by decide)))) ((cast_pos.real _).mpr (mul_pos.nat _ _ (pow_pos.nat X 2 i) (pow_pos.nat Z 1 m)))).mpr ((cast_le.real _ _).mpr r)
   rw [wlp.log_pair _ _ _ _ s (by decide),wlp.log_pair _ _ _ _ i m,cast_one.real,log_one] at b
   have e : ((2:ℕ):ℝ) = 2 := by decide
@@ -32,9 +32,9 @@ import six_log_capacity
 
 -- Check both bounds by natural arithmetic.
 + cw6.integer (q X Y Z T U L : ℕ) (p : 0 < q) (i : 0 < X) (j : 0 < Y) (m : 0 < Z) (s : 0 < T)
-    (v : X+Y+Z = T*(q+2)) (h : q^(3*U)*T^(3*L) ≤ X^L*Y^(2*L)) (g : T^3 ≤ X^2*Z) :
+    (v : X+Y+Z = T*(q+2)) (h : q^(3U)*T^(3L) ≤ X^L*Y^(2L)) (g : T³ ≤ X²*Z) :
     cw6.dual q (U:ℝ) (L:ℝ)
-  have a := (log_le_log _ _ ((cast_pos.real _).mpr (mul_pos.nat _ _ (pow_pos.nat q (3*U) p) (pow_pos.nat T (3*L) s))) ((cast_pos.real _).mpr (mul_pos.nat _ _ (pow_pos.nat X L i) (pow_pos.nat Y (2*L) j)))).mpr ((cast_le.real _ _).mpr h)
+  have a := (log_le_log _ _ ((cast_pos.real _).mpr (mul_pos.nat _ _ (pow_pos.nat q (3U) p) (pow_pos.nat T (3L) s))) ((cast_pos.real _).mpr (mul_pos.nat _ _ (pow_pos.nat X L i) (pow_pos.nat Y (2L) j)))).mpr ((cast_le.real _ _).mpr h)
   rw [wlp.log_pair _ _ _ _ p s,wlp.log_pair _ _ _ _ i j,cast_mul.real,cast_mul.real,cast_mul.real] at a
   have e : ((2:ℕ):ℝ) = 2 := by decide
   have f : ((3:ℕ):ℝ) = 3 := by decide

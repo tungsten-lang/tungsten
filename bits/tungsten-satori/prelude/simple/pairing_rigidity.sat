@@ -4,7 +4,7 @@ import simple.mixed_uniform
 import simple.mixed_exclusion
 import simple.pairing_criterion
 
-+ spn.unrestricted (k n : ℕ) (a : 4 < k) (tri : 2*n = k*(k+1))
++ spn.unrestricted (k n : ℕ) (a : 4 < k) (tri : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (p : spn.frame k n A B) :
     sqf.frame k n A B ((k:ℝ)+1) 1
   let w := fun i => 1/spn.gap k A B i
@@ -23,9 +23,9 @@ import simple.pairing_criterion
     apply spn.uniform k n (by omega) tri A B p
     intro i hi; unfold spn.gap; rw [q i hi,q 0 (by omega)]
 
-+ spn.constant_square (k n : ℕ) (a : 4 < k) (tri : 2*n = k*(k+1))
++ spn.constant_square (k n : ℕ) (a : 4 < k) (tri : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (p : spn.frame k n A B) :
-    ∀ i < n, (finite_l2.dot k (A i) (B i))^2 = (k:ℝ)+2
+    ∀ i < n, (finite_l2.dot k (A i) (B i))² = (k:ℝ)+2
   intro i hi
   have l := spn.unrestricted k n a tri A B p i hi i hi
   unfold fp.unit at l; linarith

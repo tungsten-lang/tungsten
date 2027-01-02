@@ -3,8 +3,8 @@ import cm.bessel_power_basis
 import cm.cm_unitary_block_sum
 import cm.cm_weil_block_scalar
 
-+ btwo.steep.form (d k : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (B : ℝ) (h : btwo.is_steep d (2*k+2) s w B) :
-    cmat.eq_on (d+(2*k+2)) (cmat.diag_real s) (cmat.block_diag d cmat.id (cmat.diag_real bframe.sign))
++ btwo.steep.form (d k : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (B : ℝ) (h : btwo.is_steep d (2k+2) s w B) :
+    cmat.eq_on (d+(2k+2)) (cmat.diag_real s) (cmat.block_diag d cmat.id (cmat.diag_real bframe.sign))
   intro i hi j hj; unfold cmat.block_diag cmat.diag_real
   by_cases a : i<d
   · by_cases b : j<d
@@ -45,18 +45,18 @@ import cm.cm_weil_block_scalar
   exact cmat.block_diag_eq_on d m _ _ _ _ y g i hi j hj
 
 + bframe.basis.extend (d k : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (B : ℝ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
-    (h : btwo.is_steep d (2*k+2) s w B) (g : bframe.basis k (fun i => w (d+i)) a N p U) :
-    cmat.det (d+(2*k+2)) (cmat.block_diag d cmat.id U)≠complex.zero ∧
-    cmat.eq_on (d+(2*k+2)) (cmat.cross_gram (d+(2*k+2)) (cmat.diag_real s) (cmat.block_diag d cmat.id U) (cmat.block_diag d cmat.id U))
+    (h : btwo.is_steep d (2k+2) s w B) (g : bframe.basis k (fun i => w (d+i)) a N p U) :
+    cmat.det (d+(2k+2)) (cmat.block_diag d cmat.id U)≠complex.zero ∧
+    cmat.eq_on (d+(2k+2)) (cmat.cross_gram (d+(2k+2)) (cmat.diag_real s) (cmat.block_diag d cmat.id U) (cmat.block_diag d cmat.id U))
       (cmat.block_diag d cmat.id (bframe.form k (complex.of_real N)))
   constructor
   · rw [cmat.det_block_diag,cmat.det_id,complex.one_mul]; exact g.regular
   have r := g.gram; unfold bframe.inner at r
-  exact cmat.cross_gram.block_identity d (2*k+2) _ _ _ _ (btwo.steep.form d k s w B h) r
+  exact cmat.cross_gram.block_identity d (2k+2) _ _ _ _ (btwo.steep.form d k s w B h) r
 
 + bframe.basis.advance (d k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
     (g : bframe.basis k (fun i => w (d+i)) a N p U) :
-    ∃ q, ∀ r<d+(2*k+2), ∀ i<k+1,
+    ∃ q, ∀ r<d+(2k+2), ∀ i<k+1,
       complex.mul (complex.of_real (w r : ℝ)) (cmat.block_diag d cmat.id U r (d+i))=
         complex.add (complex.mul (complex.of_real (a : ℝ)) (cmat.block_diag d cmat.id U r (d+i)))
           (complex.mul (if i=0 then q else p) (cmat.block_diag d cmat.id U r (d+(i+1))))

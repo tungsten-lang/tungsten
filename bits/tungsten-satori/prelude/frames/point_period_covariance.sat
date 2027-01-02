@@ -15,7 +15,7 @@ import frames.source_column_sums
 
 + amp.point_pair.split (n m x : ℕ) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop)
     (pull : α → β → β) (C : ℕ → β → Prop) (W : β → ℕ → ℂ) (u : β) (hit : C (x/m) u)
-    (s y : ℕ) (hy : y<n*m) (B : ℝ)
+    (s y : ℕ) (hy : y<nm) (B : ℝ)
     (ab : cfam_abs (fun a => O (x/m) s (y/m) a ∧ C (y/m) (pull a u)) (fun a => W (pull a u) (y%m)) B) :
     amp.point_pair m x O pull C W u s y=complex.add
       (amp.point_part n m x O H pull C W u True s y) (amp.point_part n m x O H pull C W u False s y)
@@ -36,7 +36,7 @@ import frames.source_column_sums
     (n : ℕ) (D H : α → Prop) (one : α) (mul : α → α → α) (inv : α → α)
     (g : cspa.grp D one mul inv) (h : cspa.sub D H one mul inv)
     (O : ℕ → ℕ → ℕ → α → Prop) (pos : amp.positions N e r v n D one mul inv O)
-    (m x : ℕ) (hx : x<n*m) (s : ℕ) (hs : s<N)
+    (m x : ℕ) (hx : x<nm) (s : ℕ) (hs : s<N)
     (σ π : ℕ → ℕ) (bound : ∀ j<n, σ j<n) (back : ∀ j<n, π j<n)
     (left : ∀ j<n, π (σ j)=j) (right : ∀ j<n, σ (π j)=j)
     (A : ℕ → α) (lift : ∀ j<n, O (σ j) s j (A j) ∧ H (A j))

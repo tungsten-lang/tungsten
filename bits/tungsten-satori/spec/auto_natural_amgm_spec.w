@@ -20,12 +20,12 @@ bad.each -> (name)
   if session.failures != before + 1 || session.theorems[name] != nil
     raise "natural AM–GM accepted a false inequality: " + name
 # Reusing the library name must not make an unproved axiom an implicit rule.
-session.run_source("axiom two_mul_le_add_sq.nat (a b : ℕ) : 3*a*b ≤ a^2+b^2\n")
+session.run_source("axiom two_mul_le_add_sq.nat (a b : ℕ) : 3a*b ≤ a²+b²\n")
 before = session.failures
-session.run_source("+ poisoned_square (a b : ℕ) : 3*a*b ≤ a^2+b^2 := by auto\n")
+session.run_source("+ poisoned_square (a b : ℕ) : 3a*b ≤ a²+b² := by auto\n")
 if session.failures != before + 1 || session.theorems["poisoned_square"] != nil
   raise "auto silently selected a named square axiom"
-session.run_source("+ explicit_square (a b : ℕ) : 3*a*b ≤ a^2+b^2 := by auto \[two_mul_le_add_sq.nat]\n")
+session.run_source("+ explicit_square (a b : ℕ) : 3a*b ≤ a²+b² := by auto \[two_mul_le_add_sq.nat]\n")
 th = session.theorems["explicit_square"]
 if th == nil || th.hyps.size != 0 || th.tags != ["axiom:two_mul_le_add_sq.nat"]
   raise "explicit square axiom lost its dependency"

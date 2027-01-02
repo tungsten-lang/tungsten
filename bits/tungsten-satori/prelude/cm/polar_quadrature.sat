@@ -38,7 +38,7 @@ import algebra.field_aut
     (dn : 0≤D) (hp : 0<H) (a : tends_to (fun t => (R t).mean A) H) (b : tends_to (fun t => (R t).mean B) H)
     (lim : ctends_to (fun t => (R t).sum F) (complex.mul (complex.of_real H) ψ))
     (pt : ∀ x, C x → 2*sqrt D*complex.abs (F x)≤A x+B x) :
-    complex.abs ψ^4*(D^2)≤1
+    complex.abs ψ^4*(D²)≤1
   have lhs := tends_to.const_mul _ _ (2*sqrt D) (ctends_to.abs _ _ lim)
   have rhs := tends_to.add _ _ _ _ a b
   have cmp := tends_to.le_of_eventual_le _ _ _ _ lhs rhs 0 (fun t ht => AmpRule.polar (R t) C (pos t) F A B _ (by linarith [sqrt_nonneg D]) pt)
@@ -48,7 +48,7 @@ import algebra.field_aut
     have gt := mul_lt_mul_of_pos_left.real _ _ H (not_le.real _ _ no) hp
     linarith
   have bound := pow_le_one.real _ 4 (mul_nonneg.real _ _ (complex.abs_nonneg ψ) (sqrt_nonneg D)) le
-  have e : sqrt D^4=D^2 := by have e1 : sqrt D^4=(sqrt D^2)^2 := by ring; rw [e1,sq_sqrt D dn]
+  have e : sqrt D^4=D² := by have e1 : sqrt D^4=(sqrt D^2)² := by ring; rw [e1,sq_sqrt D dn]
   rw [mul_pow.real,e] at bound; exact bound
 
 + AmpRule.sum.agree (R : AmpRule α) (C : α → Prop) (pos : R.positive C)

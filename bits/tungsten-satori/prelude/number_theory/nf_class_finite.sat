@@ -156,36 +156,36 @@ import number_theory.nf_lattice_count
   have hgam : cnf_int E (complex.mul c0 (complex.mul (complex.of_real (k : ℝ)) (complex.inv lam))) :=
     hR.2.2.2.2 _ _ hc0 hbeta
   obtain ⟨m, hm⟩ := h.basis_span _ hgam
-  refine ⟨cint_comb (2 * g) b (fun i => nfcf.dq k (m i)), cint_comb.int E r J phi g b h _, ?_⟩
+  refine ⟨cint_comb (2g) b (fun i => nfcf.dq k (m i)), cint_comb.int E r J phi g b h _, ?_⟩
   intro j hj hJ
-  have hsplit := nfcf.comb_split (2 * g) b m k
-  have eR : cint_comb (2 * g) b (fun i => m i - (k : ℤ) * nfcf.dq k (m i)) =
+  have hsplit := nfcf.comb_split (2g) b m k
+  have eR : cint_comb (2g) b (fun i => m i - (k : ℤ) * nfcf.dq k (m i)) =
       complex.sub (complex.mul c0 (complex.mul (complex.of_real (k : ℝ)) (complex.inv lam)))
-        (complex.mul (complex.of_real (k : ℝ)) (cint_comb (2 * g) b (fun i => nfcf.dq k (m i))))
+        (complex.mul (complex.of_real (k : ℝ)) (cint_comb (2g) b (fun i => nfcf.dq k (m i))))
     rw [hm, hsplit]; ring
   have hlinv : complex.mul lam (complex.inv lam) = complex.one := complex.mul_inv_cancel lam hlam0
   have hkx : complex.mul (complex.of_real (k : ℝ))
-      (complex.sub c0 (complex.mul (cint_comb (2 * g) b (fun i => nfcf.dq k (m i))) lam)) =
-      complex.mul lam (cint_comb (2 * g) b (fun i => m i - (k : ℤ) * nfcf.dq k (m i)))
+      (complex.sub c0 (complex.mul (cint_comb (2g) b (fun i => nfcf.dq k (m i))) lam)) =
+      complex.mul lam (cint_comb (2g) b (fun i => m i - (k : ℤ) * nfcf.dq k (m i)))
     rw [eR]
     have e2 : complex.mul lam (complex.sub (complex.mul c0 (complex.mul (complex.of_real (k : ℝ)) (complex.inv lam)))
-        (complex.mul (complex.of_real (k : ℝ)) (cint_comb (2 * g) b (fun i => nfcf.dq k (m i))))) =
+        (complex.mul (complex.of_real (k : ℝ)) (cint_comb (2g) b (fun i => nfcf.dq k (m i))))) =
         complex.sub (complex.mul (complex.mul c0 (complex.of_real (k : ℝ))) (complex.mul lam (complex.inv lam)))
-        (complex.mul (complex.of_real (k : ℝ)) (complex.mul (cint_comb (2 * g) b (fun i => nfcf.dq k (m i))) lam))
+        (complex.mul (complex.of_real (k : ℝ)) (complex.mul (cint_comb (2g) b (fun i => nfcf.dq k (m i))) lam))
       ring
     rw [e2, hlinv]
     ring
   have hf := h.cm.aut j hj hJ
   have e3 : phi j (complex.mul (complex.of_real (k : ℝ))
-      (complex.sub c0 (complex.mul (cint_comb (2 * g) b (fun i => nfcf.dq k (m i))) lam))) =
-      phi j (complex.mul lam (cint_comb (2 * g) b (fun i => m i - (k : ℤ) * nfcf.dq k (m i)))) := by rw [hkx]
+      (complex.sub c0 (complex.mul (cint_comb (2g) b (fun i => nfcf.dq k (m i))) lam))) =
+      phi j (complex.mul lam (cint_comb (2g) b (fun i => m i - (k : ℤ) * nfcf.dq k (m i)))) := by rw [hkx]
   rw [hf.2.2.1, hf.2.2.1, cfield_aut.of_nat (phi j) hf k] at e3
   have e4 : complex.abs (complex.mul (complex.of_real (k : ℝ))
-      (phi j (complex.sub c0 (complex.mul (cint_comb (2 * g) b (fun i => nfcf.dq k (m i))) lam)))) =
-      complex.abs (complex.mul (phi j lam) (phi j (cint_comb (2 * g) b (fun i => m i - (k : ℤ) * nfcf.dq k (m i))))) := by
+      (phi j (complex.sub c0 (complex.mul (cint_comb (2g) b (fun i => nfcf.dq k (m i))) lam)))) =
+      complex.abs (complex.mul (phi j lam) (phi j (cint_comb (2g) b (fun i => m i - (k : ℤ) * nfcf.dq k (m i))))) := by
     rw [e3]
   rw [complex.abs_mul, complex.abs_mul, complex.abs_of_real_nonneg (k : ℝ) (by linarith)] at e4
-  have hrho : ∀ i < 2 * g, -(k : ℤ) ≤ m i - (k : ℤ) * nfcf.dq k (m i) ∧
+  have hrho : ∀ i < 2g, -(k : ℤ) ≤ m i - (k : ℤ) * nfcf.dq k (m i) ∧
       m i - (k : ℤ) * nfcf.dq k (m i) ≤ (k : ℤ)
     intro i hi
     have hs := nfcf.dq_spec k hk1 (m i)
@@ -240,39 +240,39 @@ import number_theory.nf_lattice_count
   obtain ⟨A, hA1, hA⟩ := ccm_lattice.small_in_sublattice E r J phi g b h
   obtain ⟨Bd, hBd1, hred⟩ := nfcf.reduce E r J phi g b h
   have hBB : 0 ≤ (Bd * Bd) ^ g := pow_nonneg.real (Bd * Bd) g (by nlinarith)
-  have hNN : 0 ≤ (N0 : ℝ) ^ (2 * g) := pow_nonneg.real (N0 : ℝ) (2 * g) (cast_nonneg.real N0)
-  have hC0 : 0 ≤ (Bd * Bd) ^ g * ((N0 : ℝ) ^ (2 * g) * A)
-    have h1 : 0 ≤ (N0 : ℝ) ^ (2 * g) * A := mul_nonneg.real _ _ hNN (by linarith)
+  have hNN : 0 ≤ (N0 : ℝ) ^ (2g) := pow_nonneg.real (N0 : ℝ) (2g) (cast_nonneg.real N0)
+  have hC0 : 0 ≤ (Bd * Bd) ^ g * ((N0 : ℝ) ^ (2g) * A)
+    have h1 : 0 ≤ (N0 : ℝ) ^ (2g) * A := mul_nonneg.real _ _ hNN (by linarith)
     exact mul_nonneg.real _ _ hBB h1
-  refine ⟨(Bd * Bd) ^ g * ((N0 : ℝ) ^ (2 * g) * A), hC0, ?_⟩
+  refine ⟨(Bd * Bd) ^ g * ((N0 : ℝ) ^ (2g) * A), hC0, ?_⟩
   intro D hD
-  have hND := cdiv_norm.pos E (2 * g) hnf N0 hN1 D hD
-  obtain ⟨c, hc1, hc2⟩ := cdiv_ideal.index E (2 * g) hnf N0 hN1 m Jg G hG D hD
+  have hND := cdiv_norm.pos E (2g) hnf N0 hN1 D hD
+  obtain ⟨c, hc1, hc2⟩ := cdiv_ideal.index E (2g) hnf N0 hN1 m Jg G hG D hD
   have hcov : ∃ c : ℕ → ℂ, ∀ x : ℂ, cnf_int E x → ∃ i < cdiv_norm E D,
       cdiv_ideal E N0 D (complex.sub x (c i)) := ⟨c, hc2⟩
   obtain ⟨mu, hmuI, hmu0, hmuN⟩ := hA (cdiv_ideal E N0 D) (cdiv_norm E D) hND
-      (cdiv_ideal.zero E (2 * g) hnf N0 D) (cdiv_ideal.sub E (2 * g) hnf N0 hN1 D)
+      (cdiv_ideal.zero E (2g) hnf N0 D) (cdiv_ideal.sub E (2g) hnf N0 hN1 D)
       (cdiv_ideal.int E N0 D) hcov
   have hN0c : cnf_int E (complex.of_real (N0 : ℝ)) := cnf_int.of_nat E hE N0
   have hN0ne : complex.of_real (N0 : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero N0 (by omega)
   have hlamI : cdiv_ideal E N0 D (complex.mul (complex.of_real (N0 : ℝ)) mu) :=
-    cdiv_ideal.mul_int E (2 * g) hnf N0 hN1 D mu (complex.of_real (N0 : ℝ)) hmuI hN0c
+    cdiv_ideal.mul_int E (2g) hnf N0 hN1 D mu (complex.of_real (N0 : ℝ)) hmuI hN0c
   have hlam0 : complex.mul (complex.of_real (N0 : ℝ)) mu ≠ complex.zero :=
     complex.mul_ne_zero _ _ hN0ne hmu0
   have hc0I : cdiv_ideal E N0 D (complex.of_real (cdiv_norm E D : ℝ))
-    have h1 := cdiv_ideal.norm_mul E (2 * g) hnf N0 hN1 D hD complex.one hR.2.1
+    have h1 := cdiv_ideal.norm_mul E (2g) hnf N0 hN1 D hD complex.one hR.2.1
     rw [complex.mul_one] at h1
     exact h1
   have hc0S : cs_unit E N0 (complex.of_real (cdiv_norm E D : ℝ))
     intro v hv hb
     obtain ⟨l, hl⟩ := hv
-    exact nfcf.norm_bad E (2 * g) hnf N0 hN1 D hD l v hl hb
+    exact nfcf.norm_bad E (2g) hnf N0 hN1 D hD l v hl hb
   obtain ⟨q, hq, hqb⟩ := hred (complex.of_real (cdiv_norm E D : ℝ))
       (complex.mul (complex.of_real (N0 : ℝ)) mu) hc0I.1 hlamI.1 hlam0
   have hxI : cdiv_ideal E N0 D (complex.sub (complex.of_real (cdiv_norm E D : ℝ))
       (complex.mul q (complex.mul (complex.of_real (N0 : ℝ)) mu))) :=
-    cdiv_ideal.sub E (2 * g) hnf N0 hN1 D _ _ hc0I
-      (cdiv_ideal.mul_int E (2 * g) hnf N0 hN1 D _ q hlamI hq)
+    cdiv_ideal.sub E (2g) hnf N0 hN1 D _ _ hc0I
+      (cdiv_ideal.mul_int E (2g) hnf N0 hN1 D _ q hlamI hq)
   have hsmall : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v →
       v (complex.mul q (complex.mul (complex.of_real (N0 : ℝ)) mu)) ≤ v (complex.of_real (N0 : ℝ))
     intro l v hl
@@ -288,12 +288,12 @@ import number_theory.nf_lattice_count
   have hxS := nfcf.sunit_sub E N0 (complex.of_real (cdiv_norm E D : ℝ))
       (complex.mul q (complex.mul (complex.of_real (N0 : ℝ)) mu)) hc0S hsmall
   have hNlam : ccm_norm r J phi (complex.mul (complex.of_real (N0 : ℝ)) mu) =
-      (N0 : ℝ) ^ (2 * g) * ccm_norm r J phi mu := by
+      (N0 : ℝ) ^ (2g) * ccm_norm r J phi mu := by
     rw [ccm_norm.mul E r J phi g b h, ccm_norm.nat_cast E r J phi g b h]
   have hlamN : ccm_norm r J phi (complex.mul (complex.of_real (N0 : ℝ)) mu) ≤
-      (N0 : ℝ) ^ (2 * g) * A * (cdiv_norm E D : ℝ)
+      (N0 : ℝ) ^ (2g) * A * (cdiv_norm E D : ℝ)
     rw [hNlam]
-    have h1 := mul_le_mul_of_nonneg_left.real _ _ ((N0 : ℝ) ^ (2 * g)) hmuN hNN
+    have h1 := mul_le_mul_of_nonneg_left.real _ _ ((N0 : ℝ) ^ (2g)) hmuN hNN
     linarith
   have hBdx : 0 ≤ Bd := by linarith
   have hcount : ccm_count r J = g := h.count.symm
@@ -319,16 +319,16 @@ import number_theory.nf_lattice_count
       have hlp := ccm_norm.nonneg r J phi (complex.mul (complex.of_real (N0 : ℝ)) mu)
       have h4 : ccm_norm r J phi (complex.mul (complex.of_real (N0 : ℝ)) mu) ≤
           (Bd * Bd) ^ g * ccm_norm r J phi (complex.mul (complex.of_real (N0 : ℝ)) mu) := by nlinarith
-      have e : (Bd * Bd) ^ g * ((N0 : ℝ) ^ (2 * g) * A) * (cdiv_norm E D : ℝ) =
-          (Bd * Bd) ^ g * ((N0 : ℝ) ^ (2 * g) * A * (cdiv_norm E D : ℝ)) := by ring
+      have e : (Bd * Bd) ^ g * ((N0 : ℝ) ^ (2g) * A) * (cdiv_norm E D : ℝ) =
+          (Bd * Bd) ^ g * ((N0 : ℝ) ^ (2g) * A * (cdiv_norm E D : ℝ)) := by ring
       linarith
   · refine ⟨complex.sub (complex.of_real (cdiv_norm E D : ℝ))
         (complex.mul q (complex.mul (complex.of_real (N0 : ℝ)) mu)), hxI, hx0, hxS, ?_⟩
     have h2 := nfcf.norm_le_of r J phi _ _ Bd hBdx hqb
     rw [hcount] at h2
     have h3 := mul_le_mul_of_nonneg_left.real _ _ ((Bd * Bd) ^ g) hlamN hBB
-    have e : (Bd * Bd) ^ g * ((N0 : ℝ) ^ (2 * g) * A) * (cdiv_norm E D : ℝ) =
-        (Bd * Bd) ^ g * ((N0 : ℝ) ^ (2 * g) * A * (cdiv_norm E D : ℝ)) := by ring
+    have e : (Bd * Bd) ^ g * ((N0 : ℝ) ^ (2g) * A) * (cdiv_norm E D : ℝ) =
+        (Bd * Bd) ^ g * ((N0 : ℝ) ^ (2g) * A * (cdiv_norm E D : ℝ)) := by ring
     linarith
 
 #axioms nfcf.element
@@ -382,20 +382,20 @@ import number_theory.nf_lattice_count
   have hN1 : 1 ≤ N0 := by omega
   obtain ⟨C, hC0, hC⟩ := nfcf.element E r J phi g b h N0 hN0 m Jg G hG
   obtain ⟨A0, hA0⟩ := exists_nat_gt.real C
-  obtain ⟨K, Ds, hDs, hfin⟩ := cdiv_eff.small_finite E (2 * g) hnf N0 hN1 m Jg G hG A0
+  obtain ⟨K, Ds, hDs, hfin⟩ := cdiv_eff.small_finite E (2g) hnf N0 hN1 m Jg G hG A0
   refine ⟨K, Ds, hDs, ?_⟩
   intro D hD
   obtain ⟨x, hxI, hx0, hxS, hxN⟩ := hC D hD
   have hxint : cnf_int E x := hxI.1
-  have hxe := cdiv_of.eff E (2 * g) hnf N0 hN1 m Jg G hG x hxint hx0
-  have hle := (cdiv_ideal.iff E (2 * g) hnf N0 hN1 D hD x hxint hx0).mp hxI
+  have hxe := cdiv_of.eff E (2g) hnf N0 hN1 m Jg G hG x hxint hx0
+  have hle := (cdiv_ideal.iff E (2g) hnf N0 hN1 D hD x hxint hx0).mp hxI
   have hsplit := nfcf.dsub_add (cdiv_of E N0 x) D hle
   have hDe := nfcf.dsub_eff E N0 (cdiv_of E N0 x) D hxe hD
-  have hnorm := cdiv_norm.add E (2 * g) hnf N0 hN1 D (nfcf.dsub (cdiv_of E N0 x) D) hD hDe
+  have hnorm := cdiv_norm.add E (2g) hnf N0 hN1 D (nfcf.dsub (cdiv_of E N0 x) D) hD hDe
   rw [← hsplit] at hnorm
   have hnx := hnormf x hxint hx0 hxS
   rw [hnorm, cast_mul.real] at hnx
-  have hND := cdiv_norm.pos E (2 * g) hnf N0 hN1 D hD
+  have hND := cdiv_norm.pos E (2g) hnf N0 hN1 D hD
   have hNDr : (1 : ℝ) ≤ (cdiv_norm E D : ℝ)
     have hc := (cast_le.real 1 (cdiv_norm E D)).mpr hND
     rw [cast_one.real] at hc

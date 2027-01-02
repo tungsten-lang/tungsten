@@ -8,7 +8,7 @@ import recurrence
   | i+1, a => walk.nat i (a+1)
 -> scaled.nat : ℕ → ℕ → ℕ
   | 0, a => a
-  | i+1, a => scaled.nat i (2*a)
+  | i+1, a => scaled.nat i (2a)
 -> forced.nat : ℕ → ℕ → ℕ
   | 0, a => a+1
   | i+1, a => 2*forced.nat i (a+1)
@@ -40,7 +40,7 @@ import recurrence
   | i+1, a => walk.int i (a+1)
 -> scaled.int : ℕ → ℤ → ℤ
   | 0, a => a
-  | i+1, a => scaled.int i (2*a)
+  | i+1, a => scaled.int i (2a)
 -> forced.int : ℕ → ℤ → ℤ
   | 0, a => a+1
   | i+1, a => 2*forced.int i (a+1)
@@ -72,7 +72,7 @@ import recurrence
   | i+1, a => walk.rat i (a+1)
 -> scaled.rat : ℕ → ℚ → ℚ
   | 0, a => a
-  | i+1, a => scaled.rat i (2*a)
+  | i+1, a => scaled.rat i (2a)
 -> forced.rat : ℕ → ℚ → ℚ
   | 0, a => a+1
   | i+1, a => 2*forced.rat i (a+1)
@@ -104,7 +104,7 @@ import recurrence
   | i+1, a => walk.real i (a+1)
 -> scaled.real : ℕ → ℝ → ℝ
   | 0, a => a
-  | i+1, a => scaled.real i (2*a)
+  | i+1, a => scaled.real i (2a)
 -> forced.real : ℕ → ℝ → ℝ
   | 0, a => a+1
   | i+1, a => 2*forced.real i (a+1)

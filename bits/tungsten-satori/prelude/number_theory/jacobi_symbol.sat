@@ -139,7 +139,7 @@ import padic.product_formula
           have hp2 : 2 ≤ p := hp.1
           have hp_dvd : p ∣ m := by
             have h1 := (vp.le_iff_pow_dvd p m 1 hp2 (by omega)).mp (by omega)
-            have hp1 : p ^ 1 = p := by have e0 : (1 : ℕ) = 0 + 1 := rfl; rw [e0, pow_succ.nat, pow_zero.nat]; ring
+            have hp1 : p¹ = p := by have e0 : (1 : ℕ) = 0 + 1 := rfl; rw [e0, pow_succ.nat, pow_zero.nat]; ring
             rw [hp1] at h1; exact h1
           obtain ⟨k, hk⟩ := (dvd.iff_exists p m (by omega)).mp hp_dvd
           unfold sernau.prime_jacobi; by_cases hp_eq2 : p = 2
@@ -172,7 +172,7 @@ import padic.product_formula
           have hp2 : 2 ≤ p := hp_pr.1; have hp_le : p ≤ m := le_of_dvd.nat m p (by omega) hpm
           have hvp_ge1 : 1 ≤ vp p m := by
             apply (vp.le_iff_pow_dvd p m 1 hp2 (by omega)).mpr
-            have hp1 : p ^ 1 = p := by have e0 : (1 : ℕ) = 0 + 1 := rfl; rw [e0, pow_succ.nat, pow_zero.nat]; ring
+            have hp1 : p¹ = p := by have e0 : (1 : ℕ) = 0 + 1 := rfl; rw [e0, pow_succ.nat, pow_zero.nat]; ring
             rw [hp1]; exact hpm
           have hfac0 : sernau.jacobi_factor a m p = 0 := by
             unfold sernau.jacobi_factor; rw [if_pos hp_pr]
@@ -237,9 +237,9 @@ import padic.product_formula
   have hleg_n : legendre_sym q n = -1 := by
     rw [← legendre_sym.mod q n, hn_q]; unfold legendre_sym; rw [if_neg (not_dvd_of_pos_lt q b (by omega) hb_lt), if_neg hnq_b]
   have hneg_pow : (-1 : ℤ) ^ e = -1 := by
-    have hrec_ev : ∀ k : ℕ, (-1 : ℤ) ^ (2 * k + 1) = -1
+    have hrec_ev : ∀ k : ℕ, (-1 : ℤ) ^ (2k + 1) = -1
       intro k; induction k with r ihr; (have h01 : 2 * 0 + 1 = 0 + 1 := by decide; rw [h01, pow_succ.int, pow_zero.int]; ring)
-      rw [succ_eq_add_one.nat]; have hs : 2 * (r + 1) + 1 = ((2 * r + 1) + 1) + 1 := by omega
+      rw [succ_eq_add_one.nat]; have hs : 2 * (r + 1) + 1 = ((2r + 1) + 1) + 1 := by omega
       rw [hs, pow_succ.int, pow_succ.int, ihr]; ring
     have he_eq : e = 2 * (e / 2) + 1 := by have hdm := div_add_mod.nat e 2; omega
     rw [he_eq]; exact hrec_ev (e / 2)
@@ -256,36 +256,36 @@ import padic.product_formula
   have hr2 : complex.re ((sernau.jacobi_dchar m).val n) = -1 := by rw [hv2]; unfold c_of_int; simp
   linarith
 
-+ not_sq_two_mul_of_odd (R : ℕ) (hodd : R % 2 = 1) : ¬ (∃ u : ℕ, u * u = 2 * R)
++ not_sq_two_mul_of_odd (R : ℕ) (hodd : R % 2 = 1) : ¬ (∃ u : ℕ, u * u = 2R)
   intro ⟨u, hu⟩; obtain hu0 | hu1 := mod_two_cases.nat u
   · obtain ⟨w, hw⟩ := (dvd.iff_exists 2 u (by decide)).mp hu0
-    have h4 : 2 * R = 2 * (2 * (w * w)) := by rw [← hu, hw]; ring
+    have h4 : 2R = 2 * (2 * (w * w)) := by rw [← hu, hw]; ring
     have hm : R % 2 = 0 := (div_mod_unique.nat R 2 (w * w) 0 (by omega) (by decide)).2.symm; omega
   · have hmod : (u * u) % 2 = 1 := by rw [mul_mod.nat u u 2, hu1]; decide
-    have hmod2 : (2 * R) % 2 = 0 := (div_mod_unique.nat (2 * R) 2 R 0 (by ring) (by decide)).2.symm; omega
+    have hmod2 : (2R) % 2 = 0 := (div_mod_unique.nat (2R) 2 R 0 (by ring) (by decide)).2.symm; omega
 
 + sernau.exists_odd_vp_of_nonsquare (m : ℕ) (hm : 1 ≤ m)
-    (hsq1 : ¬ ∃ s : ℕ, s * s = m) (hsq2 : ¬ ∃ s : ℕ, s * s = 2 * m) :
+    (hsq1 : ¬ ∃ s : ℕ, s * s = m) (hsq2 : ¬ ∃ s : ℕ, s * s = 2m) :
     ∃ q : ℕ, is_prime_nat q ∧ q % 2 = 1 ∧ vp q m % 2 = 1
-  have hall : ∀ n : ℕ, 1 ≤ n → (¬ ∃ s : ℕ, s * s = n) → (¬ ∃ s : ℕ, s * s = 2 * n) → ∃ q : ℕ, is_prime_nat q ∧ q % 2 = 1 ∧ vp q n % 2 = 1
-    apply nat.strong_induct (fun n => 1 ≤ n → (¬ ∃ s : ℕ, s * s = n) → (¬ ∃ s : ℕ, s * s = 2 * n) → ∃ q : ℕ, is_prime_nat q ∧ q % 2 = 1 ∧ vp q n % 2 = 1)
+  have hall : ∀ n : ℕ, 1 ≤ n → (¬ ∃ s : ℕ, s * s = n) → (¬ ∃ s : ℕ, s * s = 2n) → ∃ q : ℕ, is_prime_nat q ∧ q % 2 = 1 ∧ vp q n % 2 = 1
+    apply nat.strong_induct (fun n => 1 ≤ n → (¬ ∃ s : ℕ, s * s = n) → (¬ ∃ s : ℕ, s * s = 2n) → ∃ q : ℕ, is_prime_nat q ∧ q % 2 = 1 ∧ vp q n % 2 = 1)
     intro n ihn hn1 hnsq1 hnsq2; by_cases hn_eq1 : n = 1; (exfalso; exact hnsq1 ⟨1, by omega⟩)
     have hn2 : 2 ≤ n := by omega; set p := min_fac n with hp_def
     have hp_pr : is_prime_nat p := (prime_iff_is_prime_nat p).mp (by rw [hp_def]; exact min_fac.prime n hn2)
     have hp2 : 2 ≤ p := hp_pr.1; have hpn : p ∣ n := by rw [hp_def]; exact (min_fac.spec n hn2).2.2.1
     have hvp_ge1 : 1 ≤ vp p n := by
       apply (vp.le_iff_pow_dvd p n 1 hp2 (by omega)).mpr
-      have hp1 : p ^ 1 = p := by have e0 : (1 : ℕ) = 0 + 1 := rfl; rw [e0, pow_succ.nat, pow_zero.nat]; ring
+      have hp1 : p¹ = p := by have e0 : (1 : ℕ) = 0 + 1 := rfl; rw [e0, pow_succ.nat, pow_zero.nat]; ring
       rw [hp1]; exact hpn
     by_cases hp_eq2 : p = 2
     · by_cases hvp2_ev : vp 2 n % 2 = 0
       · have h4_dvd : 4 ∣ n := by
           have hd := (vp.le_iff_pow_dvd 2 n 2 (by decide) (by omega)).mp (by rw [hp_eq2] at hvp_ge1; omega)
-          have h22 : 2 ^ 2 = 4 := by decide; rw [h22] at hd; exact hd
+          have h22 : 2² = 4 := by decide; rw [h22] at hd; exact hd
         obtain ⟨k, hk⟩ := (dvd.iff_exists 4 n (by decide)).mp h4_dvd
         have hk_pos : 1 ≤ k := by by_contra h0; have hz : k = 0 := by omega; rw [hz] at hk; omega
         have hk_sq1 : ¬ ∃ s : ℕ, s * s = k := by intro ⟨s, hs⟩; exact hnsq1 ⟨2 * s, by rw [hk, ← hs]; ring⟩
-        have hk_sq2 : ¬ ∃ s : ℕ, s * s = 2 * k := by intro ⟨s, hs⟩; exact hnsq2 ⟨2 * s, by rw [hk]; linarith⟩
+        have hk_sq2 : ¬ ∃ s : ℕ, s * s = 2k := by intro ⟨s, hs⟩; exact hnsq2 ⟨2 * s, by rw [hk]; linarith⟩
         obtain ⟨q, hq_pr, hq_odd, hq_vp⟩ := ihn k (by omega) hk_pos hk_sq1 hk_sq2
         have hq_nd4 : ¬ (q ∣ 4) := by
           intro hd4; have h4_eq : (4 : ℕ) = 2 * 2 := by decide; have h20 : 2 % 2 = 0 := by decide
@@ -308,12 +308,12 @@ import padic.product_formula
         have hR_odd : R % 2 = 1 := by obtain h0 | h1 := mod_two_cases.nat R; (exfalso; exact hn2_R h0); exact h1
         have hR_sq1 : ¬ ∃ s : ℕ, s * s = R := by
           intro ⟨s, hs⟩; apply hnsq2; set u := e2 / 2 with hu_def
-          have he2_u : e2 = 2 * u + 1 := by have hdm := div_add_mod.nat e2 2; omega
-          have hpow_sq : ∀ k : ℕ, 2 ^ (2 * k) = (2 ^ k) * (2 ^ k)
+          have he2_u : e2 = 2u + 1 := by have hdm := div_add_mod.nat e2 2; omega
+          have hpow_sq : ∀ k : ℕ, 2 ^ (2k) = (2 ^ k) * (2 ^ k)
             intro k; induction k with r ihr; (have z0 : 2 * 0 = 0 := by decide; rw [z0, pow_zero.nat]; decide)
-            rw [succ_eq_add_one.nat]; have hs2 : 2 * (r + 1) = (2 * r + 1) + 1 := by omega
+            rw [succ_eq_add_one.nat]; have hs2 : 2 * (r + 1) = (2r + 1) + 1 := by omega
             rw [hs2, pow_succ.nat, pow_succ.nat, pow_succ.nat, ihr]; ring
-          use (2 ^ (u + 1)) * s; rw [hR_eq, ← hs, he2_u, pow_succ.nat 2 (2 * u), hpow_sq u, pow_succ.nat 2 u]; ring
+          use (2 ^ (u + 1)) * s; rw [hR_eq, ← hs, he2_u, pow_succ.nat 2 (2u), hpow_sq u, pow_succ.nat 2 u]; ring
         obtain ⟨q, hq_pr, hq_odd, hq_vp⟩ := ihn R (by nlinarith) hR_pos hR_sq1 (not_sq_two_mul_of_odd R hR_odd)
         have hq_nd2 : ¬ (q ∣ 2) := by
           intro hd2; have h20 : 2 % 2 = 0 := by decide; have hle := le_of_dvd.nat 2 q (by decide) hd2; have hq2' := hq_pr.1; have hqe2 : q = 2 := by omega; rw [hqe2] at hq_odd; omega
@@ -325,14 +325,14 @@ import padic.product_formula
       have hvpp_ev : vp p n % 2 = 0 := by obtain h0 | h1 := mod_two_cases.nat (vp p n); exact h0; omega
       have hp2_dvd : (p * p) ∣ n := by
         have hd := (vp.le_iff_pow_dvd p n 2 hp2 (by omega)).mp (by omega)
-        have hpp : p ^ 2 = p * p := by have e2 : (2 : ℕ) = (0 + 1) + 1 := rfl; rw [e2, pow_succ.nat, pow_succ.nat, pow_zero.nat]; ring
+        have hpp : p² = p * p := by have e2 : (2 : ℕ) = (0 + 1) + 1 := rfl; rw [e2, pow_succ.nat, pow_succ.nat, pow_zero.nat]; ring
         rw [hpp] at hd; exact hd
       obtain ⟨k, hk⟩ := (dvd.iff_exists (p * p) n (by nlinarith)).mp hp2_dvd
       have hk_pos : 1 ≤ k := by by_contra h0; have hz : k = 0 := by omega; rw [hz] at hk; omega
       have hk_sq1 : ¬ ∃ s : ℕ, s * s = k := by intro ⟨s, hs⟩; exact hnsq1 ⟨p * s, by rw [hk, ← hs]; ring⟩
-      have hk_sq2 : ¬ ∃ s : ℕ, s * s = 2 * k := by
+      have hk_sq2 : ¬ ∃ s : ℕ, s * s = 2k := by
         intro ⟨s, hs⟩; apply hnsq2; use p * s; have hre : p * s * (p * s) = p * p * (s * s) := by ring; rw [hre, hs, hk]; ring
-      have h4k : 4 * k ≤ p * p * k := mul_le_mul_of_nonneg_right.nat 4 (p * p) k (by nlinarith) (by omega)
+      have h4k : 4k ≤ p * p * k := mul_le_mul_of_nonneg_right.nat 4 (p * p) k (by nlinarith) (by omega)
       obtain ⟨q, hq_pr, hq_odd, hq_vp⟩ := ihn k (by omega) hk_pos hk_sq1 hk_sq2
       have hvp_n : vp q n % 2 = 1 := by
         rw [hk, vp.mul q (p * p) k hq_pr (by nlinarith) (by omega), vp.mul q p p hq_pr (by omega) (by omega)]
@@ -342,7 +342,7 @@ import padic.product_formula
   exact hall m hm hsq1 hsq2
 
 + sernau.jacobi_dchar_nontrivial (m : ℕ) (hm : 1 ≤ m)
-    (hsq1 : ¬ ∃ s : ℕ, s * s = m) (hsq2 : ¬ ∃ s : ℕ, s * s = 2 * m) :
+    (hsq1 : ¬ ∃ s : ℕ, s * s = m) (hsq2 : ¬ ∃ s : ℕ, s * s = 2m) :
     ¬ dchar.is_trivial (sernau.jacobi_dchar m)
   obtain ⟨q, hq_pr, hq_odd, hq_vp⟩ := sernau.exists_odd_vp_of_nonsquare m hm hsq1 hsq2
   exact sernau.jacobi_dchar_nontrivial_of_odd_vp m q hm hq_pr hq_odd hq_vp
@@ -352,7 +352,7 @@ import padic.product_formula
   exact sernau.jacobi_dchar_nontrivial m hm hsq (not_sq_two_mul_of_odd m hodd)
 
 + sernau.sum_jacobi_le (m X : ℕ) (hm : 1 ≤ m)
-    (hsq1 : ¬ ∃ s : ℕ, s * s = m) (hsq2 : ¬ ∃ s : ℕ, s * s = 2 * m) :
+    (hsq1 : ¬ ∃ s : ℕ, s * s = m) (hsq2 : ¬ ∃ s : ℕ, s * s = 2m) :
     complex.abs (csum X (fun v => (sernau.jacobi_dchar m).val (v + 1))) ≤ 2 * sqrt (m : ℝ) * (1 + log (m : ℝ))
   have hpv := polya_vinogradov.general (sernau.jacobi_dchar m) (sernau.jacobi_dchar_valid m) (sernau.jacobi_dchar_nontrivial m hm hsq1 hsq2) X
   have hlvl : (sernau.jacobi_dchar m).level = m := by unfold sernau.jacobi_dchar; rw [if_neg (by omega)]; simp
@@ -375,35 +375,35 @@ import padic.product_formula
   rw [← c_of_int.mul, ← sernau.jacobi_sym_mul_right a m1 m2 hm1 hm2]
 
 + sernau.sum_sq_jacobi_poly_odd_le (N X : ℕ) (c : ℕ → ℂ) :
-    (∑ v < X, complex.norm_sq (csum N (fun n => complex.mul (c n) ((sernau.jacobi_dchar (2 * n + 1)).val (v + 1))))) ≤
+    (∑ v < X, complex.norm_sq (csum N (fun n => complex.mul (c n) ((sernau.jacobi_dchar (2n + 1)).val (v + 1))))) ≤
     (X : ℝ) * (∑ n1 < N, ∑ n2 < N,
-      if (∃ s : ℕ, s * s = (2 * n1 + 1) * (2 * n2 + 1))
+      if (∃ s : ℕ, s * s = (2n1 + 1) * (2n2 + 1))
       then complex.abs (c n1) * complex.abs (c n2) else 0) +
     (∑ n1 < N, ∑ n2 < N,
-      if (∃ s : ℕ, s * s = (2 * n1 + 1) * (2 * n2 + 1))
+      if (∃ s : ℕ, s * s = (2n1 + 1) * (2n2 + 1))
       then 0
       else complex.abs (c n1) * complex.abs (c n2) *
-        (2 * sqrt (((2 * n1 + 1) * (2 * n2 + 1) : ℕ) : ℝ) * (1 + log (((2 * n1 + 1) * (2 * n2 + 1) : ℕ) : ℝ))))
-  set P := (fun v : ℕ => csum N (fun n => complex.mul (c n) ((sernau.jacobi_dchar (2 * n + 1)).val (v + 1)))) with hP_def
+        (2 * sqrt (((2n1 + 1) * (2n2 + 1) : ℕ) : ℝ) * (1 + log (((2n1 + 1) * (2n2 + 1) : ℕ) : ℝ))))
+  set P := (fun v : ℕ => csum N (fun n => complex.mul (c n) ((sernau.jacobi_dchar (2n + 1)).val (v + 1)))) with hP_def
   set K := (fun n1 n2 : ℕ => complex.mul (complex.mul (complex.conj (c n1)) (c n2))
-    (csum X (fun v => (sernau.jacobi_dchar ((2 * n1 + 1) * (2 * n2 + 1))).val (v + 1)))) with hK_def
-  set A := (fun n1 n2 : ℕ => if (∃ s : ℕ, s * s = (2 * n1 + 1) * (2 * n2 + 1)) then complex.abs (c n1) * complex.abs (c n2) else 0) with hA_def
-  set B := (fun n1 n2 : ℕ => if (∃ s : ℕ, s * s = (2 * n1 + 1) * (2 * n2 + 1)) then 0
+    (csum X (fun v => (sernau.jacobi_dchar ((2n1 + 1) * (2n2 + 1))).val (v + 1)))) with hK_def
+  set A := (fun n1 n2 : ℕ => if (∃ s : ℕ, s * s = (2n1 + 1) * (2n2 + 1)) then complex.abs (c n1) * complex.abs (c n2) else 0) with hA_def
+  set B := (fun n1 n2 : ℕ => if (∃ s : ℕ, s * s = (2n1 + 1) * (2n2 + 1)) then 0
     else complex.abs (c n1) * complex.abs (c n2) *
-      (2 * sqrt (((2 * n1 + 1) * (2 * n2 + 1) : ℕ) : ℝ) * (1 + log (((2 * n1 + 1) * (2 * n2 + 1) : ℕ) : ℝ)))) with hB_def
-  have hgoal_P : (∑ v < X, complex.norm_sq (csum N (fun n => complex.mul (c n) ((sernau.jacobi_dchar (2 * n + 1)).val (v + 1))))) = ∑ v < X, complex.norm_sq (P v) :=
+      (2 * sqrt (((2n1 + 1) * (2n2 + 1) : ℕ) : ℝ) * (1 + log (((2n1 + 1) * (2n2 + 1) : ℕ) : ℝ)))) with hB_def
+  have hgoal_P : (∑ v < X, complex.norm_sq (csum N (fun n => complex.mul (c n) ((sernau.jacobi_dchar (2n + 1)).val (v + 1))))) = ∑ v < X, complex.norm_sq (P v) :=
     by apply sum_below.congr; intro v _; rw [hP_def]
   have hms_re : (∑ v < X, complex.norm_sq (P v)) = complex.re (cdot X P P) := (cdot.self_re X P).symm
   have hre_le : complex.re (cdot X P P) ≤ complex.abs (cdot X P P) := by linarith [le_abs_self.real (complex.re (cdot X P P)), complex.re_abs_le (cdot X P P)]
   have hcdot_exp : cdot X P P = csum N (fun n1 => csum N (fun n2 => K n1 n2))
     unfold cdot
     have hpt : ∀ v < X, complex.mul (complex.conj (P v)) (P v) =
-        csum N (fun n1 => csum N (fun n2 => complex.mul (complex.mul (complex.conj (c n1)) (c n2)) ((sernau.jacobi_dchar ((2 * n1 + 1) * (2 * n2 + 1))).val (v + 1))))
+        csum N (fun n1 => csum N (fun n2 => complex.mul (complex.mul (complex.conj (c n1)) (c n2)) ((sernau.jacobi_dchar ((2n1 + 1) * (2n2 + 1))).val (v + 1))))
       intro v _; rw [hP_def, csum.conj, ← csum.scale_right]; apply csum.congr; intro n1 _
-      rw [complex.conj_mul, sernau.jacobi_dchar_conj_pos (2 * n1 + 1) (v + 1) (by omega), ← csum.scale_left]; apply csum.congr; intro n2 _
-      rw [← sernau.jacobi_dchar_mul_pos (2 * n1 + 1) (2 * n2 + 1) (v + 1) (by omega) (by omega)]; apply complex.ext <;> simp <;> ring
+      rw [complex.conj_mul, sernau.jacobi_dchar_conj_pos (2n1 + 1) (v + 1) (by omega), ← csum.scale_left]; apply csum.congr; intro n2 _
+      rw [← sernau.jacobi_dchar_mul_pos (2n1 + 1) (2n2 + 1) (v + 1) (by omega) (by omega)]; apply complex.ext <;> simp <;> ring
     rw [csum.congr X _ _ hpt, csum.swap]; apply csum.congr; intro n1 _; rw [csum.swap]; apply csum.congr; intro n2 _; rw [hK_def]
-    exact (csum.scale_left X (complex.mul (complex.conj (c n1)) (c n2)) (fun v => (sernau.jacobi_dchar ((2 * n1 + 1) * (2 * n2 + 1))).val (v + 1)))
+    exact (csum.scale_left X (complex.mul (complex.conj (c n1)) (c n2)) (fun v => (sernau.jacobi_dchar ((2n1 + 1) * (2n2 + 1))).val (v + 1)))
   have habs_eq : complex.abs (cdot X P P) = complex.abs (csum N (fun n1 => csum N (fun n2 => K n1 n2))) := by rw [hcdot_exp]
   have htri1 := csum.abs_le N (fun n1 => csum N (fun n2 => K n1 n2))
   have htri1_b : (∑ i < N, complex.abs ((fun n1 => csum N (fun n2 => K n1 n2)) i)) = ∑ n1 < N, complex.abs (csum N (fun n2 => K n1 n2)) :=
@@ -415,7 +415,7 @@ import padic.product_formula
     rw [hinner_b] at hinner
     have hterm : (∑ n2 < N, complex.abs (K n1 n2)) ≤ ∑ n2 < N, ((X : ℝ) * A n1 n2 + B n1 n2)
       apply sum_le.real; intro n2 _; rw [hK_def, hA_def, hB_def, complex.abs_mul, complex.abs_mul, complex.abs_conj]
-      set m := (2 * n1 + 1) * (2 * n2 + 1) with hm_def
+      set m := (2n1 + 1) * (2n2 + 1) with hm_def
       set S_m := csum X (fun v => (sernau.jacobi_dchar m).val (v + 1)) with hSm_def
       have hc_nn := mul_nonneg.real (complex.abs (c n1)) (complex.abs (c n2)) (complex.abs_nonneg (c n1)) (complex.abs_nonneg (c n2))
       by_cases hsq : ∃ s : ℕ, s * s = m
@@ -427,7 +427,7 @@ import padic.product_formula
         linarith [mul_le_mul_of_nonneg_left.real (complex.abs S_m) (X : ℝ) (complex.abs (c n1) * complex.abs (c n2)) (by linarith) hc_nn]
       · rw [if_neg hsq, if_neg hsq]
         have hm_odd : m % 2 = 1 := by
-          have hexp : m = 1 + 2 * (2 * n1 * n2 + n1 + n2) := by rw [hm_def]; ring
+          have hexp : m = 1 + 2 * (2n1 * n2 + n1 + n2) := by rw [hm_def]; ring
           rw [hexp, add_mul_mod.nat]; decide
         have hpv := sernau.sum_jacobi_odd_le m X (by rw [hm_def]; nlinarith) hm_odd hsq; rw [← hSm_def] at hpv
         linarith [mul_le_mul_of_nonneg_left.real (complex.abs S_m) (2 * sqrt (m : ℝ) * (1 + log (m : ℝ))) (complex.abs (c n1) * complex.abs (c n2)) hpv hc_nn]
@@ -437,12 +437,12 @@ import padic.product_formula
       by intro n1 _; rw [sum_add.real, sum_const_mul.real]
     rw [sum_below.congr _ _ N hin, sum_add.real, sum_const_mul.real]
   have hA_sum : (∑ n1 < N, ∑ n2 < N, A n1 n2) = (∑ n1 < N, ∑ n2 < N,
-      if (∃ s : ℕ, s * s = (2 * n1 + 1) * (2 * n2 + 1)) then complex.abs (c n1) * complex.abs (c n2) else 0) :=
+      if (∃ s : ℕ, s * s = (2n1 + 1) * (2n2 + 1)) then complex.abs (c n1) * complex.abs (c n2) else 0) :=
     by apply sum_below.congr; intro n1 _; apply sum_below.congr; intro n2 _; rw [hA_def]
   have hB_sum : (∑ n1 < N, ∑ n2 < N, B n1 n2) = (∑ n1 < N, ∑ n2 < N,
-      if (∃ s : ℕ, s * s = (2 * n1 + 1) * (2 * n2 + 1)) then 0
+      if (∃ s : ℕ, s * s = (2n1 + 1) * (2n2 + 1)) then 0
       else complex.abs (c n1) * complex.abs (c n2) *
-        (2 * sqrt (((2 * n1 + 1) * (2 * n2 + 1) : ℕ) : ℝ) * (1 + log (((2 * n1 + 1) * (2 * n2 + 1) : ℕ) : ℝ)))) :=
+        (2 * sqrt (((2n1 + 1) * (2n2 + 1) : ℕ) : ℝ) * (1 + log (((2n1 + 1) * (2n2 + 1) : ℕ) : ℝ)))) :=
     by apply sum_below.congr; intro n1 _; apply sum_below.congr; intro n2 _; rw [hB_def]
   rw [hgoal_P, hms_re, ← hA_sum, ← hB_sum]; rw [hrhs] at htri2; linarith
 

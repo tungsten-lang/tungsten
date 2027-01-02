@@ -1435,9 +1435,9 @@ import analysis.family_sum
   simp
   ring
 
-+ ths.quad_max (a C s : ℝ) (ha : 0 < a) (hs : 0 ≤ s) : C * s - a * (s * s) ≤ C * C / (4 * a)
-  apply (le_div_iff.real (C * s - a * (s * s)) (C * C) (4 * a) (by linarith)).mpr
-  have hsq : 0 ≤ (2 * a * s - C) * (2 * a * s - C) := by nlinarith
++ ths.quad_max (a C s : ℝ) (ha : 0 < a) (hs : 0 ≤ s) : C * s - a * (s * s) ≤ C * C / (4a)
+  apply (le_div_iff.real (C * s - a * (s * s)) (C * C) (4a) (by linarith)).mpr
+  have hsq : 0 ≤ (2a * s - C) * (2a * s - C) := by nlinarith
   nlinarith
 
 + cth_bcoef.rapid (L t : ℂ) (m k : ℕ) (hm : 1 ≤ m) (hk : k < m) (ht : 0 < complex.im t) : cth_rapid (cth_bcoef L t m k)

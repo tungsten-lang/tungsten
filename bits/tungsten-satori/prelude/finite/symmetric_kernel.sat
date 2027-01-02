@@ -41,7 +41,7 @@ import finite.kernel_vectors
   apply sum_below.congr; intro i hi; rw [stq.read k l a b h w i hi]; ring
 
 + stq.kernel (k n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ t < n, smq.sym (M t))
-    (h : 2*n < k*(k+1)) (r : ℝ) (p : 0 < r) :
+    (h : 2n < k*(k+1)) (r : ℝ) (p : 0 < r) :
     ∃ D, smq.sym D ∧ smq.inner k D D = r ∧ ∀ i < n, smq.inner k (M i) D = 0
   obtain ⟨l,a,b,y,g⟩ := symc.exists k
   obtain ⟨w,i,t,u,v⟩ := fbi.kernel l n (by omega) (smq.P a b M)

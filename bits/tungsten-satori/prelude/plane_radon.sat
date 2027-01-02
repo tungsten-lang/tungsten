@@ -12,7 +12,7 @@ import plane_convex
     phx.total r s t u = phx.total (-r) (-s) (-t) (-u)
   unfold phx.total; linarith [phx.part r,phx.part s,phx.part t,phx.part u]
 
-+ phx.equal_value (a b c d r s t u : ℝ) (k : r*a+s*b+t*c+u*d = 0) :
++ phx.equal_value (a b c d r s t u : ℝ) (k : r*a+s*b+t*c+ud = 0) :
     phx.value a b c d r s t u = phx.value a b c d (-r) (-s) (-t) (-u)
   unfold phx.value
   rw [←phx.part r,←phx.part s,←phx.part t,←phx.part u] at k

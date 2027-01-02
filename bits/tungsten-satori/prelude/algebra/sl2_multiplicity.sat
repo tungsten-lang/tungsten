@@ -315,7 +315,7 @@ prop_structure string.Form.real (m : ℝ → ℝ → α → α → α) (o : α) 
     (b : ℕ) (y : α) (Y : string.Head.real m o c E F H b y) (ny : y ≠ o) (diff : a ≠ b)
     (flip : ∀ u v, K u v = 0 → K v u = 0)
     (iso : K x (function.iterate F a x) = 0) :
-    2*a+b+3 ≤ n
+    2a+b+3 ≤ n
   obtain ⟨z,Z,pair⟩ := string.double.real m o c E F H A K B n D a x X nx flip iso
   have all : string.free.real m (a+1+(a+1)+(b+1))
       (string.push (a+1+(a+1)) (string.push (a+1) (fun i => function.iterate F i x) F z) F y) := by
@@ -330,15 +330,15 @@ prop_structure string.Form.real (m : ℝ → ℝ → α → α → α) (o : α) 
 + string.flip.real (m : ℝ → ℝ → α → α → α) (o : α) (F H : α → α)
     (K : α → α → ℝ) (B : string.Form.real m o F H K)
     (x : α) (u : ℕ) : ∀ y : α,
-    K (function.iterate F (2*u) x) y = K x (function.iterate F (2*u) y)
+    K (function.iterate F (2u) x) y = K x (function.iterate F (2u) y)
   induction u with y u ih y
   · simp
-  have eq : 2*(u+1) = 2*u+1+1 := by omega
-  rw [succ_eq_add_one.nat,eq,function.iterate_succ F (2*u+1),function.iterate_succ F (2*u),B.step,B.step]
-  rw [ih,function.iterate_apply,function.iterate_apply,function.iterate_succ F (2*u+1),function.iterate_succ F (2*u)]
+  have eq : 2*(u+1) = 2u+1+1 := by omega
+  rw [succ_eq_add_one.nat,eq,function.iterate_succ F (2u+1),function.iterate_succ F (2u),B.step,B.step]
+  rw [ih,function.iterate_apply,function.iterate_apply,function.iterate_succ F (2u+1),function.iterate_succ F (2u)]
   ring
 
-+ string.parity (a : ℕ) : ∃ t : ℕ, a = 2*t ∨ a = 2*t+1
++ string.parity (a : ℕ) : ∃ t : ℕ, a = 2t ∨ a = 2t+1
   induction a with a ih
   · exact ⟨0,by left; omega⟩
   obtain ⟨t,ev | od⟩ := ih
@@ -348,25 +348,25 @@ prop_structure string.Form.real (m : ℝ → ℝ → α → α → α) (o : α) 
 + string.isotropic.real (m : ℝ → ℝ → α → α → α) (o : α) (F H : α → α)
     (K : α → α → ℝ) (B : string.Form.real m o F H K)
     (a : ℕ) (p : ℕ) (type : (p = 0 ∧ ∀ u v, K u v = K v u) ∨ (p = 1 ∧ ∀ u v, K u v = -K v u))
-    (good : ¬ ∃ u : ℕ, a = 2*u+p) (x : α) : K x (function.iterate F a x) = 0
+    (good : ¬ ∃ u : ℕ, a = 2u+p) (x : α) : K x (function.iterate F a x) = 0
   obtain ⟨u,parity⟩ := string.parity a
   have moved := string.flip.real m o F H K B x u x
   obtain ⟨s,sym⟩ | ⟨t,skew⟩ := type
-  · have odd : a = 2*u+1 := by
+  · have odd : a = 2u+1 := by
       by_contra bad
       exact good ⟨u,by omega⟩
     rw [odd]
-    have eq := sym x (function.iterate F (2*u+1) x)
+    have eq := sym x (function.iterate F (2u+1) x)
     rw [function.iterate_succ,B.step] at eq
     have h := string.flip.real m o F H K B x u (F x)
     rw [function.iterate_apply] at h
     rw [function.iterate_succ]
     linarith
-  have even : a = 2*u := by
+  have even : a = 2u := by
     by_contra bad
     exact good ⟨u,by omega⟩
   rw [even]
-  linarith [skew x (function.iterate F (2*u) x)]
+  linarith [skew x (function.iterate F (2u) x)]
 
 + string.pair.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
     (E F H : α → α) (A : sl2.Action.real m o c E F H)
@@ -377,7 +377,7 @@ prop_structure string.Form.real (m : ℝ → ℝ → α → α → α) (o : α) 
     (p : ℕ) (type : (p = 0 ∧ ∀ u v, K u v = K v u) ∨ (p = 1 ∧ ∀ u v, K u v = -K v u)) :
     carrier.pair n a b p
   unfold carrier.pair
-  by_cases good : ∃ u : ℕ, a = 2*u+p
+  by_cases good : ∃ u : ℕ, a = 2u+p
   · left
     exact good
   right
@@ -764,10 +764,10 @@ prop_structure string.Form.rat (m : ℚ → ℚ → α → α → α) (o : α) (
 + string.flip.rat (m : ℚ → ℚ → α → α → α) (o : α) (F H : α → α)
     (K : α → α → ℚ) (B : string.Form.rat m o F H K)
     (x : α) (u : ℕ) : ∀ y : α,
-    K (function.iterate F (2*u) x) y = K x (function.iterate F (2*u) y)
+    K (function.iterate F (2u) x) y = K x (function.iterate F (2u) y)
   induction u with y u ih y
   · simp
-  have eq : 2*(u+1) = 2*u+1+1 := by omega
-  rw [succ_eq_add_one.nat,eq,function.iterate_succ F (2*u+1),function.iterate_succ F (2*u),B.step,B.step]
-  rw [ih,function.iterate_apply,function.iterate_apply,function.iterate_succ F (2*u+1),function.iterate_succ F (2*u)]
+  have eq : 2*(u+1) = 2u+1+1 := by omega
+  rw [succ_eq_add_one.nat,eq,function.iterate_succ F (2u+1),function.iterate_succ F (2u),B.step,B.step]
+  rw [ih,function.iterate_apply,function.iterate_apply,function.iterate_succ F (2u+1),function.iterate_succ F (2u)]
   ring

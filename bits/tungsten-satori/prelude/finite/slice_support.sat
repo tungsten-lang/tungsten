@@ -48,7 +48,7 @@ import finite.selection
 
 + dlb.no_cancellation (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (s : dlb.Slices n q A B C)
     (a : dlb.quiet n q A B C) (b : dlb.quiet n q B C A) (c : dlb.quiet n q C A B) :
-    3*q ≤ n
+    3q ≤ n
   have x := dlb.single_face n q A B C s.ab a b
   have y := dlb.single_face n q B C A s.bc b c
   have z := dlb.single_face n q C A B s.ca c a
@@ -67,5 +67,5 @@ import finite.selection
   exact (sum_below.eq_zero_iff.real _ n e).mp h
 
 + dlb.nonnegative_bound (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (s : dlb.Slices n q A B C)
-    (a : dlb.nonneg n q A) (b : dlb.nonneg n q B) (c : dlb.nonneg n q C) : 3*q ≤ n
+    (a : dlb.nonneg n q A) (b : dlb.nonneg n q B) (c : dlb.nonneg n q C) : 3q ≤ n
   exact dlb.no_cancellation n q A B C s (dlb.silent n q A B C s.ab a b c) (dlb.silent n q B C A s.bc b c a) (dlb.silent n q C A B s.ca c a b)

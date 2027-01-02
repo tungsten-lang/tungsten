@@ -5,14 +5,14 @@ import cm.graded_string_diagonal
   ∀ j<k+1, ∀ i<j, j≤i+r → complex.abs (S (b+i) (b+j))≤B
 
 + cuwa.cap_through.step (n b k r : ℕ) (S L : Mat n n) (z : ℕ → ℂ) (B : ℝ)
-    (len : n=b+(2*k+1)) (back : cuwa.early_inverse n b k L)
-    (l : cuwa.opposite n (2*k) (cuwa.string_grade b k) L)
+    (len : n=b+(2k+1)) (back : cuwa.early_inverse n b k L)
+    (l : cuwa.opposite n (2k) (cuwa.string_grade b k) L)
     (pr : 0<r) (s : cuwa.string_block n b k S) (cap : cuwa.cap_through n b k (r-1) S B)
     (small : ∀ j<k+1, r≤j → complex.abs (complex.sub (S (b+(j-r)) (b+j)) (complex.add (z j) (z j)))≤B) :
     cuwa.cap_through n b k r (cmat.mul n S (cuwa.string_update n b k r L z)) B
   intro j hj i hi low
-  have x : cuwa.layer n r (cuwa.string_grade b k) (cuwa.decode n (2*k) (cuwa.string_grade b k) L (cuwa.band b k r z) (cuwa.band b k r z))
-    exact cuwa.decode.layer n (2*k) r (cuwa.string_grade b k) L (cuwa.panel b k z) pr l
+  have x : cuwa.layer n r (cuwa.string_grade b k) (cuwa.decode n (2k) (cuwa.string_grade b k) L (cuwa.band b k r z) (cuwa.band b k r z))
+    exact cuwa.decode.layer n (2k) r (cuwa.string_grade b k) L (cuwa.panel b k z) pr l
   have e := cuwa.layer.string_change n b k r S _ pr s x (b+i) (b+j) (by omega) (by omega) (by omega) (by omega) (by omega)
   rw [cuwa.band.entry n b k r L z len back pr i j hi (by omega)] at e
   unfold cuwa.string_update cuwa.point

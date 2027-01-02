@@ -17,7 +17,7 @@ import frames.dual_flag_columns
     rw [f]; apply cmat.mul_congr_right; intro r hr; rw [cmat.mul_rect_assoc (k+1) d]
   unfold cuwa.negative_form cmat.cross_gram; rw [e]
 
-+ cuwa.hua_dominates.dual (n b k d : ℕ) (len : n=b+(2*k+1)) (le : d≤k+1)
++ cuwa.hua_dominates.dual (n b k d : ℕ) (len : n=b+(2k+1)) (le : d≤k+1)
     (H A L S E : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (sig : cuwa.flag_signature n b k H)
     (u : cmat.is_unitary n H A) (id : cmat.eq_on (k+1) (cuwa.frame_slice b L) cmat.id)
     (dual : cuwa.frame_dual_columns n d H E (cuwa.frame_functionals k d S (cuwa.frame_product n b H A) L))

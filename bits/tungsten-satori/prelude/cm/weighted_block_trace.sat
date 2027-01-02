@@ -47,14 +47,14 @@ import cm.weighted_similarity_trace
   unfold cmat.trace; rw [csum.split_add,z,complex.zero_add]; apply csum.congr
   intro i hi; rw [cmat.trailing.left]
 + bframe.operator.trace (d k : ℕ) (w : ℕ → ℤ) (U g : ℕ → ℕ → ℂ)
-    (reg : cmat.det (2*k+2) U≠complex.zero) (full : cmat.det (d+(2*k+2)) (cmat.block_diag d cmat.id U)≠complex.zero)
+    (reg : cmat.det (2k+2) U≠complex.zero) (full : cmat.det (d+(2k+2)) (cmat.block_diag d cmat.id U)≠complex.zero)
     (z : ∀ i<d, w i=0) :
-    cmat.trace (d+(2*k+2)) (cmat.mul (d+(2*k+2)) (dsnear.int_diag w)
-      (dsnear.mat_sub (cmat.in_basis (d+(2*k+2)) (cmat.block_diag d cmat.id U) g) cmat.id))=
-    cmat.trace (2*k+2) (cmat.mul (2*k+2) (bframe.operator k (fun j => w (d+j)) U) (bframe.shift d g))
+    cmat.trace (d+(2k+2)) (cmat.mul (d+(2k+2)) (dsnear.int_diag w)
+      (dsnear.mat_sub (cmat.in_basis (d+(2k+2)) (cmat.block_diag d cmat.id U) g) cmat.id))=
+    cmat.trace (2k+2) (cmat.mul (2k+2) (bframe.operator k (fun j => w (d+j)) U) (bframe.shift d g))
   have h := bframe.operator.action k (fun j => w (d+j)) U reg
-  have e := cmat.block_diag.int_action d (2*k+2) w U _ h
-  rw [cmat.in_basis.weighted_shift (d+(2*k+2)) _ g _ _ full e,cmat.block_diag.int_trace d (2*k+2) w _ _ z]
+  have e := cmat.block_diag.int_action d (2k+2) w U _ h
+  rw [cmat.in_basis.weighted_shift (d+(2k+2)) _ g _ _ full e,cmat.block_diag.int_trace d (2k+2) w _ _ z]
   unfold bframe.shift; trivial
 
 -> bframe.head_weight (d : ℕ) (a : ℤ) (i : ℕ) : ℤ := if i=d then a else 0

@@ -38,7 +38,7 @@ import dyadic.tour_linear
   decide
 
 -- Eight rows, four columns. The rows need not be distinct.
--> ttg.table (i k : ℕ) : ℕ := if k = 1 then (3*i+1)%4 else (i+k)%4
+-> ttg.table (i k : ℕ) : ℕ := if k = 1 then (3i+1)%4 else (i+k)%4
 
 + ttg.counts : dpg.equal_counts 4 8 ttg.table
   decide

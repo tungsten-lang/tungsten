@@ -36,7 +36,7 @@ s.run_source("+ projection_compute : row (unit 2) 2 = 2\n  simp only \[row, unit
 s.run_source("+ projection_opaque (p : ℚ → Prop) (h : p (bilinear 1 1)) : p (row (unit 2) 2)\n  simp only \[row, unit]")
 s.run_source("-> reflected (x y : ℚ) : ℚ := bilinear y x")
 s.run_source("+ first_expansion (x y z : ℚ) : bilinear x y*z = x*y*z+y*z\n  ring \[bilinear]")
-s.run_source("+ reused_expansion (x y : ℚ) : bilinear x y + bilinear y x = x+y+2*x*y\n  ring \[bilinear]")
+s.run_source("+ reused_expansion (x y : ℚ) : bilinear x y + bilinear y x = x+y+2x*y\n  ring \[bilinear]")
 s.run_source("+ one_layer (x y : ℚ) : reflected x y = bilinear y x\n  ring \[reflected]")
 s.run_source("+ nested_expansion (x y : ℚ) : bilinear (bilinear x y) y = (x*y+y)*y+y\n  ring \[bilinear]")
 ["symbolic_branch", "literal0", "literal1", "double_projection", "shared_projection", "binary_projection",

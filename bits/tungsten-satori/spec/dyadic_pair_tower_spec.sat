@@ -19,7 +19,7 @@ import dyadic.pair_tower
   change 1+1-x*x = 0 ∧ x-y*y = 0 at u
   have a : x*x = 2 := by linarith [u.1]
   have b : y*y = x := by linarith [u.2]
-  have e : x*y*(x*y) = 2*x
+  have e : x*y*(x*y) = 2x
     have v : x*y*(x*y) = x*x*(y*y) := by ring
     rw [v,a,b]
   have z : x < 2 := by nlinarith

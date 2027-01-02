@@ -168,7 +168,7 @@ import algebra.fundamental_path
 
 -> wc.Square (l d : ℕ) (a v : ℕ → ℕ → ℝ) (keep : ℕ → ℕ) : Prop :=
   ∀ m X sign, wc.Action l m a X sign →
-    wc.alt m X sign (fun j => 1) * (∑ b < d, X 0 (v b))^2 =
+    wc.alt m X sign (fun j => 1) * (∑ b < d, X 0 (v b))² =
     ∑ b < d, if keep b = 1 then wc.alt m X sign (fun j => 1 + v 0 j + v b j) else 0
 
 + wc.square (l d : ℕ) (a v : ℕ → ℕ → ℝ) (u keep : ℕ → ℕ)

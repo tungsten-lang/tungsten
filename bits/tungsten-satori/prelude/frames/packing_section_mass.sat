@@ -67,17 +67,17 @@ import frames.shared_packing_scale
   exact ⟨Y,c,p,v,r⟩
 
 + packing.section.penalty (B M n E : ℝ) (r : ℕ) (b : 1≤B)
-    (m : M≤B^(r^7-5*r^6)) (p : 0≤M) (u : n≤B^(r^7)) (q : 0≤n)
-    (cost : E*B^(34*r^7)≤n*M*(n*M)) :
-    E≤1/B^(30*r^7)
-  have l := le_trans.real _ _ _ m (pow_le_pow_right.real B (r^7-5*r^6) (r^7) b (by omega))
+    (m : M≤B^(r^7-5r⁶)) (p : 0≤M) (u : n≤B^(r⁷)) (q : 0≤n)
+    (cost : E*B^(34r⁷)≤n*M*(n*M)) :
+    E≤1/B^(30r⁷)
+  have l := le_trans.real _ _ _ m (pow_le_pow_right.real B (r^7-5r⁶) (r⁷) b (by omega))
   have a := mul_le_mul.real _ _ _ _ u l p (by linarith)
   have z := mul_le_mul.real _ _ _ _ a a (mul_nonneg.real _ _ q p) (by nlinarith)
   have h := le_trans.real _ _ _ cost z
   rw [←pow_add.real,←pow_add.real] at h
-  have eq : 34*r^7=30*r^7+(r^7+r^7+(r^7+r^7)) := by omega
+  have eq : 34r⁷=30r⁷+(r⁷+r⁷+(r⁷+r⁷)) := by omega
   rw [eq,pow_add.real,←mul_assoc.real] at h
-  apply (le_div_iff.real _ _ _ (pow_pos.real B (30*r^7) (by linarith))).mpr
+  apply (le_div_iff.real _ _ _ (pow_pos.real B (30r⁷) (by linarith))).mpr
   by_contra no
-  have d := mul_pos.real (E*B^(30*r^7)-1) (B^(r^7+r^7+(r^7+r^7))) (by linarith) (pow_pos.real B (r^7+r^7+(r^7+r^7)) (by linarith))
+  have d := mul_pos.real (E*B^(30r⁷)-1) (B^(r⁷+r⁷+(r⁷+r⁷))) (by linarith) (pow_pos.real B (r⁷+r⁷+(r⁷+r⁷)) (by linarith))
   linarith

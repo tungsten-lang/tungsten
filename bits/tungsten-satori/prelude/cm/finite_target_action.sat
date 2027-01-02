@@ -51,7 +51,7 @@ import algebra.weyl_cartan_branching
   exact fher.mv_id n _ x w (by intro a ha b hb; rfl) i hi
 
 + cwct.rows.entry (m r : ℕ) (rp : 0<r) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (i : ℕ) :
-    clus.mv (m*r) (cwct.rows r A) x w i=
+    clus.mv (mr) (cwct.rows r A) x w i=
       csum m (fun j => complex.mul (A w (i/r) j) (x w (r*j+i%r)))
   unfold clus.mv; rw [csum.split_mul]
   apply csum.congr; intro j hj

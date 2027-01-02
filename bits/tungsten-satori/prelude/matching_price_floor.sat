@@ -23,7 +23,7 @@ import matching_price_window
     refine ⟨by linarith,?_⟩; constructor
     · intro z; exfalso; linarith
     · intro z; obtain ⟨l,u,e⟩ := z
-      have b : k*(k+1) = 2*r := by rw [l,u]; decide
+      have b : k*(k+1) = 2r := by rw [l,u]; decide
       rw [mfl.exact k r b]
       exact (sfm.floor_minimum k a).2.mpr l
 

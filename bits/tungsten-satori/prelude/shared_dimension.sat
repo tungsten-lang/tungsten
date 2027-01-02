@@ -31,7 +31,7 @@ structure mp.Plan := (project : tf.Rect → fq.Form → qf.Form)
   exact ⟨z,(qf.open_iff l h (fc.free f)).mpr ⟨x,k.1,k.2.1,(fc.free_at f x).mpr k.2.2⟩⟩
 
 -> mp.bulk (l h : ℝ) (f : qf.Form) : Prop :=
-  ic.zeros (qf.equation f) ∧ (mp.hit l h f ((l+h)/2) ∨ mp.hit l h f ((l+3*h)/4) ∨ mp.hit l h f ((3*l+h)/4) ∨ fc.bulk l h f)
+  ic.zeros (qf.equation f) ∧ (mp.hit l h f ((l+h)/2) ∨ mp.hit l h f ((l+3h)/4) ∨ mp.hit l h f ((3l+h)/4) ∨ fc.bulk l h f)
 
 + mp.bulk_iff (l h : ℝ) (f : qf.Form) : mp.bulk l h f ↔ fc.bulk l h f
   constructor

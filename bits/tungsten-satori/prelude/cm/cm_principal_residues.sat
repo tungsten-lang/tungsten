@@ -11,9 +11,9 @@ import number_theory.nf_integral_closure
     ∃ t<p, w (complex.sub x (complex.of_real (t : ℝ)))≤1/(p : ℝ)
   have nf := cm_field.cnf d N dp d4 hn hnd
   have gal := cm_field.norm_data d N dp d4 hn hnd
-  obtain ⟨z,hz,near⟩ := nfdv.local_int_rep (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) gal p w ok x field integral
+  obtain ⟨z,hz,near⟩ := nfdv.local_int_rep (cm_field d N) (2*euler_totient N) nf (2N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) gal p w ok x field integral
   have diff := csubring.sub_mem (cm_field d N) nf.1.1 x z field hz.1
-  obtain ⟨a,b,ha,_,unit,eq⟩ := cnf.local_frac (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) gal p w ok (complex.sub x z) diff (by linarith)
+  obtain ⟨a,b,ha,_,unit,eq⟩ := cnf.local_frac (cm_field d N) (2*euler_totient N) nf (2N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) gal p w ok (complex.sub x z) diff (by linarith)
   have val : w a = w (complex.sub x z) := by rw [← eq,cpadic_place.mul p w ok,unit,mul_one.real]
   have inta := (cm_int.iff_cnf_int d N dp d4 hn hnd a).mpr ha
   have da := cm_split.unramified_val_le d N p w dp d4 hn ok.1 split ok a ⟨inta,by rw [val]; exact near⟩
@@ -28,7 +28,7 @@ import number_theory.nf_integral_closure
 -- integer of E, so the input may have denominators that are units at w.
 + cm_split.square_digit (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (hnd : ¬(d∣N))
     (split : p%(N*d)=1) (ok : cpadic_place p w) (x : ℂ) (field : cm_field d N x) (integral : w x ≤ 1) :
-    ∃ t<p*p, w (complex.sub x (complex.of_real (t : ℝ)))≤(1/(p : ℝ))^2
+    ∃ t<p*p, w (complex.sub x (complex.of_real (t : ℝ)))≤(1/(p : ℝ))²
   obtain ⟨k,hk,near⟩ := cm_split.local_digit d N p w dp d4 hn hnd split ok x field integral
   set P := complex.of_real (p : ℝ) with hP
   set K := complex.of_real (k : ℝ) with hK
@@ -77,7 +77,7 @@ import number_theory.nf_integral_closure
 
 + cm_split.principal_digit (d N p : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (hnd : ¬(d∣N))
     (split : p%(N*d)=1) (ok : cpadic_place p w) (x b : ℂ) (field : cm_field d N (complex.sub x b))
-    (near : w (complex.sub x b)≤1/(p : ℝ)) : ∃ t<p, w (complex.sub (complex.add b (complex.mul (complex.of_real (p : ℝ)) (complex.of_real (t : ℝ)))) x)≤(1/(p : ℝ))^2
+    (near : w (complex.sub x b)≤1/(p : ℝ)) : ∃ t<p, w (complex.sub (complex.add b (complex.mul (complex.of_real (p : ℝ)) (complex.of_real (t : ℝ)))) x)≤(1/(p : ℝ))²
   set P := complex.of_real (p : ℝ) with hP
   set y := complex.mul (complex.inv P) (complex.sub x b) with hy
   have f := cm_field.subfield d N dp d4 hn hnd
@@ -98,8 +98,8 @@ import number_theory.nf_integral_closure
 + cm_split.principal_digits (d N p r : ℕ) (w : ℂ → ℝ) (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (hnd : ¬(d∣N))
     (split : p%(N*d)=1) (ok : cpadic_place p w) (S : ℕ → ℕ → ℂ)
     (field : ∀ i<r, ∀ j<r, cm_field d N (cmat.increment S i j)) (near : cmat.principal r w (1/(p : ℝ)) S) :
-    ∃ y<p^(r*r), (∀ i<r, ∀ j<r, w (complex.sub (cmat.digit_matrix p r y i j) (S i j))≤(1/(p : ℝ))^2) ∧
-      (∀ z<p^(r*r), (∀ i<r, ∀ j<r, w (complex.sub (cmat.digit_matrix p r z i j) (S i j))≤(1/(p : ℝ))^2) → z=y)
+    ∃ y<p^(r*r), (∀ i<r, ∀ j<r, w (complex.sub (cmat.digit_matrix p r y i j) (S i j))≤(1/(p : ℝ))²) ∧
+      (∀ z<p^(r*r), (∀ i<r, ∀ j<r, w (complex.sub (cmat.digit_matrix p r z i j) (S i j))≤(1/(p : ℝ))²) → z=y)
   set P := complex.of_real (p : ℝ) with hP
   set q := 1/(p : ℝ) with hq
   have pos : 0<p := by have h:=ok.1.1; omega
@@ -123,7 +123,7 @@ import number_theory.nf_integral_closure
       have zv := close i hi j hj; unfold cmat.digit_matrix at zv; rw [← hk,← hP] at zv
       set A := complex.sub (complex.add (cmat.id i j) (complex.mul P (complex.of_real (k : ℝ)))) (S i j) with hA
       set B := complex.sub (complex.add (cmat.id i j) (complex.mul P (complex.of_real (D i j : ℝ)))) (S i j) with hB
-      have dist := nfres.sub_le p w ok A B (q^2) zv dv.2
+      have dist := nfres.sub_le p w ok A B (q²) zv dv.2
       have reduce : complex.sub A B=complex.mul P (complex.sub (complex.of_real (k : ℝ)) (complex.of_real (D i j : ℝ))) := by rw [hA,hB]; ring
       rw [reduce,cpadic_place.mul p w ok,val] at dist
       have lt : w (complex.sub (complex.of_real (k : ℝ)) (complex.of_real (D i j : ℝ)))<1 := by nlinarith
@@ -133,7 +133,7 @@ import number_theory.nf_integral_closure
 
 -- The local indicator uses all p^(r²) labels, including the identity label.
 -> DividedBlock.digit_hit (B : DividedBlock) (a p : ℕ) (pi : ℂ) (s X Y : ℕ → ℕ → ℂ) (w : ℂ → ℝ) (y : ℕ) : Prop :=
-  B.hit a pi s w ((1/(p : ℝ))^2) (cmat.mul B.columns X (cmat.digit_matrix p B.columns y)) (cmat.mul B.columns Y (cmat.digit_matrix p B.columns y))
+  B.hit a pi s w ((1/(p : ℝ))²) (cmat.mul B.columns X (cmat.digit_matrix p B.columns y)) (cmat.mul B.columns Y (cmat.digit_matrix p B.columns y))
 
 + DividedBlock.digit_partition (B : DividedBlock) (a d N p : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
     (dp : is_prime_nat d) (d4 : d%4=3) (hn : 1≤N) (hnd : ¬(d∣N)) (split : p%(N*d)=1) (ok : cpadic_place p w)
@@ -141,15 +141,15 @@ import number_theory.nf_integral_closure
     (bound : ∀ k<B.columns, B.marked k<B.small) (inj : ∀ k<B.columns, ∀ j<B.columns, B.marked k=B.marked j → k=j)
     (integer : ∀ i<a, ∀ k<B.large, w (s w i k)≤1) (X Y : ℕ → ℕ → ℂ)
     (field : ∀ k<B.columns, ∀ j<B.columns, cm_field d N (Y (B.marked k) j)) :
-    (B.affine (complex.conj piG) w ((1/(p : ℝ))^2) ((B.lattice a piG s).scaled_inverse w) X Y →
+    (B.affine (complex.conj piG) w ((1/(p : ℝ))²) ((B.lattice a piG s).scaled_inverse w) X Y →
       ∃ y<p^(B.columns*B.columns), B.digit_hit a p (complex.conj piG) (s w) X Y w y ∧
         ∀ z<p^(B.columns*B.columns), B.digit_hit a p (complex.conj piG) (s w) X Y w z → z=y) ∧
-    (∀ y : ℕ, B.digit_hit a p (complex.conj piG) (s w) X Y w y → B.affine (complex.conj piG) w ((1/(p : ℝ))^2) ((B.lattice a piG s).scaled_inverse w) X Y)
+    (∀ y : ℕ, B.digit_hit a p (complex.conj piG) (s w) X Y w y → B.affine (complex.conj piG) w ((1/(p : ℝ))²) ((B.lattice a piG s).scaled_inverse w) X Y)
   set q := 1/(p : ℝ) with hq
   set R := B.row_matrix Y with hR
   set G := (B.lattice a piG s).scaled_inverse w with hG
   have equiv : ∀ y : ℕ, B.digit_hit a p (complex.conj piG) (s w) X Y w y ↔
-      B.affine (complex.conj piG) w (q^2) G X Y ∧ (∀ i<B.columns, ∀ j<B.columns, w (complex.sub (cmat.digit_matrix p B.columns y i j) (cmat.principal_inverse R i j))≤q^2)
+      B.affine (complex.conj piG) w (q²) G X Y ∧ (∀ i<B.columns, ∀ j<B.columns, w (complex.sub (cmat.digit_matrix p B.columns y i j) (cmat.principal_inverse R i j))≤q²)
     intro y; have hs := cmat.digit_matrix_principal p B.columns y w ok
     have principal : cmat.principal B.columns w (w (complex.conj piG)) (cmat.digit_matrix p B.columns y) := by rw [val,hq]; exact hs
     have e := DividedBlock.hit_iff_inverse B a piG s w X Y (cmat.digit_matrix p B.columns y) chosen bound inj integer principal
@@ -157,7 +157,7 @@ import number_theory.nf_integral_closure
   constructor
   · intro raw
     have row : cmat.principal B.columns w q R
-      have loc : B.affine (complex.conj piG) w ((w (complex.conj piG))^2) ((B.lattice a piG s).scaled_inverse w) X Y := by rw [val,← hG]; exact raw
+      have loc : B.affine (complex.conj piG) w ((w (complex.conj piG))²) ((B.lattice a piG s).scaled_inverse w) X Y := by rw [val,← hG]; exact raw
       rw [← val,hR]; exact DividedBlock.principal_rows B a piG s w X Y chosen loc bound inj
     have inv := cmat.principal_inverse_level B.columns w q R (cpadic_place.ultrametric p w ok) row
     have f := cm_field.subfield d N dp d4 hn hnd
@@ -243,7 +243,7 @@ structure SplitPrincipalPlaces :=
 
 -> SplitPrincipalPlaces.glued (V : SplitPrincipalPlaces) (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
     (X Y : ℕ → ℕ → ℕ → ℂ) : Prop :=
-  ∀ k<V.count, B.affine (complex.conj piG) (V.place k) ((1/(V.prime k : ℝ))^2) ((B.lattice a piG s).scaled_inverse (V.place k)) (X k) (Y k)
+  ∀ k<V.count, B.affine (complex.conj piG) (V.place k) ((1/(V.prime k : ℝ))²) ((B.lattice a piG s).scaled_inverse (V.place k)) (X k) (Y k)
 -> SplitPrincipalPlaces.hit (V : SplitPrincipalPlaces) (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ)
     (X Y : ℕ → ℕ → ℕ → ℂ) (y : ℕ) : Prop :=
   ∀ k<V.count, B.digit_hit a (V.prime k) (complex.conj piG) (s (V.place k)) (X k) (Y k) (V.place k) (V.label B.columns y k)
@@ -262,7 +262,7 @@ prop_structure SplitPrincipalPlaces.at_split (V : SplitPrincipalPlaces) (d N : �
     (field : ∀ k<V.count, ∀ i<B.columns, ∀ j<B.columns, cm_field d N (Y k (B.marked i) j)) :
     (V.glued B a piG s X Y → ∃ y<V.size B.columns, V.hit B a piG s X Y y ∧ ∀ z<V.size B.columns, V.hit B a piG s X Y z → z=y) ∧
     (∀ y : ℕ, V.hit B a piG s X Y y → V.glued B a piG s X Y)
-  set P := fun k => B.affine (complex.conj piG) (V.place k) ((1/(V.prime k : ℝ))^2) ((B.lattice a piG s).scaled_inverse (V.place k)) (X k) (Y k) with hP
+  set P := fun k => B.affine (complex.conj piG) (V.place k) ((1/(V.prime k : ℝ))²) ((B.lattice a piG s).scaled_inverse (V.place k)) (X k) (Y k) with hP
   set H := fun k y => B.digit_hit a (V.prime k) (complex.conj piG) (s (V.place k)) (X k) (Y k) (V.place k) y with hH
   have pos : ∀ k<V.count, 0<V.radix B.columns k
     intro k hk; unfold SplitPrincipalPlaces.radix; have hp := (places.valid k hk).1.1; exact pow_pos.nat _ _ (by omega)

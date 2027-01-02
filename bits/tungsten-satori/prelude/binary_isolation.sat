@@ -5,7 +5,7 @@ import binary_pivots
 -> bf.ordered (n : ℕ) (A B : ℕ → ℕ) : Prop :=
   ∀ j k, j < k → k < n → A j < A k ∨ B j < B k
 
-+ bf.rect_order (m h l : ℕ) : bf.ordered (m*h*l) (sl.first l) (sl.last h l)
++ bf.rect_order (m h l : ℕ) : bf.ordered (mh*l) (sl.first l) (sl.last h l)
   intro j k lt hk
   by_cases e : j/l < k/l
   · left; exact e

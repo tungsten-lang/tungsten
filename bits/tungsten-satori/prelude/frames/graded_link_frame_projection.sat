@@ -14,7 +14,7 @@ import cm.graded_link_common_head
   exact f.1.2.2.2.2 _ _ (h (b+i) (by omega) t ht) (a t ht (b+j) (by omega))
 
 + cuwa.frame_product.center (E : ℂ → Prop) (f : csubfield E)
-    (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
+    (n b k : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ)
     (h : ∀ i<n, ∀ j<n, E (H i j)) (a : ∀ i<n, ∀ j<n, E (A i j))
     (sig : cuwa.flag_signature n b k H) (u : cmat.is_unitary n H A) (N : ℝ) (mem : E (complex.of_real N))
     (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j)) :

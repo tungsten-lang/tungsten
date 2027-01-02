@@ -19,7 +19,7 @@ import frames.finite_sequence_bounds
   have r := finlim.scalar _ _ nf u mem _ (finlim.cell _ _ _ _ h i j hi hj)
   obtain ⟨K,f⟩ := finlim.uniform d N field _ r
   refine ⟨K,?_⟩; intro n hn w fw
-  have v := f (2*n) (by omega) 1 w fw
+  have v := f (2n) (by omega) 1 w fw
   rw [finlim.interleave.odd,finlim.interleave.even] at v
   have e : ∀ x y, complex.mul u (complex.sub x y)=complex.sub (complex.mul u x) (complex.mul u y) := by intro x y; ring
   rw [e]; exact v

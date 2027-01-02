@@ -50,7 +50,7 @@ import cm.cm_kernel_gauge_points
   have e : x=complex.add (complex.sub x y) y := by ring
   rw [e,z,complex.zero_add]
 
-+ hua.top_values.detect (d N n b k : ℕ) (ok : ctp.field_ok d N) (len : n=b+(2*k+1))
++ hua.top_values.detect (d N n b k : ℕ) (ok : ctp.field_ok d N) (len : n=b+(2k+1))
     (H Z A B : ℕ → ℕ → ℂ) (sig : cuwa.paired_flag n b k H)
     (a : cmat.eq_on (k+1) (cuwa.frame_product n b H A) Z)
     (c : cmat.eq_on (k+1) (cuwa.frame_product n b H B) Z)

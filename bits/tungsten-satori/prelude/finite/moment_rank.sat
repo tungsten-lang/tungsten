@@ -3,7 +3,7 @@
 import finite.trace_rank
 
 + ftr.onto (k d : ℕ) (U : ℕ → ℕ → ℝ)
-    (h : ((d:ℝ)-1)*smq.inner k (sqf.form d U) (sqf.form d U) < (smq.tr k (sqf.form d U))^2)
+    (h : ((d:ℝ)-1)*smq.inner k (sqf.form d U) (sqf.form d U) < (smq.tr k (sqf.form d U))²)
     (w : ℕ → ℝ) : ∃ y, ∀ i < d, finite_l2.dot k (U i) y = w i
   let G := fun i => fbi.map k U (U i)
   have t : smq.tr d G = smq.tr k (sqf.form d U)
@@ -18,18 +18,18 @@ import finite.trace_rank
   intro i hi; rw [fbi.adjoint,finite_l2.dot_comm]; rw [G_def] at f; exact f i hi
 
 + ftr.cover (k d : ℕ) (U : ℕ → ℕ → ℝ) (a : ℝ) (p : 0 < d)
-    (z : ((d:ℝ)-1)^2 < a^2)
+    (z : ((d:ℝ)-1)² < a²)
     (t : smq.tr k (sqf.form d U) = (d:ℝ)*a)
     (e : smq.inner k (sqf.form d U) (sqf.form d U) = (d:ℝ)*(a^2-1+(d:ℝ)))
     (w : ℕ → ℝ) : ∃ y, ∀ i < d, finite_l2.dot k (U i) y = w i
   apply ftr.onto k d U w
   rw [t,e]
-  have v := mul_pos.real (d:ℝ) (a^2-((d:ℝ)-1)^2) ((cast_pos.real d).mpr p) (by linarith)
+  have v := mul_pos.real (d:ℝ) (a^2-((d:ℝ)-1)²) ((cast_pos.real d).mpr p) (by linarith)
   linarith
 
 + ftr.equiangular (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ)
     (h : ftd.roots k n A a 0 (-1)) (p : 0 < n)
-    (q : ((k:ℝ)-1)*(a^2-1+(n:ℝ)) < (n:ℝ)*a^2) : flr.detect k n A
+    (q : ((k:ℝ)-1)*(a^2-1+(n:ℝ)) < (n:ℝ)*a²) : flr.detect k n A
   have f : ftd.square k n A = (n:ℝ)*(a^2-1+(n:ℝ)) := by linarith [ftd.polynomial k n A a 0 (-1) h]
   apply ftr.detect
   rw [f,smq.tr,ftd.trace k n A a h.1]

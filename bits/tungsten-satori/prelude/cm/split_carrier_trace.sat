@@ -57,7 +57,7 @@ import number_theory.cm_local_trace_character
 #axioms SplitPrincipalPlaces.square_gl_card_pos
 #axioms SplitPrincipalPlaces.line_datum_at_zero_carrier
 
-+ cmat.nat_progression_residue (a b m h k : ℕ) (eq : a=b+(m*h)*k) : a%m=b%m
++ cmat.nat_progression_residue (a b m h k : ℕ) (eq : a=b+(mh)*k) : a%m=b%m
   have fact : a=b+m*(h*k) := by rw [eq]; ring
   rw [fact,add_mul_mod.nat]
 

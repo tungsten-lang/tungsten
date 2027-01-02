@@ -155,7 +155,7 @@ import padic.legendre_fps
   have h0 : sernau.pow_mod M x 0 = 1 % M := by unfold sernau.pow_mod; rw [pow_zero.nat]
   have h1 : x < M → sernau.pow_mod M x 1 = x
     intro hx; unfold sernau.pow_mod
-    have hp1 : x ^ 1 = x := by have e1 : (1 : ℕ) = 0 + 1 := rfl; rw [e1, pow_succ.nat, pow_zero.nat]; ring
+    have hp1 : x¹ = x := by have e1 : (1 : ℕ) = 0 + 1 := rfl; rw [e1, pow_succ.nat, pow_zero.nat]; ring
     rw [hp1]; exact (div_mod_of_lt.nat x M hx).2
   have hpow_add : ∀ k : ℕ, x ^ (a + k) = x ^ a * x ^ k
     intro k; induction k with r ihr
@@ -1109,7 +1109,7 @@ import padic.legendre_fps
           have hqr := div_mod_unique.nat idx d p r hidx_def hr_lt
           use idx; constructor; exact hidx_lt
           intro u; rw [hfs1_def, ← hqr.1, ← hqr.2]; exact (hg_ext u).symm
-        have h2c : 2 * K0 ≤ d * K0 := mul_le_mul_of_nonneg_right.nat 2 d K0 hd2 (by omega)
+        have h2c : 2K0 ≤ d * K0 := mul_le_mul_of_nonneg_right.nat 2 d K0 hd2 (by omega)
         have hrem' : M - sernau.subgrp_card M H1 ≤ s := by rw [hp.2.2.2] at hcle ⊢; omega
         exact ihs H1 fs1 hp.1 hch1 htr1 hinj1 hexh1 hrem'
   have hbase_ch : ∀ j < sernau.subgrp_card M H_triv, sernau.is_subgrp_char M H_triv ((fun _ => f_triv) j) :=
@@ -1697,7 +1697,7 @@ import padic.legendre_fps
         have hk0_2 : 2 ≤ k0
           by_contra hlt2
           have hk0_eq1 : k0 = 1 := by omega
-          have hp0_1 : p0 ^ 1 = p0 := by have h10 : (1 : ℕ) = 0 + 1 := rfl; rw [h10, pow_succ.nat, pow_zero.nat, one_mul.nat]
+          have hp0_1 : p0¹ = p0 := by have h10 : (1 : ℕ) = 0 + 1 := rfl; rw [h10, pow_succ.nat, pow_zero.nat, one_mul.nat]
           rw [hk0_eq1, hp0_1] at hpk_eq
           apply hnp; rw [hpk_eq]; exact (prime_iff_is_prime_nat p0).mp hp0_pr
         have hp0_2 : 2 ≤ p0 := hp0_pr.1
@@ -1901,7 +1901,7 @@ import padic.legendre_fps
       have hrhs_eq : ((1 / (1 / 2)) * rpow (p : ℝ) (1 / 2)) * (2 / ((p : ℝ) * (p : ℝ))) = 4 * pseries.term (3 / 2) p
         have hpt : pseries.term (3 / 2) p = rpow (p : ℝ) (-(3 / 2))
           unfold pseries.term; have hne0 : p ≠ 0 := by omega; exact if_neg hne0
-        have hmul_re : ∀ a b : ℝ, ((1 / (1 / 2)) * a) * (2 * b) = 4 * (a * b)
+        have hmul_re : ∀ a b : ℝ, ((1 / (1 / 2)) * a) * (2b) = 4 * (a * b)
           intro a b; set u := (1 : ℝ) / (1 / 2) with hu_def
           have hu2 : (1 / 2 : ℝ) * u = 1 := by rw [hu_def]; exact mul_inv_cancel.real (1 / 2) (by decide)
           linear_combination 4 * (a * b) * hu2
@@ -1977,10 +1977,10 @@ import padic.legendre_fps
     have hneg : (-del) * log 2 < 0 := by have hm := mul_lt_mul_of_pos_right.real 0 del (log 2) hdel_pos hl2_pos; linarith
     have he := (exp_lt_exp ((-del) * log 2) 0).mpr hneg
     rw [exp_zero] at he; exact he
-  set B_bad := (2 * B0 / del) / (1 - q_del) with hBbad_def
+  set B_bad := (2B0 / del) / (1 - q_del) with hBbad_def
   have hBbad_nn : 0 ≤ B_bad
     rw [hBbad_def]
-    exact div_nonneg.real (2 * B0 / del) (1 - q_del) (div_nonneg.real (2 * B0) del (by linarith) (by linarith)) (by linarith)
+    exact div_nonneg.real (2B0 / del) (1 - q_del) (div_nonneg.real (2B0) del (by linarith) (by linarith)) (by linarith)
   use B_bad; constructor; exact hBbad_nn
   intro N sigma hsig
   -- Bound prefix `< 2^J` by induction on J, then apply to `J = N` (`N < 2^N`)!
@@ -1997,7 +1997,7 @@ import padic.legendre_fps
       exact mul_nonneg.real (log (d : ℝ)) (rpow (d : ℝ) (-sigma)) (log_nonneg (d : ℝ) ((cast_le.real 1 d).mpr (by omega))) (by linarith [rpow.pos (d : ℝ) (-sigma)])
     · rw [if_neg hc]; linarith
   -- Single dyadic block bound on `[2^k, 2^(k+1))`:
-  have hblock : ∀ k : ℕ, (∑ j < 2 ^ k, f_bad (2 ^ k + j)) ≤ (2 * B0 / del) * q_del ^ k
+  have hblock : ∀ k : ℕ, (∑ j < 2 ^ k, f_bad (2 ^ k + j)) ≤ (2B0 / del) * q_del ^ k
     intro k
     have h2k_pos : 1 ≤ 2 ^ k := by have h := pow_pos.nat 2 k (by decide); omega
     have h2k_rge1 : (1 : ℝ) ≤ ((2 ^ k : ℕ) : ℝ) := (cast_le.real 1 (2 ^ k)).mpr h2k_pos
@@ -2079,17 +2079,17 @@ import padic.legendre_fps
     have hw_nn : 0 ≤ (1 / del) * rpow ((2 ^ k : ℕ) : ℝ) (del - 1) := mul_nonneg.real (1 / del) (rpow ((2 ^ k : ℕ) : ℝ) (del - 1)) (by linarith [one_div_pos.real del hdel_pos]) (by linarith [rpow.pos ((2 ^ k : ℕ) : ℝ) (del - 1)])
     have hm_c1 := mul_le_mul_of_nonneg_left.real _ (B0 * rpow ((2 ^ (k + 1) : ℕ) : ℝ) (1 - 2 * del)) ((1 / del) * rpow ((2 ^ k : ℕ) : ℝ) (del - 1)) hcnt_bd hw_nn
     have hm_c2 := mul_le_mul_of_nonneg_left.real (rpow ((2 ^ (k + 1) : ℕ) : ℝ) (1 - 2 * del)) (2 * rpow ((2 ^ k : ℕ) : ℝ) (1 - 2 * del)) (((1 / del) * rpow ((2 ^ k : ℕ) : ℝ) (del - 1)) * B0) hr_2k1 (mul_nonneg.real _ B0 hw_nn (by linarith))
-    have hre_f : (((1 / del) * rpow ((2 ^ k : ℕ) : ℝ) (del - 1)) * B0) * (2 * rpow ((2 ^ k : ℕ) : ℝ) (1 - 2 * del)) = (2 * B0 / del) * (rpow ((2 ^ k : ℕ) : ℝ) (del - 1) * rpow ((2 ^ k : ℕ) : ℝ) (1 - 2 * del))
-      rw [div_def.real (2 * B0) del]; ring
+    have hre_f : (((1 / del) * rpow ((2 ^ k : ℕ) : ℝ) (del - 1)) * B0) * (2 * rpow ((2 ^ k : ℕ) : ℝ) (1 - 2 * del)) = (2B0 / del) * (rpow ((2 ^ k : ℕ) : ℝ) (del - 1) * rpow ((2 ^ k : ℕ) : ℝ) (1 - 2 * del))
+      rw [div_def.real (2B0) del]; ring
     rw [hre_f, hr_qk] at hm_c2
     have hre_m1 : ((1 / del) * rpow ((2 ^ k : ℕ) : ℝ) (del - 1)) * (B0 * rpow ((2 ^ (k + 1) : ℕ) : ℝ) (1 - 2 * del)) = (((1 / del) * rpow ((2 ^ k : ℕ) : ℝ) (del - 1)) * B0) * rpow ((2 ^ (k + 1) : ℕ) : ℝ) (1 - 2 * del) := by ring
     linarith
   -- Sum over dyadic blocks `< 2^J`:
-  have hdyadic_J : ∀ J : ℕ, (∑ d < 2 ^ J, f_bad d) ≤ (2 * B0 / del) * ∑ k < J, q_del ^ k
+  have hdyadic_J : ∀ J : ℕ, (∑ d < 2 ^ J, f_bad d) ≤ (2B0 / del) * ∑ k < J, q_del ^ k
     intro J; induction J with j ihj
     · rw [pow_zero.nat, sum_below_zero]; have h01 : (1 : ℕ) = 0 + 1 := rfl
       rw [h01, sum_below_succ, sum_below_zero, hf0]
-      have hz0 : (2 * B0 / del) * 0 = 0 := by ring
+      have hz0 : (2B0 / del) * 0 = 0 := by ring
       rw [hz0]; linarith
     · rw [succ_eq_add_one.nat, pow_succ.nat, sum_below_succ j]
       have h2j : 2 ^ j * 2 = 2 ^ j + 2 ^ j := by omega
@@ -2131,8 +2131,8 @@ import padic.legendre_fps
   have h1 := hmono_sum (N + 1) (2 ^ (N + 1)) hle_pow
   rw [← hshift_N] at h1
   have h2 := hdyadic_J (N + 1)
-  have hm := mul_le_mul_of_nonneg_left.real (∑ k < N + 1, q_del ^ k) (1 / (1 - q_del)) (2 * B0 / del) (hgeom_J (N + 1)) (div_nonneg.real (2 * B0) del (by linarith) (by linarith))
-  have hr_B : (2 * B0 / del) * (1 / (1 - q_del)) = B_bad := by rw [hBbad_def, div_def.real (2 * B0 / del) (1 - q_del)]
+  have hm := mul_le_mul_of_nonneg_left.real (∑ k < N + 1, q_del ^ k) (1 / (1 - q_del)) (2B0 / del) (hgeom_J (N + 1)) (div_nonneg.real (2B0) del (by linarith) (by linarith))
+  have hr_B : (2B0 / del) * (1 / (1 - q_del)) = B_bad := by rw [hBbad_def, div_def.real (2B0 / del) (1 - q_del)]
   have hcon_f : (∑ n < N, if is_prime_nat (n + 1) ∧ (n + 1) % M = a % M ∧ bad (n + 1) then log ((n + 1 : ℕ) : ℝ) * rpow ((n + 1 : ℕ) : ℝ) (-sigma) else 0) = ∑ n < N, f_bad (n + 1)
     apply sum_below.congr; intro n _; rw [hf_def]
   rw [hcon_f]; linarith

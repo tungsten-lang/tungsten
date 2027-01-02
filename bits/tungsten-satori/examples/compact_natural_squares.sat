@@ -1,9 +1,9 @@
 -- One proved square bound works for natural values and compound expressions.
-+ square_bound (x y : ℕ) : 2*x*y ≤ x^2+y^2
++ square_bound (x y : ℕ) : 2x*y ≤ x²+y²
   auto
 
-+ product_bound (a b c d : ℕ) : 2*(a*b)*(c*d) ≤ (a*b)^2+(c*d)^2
++ product_bound (a b c d : ℕ) : 2*(a*b)*(c*d) ≤ (a*b)²+(c*d)²
   auto
 
-+ strict_margin (x y : ℕ) : 2*x*y < x^2+y^2+1
++ strict_margin (x y : ℕ) : 2x*y < x²+y²+1
   auto

@@ -13,8 +13,8 @@ import cm.graded_link_common_lattice
     (B Z W : ℕ → ℕ → ℂ) (D i : ℝ) : Prop :=
   let E := cm_field d N in
   1≤i ∧
-    (∃ C v, cuwa.frame_solution E b k h X B Z W C v ∧ (D*i)^2=fher.gram_norm d N b h B*v^2) ∧
-    ∀ C v, cuwa.frame_solution E b k h X B Z W C v → (D*i)^2≤fher.gram_norm d N b h B*v^2
+    (∃ C v, cuwa.frame_solution E b k h X B Z W C v ∧ (D*i)²=fher.gram_norm d N b h B*v²) ∧
+    ∀ C v, cuwa.frame_solution E b k h X B Z W C v → (D*i)²≤fher.gram_norm d N b h B*v²
 
 + cuwa.value_index.of_test (d N b k p h : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ)
     (B Z W : ℕ → ℕ → ℂ) (D i : ℝ) (T : (ℂ → ℝ) → ℕ → ℕ → ℂ)

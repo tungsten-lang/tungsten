@@ -279,7 +279,7 @@ import complex_analysis
 
 -- Every pair of integers with `max (|m|, |n|) = N ≥ 1` is on one of the four sides.
 + lsum.side_cover (N : ℕ) (hN : 1 ≤ N) (m n : ℤ) (h : max |m| |n| = (N : ℤ)) :
-    ∃ s t : ℕ, s < 4 ∧ t < 2 * N ∧ lsum.shm N s t = m ∧ lsum.shn N s t = n
+    ∃ s t : ℕ, s < 4 ∧ t < 2N ∧ lsum.shm N s t = m ∧ lsum.shn N s t = n
   obtain ⟨b1, b2, b3, b4, hor⟩ := lsum.max_abs m n (N : ℤ) h
   by_cases c1 : m = (N : ℤ)
   · by_cases c2 : n = 0 - (N : ℤ)
@@ -308,22 +308,22 @@ import complex_analysis
 
 -- The covering list of the shell of radius `N`: `8 N` points.
 -> lsum.shell_pt (w1 w2 : ℂ) (N j : ℕ) : ℂ :=
-  complex.add (complex.mul (c_of_int (lsum.shm N (j / (2 * N)) (j % (2 * N)))) w1)
-    (complex.mul (c_of_int (lsum.shn N (j / (2 * N)) (j % (2 * N)))) w2)
+  complex.add (complex.mul (c_of_int (lsum.shm N (j / (2N)) (j % (2N)))) w1)
+    (complex.mul (c_of_int (lsum.shn N (j / (2N)) (j % (2N)))) w2)
 
 + lsum.shell_cover (w1 w2 : ℂ) (N : ℕ) (hN : 1 ≤ N) (z : ℂ) (hz : clattice_shell w1 w2 N z) :
-    ∃ j < 8 * N, lsum.shell_pt w1 w2 N j = z
+    ∃ j < 8N, lsum.shell_pt w1 w2 N j = z
   obtain ⟨m, n, e, h⟩ := hz
   obtain ⟨s, t, hs, ht, em, en⟩ := lsum.side_cover N hN m n h
-  have hdm := div_mod_unique.nat (2 * N * s + t) (2 * N) s t (by ring) ht
+  have hdm := div_mod_unique.nat (2N * s + t) (2N) s t (by ring) ht
   refine ⟨2 * N * s + t, by nlinarith, ?_⟩
   unfold lsum.shell_pt
   rw [← hdm.1, ← hdm.2, em, en, e]
 
 -- The number of lattice points with `max (|m|, |n|) = N ≥ 1` is at most `8 N`.
 + clattice.count_shell (w1 w2 : ℂ) (N : ℕ) (hN : 1 ≤ N) (K : ℕ) (x : ℕ → ℂ)
-    (hx : cfam_list (clattice_shell w1 w2 N) K x) : K ≤ 8 * N :=
-  lsum.count_le (8 * N) (lsum.shell_pt w1 w2 N) (clattice_shell w1 w2 N) K x hx
+    (hx : cfam_list (clattice_shell w1 w2 N) K x) : K ≤ 8N :=
+  lsum.count_le (8N) (lsum.shell_pt w1 w2 N) (clattice_shell w1 w2 N) K x hx
     (lsum.shell_cover w1 w2 N hN)
 
 -- Every lattice point lies on some shell.
@@ -376,12 +376,12 @@ import complex_analysis
   have h1 := pow_le_pow_left.real (clattice_c w1 w2 * (N : ℝ)) (complex.abs z) k hcN hb
   rw [mul_pow.real] at h1
   have h2 := pow_le_pow_right.real (N : ℝ) 3 k hN1 hk
-  have h3 : (N : ℝ) ^ 3 = (N : ℝ) * (N : ℝ) * (N : ℝ) := by ring
+  have h3 : (N : ℝ)³ = (N : ℝ) * (N : ℝ) * (N : ℝ) := by ring
   have hck := pow_pos.real (clattice_c w1 w2) k hc
   have h4 : clattice_c w1 w2 ^ k * ((N : ℝ) * (N : ℝ) * (N : ℝ))
       ≤ clattice_c w1 w2 ^ k * (N : ℝ) ^ k
     rw [← h3]
-    exact mul_le_mul_of_nonneg_left.real ((N : ℝ) ^ 3) ((N : ℝ) ^ k) (clattice_c w1 w2 ^ k) h2
+    exact mul_le_mul_of_nonneg_left.real ((N : ℝ)³) ((N : ℝ) ^ k) (clattice_c w1 w2 ^ k) h2
         (by linarith)
   have hN3 : 0 < (N : ℝ) * (N : ℝ) * (N : ℝ) := by nlinarith
   have h5 := mul_pos.real (clattice_c w1 w2 ^ k) ((N : ℝ) * (N : ℝ) * (N : ℝ)) hck hN3
@@ -535,7 +535,7 @@ import complex_analysis
 -- Far from a disc: for `|z| ≤ R` and `2 R ≤ |ω|`, `|z - ω| ≥ |ω| / 2`, so the shifted sums are
 -- bounded by `2^k` times the bound of `clattice.sum_pow_le`, uniformly in `z`.
 + lsum.shift_term (k : ℕ) (R : ℝ) (z a : ℂ) (hz : complex.abs z ≤ R) (ha0 : a ≠ complex.zero)
-    (ha : 2 * R ≤ complex.abs a) :
+    (ha : 2R ≤ complex.abs a) :
     complex.abs (complex.of_real (1 / complex.abs (complex.sub z a) ^ k))
       ≤ 2 ^ k * (1 / complex.abs a ^ k)
   have hpos : 0 < complex.abs a
@@ -567,7 +567,7 @@ import complex_analysis
 
 + clattice.sum_shift_le (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (k : ℕ) (hk : 3 ≤ k) (R : ℝ) (z : ℂ)
     (hz : complex.abs z ≤ R) :
-    cfam_abs (fun w => clattice_star w1 w2 w ∧ 2 * R ≤ complex.abs w)
+    cfam_abs (fun w => clattice_star w1 w2 w ∧ 2R ≤ complex.abs w)
       (fun w => complex.of_real (1 / complex.abs (complex.sub z w) ^ k))
       (2 ^ k * (16 * (1 / clattice_c w1 w2 ^ k)))
   have h0 := clattice.sum_pow_le w1 w2 hw k hk
@@ -588,10 +588,10 @@ import complex_analysis
     · intro a ha; rw [complex.of_real_mul]
     · exact h1
   have h3 := cfam_abs.subset (clattice_star w1 w2)
-      (fun w => clattice_star w1 w2 w ∧ 2 * R ≤ complex.abs w)
+      (fun w => clattice_star w1 w2 w ∧ 2R ≤ complex.abs w)
       (fun w => complex.of_real (2 ^ k * (1 / complex.abs w ^ k)))
       (2 ^ k * (16 * (1 / clattice_c w1 w2 ^ k))) (by intro a ha; exact ha.1) h2
-  apply cfam_abs.dominated (fun w => clattice_star w1 w2 w ∧ 2 * R ≤ complex.abs w)
+  apply cfam_abs.dominated (fun w => clattice_star w1 w2 w ∧ 2R ≤ complex.abs w)
       (fun w => complex.of_real (1 / complex.abs (complex.sub z w) ^ k))
       (fun w => 2 ^ k * (1 / complex.abs w ^ k)) (2 ^ k * (16 * (1 / clattice_c w1 w2 ^ k))) h3
   intro a ha
@@ -599,7 +599,7 @@ import complex_analysis
 
 + clattice.sum_shift (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (k : ℕ) (hk : 3 ≤ k) (R : ℝ) :
     ∃ B : ℝ, ∀ z : ℂ, complex.abs z ≤ R →
-      cfam_abs (fun w => clattice_star w1 w2 w ∧ 2 * R ≤ complex.abs w)
+      cfam_abs (fun w => clattice_star w1 w2 w ∧ 2R ≤ complex.abs w)
         (fun w => complex.of_real (1 / complex.abs (complex.sub z w) ^ k)) B
   refine ⟨2 ^ k * (16 * (1 / clattice_c w1 w2 ^ k)), ?_⟩
   intro z hz
@@ -633,19 +633,19 @@ import complex_analysis
 
 -- The covering list of the square `max (|m|, |n|) ≤ N`: `(2 N + 1)^2` points.
 -> lsum.box_pt (w1 w2 : ℂ) (N j : ℕ) : ℂ :=
-  complex.add (complex.mul (c_of_int (((j / (2 * N + 1) : ℕ) : ℤ) - (N : ℤ))) w1)
-    (complex.mul (c_of_int (((j % (2 * N + 1) : ℕ) : ℤ) - (N : ℤ))) w2)
+  complex.add (complex.mul (c_of_int (((j / (2N + 1) : ℕ) : ℤ) - (N : ℤ))) w1)
+    (complex.mul (c_of_int (((j % (2N + 1) : ℕ) : ℤ) - (N : ℤ))) w2)
 
 + lsum.box_cover (w1 w2 : ℂ) (N : ℕ) (m n : ℤ) (hm1 : 0 - (N : ℤ) ≤ m) (hm2 : m ≤ (N : ℤ))
     (hn1 : 0 - (N : ℤ) ≤ n) (hn2 : n ≤ (N : ℤ)) :
-    ∃ j < (2 * N + 1) * (2 * N + 1),
+    ∃ j < (2N + 1) * (2N + 1),
       lsum.box_pt w1 w2 N j = complex.add (complex.mul (c_of_int m) w1) (complex.mul (c_of_int n) w2)
   obtain ⟨a, ha⟩ := lsum.int_to_nat (m + (N : ℤ)) (by omega)
   obtain ⟨b, hb⟩ := lsum.int_to_nat (n + (N : ℤ)) (by omega)
-  have ha2 : a ≤ 2 * N := by omega
-  have hb2 : b < 2 * N + 1 := by omega
-  have hdm := div_mod_unique.nat ((2 * N + 1) * a + b) (2 * N + 1) a b (by ring) hb2
-  refine ⟨(2 * N + 1) * a + b, by nlinarith, ?_⟩
+  have ha2 : a ≤ 2N := by omega
+  have hb2 : b < 2N + 1 := by omega
+  have hdm := div_mod_unique.nat ((2N + 1) * a + b) (2N + 1) a b (by ring) hb2
+  refine ⟨(2N + 1) * a + b, by nlinarith, ?_⟩
   unfold lsum.box_pt
   rw [← hdm.1, ← hdm.2]
   have e1 : (a : ℤ) - (N : ℤ) = m := by omega
@@ -659,7 +659,7 @@ import complex_analysis
   have hc := clattice.c_pos w1 w2 hw
   obtain ⟨N, hN⟩ := exists_nat_gt.real (r / clattice_c w1 w2)
   have hcN := (div_lt_iff.real r (N : ℝ) (clattice_c w1 w2) hc).mp hN
-  have hcov : ∀ a, Q a → ∃ j < (2 * N + 1) * (2 * N + 1), lsum.box_pt w1 w2 N j = a
+  have hcov : ∀ a, Q a → ∃ j < (2N + 1) * (2N + 1), lsum.box_pt w1 w2 N j = a
     intro a ha
     obtain ⟨hl, hr⟩ := hQ a ha
     obtain ⟨m, n, e⟩ := hl
@@ -676,7 +676,7 @@ import complex_analysis
     obtain ⟨j, hj, ej⟩ := lsum.box_cover w1 w2 N m n hm1 hm2 hn1 hn2
     refine ⟨j, hj, ?_⟩
     rw [ej, e]
-  obtain ⟨K, x, hx, hKL, hall⟩ := lsum.dedup Q ((2 * N + 1) * (2 * N + 1)) (lsum.box_pt w1 w2 N)
+  obtain ⟨K, x, hx, hKL, hall⟩ := lsum.dedup Q ((2N + 1) * (2N + 1)) (lsum.box_pt w1 w2 N)
       hcov
   exact ⟨K, x, hx, hall⟩
 
@@ -684,13 +684,13 @@ import complex_analysis
 -- of the region of `clattice.sum_shift`) are listed by a finite list.
 + clattice.near_finite (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (R : ℝ) :
     ∃ (K : ℕ) (x : ℕ → ℂ),
-      cfam_list (fun w => clattice_star w1 w2 w ∧ complex.abs w < 2 * R) K x ∧
-      ∀ a, clattice_star w1 w2 a ∧ complex.abs a < 2 * R → ∃ j < K, x j = a
-  have hQ : ∀ a, (clattice_star w1 w2 a ∧ complex.abs a < 2 * R) →
-      clattice w1 w2 a ∧ complex.abs a < 2 * R
+      cfam_list (fun w => clattice_star w1 w2 w ∧ complex.abs w < 2R) K x ∧
+      ∀ a, clattice_star w1 w2 a ∧ complex.abs a < 2R → ∃ j < K, x j = a
+  have hQ : ∀ a, (clattice_star w1 w2 a ∧ complex.abs a < 2R) →
+      clattice w1 w2 a ∧ complex.abs a < 2R
     intro a ha; exact ⟨ha.1.1, ha.2⟩
-  exact clattice.bounded_finite w1 w2 hw (2 * R)
-      (fun w => clattice_star w1 w2 w ∧ complex.abs w < 2 * R) hQ
+  exact clattice.bounded_finite w1 w2 hw (2R)
+      (fun w => clattice_star w1 w2 w ∧ complex.abs w < 2R) hQ
 
 -- ====================================================================================
 -- SECTION 3: BIJECTIONS OF THE LATTICE (in the form of the hypotheses of `cfam_sum.reindex`)
@@ -835,9 +835,9 @@ import complex_analysis
     cpow_nat (complex.neg a) k = complex.neg (cpow_nat a k)
   have e1 : complex.neg a = complex.mul (complex.neg complex.one) a := by ring
   rw [e1, cpow_nat.mul_dist]
-  have hq : ∃ q : ℕ, k = 2 * q + 1 := ⟨k / 2, by omega⟩
+  have hq : ∃ q : ℕ, k = 2q + 1 := ⟨k / 2, by omega⟩
   obtain ⟨q, hq⟩ := hq
-  have hm : cpow_nat (complex.neg complex.one) (2 * q + 1) = complex.neg complex.one
+  have hm : cpow_nat (complex.neg complex.one) (2q + 1) = complex.neg complex.one
     rw [cpow_nat.add, cpow_nat.mul, lsum.cpow_neg_one_two, cpow_nat.one]
     simp [cpow_nat]; ring
   rw [hq, hm]; ring
@@ -959,14 +959,14 @@ import complex_analysis
 
 -- The nonzero lattice points split into the near ones (`|ω| < 2 R`) and the far ones.
 + clattice.near_far (w1 w2 : ℂ) (R : ℝ) (w : ℂ) :
-    (clattice_star w1 w2 w ↔ (clattice_star w1 w2 w ∧ complex.abs w < 2 * R) ∨
-      (clattice_star w1 w2 w ∧ 2 * R ≤ complex.abs w)) ∧
-    ¬ ((clattice_star w1 w2 w ∧ complex.abs w < 2 * R) ∧
-      (clattice_star w1 w2 w ∧ 2 * R ≤ complex.abs w))
+    (clattice_star w1 w2 w ↔ (clattice_star w1 w2 w ∧ complex.abs w < 2R) ∨
+      (clattice_star w1 w2 w ∧ 2R ≤ complex.abs w)) ∧
+    ¬ ((clattice_star w1 w2 w ∧ complex.abs w < 2R) ∧
+      (clattice_star w1 w2 w ∧ 2R ≤ complex.abs w))
   constructor
   · constructor
     · intro h
-      by_cases hc : complex.abs w < 2 * R
+      by_cases hc : complex.abs w < 2R
       · left; exact ⟨h, hc⟩
       · right; refine ⟨h, ?_⟩; linarith
     · intro h
@@ -982,11 +982,11 @@ import complex_analysis
 -- bounds the sum over all far lattice points.
 + clattice.sum_shift_all (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (k : ℕ) (hk : 3 ≤ k) (R : ℝ)
     (hR : 0 < R) (z : ℂ) (hz : complex.abs z ≤ R) :
-    cfam_abs (fun w => clattice w1 w2 w ∧ 2 * R ≤ complex.abs w)
+    cfam_abs (fun w => clattice w1 w2 w ∧ 2R ≤ complex.abs w)
       (fun w => complex.of_real (1 / complex.abs (complex.sub z w) ^ k))
       (2 ^ k * (16 * (1 / clattice_c w1 w2 ^ k)))
-  apply cfam_abs.congr (fun w => clattice_star w1 w2 w ∧ 2 * R ≤ complex.abs w)
-      (fun w => clattice w1 w2 w ∧ 2 * R ≤ complex.abs w)
+  apply cfam_abs.congr (fun w => clattice_star w1 w2 w ∧ 2R ≤ complex.abs w)
+      (fun w => clattice w1 w2 w ∧ 2R ≤ complex.abs w)
       (fun w => complex.of_real (1 / complex.abs (complex.sub z w) ^ k))
       (fun w => complex.of_real (1 / complex.abs (complex.sub z w) ^ k))
       (2 ^ k * (16 * (1 / clattice_c w1 w2 ^ k)))
@@ -1004,13 +1004,13 @@ import complex_analysis
 -- The lattice points (including `0`) with `|ω| < 2 R` are listed by a finite list.
 + clattice.near_finite_all (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (R : ℝ) :
     ∃ (K : ℕ) (x : ℕ → ℂ),
-      cfam_list (fun w => clattice w1 w2 w ∧ complex.abs w < 2 * R) K x ∧
-      ∀ a, clattice w1 w2 a ∧ complex.abs a < 2 * R → ∃ j < K, x j = a
-  have hQ : ∀ a, (clattice w1 w2 a ∧ complex.abs a < 2 * R) →
-      clattice w1 w2 a ∧ complex.abs a < 2 * R
+      cfam_list (fun w => clattice w1 w2 w ∧ complex.abs w < 2R) K x ∧
+      ∀ a, clattice w1 w2 a ∧ complex.abs a < 2R → ∃ j < K, x j = a
+  have hQ : ∀ a, (clattice w1 w2 a ∧ complex.abs a < 2R) →
+      clattice w1 w2 a ∧ complex.abs a < 2R
     intro a ha; exact ha
-  exact clattice.bounded_finite w1 w2 hw (2 * R)
-      (fun w => clattice w1 w2 w ∧ complex.abs w < 2 * R) hQ
+  exact clattice.bounded_finite w1 w2 hw (2R)
+      (fun w => clattice w1 w2 w ∧ complex.abs w < 2R) hQ
 
 -- ====================================================================================
 -- DEPENDENCY AUDIT

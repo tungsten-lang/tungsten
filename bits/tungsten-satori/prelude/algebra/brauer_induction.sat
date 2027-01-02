@@ -452,11 +452,11 @@ private + bi_prime_dvd_pow_eq (p a e : ℕ) (hp : is_prime_nat p) (ha : 0 < a) (
   have hpe_pos : 0 < p ^ e := pow_pos.nat p e (by omega)
   have hvp_pe : vp p (p ^ e) = e
     rw [vp.pow p p e hp (by omega)]
-    have hnd2 : ¬ (p ^ 2 ∣ p)
+    have hnd2 : ¬ (p² ∣ p)
       intro h2
-      have hle := le_of_dvd.nat p (p ^ 2) (by omega) h2
+      have hle := le_of_dvd.nat p (p²) (by omega) h2
       have h2eq : (2 : ℕ) = 1 + 1 := by omega
-      have hsq : p ^ 2 = p * p := by rw [h2eq, pow_succ.nat, pow_one.nat]
+      have hsq : p² = p * p := by rw [h2eq, pow_succ.nat, pow_one.nat]
       nlinarith
     have hv1 : vp p p = 1 := vp.unique p p 1 hp2 (by omega) (by rw [pow_one.nat]; exact (dvd.iff_exists p p (by omega)).mpr ⟨1, by ring⟩) hnd2
     rw [hv1]; ring
@@ -1417,7 +1417,7 @@ private + bi_mask_of_spec (N : ℕ) :
       have h2m_div : 2 ^ m = 2 ^ x * (2 * 2 ^ (m - x - 1))
         calc 2 ^ m = 2 ^ (x + (1 + (m - x - 1))) := by congr 1; omega
           _ = 2 ^ x * 2 ^ (1 + (m - x - 1)) := pow_add.nat 2 x (1 + (m - x - 1))
-          _ = 2 ^ x * (2 ^ 1 * 2 ^ (m - x - 1)) := by rw [pow_add.nat 2 1 (m - x - 1)]
+          _ = 2 ^ x * (2¹ * 2 ^ (m - x - 1)) := by rw [pow_add.nat 2 1 (m - x - 1)]
           _ = 2 ^ x * (2 * 2 ^ (m - x - 1)) := by rw [pow_one.nat]
       by_cases hSm : S m
       · rw [if_pos hSm]
@@ -1437,7 +1437,7 @@ private + bi_mask_ext (N : ℕ) :
     ∀ m1 m2 : ℕ, m1 < 2 ^ N → m2 < 2 ^ N →
     (∀ x < N, bi_bit m1 x ↔ bi_bit m2 x) → m1 = m2
   induction N with m1 m2 h1 h2 hbit n ihn m1 m2 h1 h2 hbit
-  · have h20 : (2 : ℕ) ^ 0 = 1 := by decide
+  · have h20 : (2 : ℕ)⁰ = 1 := by decide
     rw [h20] at h1 h2; omega
   · rw [succ_eq_add_one.nat, pow_succ.nat] at h1 h2
     have h2n : 0 < 2 ^ n := pow_pos.nat 2 n (by omega)
@@ -1466,7 +1466,7 @@ private + bi_mask_ext (N : ℕ) :
       have h2n_div : 2 ^ n = 2 ^ x * (2 * 2 ^ (n - x - 1))
         calc 2 ^ n = 2 ^ (x + (1 + (n - x - 1))) := by congr 1; omega
           _ = 2 ^ x * 2 ^ (1 + (n - x - 1)) := pow_add.nat 2 x (1 + (n - x - 1))
-          _ = 2 ^ x * (2 ^ 1 * 2 ^ (n - x - 1)) := by rw [pow_add.nat 2 1 (n - x - 1)]
+          _ = 2 ^ x * (2¹ * 2 ^ (n - x - 1)) := by rw [pow_add.nat 2 1 (n - x - 1)]
           _ = 2 ^ x * (2 * 2 ^ (n - x - 1)) := by rw [pow_one.nat]
       have hq_shift : ∀ m q r : ℕ, 2 ^ n * q + r = m → (bi_bit m x ↔ bi_bit r x)
         intro m q r hm
@@ -1523,7 +1523,7 @@ private + bi_popcount_card (N : ℕ) :
       have h2m_div : 2 ^ m = 2 ^ x * (2 * 2 ^ (m - x - 1))
         calc 2 ^ m = 2 ^ (x + (1 + (m - x - 1))) := by congr 1; omega
           _ = 2 ^ x * 2 ^ (1 + (m - x - 1)) := pow_add.nat 2 x (1 + (m - x - 1))
-          _ = 2 ^ x * (2 ^ 1 * 2 ^ (m - x - 1)) := by rw [pow_add.nat 2 1 (m - x - 1)]
+          _ = 2 ^ x * (2¹ * 2 ^ (m - x - 1)) := by rw [pow_add.nat 2 1 (m - x - 1)]
           _ = 2 ^ x * (2 * 2 ^ (m - x - 1)) := by rw [pow_one.nat]
       have hdm := div_add_mod.nat mask (2 ^ x)
       have hml := mod_lt.nat mask (2 ^ x) h2x

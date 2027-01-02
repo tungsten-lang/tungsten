@@ -1,7 +1,7 @@
 -- Completion and recognition without a supplied rank witness.
 import finite.normal_insert
 
-+ fhn.complete (k : ℕ) (u : 3 ≤ k) (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2) (d : ℕ) :
++ fhn.complete (k : ℕ) (u : 3 ≤ k) (a : ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2) (d : ℕ) :
     ∀ n, 2*(n+d) = k*(k+1) → fhn.room k d → ∀ A, sqf.frame k n A A ((k:ℝ)+1) 1 →
       ∃ B, fqm.data k (n+d) a B ∧ ∀ i < n, B i = A i
   induction d with n y b A h d ih n y b A h
@@ -17,11 +17,11 @@ import finite.normal_insert
     intro i hi; rw [e i (by omega),fbi.more,if_neg (by omega)]
 
 + fhn.recognize (k n d : ℕ) (u : 3 ≤ k) (y : 2*(n+d) = k*(k+1)) (b : fhn.room k d)
-    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2)
     (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
     ∃ B, fqm.data k (n+d) a B ∧ (∀ i < n, B i = A i) ∧
       ∀ x, finite_l2.dot k x x = a →
-        ((∀ i < n, (finite_l2.dot k (A i) x)^2 = 1) ↔ ∃ i < n+d, n ≤ i ∧ fqh.line k x (B i))
+        ((∀ i < n, (finite_l2.dot k (A i) x)² = 1) ↔ ∃ i < n+d, n ≤ i ∧ fqh.line k x (B i))
   obtain ⟨B,t,e⟩ := fhn.complete k u a p z d n y b A h
   refine ⟨B,t,e,?_⟩; intro x q
   rw [←fqh.recover k (n+d) n B a t (by omega) (by left; have m := b.1; omega) x q]
@@ -32,7 +32,7 @@ import finite.normal_insert
 + fhn.eleven (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1117 A A 48 1) :
     ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1117, B i = A i) ∧
       ∀ x, finite_l2.dot 47 x x = 7 →
-        ((∀ i < 1117, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, 1117 ≤ i ∧ fqh.line 47 x (B i))
+        ((∀ i < 1117, (finite_l2.dot 47 (A i) x)² = 1) ↔ ∃ i < 1128, 1117 ≤ i ∧ fqh.line 47 x (B i))
   have e := fhn.recognize 47 1117 11 (by decide) (by decide) (by decide) 7 A (by decide) (by decide) h
   have l : 1117+11 = 1128 := by decide
   rw [l] at e; exact e

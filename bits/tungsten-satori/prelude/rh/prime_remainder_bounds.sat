@@ -24,7 +24,7 @@ import rh.mellin_power_majorant
   · intro a l;exact pcount.remainder.growth q K p k a l
   exact hs
 
-+ pcount.gap.start (q : ℝ) (Q : ℕ) (K : ℝ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (k : 0≤K) :
++ pcount.gap.start (q : ℝ) (Q : ℕ) (K : ℝ) (p : 2≤q) (cut : (2q)²≤(Q:ℝ)) (k : 0≤K) :
     ∃ B, 0≤B ∧ landau.bounds (pcount.gap q Q K) 3 B
   obtain ⟨C,c,v⟩ := pcount.remainder.growth q K p k 1 (by linarith)
   have m := mellin.main_mass.pos q p

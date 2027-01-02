@@ -24,7 +24,7 @@ import rh.taylor_profile_action
 
 + pz.opposite (K : ResidueCone α) (k : tx.space K) (T S : OrbitTriple α)
     (G : α → α) (m : pz.move K T S G)
-    (e : (K.len (K.join T.down T.up))^2≤0) :
+    (e : (K.len (K.join T.down T.up))²≤0) :
     (K.len (K.join S.down S.up))^2≤0
   obtain ⟨iso,lo,up,_⟩ := m
   rw [lo,up,←kz.sum K K G k.1 k.1 iso,pz.length K k G iso];exact e

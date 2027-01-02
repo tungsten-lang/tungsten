@@ -8,22 +8,22 @@ import rh.parabolic_interpolation_error
   DigitProbe.mk A.P.U A.Q.U A.G A.S A.v
 
 -> vx.curve (A : TaylorStage α β γ δ ε) (q : ℕ) (t Δ d : ℝ) (x : ℕ → α) : Prop :=
-  tx.valid A (q^2) (A.P.U.len A.v) Δ ∧ vx.regular (vx.probe A) ∧
-  0<t ∧ 8*(A.P.U.len A.v)^2*Δ≤t*d^2 ∧
-  ∀ i<q^2, A.P.U.len (x i)≤t*A.P.U.len A.v ∧
-    A.P.N*A.d*(t*(A.P.U.len A.v)^2)≤A.P.X.contact (A.P.node i) (tx.weights A.P x i) A.w
+  tx.valid A (q²) (A.P.U.len A.v) Δ ∧ vx.regular (vx.probe A) ∧
+  0<t ∧ 8*(A.P.U.len A.v)²Δ≤t*d² ∧
+  ∀ i<q², A.P.U.len (x i)≤t*A.P.U.len A.v ∧
+    A.P.N*A.d*(t*(A.P.U.len A.v)²)≤A.P.X.contact (A.P.node i) (tx.weights A.P x i) A.w
 
 + vx.fibre (A : TaylorStage α β γ δ ε) (q : ℕ) (t Δ d : ℝ) (x : ℕ → α)
     (c : vx.curve A q t Δ d x) (hq : 0<q) (nd : 0≤d) :
-    2*A.P.U.len A.v*A.P.U.dist A.v (A.P.U.scale (1/(((q^2:ℕ):ℝ)*t)) (A.P.read x))≤d/(q:ℝ)
+    2*A.P.U.len A.v*A.P.U.dist A.v (A.P.U.scale (1/(((q²:ℕ):ℝ)*t)) (A.P.read x))≤d/(q:ℝ)
   obtain ⟨v,_,pt,cost,each⟩ := c
   obtain ⟨p,_,_,_,_,_,orb⟩ := v
-  have a := tx.test A.P (q^2) p A.v Δ A.w A.d orb x (fun _ => t*(A.P.U.len A.v)^2) (by intro i hi;exact (each i hi).2)
+  have a := tx.test A.P (q²) p A.v Δ A.w A.d orb x (fun _ => t*(A.P.U.len A.v)²) (by intro i hi;exact (each i hi).2)
   rw [sum_const.real,←mul_assoc.real] at a
-  have b := tx.short A.P (q^2) p x
-  have l := sum_below.le_const.real (fun i => A.P.U.len (x i)) (t*A.P.U.len A.v) (q^2) (by intro i hi;exact (each i hi).1)
-  have z := (hn.weight (q^2) t (pow_pos.nat q 2 hq) pt).1
+  have b := tx.short A.P (q²) p x
+  have l := sum_below.le_const.real (fun i => A.P.U.len (x i)) (t*A.P.U.len A.v) (q²) (by intro i hi;exact (each i hi).1)
+  have z := (hn.weight (q²) t (pow_pos.nat q 2 hq) pt).1
   have w := vx.normalize A.P.U p.1 _ Δ A.v (A.P.read x) z (by linarith) a
-  have r : ((q^2:ℕ):ℝ)*t=(q:ℝ)^2*t := by rw [cast_pow.real]
+  have r : ((q²:ℕ):ℝ)*t=(q:ℝ)²t := by rw [cast_pow.real]
   rw [r] at w;rw [r]
   exact vx.error _ t _ Δ d _ ((cast_pos.real q).mpr hq) pt nd cost w

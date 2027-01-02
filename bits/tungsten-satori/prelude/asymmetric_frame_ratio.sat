@@ -3,7 +3,7 @@
 import frame_sign_rigidity
 
 -> sqf.tight (k n : ℕ) (A B : ℕ → ℕ → ℝ) (d e R : ℝ) : Prop :=
-  2*n = k*(k+1) ∧ 0 < d ∧ 0 < e ∧ sqf.frame k n A B d e ∧ sqf.sym k n A B ∧
+  2n = k*(k+1) ∧ 0 < d ∧ 0 < e ∧ sqf.frame k n A B d e ∧ sqf.sym k n A B ∧
     ∀ t < n, finite_l2.dot k (A t) (B t) = R
 
 + mxf.scalar (n : ℕ) (d e : ℝ) (a : 0 < d) (b : 0 < e) :
@@ -11,18 +11,18 @@ import frame_sign_rigidity
   have t : 0 < d+(n:ℝ)*e := by linarith [mul_nonneg.real (n:ℝ) e (cast_nonneg.real n) (by linarith)]
   exact ⟨(d+(n:ℝ)*e)/e,div_pos.real _ _ t b,mul_div_cancel.real _ _ (by linarith)⟩
 
-+ sqf.normalize (k n : ℕ) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ sqf.normalize (k n : ℕ) (y : 2n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (d e : ℝ) (a : 0 < d) (b : 0 < e) (p : sqf.frame k n A B d e) :
     sqf.tight k n (mxf.correct k A B) B ((d+e)*d) ((d+e)*e) (d+e)
   obtain ⟨c,pc,r⟩ := mxf.scalar n d e a b
-  have z : ∀ i < n, (finite_l2.dot k (A i) (B i))^2 = d+e
+  have z : ∀ i < n, (finite_l2.dot k (A i) (B i))² = d+e
     intro i hi; rw [p i hi i hi]; unfold fp.unit; simp
   refine ⟨y,mul_pos.real _ _ (by linarith) a,mul_pos.real _ _ (by linarith) b,?_,
     sqf.signs k n y A B d e c a b pc p r,?_⟩
   · intro i hi j hj; rw [mxf.entry,mul_pow.real,z i hi,p i hi j hj]; ring
   · intro t ht; rw [mxf.entry,←pow_two.real,z t ht]
 
-+ sqf.any_ratio (k n : ℕ) (l : 1 < k) (y : 2*n = k*(k+1))
++ sqf.any_ratio (k n : ℕ) (l : 1 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (d e : ℝ) (a : 0 < d) (b : 0 < e)
     (p : sqf.frame k n A B d e) : d = ((k:ℝ)+1)*e
   obtain ⟨_,f,g,h,s,r⟩ := sqf.normalize k n y A B d e a b p

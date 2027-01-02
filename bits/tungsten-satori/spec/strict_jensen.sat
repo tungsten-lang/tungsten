@@ -16,4 +16,4 @@ import log.convex
 + log_equal (x : ℝ) (hx : 0 < x) : x*log x ≤ x*log x+x-x := log_tangent_le x x hx hx
 + log_zero_weights (x y z : ℝ) (hx : 0 < x) (hy : 0 < y) (hz : 0 < z) : 0*log x+0*log y ≤ (0+0)*log z := log_weighted_jensen x y z 0 0 hx hy hz (by linarith) (by linarith) (by ring)
 + log_one_zero_weight (x y : ℝ) (hx : 0 < x) (hy : 0 < y) : 0*log x+1*log y ≤ (0+1)*log y := log_weighted_jensen x y y 0 1 hx hy hy (by linarith) (by linarith) (by ring)
-+ log_scaled (x y : ℝ) (hx : 0 < x) (hy : 0 < y) (h : x ≠ y) : 2*log x+3*log y < (2+3)*log ((2*x+3*y)/5) := log_weighted_jensen_lt x y ((2*x+3*y)/5) 2 3 hx hy (by linarith) (by linarith) h (by ring)
++ log_scaled (x y : ℝ) (hx : 0 < x) (hy : 0 < y) (h : x ≠ y) : 2*log x+3*log y < (2+3)*log ((2x+3y)/5) := log_weighted_jensen_lt x y ((2x+3y)/5) 2 3 hx hy (by linarith) (by linarith) h (by ring)

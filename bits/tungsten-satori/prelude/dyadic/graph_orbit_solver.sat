@@ -6,7 +6,7 @@ import dyadic.graph_rate_solver
 -> db.graph_orbit_decide (f g : ℕ → ℕ → ℕ) : dnet.Result :=
   dar.run f g (157*db.graph_peak f g ≤ 259*db.graph_margin f g)
 
-+ dwg.test (R B : ℕ) : dar.test 573 1460 R B ↔ 157*R ≤ 259*B
++ dwg.test (R B : ℕ) : dar.test 573 1460 R B ↔ 157R ≤ 259B
   have a : dar.a 573 1460 = 314 := by decide
   have b : dar.b 573 1460 = 518 := by decide
   unfold dar.test; rw [a,b]; constructor <;> intro h <;> omega

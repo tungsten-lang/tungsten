@@ -3,7 +3,7 @@
 import frames.bessel_orbit_reduction
 import cm.bessel_matrix_inverse
 
-+ bframe.orbit.cap_iff (n d k : ℕ) (N : ℝ) (dim : n=d+(2*k+2))
++ bframe.orbit.cap_iff (n d k : ℕ) (N : ℝ) (dim : n=d+(2k+2))
     (W Y Z U : Mat n n) (u : bframe.member d k N U)
     (act : cmat.eq_on n (cmat.mul n U Z) Y) (B : ℝ) :
     (∃ S, bframe.member d k N S ∧ cmat.radius n (bframe.orbit n W Y S)≤B) ↔

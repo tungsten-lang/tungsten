@@ -3,27 +3,27 @@
 import finite.diagonal_rigidity
 
 + forr.vertex (m k b e : ℝ) (a : 0 < k) (p : 0 ≤ e) (f : e+m+(m+b)*k = m*m)
-    (h : ∀ c : ℝ, 0 ≤ c → c*m*m ≤ c*m + ((c+1)*b+c^2+c*m)*k) :
-    e*e ≤ 4*k*k*b
-  let c := e/(2*k)
-  have z : c*(2*k) = e := by rw [c_def]; exact mul_div_cancel.real _ _ (by linarith)
+    (h : ∀ c : ℝ, 0 ≤ c → c*m*m ≤ c*m + ((c+1)*b+c²+c*m)*k) :
+    e*e ≤ 4k*k*b
+  let c := e/(2k)
+  have z : c*(2k) = e := by rw [c_def]; exact mul_div_cancel.real _ _ (by linarith)
   have g : 0 ≤ c
     by_contra u
-    have t := mul_pos.real (-c) (2*k) (by linarith) (by linarith)
+    have t := mul_pos.real (-c) (2k) (by linarith) (by linarith)
     linarith
   have q := h c g
   have v : c*c*k ≤ b*k
     have w := congrArg (fun x : ℝ => c*x) f
     have y := congrArg (fun x : ℝ => c*x) z
     linarith
-  have u := mul_le_mul_of_nonneg_left.real _ _ (4*k) v (by linarith)
+  have u := mul_le_mul_of_nonneg_left.real _ _ (4k) v (by linarith)
   rw [←z]; linarith
 
 -> forr.test (k m b : ℕ) : Prop :=
-  (m*m-(m+(m+b)*k))*(m*m-(m+(m+b)*k)) ≤ 4*k*k*b
+  (m*m-(m+(m+b)*k))*(m*m-(m+(m+b)*k)) ≤ 4k*k*b
 
 + forr.optimum (k m b : ℕ) (a : 0 < k)
-    (h : ∀ c : ℝ, 0 ≤ c → c*(m:ℝ)*(m:ℝ) ≤ c*(m:ℝ) + ((c+1)*(b:ℝ)+c^2+c*(m:ℝ))*(k:ℝ)) :
+    (h : ∀ c : ℝ, 0 ≤ c → c*(m:ℝ)*(m:ℝ) ≤ c*(m:ℝ) + ((c+1)*(b:ℝ)+c²+c*(m:ℝ))*(k:ℝ)) :
     forr.test k m b
   let e := m*m-(m+(m+b)*k)
   by_cases t : m*m ≤ m+(m+b)*k

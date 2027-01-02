@@ -4,11 +4,11 @@ import simple.walsh_saturation
 import simple.walsh_window
 
 -> swt.possible (k r d : ℕ) : Prop :=
-  r+1+d ≤ 2*k+2^d ∧ (r ≤ 2*k+13 ∨ sws.possible k r d)
+  r+1+d ≤ 2k+2^d ∧ (r ≤ 2k+13 ∨ sws.possible k r d)
 
 -> swt.gate (k r D : ℕ) : Prop := ∀ d < D, 0 < d → ¬swt.possible k r d
 
-+ spn.refined (k r D : ℕ) (p : 3 < k) (y : 2*r = k*(k+1))
++ spn.refined (k r D : ℕ) (p : 3 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B) (g : swt.gate k r D) :
     sel.count r (sws.bad k A B)+1+D ≤ k
   let n := sel.count r (sws.bad k A B)
@@ -18,7 +18,7 @@ import simple.walsh_window
   apply g (k-(n+1)) (by omega) (by omega)
   constructor
   · omega
-  · by_cases v : r ≤ 2*k+13
+  · by_cases v : r ≤ 2k+13
     · left; exact v
     · right; exact spn.possible k r n _ p y A B h n_def.symm (by omega) (by omega)
 
@@ -29,7 +29,7 @@ import simple.walsh_window
     swt.possible k (k*(k+1)/2) (k-(swt.low k+1))
   decide
 
-+ spn.small (k r : ℕ) (p : 3 < k) (a : k < 9) (y : 2*r = k*(k+1))
++ spn.small (k r : ℕ) (p : 3 < k) (a : k < 9) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B) :
     sel.count r (sws.bad k A B) ≤ swt.low k
   have t := (swt.small k a p).1

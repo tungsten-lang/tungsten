@@ -23,7 +23,7 @@ import rh.logarithmic_digit_bands
 + tx.choose (D : GaussianDigits α) (Z : IntegerDigits α) (H : ResidueCone γ) (J : α → γ)
     (T : GaussInt → γ) (W : FiniteDraw GaussInt) (p q n : ℕ) (a M η : ℝ)
     (d : bp.radial D) (h : tx.space H) (j : nf.embedding D H J)
-    (hp : 0<p) (pn : 0<n) (pa : 0<a) (nm : 0≤M) (mass : M^2=rd.mass (p*n)+rd.mass n)
+    (hp : 0<p) (pn : 0<n) (pa : 0<a) (nm : 0≤M) (mass : M²=rd.mass (p*n)+rd.mass n)
     (k : ℕ) (x : α) (b : ℝ) (local : hn.extend D M (hn.ray D Z H J T W p q n a M η) k x b) :
     ∃ l : PencilMark γ, tx.mark D Z H J T W p q a k l ∧ b+M*H.dist l.target (J x)+η*l.u≤tx.value p n a l
   obtain ⟨y,v,test,le⟩ := local

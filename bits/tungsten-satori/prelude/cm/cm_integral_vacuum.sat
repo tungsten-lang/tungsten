@@ -142,7 +142,7 @@ import analysis.cm_torsion_conjugates
 
 -- (N1)^(2 t) · ((K^N1)^1)^N1 ≤ exp((K + 2) N1²) for t ≤ N1.
 + civ.final_arith (N1 t K : ℕ) (hN : 1 ≤ N1) (ht : t ≤ N1) :
-    ((N1 ^ (2 * t * 1) : ℕ) : ℝ) * ((((K : ℕ) : ℝ) ^ N1) ^ 1) ^ N1 ≤ exp (((K + 2 : ℕ) : ℝ) * (N1 : ℝ) ^ 2)
+    ((N1 ^ (2t * 1) : ℕ) : ℝ) * ((((K : ℕ) : ℝ) ^ N1)¹) ^ N1 ≤ exp (((K + 2 : ℕ) : ℝ) * (N1 : ℝ)²)
   have eN : N1 = (N1 - 1) + 1 := by omega
   have cN := cast_add.real (N1 - 1) 1
   rw [← eN, cast_one.real] at cN
@@ -153,20 +153,20 @@ import analysis.cm_torsion_conjugates
   have xe := exp_ge_one_add (N1 : ℝ)
   have ke := exp_ge_one_add (K : ℝ)
   rw [cast_pow.real, pow_one.real]
-  have s1 := pow_le_pow_right.real (N1 : ℝ) (2 * t * 1) (2 * N1) x1 (by omega)
-  have s2 := pow_le_pow_left.real (N1 : ℝ) (exp (N1 : ℝ)) (2 * N1) x0 (by linarith)
-  rw [← exp_nat_mul (N1 : ℝ) (2 * N1)] at s2
+  have s1 := pow_le_pow_right.real (N1 : ℝ) (2t * 1) (2N1) x1 (by omega)
+  have s2 := pow_le_pow_left.real (N1 : ℝ) (exp (N1 : ℝ)) (2N1) x0 (by linarith)
+  rw [← exp_nat_mul (N1 : ℝ) (2N1)] at s2
   have s3 := pow_le_pow_left.real (K : ℝ) (exp (K : ℝ)) N1 k0 (by linarith)
   rw [← exp_nat_mul (K : ℝ) N1] at s3
   have p3 := pow_nonneg.real (K : ℝ) N1 k0
   have s4 := pow_le_pow_left.real ((K : ℝ) ^ N1) (exp ((N1 : ℝ) * (K : ℝ))) N1 p3 s3
   rw [← exp_nat_mul ((N1 : ℝ) * (K : ℝ)) N1] at s4
   have p4 := pow_nonneg.real ((K : ℝ) ^ N1) N1 p3
-  have e1 := exp_pos (((2 * N1 : ℕ) : ℝ) * (N1 : ℝ))
-  have A : (N1 : ℝ) ^ (2 * t * 1) ≤ exp (((2 * N1 : ℕ) : ℝ) * (N1 : ℝ)) := by linarith
-  have P := mul_le_mul.real ((N1 : ℝ) ^ (2 * t * 1)) (exp (((2 * N1 : ℕ) : ℝ) * (N1 : ℝ))) (((K : ℝ) ^ N1) ^ N1) (exp ((N1 : ℝ) * ((N1 : ℝ) * (K : ℝ)))) A s4 p4 (by linarith)
+  have e1 := exp_pos (((2N1 : ℕ) : ℝ) * (N1 : ℝ))
+  have A : (N1 : ℝ) ^ (2t * 1) ≤ exp (((2N1 : ℕ) : ℝ) * (N1 : ℝ)) := by linarith
+  have P := mul_le_mul.real ((N1 : ℝ) ^ (2t * 1)) (exp (((2N1 : ℕ) : ℝ) * (N1 : ℝ))) (((K : ℝ) ^ N1) ^ N1) (exp ((N1 : ℝ) * ((N1 : ℝ) * (K : ℝ)))) A s4 p4 (by linarith)
   rw [← exp_add] at P
-  have arg : ((2 * N1 : ℕ) : ℝ) * (N1 : ℝ) + (N1 : ℝ) * ((N1 : ℝ) * (K : ℝ)) = ((K + 2 : ℕ) : ℝ) * (N1 : ℝ) ^ 2
+  have arg : ((2N1 : ℕ) : ℝ) * (N1 : ℝ) + (N1 : ℝ) * ((N1 : ℝ) * (K : ℝ)) = ((K + 2 : ℕ) : ℝ) * (N1 : ℝ)²
     rw [cast_mul.real, cast_add.real]
     ring
   rw [arg] at P
@@ -406,7 +406,7 @@ import analysis.cm_torsion_conjugates
     ∃ C : ℕ, ∀ s : ℕ, ∃ (fs : ((ℂ → ℝ) → ℕ → ℂ) → ℂ) (c : ℂ), (cdo.is_theta_function d (cm_N1 N0 s) 1 (ctd.lattice d (cm_N1 N0 s) 1) (ctd.theta d (cm_N1 N0 s) 1 fs) ∧ (∃ y0 : ℕ → ℂ, ctd.theta d (cm_N1 N0 s) 1 fs y0 ≠ complex.zero) ∧ cti.common_charts d (cm_N1 N0 s) 1 fs) ∧ c ≠ complex.zero ∧
       (∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → ∀ x : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) 1 x → v (complex.mul c (cthj.theta (cthj.rat_vec d (cm_N1 N0 s) 1) (ctd.real_image d (cm_N1 N0 s) 1) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * 1)) (ctd.rho d (cm_N1 N0 s) 1 x fs))) ≤ 1) ∧
       ∀ sg : ℂ → ℂ, cfield_aut sg → sg (quad_c0 d) = quad_c0 d → ∀ x : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) 1 x →
-        complex.abs (sg (complex.mul c (cthj.theta (cthj.rat_vec d (cm_N1 N0 s) 1) (ctd.real_image d (cm_N1 N0 s) 1) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * 1)) (ctd.rho d (cm_N1 N0 s) 1 x fs)))) ≤ exp ((C : ℝ) * (cm_N1 N0 s : ℝ) ^ 2)
+        complex.abs (sg (complex.mul c (cthj.theta (cthj.rat_vec d (cm_N1 N0 s) 1) (ctd.real_image d (cm_N1 N0 s) 1) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * 1)) (ctd.rho d (cm_N1 N0 s) 1 x fs)))) ≤ exp ((C : ℝ) * (cm_N1 N0 s : ℝ)²)
   obtain ⟨M, hM⟩ := ctcj.cm_curve_torsion d hP.d_prime (cm_params.d_mod8 N0 d hP)
   obtain ⟨K, hK⟩ := exists_nat_gt.real M
   refine ⟨K + 2, ?_⟩
@@ -423,10 +423,10 @@ import analysis.cm_torsion_conjugates
       intro u hu
       have b := hM sg hsg hw u hu
       linarith
-    have hB : ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) 1 g → complex.abs (sg (cthj.theta (cthj.rat_vec d (cm_N1 N0 s) 1) (ctd.real_image d (cm_N1 N0 s) 1) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * 1)) (ctd.rho d (cm_N1 N0 s) 1 g F))) ≤ (((K : ℝ) ^ (cm_N1 N0 s)) ^ 1) ^ (cm_N1 N0 s)
+    have hB : ∀ g : ℕ → ℂ, cthj.rat_vec d (cm_N1 N0 s) 1 g → complex.abs (sg (cthj.theta (cthj.rat_vec d (cm_N1 N0 s) 1) (ctd.real_image d (cm_N1 N0 s) 1) (cm_adelic.diagonal d (cm_N1 N0 s)) (fock.vacuum (euler_totient (cm_N1 N0 s) * 1)) (ctd.rho d (cm_N1 N0 s) 1 g F))) ≤ (((K : ℝ) ^ (cm_N1 N0 s))¹) ^ (cm_N1 N0 s)
       intro g hg
       exact civ.aut_theta_le N0 d s 1 hP F hT (K : ℝ) k0 sg hsg hKb g hg
-    have b := civ.aut_value_le d (cm_N1 N0 s) 1 (cm_N1 N0 s ^ (2 * euler_totient (cm_N1 N0 s) * 1)) hF fs F c0 y0 gam hy0 hgam h1 sg hsg ((((K : ℝ) ^ (cm_N1 N0 s)) ^ 1) ^ (cm_N1 N0 s)) hB x hx
+    have b := civ.aut_value_le d (cm_N1 N0 s) 1 (cm_N1 N0 s ^ (2 * euler_totient (cm_N1 N0 s) * 1)) hF fs F c0 y0 gam hy0 hgam h1 sg hsg ((((K : ℝ) ^ (cm_N1 N0 s))¹) ^ (cm_N1 N0 s)) hB x hx
     have a := civ.final_arith (cm_N1 N0 s) (euler_totient (cm_N1 N0 s)) K hq (csv.totient_le (cm_N1 N0 s))
     exact le_trans.real _ _ _ b a
 

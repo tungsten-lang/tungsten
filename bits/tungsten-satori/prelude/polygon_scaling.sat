@@ -10,17 +10,17 @@ import polygon_chord_maximum
     (i j : ℕ) :
     dcb.matrix n (k*L) (dcb.caps k u) (dcb.floors k b) i j = k*dcb.matrix n L u b i j
   have m : ∀ a c : ℝ, min (k*a) (k*c) = k*min a c := by intro a c; exact fwc.min_scale _ _ _ p
-  have y : 2*(k*L) = k*(2*L) := by ring
+  have y : 2*(k*L) = k*(2L) := by ring
   have z : ∀ a : ℝ, -(k*a) = k*(-a) := by intro a; ring
   unfold dcb.matrix; by_cases A : i < j
   · rw [if_pos A,if_pos A]; unfold dcb.forward; unfold dcb.caps; unfold dcb.floors
-    have e : 2*(k*L)-k*b i j = k*(2*L-b i j) := by ring
+    have e : 2*(k*L)-k*b i j = k*(2L-b i j) := by ring
     by_cases E : i+1 = j
     · rw [if_pos E,if_pos E,e,y,m,m,m]
     · rw [if_neg E,if_neg E,e,y,m]
   · rw [if_neg A,if_neg A]; by_cases B : j < i
     · rw [if_pos B,if_pos B]; unfold dcb.back; unfold dcb.caps; unfold dcb.floors
-      have e : k*u i-2*(k*L) = k*(u i-2*L) := by ring
+      have e : k*u i-2*(k*L) = k*(u i-2L) := by ring
       have o : min 0 (k*(-(b j i))) = k*min 0 (-(b j i))
         have t := m 0 (-(b j i)); rw [mul_zero.real] at t; exact t
       by_cases E : j = 0 ∧ i+1 = n
@@ -36,7 +36,7 @@ import polygon_chord_maximum
     (i j : ℕ) (a : i < n) (c : j < n) :
     dcb.peak n (k*L) (dcb.caps k u) (dcb.floors k b) i j = k*dcb.peak n L u b i j
   have h := fwc.close_scale _ _ k p (dcb.scale n L u b k p) n
-  have e : ∀ t : ℝ, 2*(k*L)+k*t = k*(2*L+t) := by intro t; ring
+  have e : ∀ t : ℝ, 2*(k*L)+k*t = k*(2L+t) := by intro t; ring
   rw [dcb.formula n (k*L) _ _ i j a c,dcb.formula n L u b i j a c]
   unfold dcb.height
   rw [h i j,h j i,e,fwc.min_scale _ _ k p,fwc.min_scale _ _ k p]

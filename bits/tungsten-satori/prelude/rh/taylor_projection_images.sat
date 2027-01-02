@@ -5,7 +5,7 @@ import rh.taylor_projection_previous
     (o : iz.model M E r)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (p k : ℕ) (field : hz.field M.A p) (T : OrbitTriple α)
     (c : ℝ) (n : ℕ)
-    (hc : 0<c) (opp : (K.len (K.join T.down T.up))^2≤0)
+    (hc : 0<c) (opp : (K.len (K.join T.down T.up))²≤0)
     (w : α) (d : ℝ) (eq : r (C.H T.y d)=r (C.H w d))
     (cover : ∀ v, C.H T.y ((n:ℝ)/c) v → C.H T.y d v)
     (fill : ∀ v, C.H w d v → ez.val M (p^k+1) (ac.space M C (yx.four T.down T.y T.up T.up) c (yx.four 0 n (p^k) 0) (p^k)) 3 v) :
@@ -42,7 +42,7 @@ import rh.taylor_projection_previous
 + ae.equal (M : JetGeometry σ η) (r : (σ → Prop) → ℝ)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (T : OrbitTriple α) (w : α)
     (d : ℝ) (pd : 0<d) (bw : ae.band C w 0 d) (by0 : ae.band C T.y 0 d)
-    (len : (K.len T.y)^2=(K.len w)^2) (t : ℝ) :
+    (len : (K.len T.y)²=(K.len w)²) (t : ℝ) :
     r (C.H T.y t)=r (C.H w t)
   have eq : r (C.H T.y d)=r (C.H w d)
     rw [ae.mass M r C K h T.y d pd by0,ae.mass M r C K h w d pd bw] at len
@@ -86,7 +86,7 @@ import rh.taylor_projection_previous
     (o : iz.model M E r)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (p k : ℕ) (field : hz.field M.A p) (T : OrbitTriple α)
     (c : ℝ) (n : ℕ)
-    (hc : 0<c) (opp : (K.len (K.join T.down T.up))^2≤0)
+    (hc : 0<c) (opp : (K.len (K.join T.down T.up))²≤0)
     (l : ac.bz_linear C) (v : σ) (data : uz.witness M C T c (p^k) n v) :
     ez.val M (p^k+1) (ac.space M C (yx.four T.down T.y T.up T.up) c (yx.four 0 n (p^k) 0) (p^k)) 3 v
   have base := h.2.1;have j := h.2.2.2.1
@@ -100,7 +100,7 @@ import rh.taylor_projection_previous
     (o : iz.model M E r)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (p k : ℕ) (field : hz.field M.A p) (T : OrbitTriple α)
     (c : ℝ) (n : ℕ)
-    (hc : 0<c) (opp : (K.len (K.join T.down T.up))^2≤0) (w : α) (d : ℝ) (pd : 0<d)
+    (hc : 0<c) (opp : (K.len (K.join T.down T.up))²≤0) (w : α) (d : ℝ) (pd : 0<d)
     (bw : ae.band C w 0 d) (gt : d<(n:ℝ)/c) (v : σ) (hv : C.H w ((n:ℝ)/c) v) :
     ez.val M (p^k+1) (ac.space M C (yx.four T.down T.y T.up T.up) c (yx.four 0 n (p^k) 0) (p^k)) 3 v
   have f : v=C.J.zero
@@ -123,9 +123,9 @@ import rh.taylor_projection_previous
     (o : iz.model M E r)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (p k : ℕ) (field : hz.field M.A p) (T : OrbitTriple α)
     (c : ℝ) (n : ℕ)
-    (hc : 0<c) (opp : (K.len (K.join T.down T.up))^2≤0)
+    (hc : 0<c) (opp : (K.len (K.join T.down T.up))²≤0)
     (A : CommRing σ) (U V : σ → σ) (l : ac.bz_linear C) (w : α) (d : ℝ) (pd : 0<d)
-    (bw : ae.band C w 0 d) (by0 : ae.band C T.y 0 d) (len : (K.len T.y)^2=(K.len w)^2)
+    (bw : ae.band C w 0 d) (by0 : ae.band C T.y 0 d) (len : (K.len T.y)²=(K.len w)²)
     (I J : σ → Prop) (g : sz.graph C A U V I J T.y d)
     (e : σ) (cyc : tz.cyclic A I J e) (pen : tz.pencil M A U V I J)
     (q : ℕ) (layer : sz.layer A p I J) (s : σ) (eq : tz.anchor M A U J e s q)

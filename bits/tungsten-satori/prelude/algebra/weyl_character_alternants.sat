@@ -793,33 +793,33 @@ private + orb_csum_mul_split (a b : ℕ) :
 
 -- Box bijection between `{0, ..., (2B+1)^n - 1}` and `[-B, B]^n ⊂ ℤ^n`:
 -> laur.box_vec (B idx i : ℕ) : ℤ :=
-  (((idx / (2 * B + 1) ^ i) % (2 * B + 1) : ℕ) : ℤ) - (B : ℤ)
+  (((idx / (2B + 1) ^ i) % (2B + 1) : ℕ) : ℤ) - (B : ℤ)
 
 -> laur.vec_idx (n B : ℕ) (γ : ℕ → ℤ) : ℕ :=
-  ∑ i < n, nat_of_int (γ i + (B : ℤ)) * (2 * B + 1) ^ i
+  ∑ i < n, nat_of_int (γ i + (B : ℤ)) * (2B + 1) ^ i
 
 + laur.box_vec_bounds (B idx i : ℕ) :
     -(B : ℤ) ≤ laur.box_vec B idx i ∧ laur.box_vec B idx i ≤ (B : ℤ)
   unfold laur.box_vec
-  have hlt : (idx / (2 * B + 1) ^ i) % (2 * B + 1) < 2 * B + 1 := mod_lt.nat _ (2 * B + 1) (by omega)
+  have hlt : (idx / (2B + 1) ^ i) % (2B + 1) < 2B + 1 := mod_lt.nat _ (2B + 1) (by omega)
   omega
 
 + laur.vec_idx_lt (n B : ℕ) (γ : ℕ → ℤ) (h : ∀ i < n, -(B : ℤ) ≤ γ i ∧ γ i ≤ (B : ℤ)) :
-    laur.vec_idx n B γ < (2 * B + 1) ^ n
+    laur.vec_idx n B γ < (2B + 1) ^ n
   revert h
-  apply nat.induct (fun n => (∀ i < n, -(B : ℤ) ≤ γ i ∧ γ i ≤ (B : ℤ)) → laur.vec_idx n B γ < (2 * B + 1) ^ n)
+  apply nat.induct (fun n => (∀ i < n, -(B : ℤ) ≤ γ i ∧ γ i ≤ (B : ℤ)) → laur.vec_idx n B γ < (2B + 1) ^ n)
   · intro _; unfold laur.vec_idx; rw [sum_below_zero, pow_zero.nat]; omega
   · intro m ihm hm
     unfold laur.vec_idx at ihm ⊢
     rw [sum_below_succ, pow_succ.nat]
     have hprev := ihm (fun i hi => hm i (by omega))
     have hm' := hm m (by omega)
-    have hd_lt : nat_of_int (γ m + (B : ℤ)) < 2 * B + 1
+    have hd_lt : nat_of_int (γ m + (B : ℤ)) < 2B + 1
       have h1 := int_of_nat_of_int (γ m + (B : ℤ)) (by omega); omega
-    have hle : nat_of_int (γ m + (B : ℤ)) + 1 ≤ 2 * B + 1 := by omega
-    have hmul := mul_le_mul_right.nat ((2 * B + 1) ^ m) (nat_of_int (γ m + (B : ℤ)) + 1) (2 * B + 1) hle
-    have hcomm : (2 * B + 1) * (2 * B + 1) ^ m = (2 * B + 1) ^ m * (2 * B + 1) := by ring
-    have hexp : (nat_of_int (γ m + (B : ℤ)) + 1) * (2 * B + 1) ^ m = nat_of_int (γ m + (B : ℤ)) * (2 * B + 1) ^ m + (2 * B + 1) ^ m := by ring
+    have hle : nat_of_int (γ m + (B : ℤ)) + 1 ≤ 2B + 1 := by omega
+    have hmul := mul_le_mul_right.nat ((2B + 1) ^ m) (nat_of_int (γ m + (B : ℤ)) + 1) (2B + 1) hle
+    have hcomm : (2B + 1) * (2B + 1) ^ m = (2B + 1) ^ m * (2B + 1) := by ring
+    have hexp : (nat_of_int (γ m + (B : ℤ)) + 1) * (2B + 1) ^ m = nat_of_int (γ m + (B : ℤ)) * (2B + 1) ^ m + (2B + 1) ^ m := by ring
     nlinarith
 
 + laur.box_vec_vec_idx (n B : ℕ) (γ : ℕ → ℤ) (h : ∀ i < n, -(B : ℤ) ≤ γ i ∧ γ i ≤ (B : ℤ)) :
@@ -871,13 +871,13 @@ private + orb_csum_mul_split (a b : ℕ) :
         have hi'_add : i' + 1 = i := by omega
         rw [hi'_add] at hsub; exact hsub
   intro i hi; unfold laur.box_vec laur.vec_idx
-  have hd_lt : ∀ j < n, nat_of_int (γ j + (B : ℤ)) < 2 * B + 1
+  have hd_lt : ∀ j < n, nat_of_int (γ j + (B : ℤ)) < 2B + 1
     intro j hj; have hj' := h j hj; have h1 := int_of_nat_of_int (γ j + (B : ℤ)) (by omega); omega
-  rw [hdig (2 * B + 1) (by omega) n (fun j => nat_of_int (γ j + (B : ℤ))) hd_lt i hi]
+  rw [hdig (2B + 1) (by omega) n (fun j => nat_of_int (γ j + (B : ℤ))) hd_lt i hi]
   have hi' := h i hi
   have h1 := int_of_nat_of_int (γ i + (B : ℤ)) (by omega); omega
 
-+ laur.vec_idx_box_vec (n B idx : ℕ) (hidx : idx < (2 * B + 1) ^ n) :
++ laur.vec_idx_box_vec (n B idx : ℕ) (hidx : idx < (2B + 1) ^ n) :
     laur.vec_idx n B (laur.box_vec B idx) = idx
   have hrecon : ∀ (Q : ℕ), 1 ≤ Q → ∀ (M : ℕ) (u : ℕ), u < Q ^ M →
       (∑ i < M, ((u / Q ^ i) % Q) * Q ^ i) = u
@@ -927,26 +927,26 @@ private + orb_csum_mul_split (a b : ℕ) :
       rw [hsplit, ihm (u / Q) hdiv_lt]
       have hdm := div_add_mod.nat u Q; nlinarith
   unfold laur.vec_idx
-  have hcon : (∑ i < n, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2 * B + 1) ^ i) =
-      ∑ i < n, ((idx / (2 * B + 1) ^ i) % (2 * B + 1)) * (2 * B + 1) ^ i
-    have hrec : ∀ t : ℕ, (∑ i < t, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2 * B + 1) ^ i) =
-        ∑ i < t, ((idx / (2 * B + 1) ^ i) % (2 * B + 1)) * (2 * B + 1) ^ i
-      apply nat.induct (fun t => (∑ i < t, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2 * B + 1) ^ i) = ∑ i < t, ((idx / (2 * B + 1) ^ i) % (2 * B + 1)) * (2 * B + 1) ^ i)
+  have hcon : (∑ i < n, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2B + 1) ^ i) =
+      ∑ i < n, ((idx / (2B + 1) ^ i) % (2B + 1)) * (2B + 1) ^ i
+    have hrec : ∀ t : ℕ, (∑ i < t, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2B + 1) ^ i) =
+        ∑ i < t, ((idx / (2B + 1) ^ i) % (2B + 1)) * (2B + 1) ^ i
+      apply nat.induct (fun t => (∑ i < t, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2B + 1) ^ i) = ∑ i < t, ((idx / (2B + 1) ^ i) % (2B + 1)) * (2B + 1) ^ i)
       · rw [sum_below_zero, sum_below_zero]
       · intro t iht; rw [sum_below_succ, sum_below_succ, iht]
         unfold laur.box_vec
-        have hn1 : nat_of_int (((((idx / (2 * B + 1) ^ t) % (2 * B + 1) : ℕ) : ℤ) - (B : ℤ)) + (B : ℤ)) =
-            (idx / (2 * B + 1) ^ t) % (2 * B + 1)
-          have h1 := int_of_nat_of_int (((((idx / (2 * B + 1) ^ t) % (2 * B + 1) : ℕ) : ℤ) - (B : ℤ)) + (B : ℤ)) (by omega)
+        have hn1 : nat_of_int (((((idx / (2B + 1) ^ t) % (2B + 1) : ℕ) : ℤ) - (B : ℤ)) + (B : ℤ)) =
+            (idx / (2B + 1) ^ t) % (2B + 1)
+          have h1 := int_of_nat_of_int (((((idx / (2B + 1) ^ t) % (2B + 1) : ℕ) : ℤ) - (B : ℤ)) + (B : ℤ)) (by omega)
           omega
         rw [hn1]
     exact hrec n
   rw [hcon]
-  exact hrecon (2 * B + 1) (by omega) n idx hidx
+  exact hrecon (2B + 1) (by omega) n idx hidx
 
 -- Box sum and canonical/bounded-support Laurent predicates:
 -> laur.box_sum (n B : ℕ) (f : (ℕ → ℤ) → ℂ) : ℂ :=
-  csum ((2 * B + 1) ^ n) (fun idx => f (laur.box_vec B idx))
+  csum ((2B + 1) ^ n) (fun idx => f (laur.box_vec B idx))
 
 -> laur.is_canon (n : ℕ) (P : (ℕ → ℤ) → ℂ) : Prop :=
   ∀ γ1 γ2 : ℕ → ℤ, (∀ i < n, γ1 i = γ2 i) → P γ1 = P γ2
@@ -968,8 +968,8 @@ private + orb_csum_mul_split (a b : ℕ) :
   have hle_case : ∀ A B : ℕ, A ≤ B → laur.is_supp_in n A f → laur.box_sum n A f = laur.box_sum n B f
     intro A B hAB hA
     -- Inject `{0, ..., (2A+1)^n - 1}` into `{0, ..., (2B+1)^n - 1}` via `phi u = vec_idx n B (box_vec A u)`:
-    set M1 := (2 * A + 1) ^ n with hM1_def
-    set M2 := (2 * B + 1) ^ n with hM2_def
+    set M1 := (2A + 1) ^ n with hM1_def
+    set M2 := (2B + 1) ^ n with hM2_def
     set phi : ℕ → ℕ := fun u => laur.vec_idx n B (laur.box_vec A u) with hphi_def
     have hphi_lt : ∀ u < M1, phi u < M2
       intro u _; rw [hphi_def, hM2_def]
@@ -986,9 +986,9 @@ private + orb_csum_mul_split (a b : ℕ) :
       have he2 := laur.vec_idx_box_vec n A u2 (by rw [← hM1_def]; exact hu2)
       have hvi_eq : laur.vec_idx n A (laur.box_vec A u1) = laur.vec_idx n A (laur.box_vec A u2)
         unfold laur.vec_idx
-        have hrec : ∀ t ≤ n, (∑ i < t, nat_of_int (laur.box_vec A u1 i + (A : ℤ)) * (2 * A + 1) ^ i) =
-            ∑ i < t, nat_of_int (laur.box_vec A u2 i + (A : ℤ)) * (2 * A + 1) ^ i
-          apply nat.induct (fun t => t ≤ n → (∑ i < t, nat_of_int (laur.box_vec A u1 i + (A : ℤ)) * (2 * A + 1) ^ i) = ∑ i < t, nat_of_int (laur.box_vec A u2 i + (A : ℤ)) * (2 * A + 1) ^ i)
+        have hrec : ∀ t ≤ n, (∑ i < t, nat_of_int (laur.box_vec A u1 i + (A : ℤ)) * (2A + 1) ^ i) =
+            ∑ i < t, nat_of_int (laur.box_vec A u2 i + (A : ℤ)) * (2A + 1) ^ i
+          apply nat.induct (fun t => t ≤ n → (∑ i < t, nat_of_int (laur.box_vec A u1 i + (A : ℤ)) * (2A + 1) ^ i) = ∑ i < t, nat_of_int (laur.box_vec A u2 i + (A : ℤ)) * (2A + 1) ^ i)
           · intro _; rfl
           · intro t iht ht; rw [sum_below_succ, sum_below_succ, iht (by omega), hbv t (by omega)]
         exact hrec n (by omega)
@@ -1033,9 +1033,9 @@ private + orb_csum_mul_split (a b : ℕ) :
           fun i hi => by rw [hu0_def]; exact laur.box_vec_vec_idx n A (laur.box_vec B v) hbd i hi
         have hvi : laur.vec_idx n B (laur.box_vec A u0) = laur.vec_idx n B (laur.box_vec B v)
           unfold laur.vec_idx
-          have hrec : ∀ t ≤ n, (∑ i < t, nat_of_int (laur.box_vec A u0 i + (B : ℤ)) * (2 * B + 1) ^ i) =
-              ∑ i < t, nat_of_int (laur.box_vec B v i + (B : ℤ)) * (2 * B + 1) ^ i
-            apply nat.induct (fun t => t ≤ n → (∑ i < t, nat_of_int (laur.box_vec A u0 i + (B : ℤ)) * (2 * B + 1) ^ i) = ∑ i < t, nat_of_int (laur.box_vec B v i + (B : ℤ)) * (2 * B + 1) ^ i)
+          have hrec : ∀ t ≤ n, (∑ i < t, nat_of_int (laur.box_vec A u0 i + (B : ℤ)) * (2B + 1) ^ i) =
+              ∑ i < t, nat_of_int (laur.box_vec B v i + (B : ℤ)) * (2B + 1) ^ i
+            apply nat.induct (fun t => t ≤ n → (∑ i < t, nat_of_int (laur.box_vec A u0 i + (B : ℤ)) * (2B + 1) ^ i) = ∑ i < t, nat_of_int (laur.box_vec B v i + (B : ℤ)) * (2B + 1) ^ i)
             · intro _; rfl
             · intro t iht ht; rw [sum_below_succ, sum_below_succ, iht (by omega), hbv t (by omega)]
           exact hrec n (by omega)
@@ -1075,8 +1075,8 @@ private + orb_csum_mul_split (a b : ℕ) :
     laur.box_sum n B (fun γ => if ∀ i < n, γ i = ν i then g γ else complex.zero) = g ν
   unfold laur.box_sum
   set u0 := laur.vec_idx n B ν with hu0_def
-  have hu0_lt : u0 < (2 * B + 1) ^ n := by rw [hu0_def]; exact laur.vec_idx_lt n B ν hν
-  have hc : ∀ idx < (2 * B + 1) ^ n,
+  have hu0_lt : u0 < (2B + 1) ^ n := by rw [hu0_def]; exact laur.vec_idx_lt n B ν hν
+  have hc : ∀ idx < (2B + 1) ^ n,
       (if ∀ i < n, laur.box_vec B idx i = ν i then g (laur.box_vec B idx) else complex.zero) =
       if idx = u0 then g ν else complex.zero
     intro idx hidx
@@ -1090,91 +1090,91 @@ private + orb_csum_mul_split (a b : ℕ) :
         have heq : idx = u0
           rw [← laur.vec_idx_box_vec n B idx hidx, hu0_def]
           unfold laur.vec_idx
-          have hrec : ∀ t ≤ n, (∑ i < t, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2 * B + 1) ^ i) =
-              ∑ i < t, nat_of_int (ν i + (B : ℤ)) * (2 * B + 1) ^ i
-            apply nat.induct (fun t => t ≤ n → (∑ i < t, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2 * B + 1) ^ i) = ∑ i < t, nat_of_int (ν i + (B : ℤ)) * (2 * B + 1) ^ i)
+          have hrec : ∀ t ≤ n, (∑ i < t, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2B + 1) ^ i) =
+              ∑ i < t, nat_of_int (ν i + (B : ℤ)) * (2B + 1) ^ i
+            apply nat.induct (fun t => t ≤ n → (∑ i < t, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2B + 1) ^ i) = ∑ i < t, nat_of_int (ν i + (B : ℤ)) * (2B + 1) ^ i)
             · intro _; rfl
             · intro t iht ht; rw [sum_below_succ, sum_below_succ, iht (by omega), hall t (by omega)]
           exact hrec n (by omega)
         exact he heq
       rw [if_neg hne]
-  rw [csum.congr ((2 * B + 1) ^ n) (fun idx => if ∀ i < n, laur.box_vec B idx i = ν i then g (laur.box_vec B idx) else complex.zero) (fun idx => if idx = u0 then g ν else complex.zero) hc, csum.single ((2 * B + 1) ^ n) u0 (fun _ => g ν) hu0_lt]
+  rw [csum.congr ((2B + 1) ^ n) (fun idx => if ∀ i < n, laur.box_vec B idx i = ν i then g (laur.box_vec B idx) else complex.zero) (fun idx => if idx = u0 then g ν else complex.zero) hc, csum.single ((2B + 1) ^ n) u0 (fun _ => g ν) hu0_lt]
 
 + laur.box_sum_factor (n B : ℕ) (h : ℕ → ℤ → ℂ) :
     laur.box_sum n B (fun γ => cprod_c n (fun i => h i (γ i))) =
-      cprod_c n (fun i => csum (2 * B + 1) (fun t => h i ((t : ℤ) - (B : ℤ))))
-  apply nat.induct (fun n => laur.box_sum n B (fun γ => cprod_c n (fun i => h i (γ i))) = cprod_c n (fun i => csum (2 * B + 1) (fun t => h i ((t : ℤ) - (B : ℤ)))))
+      cprod_c n (fun i => csum (2B + 1) (fun t => h i ((t : ℤ) - (B : ℤ))))
+  apply nat.induct (fun n => laur.box_sum n B (fun γ => cprod_c n (fun i => h i (γ i))) = cprod_c n (fun i => csum (2B + 1) (fun t => h i ((t : ℤ) - (B : ℤ)))))
   · unfold laur.box_sum; rw [pow_zero.nat, cprod_c.zero_eq]
     have h10 : (1 : ℕ) = 0 + 1 := rfl
     rw [h10, csum.succ, csum.zero, complex.add_zero_l, cprod_c.zero_eq]
   · intro m ihm
     unfold laur.box_sum at ihm ⊢
     rw [pow_succ.nat, cprod_c.succ_eq]
-    have hmul : (2 * B + 1) ^ m * (2 * B + 1) = (2 * B + 1) ^ m * (2 * B + 1) := rfl
-    rw [orb_csum_mul_split ((2 * B + 1) ^ m) (2 * B + 1)]
-    have hQpos : 1 ≤ (2 * B + 1) ^ m
-      apply nat.induct (fun r => 1 ≤ (2 * B + 1) ^ r)
+    have hmul : (2B + 1) ^ m * (2B + 1) = (2B + 1) ^ m * (2B + 1) := rfl
+    rw [orb_csum_mul_split ((2B + 1) ^ m) (2B + 1)]
+    have hQpos : 1 ≤ (2B + 1) ^ m
+      apply nat.induct (fun r => 1 ≤ (2B + 1) ^ r)
       · rw [pow_zero.nat]; omega
       · intro r ihr; rw [pow_succ.nat]; nlinarith
-    have hinner : ∀ r < (2 * B + 1) ^ m,
-        csum (2 * B + 1) (fun q => cprod_c (m + 1) (fun i => h i (laur.box_vec B (q * (2 * B + 1) ^ m + r) i))) =
+    have hinner : ∀ r < (2B + 1) ^ m,
+        csum (2B + 1) (fun q => cprod_c (m + 1) (fun i => h i (laur.box_vec B (q * (2B + 1) ^ m + r) i))) =
         complex.mul (cprod_c m (fun i => h i (laur.box_vec B r i)))
-          (csum (2 * B + 1) (fun t => h m ((t : ℤ) - (B : ℤ))))
+          (csum (2B + 1) (fun t => h m ((t : ℤ) - (B : ℤ))))
       intro r hr
       rw [← csum.scale_left]
       apply csum.congr; intro q hq
       rw [cprod_c.succ_eq]
-      have hlast : laur.box_vec B (q * (2 * B + 1) ^ m + r) m = (q : ℤ) - (B : ℤ)
+      have hlast : laur.box_vec B (q * (2B + 1) ^ m + r) m = (q : ℤ) - (B : ℤ)
         unfold laur.box_vec
-        rw [orb_mul_add_div ((2 * B + 1) ^ m) q r hr]
-        have hqm : q % (2 * B + 1) = q
-          have h1 := orb_mul_add_mod (2 * B + 1) 0 q hq
-          have h0 : 0 * (2 * B + 1) + q = q := by omega
+        rw [orb_mul_add_div ((2B + 1) ^ m) q r hr]
+        have hqm : q % (2B + 1) = q
+          have h1 := orb_mul_add_mod (2B + 1) 0 q hq
+          have h0 : 0 * (2B + 1) + q = q := by omega
           rw [h0] at h1; exact h1
         rw [hqm]
-      have hpref : cprod_c m (fun i => h i (laur.box_vec B (q * (2 * B + 1) ^ m + r) i)) =
+      have hpref : cprod_c m (fun i => h i (laur.box_vec B (q * (2B + 1) ^ m + r) i)) =
           cprod_c m (fun i => h i (laur.box_vec B r i))
         apply cprod_c.congr; intro i hi
-        have hbi : laur.box_vec B (q * (2 * B + 1) ^ m + r) i = laur.box_vec B r i
+        have hbi : laur.box_vec B (q * (2B + 1) ^ m + r) i = laur.box_vec B r i
           unfold laur.box_vec
-          have hpow_split : (2 * B + 1) ^ m = (2 * B + 1) ^ i * (2 * B + 1) ^ (m - i)
+          have hpow_split : (2B + 1) ^ m = (2B + 1) ^ i * (2B + 1) ^ (m - i)
             have hadd : i + (m - i) = m := by omega
-            have hpa : ∀ a b : ℕ, (2 * B + 1) ^ (a + b) = (2 * B + 1) ^ a * (2 * B + 1) ^ b
-              intro a; apply nat.induct (fun b => (2 * B + 1) ^ (a + b) = (2 * B + 1) ^ a * (2 * B + 1) ^ b)
+            have hpa : ∀ a b : ℕ, (2B + 1) ^ (a + b) = (2B + 1) ^ a * (2B + 1) ^ b
+              intro a; apply nat.induct (fun b => (2B + 1) ^ (a + b) = (2B + 1) ^ a * (2B + 1) ^ b)
               · rw [add_zero.nat, pow_zero.nat]; ring
               · intro t iht; have hs : a + (t + 1) = (a + t) + 1 := by omega
                 rw [hs, pow_succ.nat, pow_succ.nat, iht]; ring
             rw [← hpa i (m - i), hadd]
-          have hpow_sub : (2 * B + 1) ^ (m - i) = (2 * B + 1) ^ (m - i - 1) * (2 * B + 1)
-            have hp1 := pow_succ.nat (2 * B + 1) (m - i - 1)
+          have hpow_sub : (2B + 1) ^ (m - i) = (2B + 1) ^ (m - i - 1) * (2B + 1)
+            have hp1 := pow_succ.nat (2B + 1) (m - i - 1)
             have hs : (m - i - 1) + 1 = m - i := by omega
             rw [hs] at hp1; exact hp1
-          have hqi_pos : 0 < (2 * B + 1) ^ i
-            apply nat.induct (fun t => 0 < (2 * B + 1) ^ t)
+          have hqi_pos : 0 < (2B + 1) ^ i
+            apply nat.induct (fun t => 0 < (2B + 1) ^ t)
             · rw [pow_zero.nat]; omega
             · intro t iht; rw [pow_succ.nat]; nlinarith
-          have hd_eq : (q * (2 * B + 1) ^ m + r) / (2 * B + 1) ^ i =
-              q * (2 * B + 1) ^ (m - i) + r / (2 * B + 1) ^ i
-            have hdm := div_add_mod.nat r ((2 * B + 1) ^ i)
-            have hml := mod_lt.nat r ((2 * B + 1) ^ i) hqi_pos
-            have hrew : q * (2 * B + 1) ^ m + r =
-                (q * (2 * B + 1) ^ (m - i) + r / (2 * B + 1) ^ i) * (2 * B + 1) ^ i + r % (2 * B + 1) ^ i
+          have hd_eq : (q * (2B + 1) ^ m + r) / (2B + 1) ^ i =
+              q * (2B + 1) ^ (m - i) + r / (2B + 1) ^ i
+            have hdm := div_add_mod.nat r ((2B + 1) ^ i)
+            have hml := mod_lt.nat r ((2B + 1) ^ i) hqi_pos
+            have hrew : q * (2B + 1) ^ m + r =
+                (q * (2B + 1) ^ (m - i) + r / (2B + 1) ^ i) * (2B + 1) ^ i + r % (2B + 1) ^ i
               rw [hpow_split]; nlinarith
-            have hdiv := orb_mul_add_div ((2 * B + 1) ^ i) (q * (2 * B + 1) ^ (m - i) + r / (2 * B + 1) ^ i) (r % (2 * B + 1) ^ i) hml
+            have hdiv := orb_mul_add_div ((2B + 1) ^ i) (q * (2B + 1) ^ (m - i) + r / (2B + 1) ^ i) (r % (2B + 1) ^ i) hml
             rw [← hrew] at hdiv; exact hdiv
-          have hmod_eq : (q * (2 * B + 1) ^ (m - i) + r / (2 * B + 1) ^ i) % (2 * B + 1) =
-              (r / (2 * B + 1) ^ i) % (2 * B + 1)
-            have hdm := div_add_mod.nat (r / (2 * B + 1) ^ i) (2 * B + 1)
-            have hml := mod_lt.nat (r / (2 * B + 1) ^ i) (2 * B + 1) (by omega)
-            have hrew : q * (2 * B + 1) ^ (m - i) + r / (2 * B + 1) ^ i =
-                (q * (2 * B + 1) ^ (m - i - 1) + (r / (2 * B + 1) ^ i) / (2 * B + 1)) * (2 * B + 1) + (r / (2 * B + 1) ^ i) % (2 * B + 1)
+          have hmod_eq : (q * (2B + 1) ^ (m - i) + r / (2B + 1) ^ i) % (2B + 1) =
+              (r / (2B + 1) ^ i) % (2B + 1)
+            have hdm := div_add_mod.nat (r / (2B + 1) ^ i) (2B + 1)
+            have hml := mod_lt.nat (r / (2B + 1) ^ i) (2B + 1) (by omega)
+            have hrew : q * (2B + 1) ^ (m - i) + r / (2B + 1) ^ i =
+                (q * (2B + 1) ^ (m - i - 1) + (r / (2B + 1) ^ i) / (2B + 1)) * (2B + 1) + (r / (2B + 1) ^ i) % (2B + 1)
               rw [hpow_sub]; nlinarith
-            have hmod := orb_mul_add_mod (2 * B + 1) (q * (2 * B + 1) ^ (m - i - 1) + (r / (2 * B + 1) ^ i) / (2 * B + 1)) ((r / (2 * B + 1) ^ i) % (2 * B + 1)) hml
+            have hmod := orb_mul_add_mod (2B + 1) (q * (2B + 1) ^ (m - i - 1) + (r / (2B + 1) ^ i) / (2B + 1)) ((r / (2B + 1) ^ i) % (2B + 1)) hml
             rw [← hrew] at hmod; exact hmod
           rw [hd_eq, hmod_eq]
         rw [hbi]
       rw [hlast, hpref]
-    rw [csum.congr ((2 * B + 1) ^ m) (fun r => csum (2 * B + 1) (fun q => cprod_c (m + 1) (fun i => h i (laur.box_vec B (q * (2 * B + 1) ^ m + r) i)))) (fun r => complex.mul (cprod_c m (fun i => h i (laur.box_vec B r i))) (csum (2 * B + 1) (fun t => h m ((t : ℤ) - (B : ℤ))))) hinner]
+    rw [csum.congr ((2B + 1) ^ m) (fun r => csum (2B + 1) (fun q => cprod_c (m + 1) (fun i => h i (laur.box_vec B (q * (2B + 1) ^ m + r) i)))) (fun r => complex.mul (cprod_c m (fun i => h i (laur.box_vec B r i))) (csum (2B + 1) (fun t => h m ((t : ℤ) - (B : ℤ))))) hinner]
     rw [csum.scale_right, ihm]
 
 -- Laurent ring operations:
@@ -1600,7 +1600,7 @@ private + orb_csum_mul_split (a b : ℕ) :
   have h0 : R γ0 = complex.zero
     by_cases hbd : ∀ i < n, -(B : ℤ) ≤ γ0 i ∧ γ0 i ≤ (B : ℤ)
     · -- Discrete Fourier transform on `(ℤ/Mℤ)^n` with `M = 2*B + 1`!
-      set M := 2 * B + 1 with hM_def
+      set M := 2B + 1 with hM_def
       have hM_pos : 0 < M := by omega
       set ζ := complex.exp (complex.mk 0 (2 * pi / (M : ℝ))) with hζ_def
       have hprim : is_unitary_prim_root M ζ := by rw [hζ_def]; exact uproot.cexp_is_unitary_prim M hM_pos
@@ -1653,7 +1653,7 @@ private + orb_csum_mul_split (a b : ℕ) :
         apply cprod_c.congr; intro i _; apply csum.congr; intro t _
         have ht : nat_of_int (((t : ℤ) - (B : ℤ)) + (B : ℤ)) = t := by have := int_of_nat_of_int (((t : ℤ) - (B : ℤ)) + (B : ℤ)) (by omega); omega
         rw [ht]
-      have horth : ∀ d : ℤ, -(2 * B : ℤ) ≤ d → d ≤ (2 * B : ℤ) →
+      have horth : ∀ d : ℤ, -(2B : ℤ) ≤ d → d ≤ (2B : ℤ) →
           csum M (fun t => cpow_int (cpow_nat ζ t) d) = if d = 0 then complex.of_real (M : ℝ) else complex.zero
         intro d hd1 hd2
         have hcomm : ∀ t : ℕ, cpow_int (cpow_nat ζ t) d = cpow_nat (cpow_int ζ d) t
@@ -1800,7 +1800,7 @@ private + orb_csum_mul_split (a b : ℕ) :
   rw [laur.sum_supp_eq_box_sum n B P _ hP hB (laur.monom_eval_canon n (fun i => x (w i)))]
   rw [laur.sum_supp_eq_box_sum n B (laur.comp_perm w P) _ (laur.is_laurent_comp_perm n w hw P hP) hB_cp (laur.monom_eval_canon n x)]
   -- Biject `idx < (2B+1)^n` with `idx' = vec_idx n B (fun i => box_vec B idx (wi i))`:
-  set M := (2 * B + 1) ^ n with hM_def
+  set M := (2B + 1) ^ n with hM_def
   set phi : ℕ → ℕ := fun idx => laur.vec_idx n B (fun i => laur.box_vec B idx (wi i)) with hphi_def
   set psi : ℕ → ℕ := fun idx => laur.vec_idx n B (fun i => laur.box_vec B idx (w i)) with hpsi_def
   have hphi_lt : ∀ idx < M, phi idx < M := fun idx _ => by rw [hphi_def, hM_def]; exact laur.vec_idx_lt n B (fun i => laur.box_vec B idx (wi i)) (fun i _ => laur.box_vec_bounds B idx (wi i))
@@ -1812,9 +1812,9 @@ private + orb_csum_mul_split (a b : ℕ) :
       rw [laur.box_vec_vec_idx n B (fun r => laur.box_vec B idx (wi r)) (fun r _ => laur.box_vec_bounds B idx (wi r)) (w i) (hw.1 i hi), hwi_w i hi]
     have hvi : laur.vec_idx n B (fun i => laur.box_vec B (laur.vec_idx n B (fun r => laur.box_vec B idx (wi r))) (w i)) = laur.vec_idx n B (laur.box_vec B idx)
       unfold laur.vec_idx
-      have hrec : ∀ t ≤ n, (∑ i < t, nat_of_int (laur.box_vec B (laur.vec_idx n B (fun r => laur.box_vec B idx (wi r))) (w i) + (B : ℤ)) * (2 * B + 1) ^ i) =
-          ∑ i < t, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2 * B + 1) ^ i
-        apply nat.induct (fun t => t ≤ n → (∑ i < t, nat_of_int (laur.box_vec B (laur.vec_idx n B (fun r => laur.box_vec B idx (wi r))) (w i) + (B : ℤ)) * (2 * B + 1) ^ i) = ∑ i < t, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2 * B + 1) ^ i)
+      have hrec : ∀ t ≤ n, (∑ i < t, nat_of_int (laur.box_vec B (laur.vec_idx n B (fun r => laur.box_vec B idx (wi r))) (w i) + (B : ℤ)) * (2B + 1) ^ i) =
+          ∑ i < t, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2B + 1) ^ i
+        apply nat.induct (fun t => t ≤ n → (∑ i < t, nat_of_int (laur.box_vec B (laur.vec_idx n B (fun r => laur.box_vec B idx (wi r))) (w i) + (B : ℤ)) * (2B + 1) ^ i) = ∑ i < t, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2B + 1) ^ i)
         · intro _; rfl
         · intro t iht ht; rw [sum_below_succ, sum_below_succ, iht (by omega), hbv t (by omega)]
       exact hrec n (by omega)
@@ -1826,9 +1826,9 @@ private + orb_csum_mul_split (a b : ℕ) :
       rw [laur.box_vec_vec_idx n B (fun r => laur.box_vec B idx (w r)) (fun r _ => laur.box_vec_bounds B idx (w r)) (wi i) (hwi.1 i hi), hw_wi i hi]
     have hvi : laur.vec_idx n B (fun i => laur.box_vec B (laur.vec_idx n B (fun r => laur.box_vec B idx (w r))) (wi i)) = laur.vec_idx n B (laur.box_vec B idx)
       unfold laur.vec_idx
-      have hrec : ∀ t ≤ n, (∑ i < t, nat_of_int (laur.box_vec B (laur.vec_idx n B (fun r => laur.box_vec B idx (w r))) (wi i) + (B : ℤ)) * (2 * B + 1) ^ i) =
-          ∑ i < t, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2 * B + 1) ^ i
-        apply nat.induct (fun t => t ≤ n → (∑ i < t, nat_of_int (laur.box_vec B (laur.vec_idx n B (fun r => laur.box_vec B idx (w r))) (wi i) + (B : ℤ)) * (2 * B + 1) ^ i) = ∑ i < t, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2 * B + 1) ^ i)
+      have hrec : ∀ t ≤ n, (∑ i < t, nat_of_int (laur.box_vec B (laur.vec_idx n B (fun r => laur.box_vec B idx (w r))) (wi i) + (B : ℤ)) * (2B + 1) ^ i) =
+          ∑ i < t, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2B + 1) ^ i
+        apply nat.induct (fun t => t ≤ n → (∑ i < t, nat_of_int (laur.box_vec B (laur.vec_idx n B (fun r => laur.box_vec B idx (w r))) (wi i) + (B : ℤ)) * (2B + 1) ^ i) = ∑ i < t, nat_of_int (laur.box_vec B idx i + (B : ℤ)) * (2B + 1) ^ i)
         · intro _; rfl
         · intro t iht ht; rw [sum_below_succ, sum_below_succ, iht (by omega), hbv t (by omega)]
       exact hrec n (by omega)
@@ -1922,23 +1922,23 @@ private + orb_csum_mul_split (a b : ℕ) :
   unfold laur.torus_eval
   rw [laur.sum_supp_eq_box_sum n B (laur.alternant n ε ν) _ (laur.is_laurent_alternant n ε ν) hsupp (laur.monom_eval_canon n x)]
   unfold laur.box_sum laur.alternant
-  have hpull : csum ((2 * B + 1) ^ n) (fun idx =>
+  have hpull : csum ((2B + 1) ^ n) (fun idx =>
         complex.mul (csum (fact n) (fun c =>
           if (∀ i < n, ε (rperm.of_code n c i) = ε i) ∧ (∀ i < n, ν (rperm.of_code n c i) = laur.box_vec B idx i)
           then complex.of_real (rperm.sign_code n c) else complex.zero))
           (laur.monom_eval n x (laur.box_vec B idx))) =
       csum (fact n) (fun c =>
-        csum ((2 * B + 1) ^ n) (fun idx =>
+        csum ((2B + 1) ^ n) (fun idx =>
           complex.mul
             (if (∀ i < n, ε (rperm.of_code n c i) = ε i) ∧ (∀ i < n, ν (rperm.of_code n c i) = laur.box_vec B idx i)
              then complex.of_real (rperm.sign_code n c) else complex.zero)
             (laur.monom_eval n x (laur.box_vec B idx))))
-    have h1 : csum ((2 * B + 1) ^ n) (fun idx =>
+    have h1 : csum ((2B + 1) ^ n) (fun idx =>
           complex.mul (csum (fact n) (fun c =>
             if (∀ i < n, ε (rperm.of_code n c i) = ε i) ∧ (∀ i < n, ν (rperm.of_code n c i) = laur.box_vec B idx i)
             then complex.of_real (rperm.sign_code n c) else complex.zero))
             (laur.monom_eval n x (laur.box_vec B idx))) =
-        csum ((2 * B + 1) ^ n) (fun idx => csum (fact n) (fun c =>
+        csum ((2B + 1) ^ n) (fun idx => csum (fact n) (fun c =>
           complex.mul
             (if (∀ i < n, ε (rperm.of_code n c i) = ε i) ∧ (∀ i < n, ν (rperm.of_code n c i) = laur.box_vec B idx i)
              then complex.of_real (rperm.sign_code n c) else complex.zero)
@@ -1948,7 +1948,7 @@ private + orb_csum_mul_split (a b : ℕ) :
   rw [hpull, orb.cmat_det_leibniz]
   apply csum.congr; intro c _
   by_cases hε : ∀ i < n, ε (rperm.of_code n c i) = ε i
-  · have hinner : csum ((2 * B + 1) ^ n) (fun idx =>
+  · have hinner : csum ((2B + 1) ^ n) (fun idx =>
         complex.mul
           (if (∀ i < n, ε (rperm.of_code n c i) = ε i) ∧ (∀ i < n, ν (rperm.of_code n c i) = laur.box_vec B idx i)
            then complex.of_real (rperm.sign_code n c) else complex.zero)
@@ -1966,7 +1966,7 @@ private + orb_csum_mul_split (a b : ℕ) :
     rw [laur.box_sum_single n B (fun i => ν (rperm.of_code n c i)) (fun γ => complex.mul (complex.of_real (rperm.sign_code n c)) (laur.monom_eval n x γ)) hbd_c hcan]
     congr 1; unfold laur.monom_eval; apply cprod_c.congr; intro i hi
     rw [if_pos (hε i hi).symm]
-  · have hz_lhs : csum ((2 * B + 1) ^ n) (fun idx =>
+  · have hz_lhs : csum ((2B + 1) ^ n) (fun idx =>
         complex.mul
           (if (∀ i < n, ε (rperm.of_code n c i) = ε i) ∧ (∀ i < n, ν (rperm.of_code n c i) = laur.box_vec B idx i)
            then complex.of_real (rperm.sign_code n c) else complex.zero)
@@ -3978,7 +3978,7 @@ private + orb_unitary_eig_norm_sq_one (m : ℕ) (A U : ℕ → ℕ → ℂ) (lam
 
 -> orb.has_gap (n : ℕ) (ε l : ℕ → ℤ) (h : ℕ) : Prop :=
   (∀ a < n, ∀ b < n, l a = l b → a = b) ∧
-  (∀ i < n, ∃ k : ℤ, l i + (n : ℤ) - 1 = 2 * k) ∧
+  (∀ i < n, ∃ k : ℤ, l i + (n : ℤ) - 1 = 2k) ∧
   (∀ i < n, ∀ j < n, ε i ≠ ε j → 2 * (h : ℤ) ≤ |l i - l j|)
 
 -> orb.weyl_dimension_poly (n : ℕ) (l : ℕ → ℤ) : ℝ :=
@@ -4288,28 +4288,28 @@ private + orb_D_pow_nonneg_supp (n : ℕ) (ε l : ℕ → ℤ) (hε : orb.is_sig
 
 -- FLAGSHIP 6.2: Harish-Chandra Laurent Uniqueness & Formal Degree Normalization (`FormalDegree.lean:278-342`)!
 + orb.harish_chandra_laurent_uniqueness (n : ℕ) (hn : 0 < n) (ε l : ℕ → ℤ)
-    (hε : orb.is_signs n ε) (h : ℕ) (hh : 500 * n ^ 3 + 10 * n ^ 5 ≤ h)
+    (hε : orb.is_signs n ε) (h : ℕ) (hh : 500n³ + 10n⁵ ≤ h)
     (hg : orb.has_gap n ε l h)
     (P : (ℕ → ℤ) → ℂ) (c : ℂ)
     (hP_l : laur.is_laurent n P)
     (hP_anti : laur.is_weyl_antisymm n ε P)
     (hP_cs : orb.is_cone_series_multiple n ε l
       (fun i => orb.lowest_k_type n ε l i + laur.lower_count n ε l (fun u v => u = v) i)
-      (laur.pow n (laur.root_prod n ε (fun i => -l i) (fun u v => u ≠ v)) (4 * n ^ 2 + 1)) P)
+      (laur.pow n (laur.root_prod n ε (fun i => -l i) (fun u v => u ≠ v)) (4n² + 1)) P)
     (hlow : ∀ γ : ℕ → ℤ,
       (∀ β : ℕ → ℤ, laur.mul n (laur.root_prod n (fun _ => 1) l (fun u v => u = v))
-          (laur.pow n (laur.root_prod n ε (fun i => -l i) (fun u v => u ≠ v)) (4 * n ^ 2)) β ≠ complex.zero →
+          (laur.pow n (laur.root_prod n ε (fun i => -l i) (fun u v => u ≠ v)) (4n²)) β ≠ complex.zero →
         (∑ i < n, laur.lower_count n (fun _ => 1) (fun r => -l r) (fun u v => u = v) i * γ i) <
         (∑ i < n, laur.lower_count n (fun _ => 1) (fun r => -l r) (fun u v => u = v) i * orb.param_add_rho n l i) +
         (∑ i < n, laur.lower_count n (fun _ => 1) (fun r => -l r) (fun u v => u = v) i * β i) + (h : ℤ)) →
       laur.sub P (laur.smul c (laur.mul n
-        (laur.pow n (laur.root_prod n ε (fun i => -l i) (fun u v => u ≠ v)) (4 * n ^ 2))
+        (laur.pow n (laur.root_prod n ε (fun i => -l i) (fun u v => u ≠ v)) (4n²))
         (laur.alternant n (fun _ => 1) (fun i => orb.param_add_rho n l i + laur.lower_count n (fun _ => 1) (fun r => -l r) (fun u v => u = v) i)))) γ = complex.zero) :
     (∀ γ : ℕ → ℤ, P γ = complex.mul c (laur.mul n
-      (laur.pow n (laur.root_prod n ε (fun i => -l i) (fun u v => u ≠ v)) (4 * n ^ 2))
+      (laur.pow n (laur.root_prod n ε (fun i => -l i) (fun u v => u ≠ v)) (4n²))
       (laur.alternant n ε (fun i => orb.param_add_rho n l i + laur.lower_count n (fun _ => 1) (fun r => -l r) (fun u v => u = v) i)) γ)) ∧
     c = complex.one
-  set N := 4 * n ^ 2 with hN_def
+  set N := 4n ^ 2 with hN_def
   set o := laur.lower_count n (fun _ => 1) (fun r => -l r) (fun u v => u = v) with ho_def
   set κ := fun i => orb.param_add_rho n l i + o i with hκ_def
   set D := laur.root_prod n ε (fun r => -l r) (fun u v => u ≠ v) with hD_def
@@ -4355,12 +4355,12 @@ private + orb_D_pow_nonneg_supp (n : ℕ) (ε l : ℕ → ℤ) (hε : orb.is_sig
   have hn2_ge : (1 : ℤ) ≤ n2 := by rw [hn2_def]; have := hmul_le 1 (n : ℤ) (n : ℤ) (by omega) hn1; omega
   have hn3_ge : (1 : ℤ) ≤ n3 := by rw [hn3_def]; have := hmul_le 1 n2 (n : ℤ) (by omega) hn2_ge; omega
   have hn5_ge : (1 : ℤ) ≤ n5 := by rw [hn5_def]; have := hmul_le 1 n3 n2 (by omega) hn3_ge; omega
-  have hh_z : 500 * n3 + 10 * n5 ≤ (h : ℤ)
-    have h2 : ((500 * n ^ 3 + 10 * n ^ 5 : ℕ) : ℤ) ≤ (h : ℤ) := by omega
-    have h3 : ((500 * n ^ 3 + 10 * n ^ 5 : ℕ) : ℤ) = 500 * n3 + 10 * n5
+  have hh_z : 500n3 + 10n5 ≤ (h : ℤ)
+    have h2 : ((500n³ + 10n⁵ : ℕ) : ℤ) ≤ (h : ℤ) := by omega
+    have h3 : ((500n³ + 10n⁵ : ℕ) : ℤ) = 500n3 + 10n5
       rw [cast_add.int, cast_mul.int, cast_mul.int]
-      have hp3 : n ^ 3 = n * (n * n) := by have h31 : (3 : ℕ) = 0 + 1 + 1 + 1 := rfl; rw [h31, pow_succ.nat, pow_succ.nat, pow_succ.nat, pow_zero.nat]; ring
-      have hp5 : n ^ 5 = n * (n * (n * (n * n))) := by have h51 : (5 : ℕ) = 0 + 1 + 1 + 1 + 1 + 1 := rfl; rw [h51, pow_succ.nat, pow_succ.nat, pow_succ.nat, pow_succ.nat, pow_succ.nat, pow_zero.nat]; ring
+      have hp3 : n³ = n * (n * n) := by have h31 : (3 : ℕ) = 0 + 1 + 1 + 1 := rfl; rw [h31, pow_succ.nat, pow_succ.nat, pow_succ.nat, pow_zero.nat]; ring
+      have hp5 : n⁵ = n * (n * (n * (n * n))) := by have h51 : (5 : ℕ) = 0 + 1 + 1 + 1 + 1 + 1 := rfl; rw [h51, pow_succ.nat, pow_succ.nat, pow_succ.nat, pow_succ.nat, pow_succ.nat, pow_zero.nat]; ring
       rw [hp3, hp5, cast_mul.int, cast_mul.int, cast_mul.int, cast_mul.int, cast_mul.int, cast_mul.int, hn5_def, hn3_def, hn2_def]; ring
     omega
   have hbound_h : (∑ i < n, o i * (o i + (N : ℤ) * δ i)) < (h : ℤ)
@@ -4383,7 +4383,7 @@ private + orb_D_pow_nonneg_supp (n : ℕ) (ε l : ℕ → ℤ) (hε : orb.is_sig
         have hr : ((t : ℤ) + 1) * ((n : ℤ) * ((n : ℤ) + (N : ℤ) * (n : ℤ))) = (t : ℤ) * ((n : ℤ) * ((n : ℤ) + (N : ℤ) * (n : ℤ))) + (n : ℤ) * ((n : ℤ) + (N : ℤ) * (n : ℤ)) := by ring
         omega
     have hfin := hle_sum n (by omega)
-    have hpoly : (n : ℤ) * ((n : ℤ) * ((n : ℤ) + (N : ℤ) * (n : ℤ))) = n3 + 4 * n5
+    have hpoly : (n : ℤ) * ((n : ℤ) * ((n : ℤ) + (N : ℤ) * (n : ℤ))) = n3 + 4n5
       rw [hN_eq, hn5_def, hn3_def, hn2_def]; ring
     omega
   have hbound_Nδ : (∑ i < n, o i * ((N : ℤ) * δ i)) < (h : ℤ)
@@ -4403,7 +4403,7 @@ private + orb_D_pow_nonneg_supp (n : ℕ) (ε l : ℕ → ℤ) (hε : orb.is_sig
       omega
     · -- Small difference `κ i - κ j ≤ N * n = 4 n^3`, so `l i - l j ≤ 8 n^3 < 2 * h`!
       have hi2 := hκ_2 i hi; have hj2 := hκ_2 j hj
-      have hNn : (N : ℤ) * (n : ℤ) = 4 * n3 := by rw [hN_eq, hn3_def, hn2_def]; ring
+      have hNn : (N : ℤ) * (n : ℤ) = 4n3 := by rw [hN_eq, hn3_def, hn2_def]; ring
       have hdiff_lt : l i - l j < 2 * (h : ℤ) := by omega
       have hε_eq : ε i = ε j
         by_contra hne

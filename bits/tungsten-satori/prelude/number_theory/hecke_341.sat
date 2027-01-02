@@ -31,7 +31,7 @@ import number_theory.dirichlet_nonvanishing
 
 + h341.norm_sq_one_sub (a : ℂ) (x : ℝ) :
     complex.norm_sq (complex.sub complex.one (complex.mul a (complex.of_real x)))
-      = 1 - 2 * x * complex.re a + x * x * complex.norm_sq a
+      = 1 - 2x * complex.re a + x * x * complex.norm_sq a
   unfold complex.norm_sq complex.of_real complex.one; simp; ring
 
 + h341.abs_pos_of_sq (b r : ℝ) (hb : 0 ≤ b) (hr : 0 < r) (h : r ≤ b * b) : 0 < b := by nlinarith
@@ -61,11 +61,11 @@ import number_theory.dirichlet_nonvanishing
     rw [complex.abs_sq, h341.norm_sq_one_sub, hre1, hns1]; ring
   have e1 : complex.abs (complex.sub complex.one (complex.mul a (complex.of_real x)))
       * complex.abs (complex.sub complex.one (complex.mul a (complex.of_real x)))
-      = 1 - 2 * x * complex.re a + x * x
+      = 1 - 2x * complex.re a + x * x
     rw [complex.abs_sq, h341.norm_sq_one_sub, ha]; ring
   have e2 : complex.abs (complex.sub complex.one (complex.mul (complex.mul a a) (complex.of_real x)))
       * complex.abs (complex.sub complex.one (complex.mul (complex.mul a a) (complex.of_real x)))
-      = 1 - 2 * x * (2 * (complex.re a * complex.re a) - 1) + x * x
+      = 1 - 2x * (2 * (complex.re a * complex.re a) - 1) + x * x
     rw [complex.abs_sq, h341.norm_sq_one_sub, hre2, hns2]; ring
   set z0 := complex.sub complex.one (complex.mul complex.one (complex.of_real x)) with hz0
   set z1 := complex.sub complex.one (complex.mul a (complex.of_real x)) with hz1
@@ -160,16 +160,16 @@ import number_theory.dirichlet_nonvanishing
   nlinarith
 
 -- `(1 + t)^8 ≤ 1 + 255 t` for `0 ≤ t ≤ 1`.
-+ h341.pow8_le (t : ℝ) (h0 : 0 ≤ t) (h1 : t ≤ 1) : r341_term (1 + t) (1 + t) (1 + t) ≤ 1 + 255 * t
++ h341.pow8_le (t : ℝ) (h0 : 0 ≤ t) (h1 : t ≤ 1) : r341_term (1 + t) (1 + t) (1 + t) ≤ 1 + 255t
   have e : r341_term (1 + t) (1 + t) (1 + t)
       = ((1 + t) * (1 + t)) * ((1 + t) * (1 + t)) * (((1 + t) * (1 + t)) * ((1 + t) * (1 + t)))
     unfold r341_term; ring
   rw [e]
   have hp0 : 0 ≤ (1 + t) * (1 + t) := by nlinarith
-  have hp1 : (1 + t) * (1 + t) ≤ 1 + 3 * t := by nlinarith
+  have hp1 : (1 + t) * (1 + t) ≤ 1 + 3t := by nlinarith
   set p := (1 + t) * (1 + t) with hp
   have hq0 : 0 ≤ p * p := by nlinarith
-  have hq1 : p * p ≤ 1 + 15 * t := by nlinarith
+  have hq1 : p * p ≤ 1 + 15t := by nlinarith
   set q := p * p with hq
   nlinarith
 
@@ -276,7 +276,7 @@ import number_theory.dirichlet_nonvanishing
 + h341.pole_scale (C K B d : ℝ) (hd : 0 < d) : r341_term (C / d) (K * d) B = r341_term C K B * d
   have hc : C / d * d = C := mul_div_cancel.real C d (by linarith)
   unfold r341_term
-  have e : (C / d) ^ 3 * (K * d) ^ 4 * B = (C / d * d) ^ 3 * K ^ 4 * B * d := by ring
+  have e : (C / d)³ * (K * d)⁴B = (C / d * d)³K⁴ * B * d := by ring
   rw [e, hc]
 
 -- 4. A pole of order one of `L(s, 1)` at `s = 1`, a value `L1` of `L(s, a)` at `s = 1` approached

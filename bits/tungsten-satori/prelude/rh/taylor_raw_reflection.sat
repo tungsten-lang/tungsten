@@ -6,7 +6,7 @@ import rh.taylor_ratio_marks
 + zz.raw (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
     (T : OrbitTriple α) (z : α) (a d : ℝ) (p u n i k : ℕ) (l r : σ)
     (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (Y : RatioSite ρ α σ)
-    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (space : tx.space P.U) (opp : (P.U.len (P.U.join T.down T.up))²≤0)
     (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
     (act : tz.action P.U A p (sz.mask A p a l r) F L)
     (strip : tz.strip A p u n a d (sz.mask A p a l r) F z)

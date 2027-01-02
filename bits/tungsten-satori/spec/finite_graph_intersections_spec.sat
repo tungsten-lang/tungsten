@@ -2,7 +2,7 @@ import finite.graph_intersections
 
 + tgr.fourth (A : ℕ → ℕ → ℝ) (h : fqm.data 47 1128 7 A) (x : ℕ → ℝ) :
     fqm.product 1128 (fqm.eval 47 A x) (fqm.eval 47 A x) (fqm.eval 47 A x) (fqm.eval 47 A x) =
-      72*(finite_l2.dot 47 x x)^2
+      72*(finite_l2.dot 47 x x)²
   have e := fqm.fourth 47 1128 7 A h x x x x
   have t : ((47:ℕ):ℝ) = 47 := by decide
   rw [t] at e; nlinarith

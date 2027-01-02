@@ -24,5 +24,5 @@ import dyadic.star_alphabets
     rw [sbox.mean,sum_const.real,z,u,t,exp_log 2 (by decide)]
   rw [e] at q; intro cmp
   have r := db.box_power_bound 2 (fun _ => 1/4) (by decide) Y 2 q 5 2 (by decide) cmp
-  have bad : ¬((5:ℕ):ℝ) ≤ 2^2 := by decide
+  have bad : ¬((5:ℕ):ℝ) ≤ 2² := by decide
   exact bad r

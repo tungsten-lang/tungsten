@@ -12,8 +12,8 @@ import cm.quadrature_schur
     (F : α → ℂ) (a : packing.uniform_test (fun x => C x ∧ D x) E F) :
     ctends_to (fun t => complex.sub ((S t).sum (fun x => F (T x))) ((S t).sum F)) complex.zero
   intro ε p
-  have pm : 0<8*M := by linarith
-  set δ := ε/(8*M) with z
+  have pm : 0<8M := by linarith
+  set δ := ε/(8M) with z
   have d : 0<δ := by rw [z]; exact div_pos.real _ _ p pm
   obtain ⟨s,h⟩ := a δ d
   refine ⟨s,?_⟩; intro t ht
@@ -30,7 +30,7 @@ import cm.quadrature_schur
     rw [iso.left y cy]; exact xy
   have cmp := packing.windowed.compare C A D E S pack sym t M (mass t) T U _ _ δ d left right
   have q : ∀ x, complex.sub x complex.zero=x := by intro x; ring
-  have e : δ*(8*M)=ε := by rw [z,mul_div_cancel.real _ _ (by linarith)]
+  have e : δ*(8M)=ε := by rw [z,mul_div_cancel.real _ _ (by linarith)]
   rw [q]; linarith
 
 + AmpRule.density.moment (R : AmpRule α) (w : α → ℝ) (W : α → ℕ → ℂ) (i j : ℕ) :

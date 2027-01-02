@@ -47,8 +47,8 @@ inductive quarter
   | strong => 3
 -> scale.nat : mode → ℕ → ℕ
   | mild, x => x+1
-  | medium, x => 2*x+1
-  | strong, x => 3*x+1
+  | medium, x => 2x+1
+  | strong, x => 3x+1
 + nat_formula (m : mode) (x : ℕ) : scale.nat m x = weight.nat m*x+1 := by auto
 + nat_add (m : mode) (x y : ℕ) : scale.nat m (x+y) = scale.nat m x+weight.nat m*y := by auto
 + nat_nonnegative (m : mode) (x : ℕ) (h : 0 ≤ x) : 0 ≤ scale.nat m x := by auto
@@ -62,8 +62,8 @@ inductive quarter
   | strong => 3
 -> scale.int : mode → ℤ → ℤ
   | mild, x => x+1
-  | medium, x => 2*x+1
-  | strong, x => 3*x+1
+  | medium, x => 2x+1
+  | strong, x => 3x+1
 + int_formula (m : mode) (x : ℤ) : scale.int m x = weight.int m*x+1 := by auto
 + int_add (m : mode) (x y : ℤ) : scale.int m (x+y) = scale.int m x+weight.int m*y := by auto
 + int_nonnegative (m : mode) (x : ℤ) (h : 0 ≤ x) : 0 ≤ scale.int m x := by auto
@@ -77,8 +77,8 @@ inductive quarter
   | strong => 3
 -> scale.rat : mode → ℚ → ℚ
   | mild, x => x+1
-  | medium, x => 2*x+1
-  | strong, x => 3*x+1
+  | medium, x => 2x+1
+  | strong, x => 3x+1
 + rat_formula (m : mode) (x : ℚ) : scale.rat m x = weight.rat m*x+1 := by auto
 + rat_add (m : mode) (x y : ℚ) : scale.rat m (x+y) = scale.rat m x+weight.rat m*y := by auto
 + rat_nonnegative (m : mode) (x : ℚ) (h : 0 ≤ x) : 0 ≤ scale.rat m x := by auto
@@ -92,8 +92,8 @@ inductive quarter
   | strong => 3
 -> scale.real : mode → ℝ → ℝ
   | mild, x => x+1
-  | medium, x => 2*x+1
-  | strong, x => 3*x+1
+  | medium, x => 2x+1
+  | strong, x => 3x+1
 + real_formula (m : mode) (x : ℝ) : scale.real m x = weight.real m*x+1 := by auto
 + real_add (m : mode) (x y : ℝ) : scale.real m (x+y) = scale.real m x+weight.real m*y := by auto
 + real_nonnegative (m : mode) (x : ℝ) (h : 0 ≤ x) : 0 ≤ scale.real m x := by auto

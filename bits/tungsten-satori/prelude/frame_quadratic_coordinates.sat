@@ -10,7 +10,7 @@ import symmetric_frame
 -> fqc.linear (k : ℕ) (b : ℝ) (U V W Z : ℕ → ℝ) : ℝ :=
   finite_l2.dot k U Z+finite_l2.dot k V W+b*finite_l2.dot k V Z
 
-+ fqc.dot (k : ℕ) (a b r : ℝ) (h : r^2 = a+b*r) (U V W Z : ℕ → ℝ) :
++ fqc.dot (k : ℕ) (a b r : ℝ) (h : r² = a+b*r) (U V W Z : ℕ → ℝ) :
     finite_l2.dot k (fqc.vector U V r) (fqc.vector W Z r) =
       fqc.base k a U V W Z+r*fqc.linear k b U V W Z
   unfold fqc.base; unfold fqc.linear; unfold finite_l2.dot
@@ -18,19 +18,19 @@ import symmetric_frame
   apply sum_below.congr; intro i hi; unfold fqc.vector
   linear_combination (V i*Z i)*h
 
-+ fqc.square (a b r x y : ℝ) (h : r^2 = a+b*r) :
-    (x+r*y)^2 = x^2+a*y^2+r*(2*x*y+b*y^2)
-  linear_combination (y^2)*h
++ fqc.square (a b r x y : ℝ) (h : r² = a+b*r) :
+    (x+ry)^2 = x²+ay²+r*(2x*y+b*y²)
+  linear_combination (y²)*h
 
 -> fqc.list (U V : ℕ → ℕ → ℝ) (r : ℝ) (t : ℕ) : ℕ → ℝ := fqc.vector (U t) (V t) r
 
 -> fqc.test (k n : ℕ) (a b : ℝ) (U V W Z : ℕ → ℕ → ℝ) (d f e g : ℝ) : Prop :=
   ∀ i < n, ∀ j < n,
-    (fqc.base k a (U i) (V i) (W j) (Z j))^2+a*(fqc.linear k b (U i) (V i) (W j) (Z j))^2 = d*fp.unit i j+e ∧
+    (fqc.base k a (U i) (V i) (W j) (Z j))^2+a*(fqc.linear k b (U i) (V i) (W j) (Z j))² = d*fp.unit i j+e ∧
     2*fqc.base k a (U i) (V i) (W j) (Z j)*fqc.linear k b (U i) (V i) (W j) (Z j)+
-      b*(fqc.linear k b (U i) (V i) (W j) (Z j))^2 = f*fp.unit i j+g
+      b*(fqc.linear k b (U i) (V i) (W j) (Z j))² = f*fp.unit i j+g
 
-+ fqc.verify (k n : ℕ) (a b r : ℝ) (h : r^2 = a+b*r)
++ fqc.verify (k n : ℕ) (a b r : ℝ) (h : r² = a+b*r)
     (U V W Z : ℕ → ℕ → ℝ) (d f e g : ℝ) (p : fqc.test k n a b U V W Z d f e g) :
     sqf.frame k n (fqc.list U V r) (fqc.list W Z r) (d+r*f) (e+r*g)
   intro i hi j hj; obtain ⟨s,t⟩ := p i hi j hj

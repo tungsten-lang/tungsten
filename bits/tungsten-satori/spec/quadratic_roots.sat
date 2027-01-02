@@ -1,6 +1,6 @@
 import quadratic_roots
 
-+ real_root (a b c : ℝ) (ha : a ≠ 0) (disc : 0 ≤ b^2-4*a*c) : ∃ x, a*x*x+b*x+c = 0 := by auto
++ real_root (a b c : ℝ) (ha : a ≠ 0) (disc : 0 ≤ b^2-4a*c) : ∃ x, a*x*x+b*x+c = 0 := by auto
 
 + irrational : ∃ x : ℝ, x*x = 2
   have model : completed_square (fun (x : ℝ) => x*x-2) 1 1 0 2 := by unfold completed_square; intro x; ring
@@ -16,7 +16,7 @@ import quadratic_roots
 
 + necessary (f : ℝ → ℝ) (k a b D x : ℝ) (form : completed_square f k a b D) (root : f x = 0) : 0 ≤ D := completed_square.discriminant form root
 
-+ negative_leading (a b c : ℝ) (ha : a < 0) (disc : 4*a*c ≤ b^2) : ∃ x, a*x^2+b*x+c = 0 := by auto
++ negative_leading (a b c : ℝ) (ha : a < 0) (disc : 4a*c ≤ b²) : ∃ x, a*x²+b*x+c = 0 := by auto
 
 + above (f : ℝ → ℝ) (form : completed_square f 1 2 (-8) 1) (x : ℝ) (root : f x = 0) : 3 < x
   auto

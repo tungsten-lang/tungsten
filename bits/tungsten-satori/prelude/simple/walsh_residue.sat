@@ -10,8 +10,8 @@ import finite.walsh_congruence
   exact ⟨0-t,by rw [y]; exact e⟩
 
 + swt.detect (l : ℕ) (x s w : ℝ) (a : fpar.fraction x)
-    (b : ¬fwt.near l x) (p : s^2 = 1) (q : w^2 = 1) : fwt.detect l (s*x-w)
-  have z : (s*w)^2 = 1 := by rw [mul_pow.real,p,q]; ring
+    (b : ¬fwt.near l x) (p : s² = 1) (q : w² = 1) : fwt.detect l (s*x-w)
+  have z : (sw)² = 1 := by rw [mul_pow.real,p,q]; ring
   have f : fpar.fraction (s*w)
     obtain t | t := fpar.split _ z
     · rw [t]; exact ⟨1,1,by decide,by decide⟩
@@ -31,7 +31,7 @@ import finite.walsh_congruence
 + swt.frac (x : ℝ) (h : fpar.unit x) : fpar.fraction x
   obtain ⟨a,b,e⟩ := h
   have t : ((2:ℤ):ℝ) = 2 := by decide
-  refine ⟨1+2*b,1+2*a,?_,?_⟩
+  refine ⟨1+2b,1+2a,?_,?_⟩
   · rw [int_cast_add.real,int_cast_one.real,int_cast_mul.real,t]
     apply fpar.nonzero; exact ⟨a,by rfl⟩
   · rw [int_cast_add.real,int_cast_add.real,int_cast_one.real,int_cast_mul.real,int_cast_mul.real,t]

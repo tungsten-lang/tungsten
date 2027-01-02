@@ -41,7 +41,7 @@ import rh.integer_reduced_mean
   have l : 2≤(p:ℝ) := by linarith [(cast_le.real 2 p).mpr (by omega)]
   have cap := bx.cap.zero Z K A O W p q (by omega) a t e U B w pen
   have b := bx.probes Z K A O h apart V v W p q l hq eq a t e U B w ht he small coord pen
-  have x := b (q^7) (q^3) (by right;exact ⟨rfl,rfl⟩)
-  have y := b (q^6) 0 (by left;exact ⟨rfl,by left;rfl⟩)
-  have z := b (q^6) p (by left;exact ⟨rfl,by right;rfl⟩)
+  have x := b (q⁷) (q³) (by right;exact ⟨rfl,rfl⟩)
+  have y := b (q⁶) 0 (by left;exact ⟨rfl,by left;rfl⟩)
+  have z := b (q⁶) p (by left;exact ⟨rfl,by right;rfl⟩)
   linarith [bx.erase Z K A O h law V p q n v (by omega) hq hn pd nd W eq w _ cap]

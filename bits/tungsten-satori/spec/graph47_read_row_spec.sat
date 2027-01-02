@@ -1,7 +1,7 @@
 import graph47.read_row
 
 + tjq.color (v : ℕ → ℝ) (t : finite_l2.dot 47 g47.probe v = -1)
-    (h : ∀ i < 3, (finite_l2.dot 47 (g47.top i) v)^2 = 1) :
+    (h : ∀ i < 3, (finite_l2.dot 47 (g47.top i) v)² = 1) :
     ∃ c < 3, ∀ i < 3, finite_l2.dot 47 (g47.top i) v = g47.sign_at i c
   exact g47.marked v h t
 

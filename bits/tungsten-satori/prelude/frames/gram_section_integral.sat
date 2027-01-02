@@ -2,20 +2,20 @@
 import frames.sobolev_difference_words
 
 + sgrid.section.budget (h : ℕ) (P A B E : ℝ) (p : 2≤P) (e : 0≤E)
-    (trace : A≤P^(18*h^2)*((1+P^240)^(2*h^2)*B))
-    (bulk : B≤P^(1500*h^2)*E) :
-    A≤P^(2000*h^2)*E
+    (trace : A≤P^(18h²)*((1+P²⁴⁰)^(2h²)*B))
+    (bulk : B≤P^(1500h²)*E) :
+    A≤P^(2000h²)*E
   have q : 1≤P := by linarith
   have a := one_le_pow.real P 240 q
-  have u : 1+P^240≤P^(240+1)
+  have u : 1+P²⁴⁰≤P^(240+1)
     rw [pow_succ.real];nlinarith
-  have t := pow_le_pow_left.real (1+P^240) (P^(240+1)) (2*h^2) (by linarith) u
+  have t := pow_le_pow_left.real (1+P²⁴⁰) (P^(240+1)) (2h²) (by linarith) u
   rw [←pow_mul.real] at t
-  have b := mul_le_mul_of_nonneg_left.real _ _ _ bulk (pow_nonneg.real (1+P^240) (2*h^2) (by linarith))
-  have c := mul_le_mul_of_nonneg_right.real _ _ _ t (mul_nonneg.real _ E (pow_nonneg.real P (1500*h^2) (by linarith)) e)
-  have z := mul_le_mul_of_nonneg_left.real _ _ _ (le_trans.real _ _ _ b c) (pow_nonneg.real P (18*h^2) (by linarith))
-  rw [←mul_assoc.real (P^((240+1)*(2*h^2))) _ _,←pow_add.real,←mul_assoc.real (P^(18*h^2)) (P^((240+1)*(2*h^2)+1500*h^2)) E,←pow_add.real] at z
-  have eq : 18*h^2+((240+1)*(2*h^2)+1500*h^2)=2000*h^2 := by ring
+  have b := mul_le_mul_of_nonneg_left.real _ _ _ bulk (pow_nonneg.real (1+P²⁴⁰) (2h²) (by linarith))
+  have c := mul_le_mul_of_nonneg_right.real _ _ _ t (mul_nonneg.real _ E (pow_nonneg.real P (1500h²) (by linarith)) e)
+  have z := mul_le_mul_of_nonneg_left.real _ _ _ (le_trans.real _ _ _ b c) (pow_nonneg.real P (18h²) (by linarith))
+  rw [←mul_assoc.real (P^((240+1)*(2h²))) _ _,←pow_add.real,←mul_assoc.real (P^(18h²)) (P^((240+1)*(2h²)+1500h²)) E,←pow_add.real] at z
+  have eq : 18h²+((240+1)*(2h²)+1500h²)=2000h² := by ring
   rw [eq] at z;exact le_trans.real _ _ _ trace z
 
 -- Rows encode (shift, output coordinate). The input has s nodes and weights d.
@@ -33,16 +33,16 @@ import frames.sobolev_difference_words
 + sgrid.gram_section_integral_le (h b N m s : ℕ) (P D : ℝ) (Z : ℕ → ℕ → ℂ)
     (p : 2≤P) (nd : 0≤D) (n : 0<N)
     (pg : 0<cuwa.frame_disc (h-1) 1 Z)
-    (near : ∀ Y, cmat.entry_gap h Z Y (1/P^6) → cuwa.frame_disc (h-1) 1 Z/2≤cuwa.frame_disc (h-1) 1 Y ∧ cuwa.cell_regular (h-1) P Y)
+    (near : ∀ Y, cmat.entry_gap h Z Y (1/P⁶) → cuwa.frame_disc (h-1) 1 Z/2≤cuwa.frame_disc (h-1) 1 Y ∧ cuwa.cell_regular (h-1) P Y)
     (w d : ℕ → ℝ) (nw : ∀ i<m, 0≤w i) (nn : ∀ j<s, 0≤d j)
     (φ : ℕ → ℂ) (F : (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
-    (schur : sgrid.word_max N (2*h^2) (fun G => sgrid.integral 1 h b N (fun _ => P) (fun _ => Z) (sgrid.energy m w N 0 G)) sgrid.vector_diff (P^240) (sgrid.response h N s P Z d φ F) ≤ P^(1500*h^2)*(D*(∑ j<s, d j*complex.norm_sq (φ j)))) :
-    (cuwa.frame_disc (h-1) 1 Z/2)^b * (∑ i<m, w i*complex.norm_sq (csum s (fun j => complex.mul (complex.mul (complex.of_real (d j)) (φ j)) (F Z i j)))) ≤ P^(2000*h^2)*(D*(∑ j<s, d j*complex.norm_sq (φ j)))
+    (schur : sgrid.word_max N (2h²) (fun G => sgrid.integral 1 h b N (fun _ => P) (fun _ => Z) (sgrid.energy m w N 0 G)) sgrid.vector_diff (P²⁴⁰) (sgrid.response h N s P Z d φ F) ≤ P^(1500h²)*(D*(∑ j<s, d j*complex.norm_sq (φ j)))) :
+    (cuwa.frame_disc (h-1) 1 Z/2)^b * (∑ i<m, w i*complex.norm_sq (csum s (fun j => complex.mul (complex.mul (complex.of_real (d j)) (φ j)) (F Z i j)))) ≤ P^(2000h²)*(D*(∑ j<s, d j*complex.norm_sq (φ j)))
   have reg : sgrid.regular 1 h (fun _ => P) (fun _ => Z) := by intro t ht;exact ⟨p,pg,near⟩
-  have q := sgrid.regular.vector 1 h b N m (fun _ => P) (fun _ => Z) reg n w nw (sgrid.response h N s P Z d φ F) (P^240) (pow_pos.real P 240 (by linarith))
+  have q := sgrid.regular.vector 1 h b N m (fun _ => P) (fun _ => Z) reg n w nw (sgrid.response h N s P Z d φ F) (P²⁴⁰) (pow_pos.real P 240 (by linarith))
   have eq : ∀ i, sgrid.response h N s P Z d φ F i (fun _ => 0)=csum s (fun j => complex.mul (complex.mul (complex.of_real (d j)) (φ j)) (F Z i j))
     intro i;unfold sgrid.response;rw [sgrid.gram.center]
-  have len : 1*(2*h^2)=2*h^2 := by ring
+  have len : 1*(2h²)=2h² := by ring
   unfold sgrid.floor at q
   simp only [sgrid.section.single,eq] at q;rw [len] at q
   have ne : 0≤∑ j<s, d j*complex.norm_sq (φ j)

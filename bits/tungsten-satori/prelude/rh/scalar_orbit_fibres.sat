@@ -4,7 +4,7 @@
 import rh.scalar_orbit_endpoints
 
 -> yx.full (K : ResidueCone α) (v f : α) (d : ℝ) : Prop :=
-  (K.len f)^2≤(d*K.len v)^2 ∧ ∃ c : ℝ, d*(K.len v)^2≤c ∧ c≤K.inner v f
+  (K.len f)^2≤(d*K.len v)² ∧ ∃ c : ℝ, d*(K.len v)²≤c ∧ c≤K.inner v f
 
 + yx.fibre (K : ResidueCone α) (s : nf.space K) (v f : α) (d : ℝ) (h : 0<d)
     (a : yx.full K v f d) : f=K.scale d v
@@ -17,7 +17,7 @@ import rh.scalar_orbit_endpoints
 + yx.bound (P : UnitPencil α δ) (v w up down inf : α) (z : δ) (d a b : ℝ)
     (p u j : ℕ) (l : ℝ) (s : tx.space P.U) (pn : 0<P.N) (pd : 0<d)
     (finite : P.X.finite z) (left : yx.full P.U v (P.fibre z) d) (right : yx.full P.U w inf d)
-    (opp : (P.U.len (P.U.join up down))^2≤0) (degree : P.X.deg z≤a+b)
+    (opp : (P.U.len (P.U.join up down))²≤0) (degree : P.X.deg z≤a+b)
     (zero : a≤P.U.inner (P.fibre z) (P.U.scale P.N down))
     (infty : b≤P.U.inner inf (P.U.scale P.N up))
     (x : P.U.inner v up=wx.band p u l j (fun t => t))

@@ -25,12 +25,12 @@ import frames.polar_variation_power
   exact dsnear.psi.power_variation n Q.N L Q.sign l Q.beta dim signs lab count size large _ _ x y R δ rank big j q t
 + bframe.ambient.order_decay (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
-    (M : ℕ) (mp : 1≤M) (gap : 36*M≤Q.gap)
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2k+2))
+    (M : ℕ) (mp : 1≤M) (gap : 36M≤Q.gap)
     (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y)
     (S : ℕ → ℕ → ℂ) (u : bframe.member d k N S) :
-    complex.abs (K (cmat.mul n S Y))*((Q.both (chsp.trunc n)).size S)^(8*M+1)≤
-      (2*sqrt (n : ℝ))^(18*M)*(cmat.radius n (bframe.matrix n W Y)+sqrt (Q.m : ℝ))^(8*M+1)
+    complex.abs (K (cmat.mul n S Y))*((Q.both (chsp.trunc n)).size S)^(8M+1)≤
+      (2*sqrt (n : ℝ))^(18M)*(cmat.radius n (bframe.matrix n W Y)+sqrt (Q.m : ℝ))^(8M+1)
   obtain ⟨pos,b,f,geom⟩ := bframe.model.geometry n d k a N p l K Q h
   have coeff := f.left
   have dim := h.factors.dim

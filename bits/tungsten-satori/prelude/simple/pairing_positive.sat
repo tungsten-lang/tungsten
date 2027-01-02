@@ -7,23 +7,23 @@ import simple.pairing_criterion
     (p : ∀ i < n, 0 < spn.gap k A B i) :
     ∃ z c, fwg.data k n A B z 1 c ∧ 0 < c
   let z := fun i => sqrt (1/spn.gap k A B i)
-  refine ⟨z,1+(∑ i < n, (z i)^2),⟨h,?_,by rfl⟩,?_⟩
+  refine ⟨z,1+(∑ i < n, (z i)²),⟨h,?_,by rfl⟩,?_⟩
   · intro i hi
     have t := div_pos.real 1 _ (by decide) (p i hi)
     rw [z_def,pow_two.real,(sqrt_spec _ (by linarith)).2,mul_comm.real]
     exact mul_div_cancel.real 1 _ (spn.nonzero k n A B h i hi)
-  · have e := sum_nonneg.real (fun i => (z i)^2) n (by intro i hi; nlinarith)
+  · have e := sum_nonneg.real (fun i => (z i)²) n (by intro i hi; nlinarith)
     linarith
 
 + fwg.equal (a b s t C H : ℝ) (f : H*a = C*s) (g : H*b = C*t)
-    (p : s^2 = 1) (q : t^2 = 1) (c : 0 < C) : a^2 = b^2
+    (p : s² = 1) (q : t² = 1) (c : 0 < C) : a² = b²
   have u : C*(a*t-b*s) = 0 := by linear_combination b*f-a*g
   have v : a*t = b*s
     obtain r | r := (mul_eq_zero.real _ _).mp u <;> linarith
-  have m := congrArg (fun x : ℝ => x^2) v
+  have m := congrArg (fun x : ℝ => x²) v
   rw [mul_pow.real,mul_pow.real,p,q] at m; linarith
 
-+ spn.positive_gaps (k n : ℕ) (s : 3 < k) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ spn.positive_gaps (k n : ℕ) (s : 3 < k) (y : 2n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (h : spn.frame k n A B) (p : ∀ i < n, 0 < spn.gap k A B i) :
     ∀ i < n, ∀ j < n, spn.gap k A B i = spn.gap k A B j
   obtain ⟨z,c,g,a⟩ := fwg.positive k n A B h p
@@ -36,7 +36,7 @@ import simple.pairing_criterion
   have w := fwg.equal _ _ _ _ _ _ u t ((h i hi j hj).mpr v) ((h j hj i hi).mpr (by omega)) a
   unfold spn.gap; rw [w]
 
-+ spn.rigid (k n : ℕ) (s : 3 < k) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ spn.rigid (k n : ℕ) (s : 3 < k) (y : 2n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (h : spn.frame k n A B) (p : ∀ i < n, 0 < spn.gap k A B i) :
     sqf.frame k n A B ((k:ℝ)+1) 1
   have t := fsg.large k n (by omega) y

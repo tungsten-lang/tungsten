@@ -329,11 +329,11 @@ shape cmat.inv (n : ℕ) (A : Mat n n) : Mat n n := A⁻¹
       csum (m + 1) (fun j => complex.mul (csign (m + j)) (complex.mul (A r j) (cmat.det m (minor_mat A r j))))
     apply csum.congr; intro j hj; rw [hBm_row j hj, hBm_min j hj]
   rw [hsum_eq] at hd_last
-  have h2k : ∀ s t : ℕ, csign (s + 2 * t) = csign s
+  have h2k : ∀ s t : ℕ, csign (s + 2t) = csign s
     intro s t; induction t with k ihk
     · have h0 : s + 2 * 0 = s := by ring
       rw [h0]
-    · rw [succ_eq_add_one.nat]; have hs : s + 2 * (k + 1) = (s + 2 * k) + 2 := by ring
+    · rw [succ_eq_add_one.nat]; have hs : s + 2 * (k + 1) = (s + 2k) + 2 := by ring
       rw [hs, csign.add_two, ihk]
   have hmul_s : complex.mul (csign (m - r)) (complex.mul (csign (m - r)) (cmat.det (m + 1) A)) =
       complex.mul (csign (m - r)) (csum (m + 1) (fun j => complex.mul (csign (m + j)) (complex.mul (A r j) (cmat.det m (minor_mat A r j)))))

@@ -8,10 +8,10 @@ import finite.frame_quadrature
   finite_l2.dot k (A i) x
 
 + fqm.factor (a b c d s t r : ℝ)
-    (x : a*b = c*s) (y : a*d = c*t) (z : a^2*r = 2*c) (p : 0 < a) :
+    (x : a*b = c*s) (y : a*d = c*t) (z : a²*r = 2c) (p : 0 < a) :
     2*(b*d) = c*r*(s*t)
-  have h : a^2*(2*(b*d)-c*r*(s*t)) = 0
-    linear_combination 2*a*d*x+2*c*s*y-c*s*t*z
+  have h : a²*(2*(b*d)-c*r*(s*t)) = 0
+    linear_combination 2*a*d*x+2c*s*y-c*s*t*z
   obtain u | u := (mul_eq_zero.real _ _).mp h
   · exfalso; nlinarith
   · linarith
@@ -25,7 +25,7 @@ import finite.frame_quadrature
   let r := (k:ℝ)+1
   have p : 0 < c := by rw [c_def,fpr.value]; linarith [cast_nonneg.real k,cast_nonneg.real n]
   have q : 0 < r := by rw [r_def]; linarith [cast_nonneg.real k]
-  have z : a^2*r = 2*c := by rw [c_def,r_def,h.2.2.1,fqm.value k n h.1]; ring
+  have z : a²*r = 2c := by rw [c_def,r_def,h.2.2.1,fqm.value k n h.1]; ring
   have f := fqm.second k n a A h x y
   have d := fqm.second k n a A h u v
   rw [←c_def] at f d

@@ -17,7 +17,7 @@ import power_tangent
     (avg : (k:ℚ)*z = (∑ j < k, f j)) : (∏ j < k, f j) ≤ z^k := by auto
 + two_weights (x y z : ℚ) (m n : ℕ) (hx : 0 ≤ x) (hy : 0 ≤ y)
     (avg : ((m:ℚ)+(n:ℚ))*z = (m:ℚ)*x+(n:ℚ)*y) : x^m*y^n ≤ z^(m+n) := by auto
-+ empty_mean (f : ℕ → ℝ) (z : ℝ) : (∏ i < 0, f i) ≤ z^0 := by auto
++ empty_mean (f : ℕ → ℝ) (z : ℝ) : (∏ i < 0, f i) ≤ z⁰ := by auto
 
 opaque score : ℕ → ℝ
 axiom weights (j : ℕ) : 0 ≤ (score j : ℝ)

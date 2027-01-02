@@ -7,7 +7,7 @@ import exponential_cost_minimum
 
 + mkc.poly : mxp.Curve mkc.overhead
   have u := mxp.scale _ (1/2) (mxp.add _ _ (mxp.nat 2) (mxp.nat 1)) (by decide)
-  have e : mkc.overhead = (fun x => 1/2*(x^2+x^1)+x^0)
+  have e : mkc.overhead = (fun x => 1/2*(x²+x¹)+x⁰)
     funext x; unfold mkc.overhead; ring
   rw [e]; exact mxp.add _ _ u (mxp.nat 0)
 
@@ -18,7 +18,7 @@ import exponential_cost_minimum
   unfold mkc.cost; unfold mkc.overhead
   nlinarith [exp_pos (A*log x),exp_pos (B*log x)]
 
-+ mkc.uniform (x : ℝ) (p : 1 < x) : mkc.cost 1 1 x = (x*x+5*x+2)/2
++ mkc.uniform (x : ℝ) (p : 1 < x) : mkc.cost 1 1 x = (x*x+5x+2)/2
   unfold mkc.cost; unfold mkc.overhead; rw [one_mul.real,exp_log x (by linarith)]; ring
 
 + mkc.compare (x A B T : ℝ) (p : 1 < x) (u : mkc.cost A B x ≤ T) :

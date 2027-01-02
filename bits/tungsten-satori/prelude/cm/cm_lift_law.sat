@@ -492,11 +492,11 @@ prop_structure cllw.sys (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → �
 -- By q y = 𝐛_y, and o_q = the number of good y (Lean: y non-zero at every w ∈ P).
 -> cllw.Ps (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (dq : ℕ → ℂ) (nP : ℕ → ℕ) (Cy By : ℕ → ℕ → β → ℂ)
     (q : ℕ) (ψ : ℕ → ℕ → ℂ) : ℕ → ℕ → ℂ :=
-  clpt.fsmul (dq q) (π (2 * q + 1 + 1) (u0 (2 * q + 1 + 1)) (cllw.fsum (nP q) (fun y => L (2 * q + 1) (Cy q y) (L (2 * q) (By q y) ψ))))
+  clpt.fsmul (dq q) (π (2q + 1 + 1) (u0 (2q + 1 + 1)) (cllw.fsum (nP q) (fun y => L (2q + 1) (Cy q y) (L (2q) (By q y) ψ))))
 
 + cllw.Ps_eq (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (dq : ℕ → ℂ) (nP : ℕ → ℕ) (Cy By : ℕ → ℕ → β → ℂ)
     (q : ℕ) (ψ : ℕ → ℕ → ℂ) :
-    cllw.Ps π u0 L dq nP Cy By q ψ = clpt.fsmul (dq q) (π (2 * q + 1 + 1) (u0 (2 * q + 1 + 1)) (cllw.fsum (nP q) (fun y => L (2 * q + 1) (Cy q y) (L (2 * q) (By q y) ψ)))) := by rfl
+    cllw.Ps π u0 L dq nP Cy By q ψ = clpt.fsmul (dq q) (π (2q + 1 + 1) (u0 (2q + 1 + 1)) (cllw.fsum (nP q) (fun y => L (2q + 1) (Cy q y) (L (2q) (By q y) ψ)))) := by rfl
 
 -> cllw.cnt (nP : ℕ) (good : ℕ → Prop) : ℂ := csum nP (fun y => if good y then complex.one else complex.zero)
 
@@ -508,14 +508,14 @@ prop_structure cllw.sys (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → �
 -- (Lean `exists_GL_smul_single`), so 𝐛_y(k̄ T) ... i.e. By(k̄ T) = 𝐛(T) and 𝐜(T k̄) = 𝐜_y(T); a bad y vanishes at some w, so 𝐛_y is
 -- invariant under the scalars at w.
 prop_structure cllw.pres (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (Be Ch : ℕ → β → ℂ) (sc : ℕ → η → α) (xw : ℕ → η → Prop) (nw : ℕ) (nP : ℕ → ℕ) (good : ℕ → ℕ → Prop) (Cy By : ℕ → ℕ → β → ℂ) :=
-  good_k : ∀ q : ℕ, ∀ y < nP q, good q y → ∃ k : α, Int (2 * q + 1) k ∧ (∀ T : β, By q y (act (2 * q) one k T) = Be (2 * q) T) ∧ (∀ T : β, Ch (2 * q + 1) (act (2 * q + 1) k one T) = Cy q y T)
-  bad_w : ∀ q : ℕ, ∀ y < nP q, ¬ good q y → ∃ w : ℕ, w < nw ∧ ∀ x : η, xw w x → ∀ T : β, By q y (act (2 * q) (sc (2 * q) x) one T) = By q y T
+  good_k : ∀ q : ℕ, ∀ y < nP q, good q y → ∃ k : α, Int (2q + 1) k ∧ (∀ T : β, By q y (act (2q) one k T) = Be (2q) T) ∧ (∀ T : β, Ch (2q + 1) (act (2q + 1) k one T) = Cy q y T)
+  bad_w : ∀ q : ℕ, ∀ y < nP q, ¬ good q y → ∃ w : ℕ, w < nw ∧ ∀ x : η, xw w x → ∀ T : β, By q y (act (2q) (sc (2q) x) one T) = By q y T
 
 -- The y-sum of a pair step collapses: ∑_y L[𝐜_y] L[𝐛_y] ψ = o_q · L[𝐜] L[𝐛] ψ on ramified ψ.
 + cllw.pair_sum (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
     (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) (nP : ℕ → ℕ) (good : ℕ → ℕ → Prop) (Cy By : ℕ → ℕ → β → ℂ)
-    (hP : cllw.pres one Int act Be Ch sc xw nw nP good Cy By) (q : ℕ) (ψ : ℕ → ℕ → ℂ) (hψ : cllw.ram (π (2 * q)) (sc (2 * q)) xw nw ψ) :
-    cllw.fsum (nP q) (fun y => L (2 * q + 1) (Cy q y) (L (2 * q) (By q y) ψ)) = clpt.fsmul (cllw.os nP good q) (L (2 * q + 1) (Ch (2 * q + 1)) (L (2 * q) (Be (2 * q)) ψ))
+    (hP : cllw.pres one Int act Be Ch sc xw nw nP good Cy By) (q : ℕ) (ψ : ℕ → ℕ → ℂ) (hψ : cllw.ram (π (2q)) (sc (2q)) xw nw ψ) :
+    cllw.fsum (nP q) (fun y => L (2q + 1) (Cy q y) (L (2q) (By q y) ψ)) = clpt.fsmul (cllw.os nP good q) (L (2q + 1) (Ch (2q + 1)) (L (2q) (Be (2q)) ψ))
   rw [cllw.os_eq, ← cllw.fsum_smul_const]
   apply cllw.fsum_congr
   intro y hy
@@ -523,38 +523,38 @@ prop_structure cllw.pres (one : α) (Int : ℕ → α → Prop) (act : ℕ → �
   · rw [if_pos hg, clpt.fsmul_one]
     have hk := hP.good_k q y hy hg
     obtain ⟨k, ik, e1, e2⟩ := hk
-    have c1 : π (2 * q + 1) k (L (2 * q) (Be (2 * q)) ψ) = L (2 * q) (By q y) ψ :=
-      cllw.incl_col (π (2 * q)) (π (2 * q + 1)) (Int (2 * q)) (Int (2 * q + 1)) (act (2 * q)) (L (2 * q)) (u0 (2 * q)) (u0 (2 * q + 1)) (E (2 * q)) (Be (2 * q)) (γ (2 * q))
-        (hS.laws (2 * q)) one (hS.reps (2 * q)).one_act (hS.ress (2 * q)).is_one k ik (By q y) (Be (2 * q)) e1 ψ
-    have c2 : L (2 * q + 1) (Ch (2 * q + 1)) (L (2 * q) (Be (2 * q)) ψ) = L (2 * q + 1) (Cy q y) (π (2 * q + 1) k (L (2 * q) (Be (2 * q)) ψ)) :=
-      cllw.incl_row (π (2 * q + 1)) (π (2 * q + 1 + 1)) (Int (2 * q + 1)) (Int (2 * q + 1 + 1)) (act (2 * q + 1)) (L (2 * q + 1)) (u0 (2 * q + 1)) (u0 (2 * q + 1 + 1)) (E (2 * q + 1)) (Be (2 * q + 1)) (γ (2 * q + 1))
-        (hS.laws (2 * q + 1)) one (hS.reps (2 * q + 1 + 1)).one_act (hS.ress (2 * q + 1)).it_one k ik (Ch (2 * q + 1)) (Cy q y) e2 (L (2 * q) (Be (2 * q)) ψ)
+    have c1 : π (2q + 1) k (L (2q) (Be (2q)) ψ) = L (2q) (By q y) ψ :=
+      cllw.incl_col (π (2q)) (π (2q + 1)) (Int (2q)) (Int (2q + 1)) (act (2q)) (L (2q)) (u0 (2q)) (u0 (2q + 1)) (E (2q)) (Be (2q)) (γ (2q))
+        (hS.laws (2q)) one (hS.reps (2q)).one_act (hS.ress (2q)).is_one k ik (By q y) (Be (2q)) e1 ψ
+    have c2 : L (2q + 1) (Ch (2q + 1)) (L (2q) (Be (2q)) ψ) = L (2q + 1) (Cy q y) (π (2q + 1) k (L (2q) (Be (2q)) ψ)) :=
+      cllw.incl_row (π (2q + 1)) (π (2q + 1 + 1)) (Int (2q + 1)) (Int (2q + 1 + 1)) (act (2q + 1)) (L (2q + 1)) (u0 (2q + 1)) (u0 (2q + 1 + 1)) (E (2q + 1)) (Be (2q + 1)) (γ (2q + 1))
+        (hS.laws (2q + 1)) one (hS.reps (2q + 1 + 1)).one_act (hS.ress (2q + 1)).it_one k ik (Ch (2q + 1)) (Cy q y) e2 (L (2q) (Be (2q)) ψ)
     rw [c2, c1]
   · rw [if_neg hg, cllw.fsmul_zero_l]
     have hb := hP.bad_w q y hy hg
     obtain ⟨w, hw, inv⟩ := hb
-    have z : L (2 * q) (By q y) ψ = cllw.fzero :=
-      cllw.vanish_at (π (2 * q)) (π (2 * q + 1)) (Int (2 * q)) (Int (2 * q + 1)) (act (2 * q)) (L (2 * q)) (u0 (2 * q)) (u0 (2 * q + 1)) (E (2 * q)) (Be (2 * q)) (γ (2 * q))
-        (hS.laws (2 * q)) one (hS.reps (2 * q + 1)).one_act (hS.ress (2 * q)).it_one (sc (2 * q)) (hS.hsc (2 * q)) xw nw ψ hψ w hw (By q y) inv
+    have z : L (2q) (By q y) ψ = cllw.fzero :=
+      cllw.vanish_at (π (2q)) (π (2q + 1)) (Int (2q)) (Int (2q + 1)) (act (2q)) (L (2q)) (u0 (2q)) (u0 (2q + 1)) (E (2q)) (Be (2q)) (γ (2q))
+        (hS.laws (2q)) one (hS.reps (2q + 1)).one_act (hS.ress (2q)).it_one (sc (2q)) (hS.hsc (2q)) xw nw ψ hψ w hw (By q y) inv
     rw [z]
-    exact cllw.lin_zero (L (2 * q + 1) (Cy q y)) ((hS.laws (2 * q + 1)).lin (Cy q y))
+    exact cllw.lin_zero (L (2q + 1) (Cy q y)) ((hS.laws (2q + 1)).lin (Cy q y))
 
 -- HEADLINE hpair (clpt's pair law, Lean's inner step of `compUpTo_pairs_eq_smul`): on ramified ψ, the pair step is
 -- d_q o_q · F_(2q+2) B_(2q+1) B_(2q) ψ.
 + cllw.hpair (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
     (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) (dq : ℕ → ℂ) (nP : ℕ → ℕ) (good : ℕ → ℕ → Prop) (Cy By : ℕ → ℕ → β → ℂ)
     (hP : cllw.pres one Int act Be Ch sc xw nw nP good Cy By) :
-    ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw (2 * q) ψ → cllw.Ps π u0 L dq nP Cy By q ψ =
-      clpt.fsmul (complex.mul (dq q) (cllw.os nP good q)) (cllw.Fs π u0 nY c κ (2 * q + 1 + 1) (cllw.Bs L Be (2 * q + 1) (cllw.Bs L Be (2 * q) ψ)))
+    ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw (2q) ψ → cllw.Ps π u0 L dq nP Cy By q ψ =
+      clpt.fsmul (complex.mul (dq q) (cllw.os nP good q)) (cllw.Fs π u0 nY c κ (2q + 1 + 1) (cllw.Bs L Be (2q + 1) (cllw.Bs L Be (2q) ψ)))
   intro q ψ hψ
   rw [cllw.rams_eq] at hψ
-  have hr := cllw.ram_lift π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS (2 * q) ψ hψ
-  have hN := cllw.vanishN π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS (2 * q + 1) (L (2 * q) (Be (2 * q)) ψ) hr
-  have U := cllw.u0_char_eq_fourier (π (2 * q + 1)) (π (2 * q + 1 + 1)) (Int (2 * q + 1)) (Int (2 * q + 1 + 1)) (act (2 * q + 1)) (L (2 * q + 1)) (u0 (2 * q + 1)) (u0 (2 * q + 1 + 1)) (E (2 * q + 1)) (Be (2 * q + 1)) (γ (2 * q + 1))
-      (hS.laws (2 * q + 1)) one (hS.reps (2 * q + 1)).lin (hS.reps (2 * q + 1 + 1)).lin (hS.reps (2 * q + 1)).one_act (hS.reps (2 * q + 1 + 1)).one_act
-      (Ch (2 * q + 1)) (nY (2 * q + 1)) (c (2 * q + 1)) (κ (2 * q + 1)) (Rw (2 * q + 1)) (nY (2 * q + 1 + 1)) (c (2 * q + 1 + 1)) (κ (2 * q + 1 + 1)) (Cl (2 * q + 1)) (gN (2 * q + 1))
-      (hS.ress (2 * q + 1)) (L (2 * q) (Be (2 * q)) ψ) hN
-  rw [cllw.Ps_eq, cllw.pair_sum π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS nP good Cy By hP q ψ hψ, ((hS.reps (2 * q + 1 + 1)).lin (u0 (2 * q + 1 + 1))).smul, U.1, clpt.fsmul_fsmul]
+  have hr := cllw.ram_lift π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS (2q) ψ hψ
+  have hN := cllw.vanishN π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS (2q + 1) (L (2q) (Be (2q)) ψ) hr
+  have U := cllw.u0_char_eq_fourier (π (2q + 1)) (π (2q + 1 + 1)) (Int (2q + 1)) (Int (2q + 1 + 1)) (act (2q + 1)) (L (2q + 1)) (u0 (2q + 1)) (u0 (2q + 1 + 1)) (E (2q + 1)) (Be (2q + 1)) (γ (2q + 1))
+      (hS.laws (2q + 1)) one (hS.reps (2q + 1)).lin (hS.reps (2q + 1 + 1)).lin (hS.reps (2q + 1)).one_act (hS.reps (2q + 1 + 1)).one_act
+      (Ch (2q + 1)) (nY (2q + 1)) (c (2q + 1)) (κ (2q + 1)) (Rw (2q + 1)) (nY (2q + 1 + 1)) (c (2q + 1 + 1)) (κ (2q + 1 + 1)) (Cl (2q + 1)) (gN (2q + 1))
+      (hS.ress (2q + 1)) (L (2q) (Be (2q)) ψ) hN
+  rw [cllw.Ps_eq, cllw.pair_sum π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS nP good Cy By hP q ψ hψ, ((hS.reps (2q + 1 + 1)).lin (u0 (2q + 1 + 1))).smul, U.1, clpt.fsmul_fsmul]
   rw [cllw.Bs_eq, cllw.Bs_eq, cllw.Fs_eq]
 
 -- The pair step is homogeneous (clpt's hPs).
@@ -562,12 +562,12 @@ prop_structure cllw.pres (one : α) (Int : ℕ → α → Prop) (act : ℕ → �
     (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) (dq : ℕ → ℂ) (nP : ℕ → ℕ) (Cy By : ℕ → ℕ → β → ℂ) (q : ℕ) (b : ℂ) (ψ : ℕ → ℕ → ℂ) :
     cllw.Ps π u0 L dq nP Cy By q (clpt.fsmul b ψ) = clpt.fsmul b (cllw.Ps π u0 L dq nP Cy By q ψ)
   rw [cllw.Ps_eq, cllw.Ps_eq]
-  have e : cllw.fsum (nP q) (fun y => L (2 * q + 1) (Cy q y) (L (2 * q) (By q y) (clpt.fsmul b ψ))) = clpt.fsmul b (cllw.fsum (nP q) (fun y => L (2 * q + 1) (Cy q y) (L (2 * q) (By q y) ψ)))
+  have e : cllw.fsum (nP q) (fun y => L (2q + 1) (Cy q y) (L (2q) (By q y) (clpt.fsmul b ψ))) = clpt.fsmul b (cllw.fsum (nP q) (fun y => L (2q + 1) (Cy q y) (L (2q) (By q y) ψ)))
     rw [cllw.fsmul_sum]
     apply cllw.fsum_congr
     intro y hy
-    rw [((hS.laws (2 * q)).lin (By q y)).smul, ((hS.laws (2 * q + 1)).lin (Cy q y)).smul]
-  rw [e, ((hS.reps (2 * q + 1 + 1)).lin (u0 (2 * q + 1 + 1))).smul, cllw.fsmul_comm]
+    rw [((hS.laws (2q)).lin (By q y)).smul, ((hS.laws (2q + 1)).lin (Cy q y)).smul]
+  rw [e, ((hS.reps (2q + 1 + 1)).lin (u0 (2q + 1 + 1))).smul, cllw.fsmul_comm]
 
 -- clpt's hram (B_j preserves ramified forms), hBs and hF0, in the chain's named functions.
 + cllw.hram (π : ℕ → α → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (one : α) (Int : ℕ → α → Prop) (act : ℕ → α → α → β → β) (L : ℕ → (β → ℂ) → (ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (u0 : ℕ → α) (E Be Ch gN : ℕ → β → ℂ) (γ : ℕ → ℂ) (nY : ℕ → ℕ) (c : ℕ → ℕ → ℂ) (κ : ℕ → ℕ → α) (Rw Cl : ℕ → ℕ → β → ℂ) (sc : ℕ → η → α) (xi : η → η) (xw : ℕ → η → Prop) (nw : ℕ) (gw : ℕ → ℕ → β → ℂ)
@@ -605,7 +605,7 @@ prop_structure cllw.pres (one : α) (Int : ℕ → α → Prop) (act : ℕ → �
     (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) (dq : ℕ → ℂ) (nP : ℕ → ℕ) (good : ℕ → ℕ → Prop) (Cy By : ℕ → ℕ → β → ℂ)
     (hP : cllw.pres one Int act Be Ch sc xw nw nP good Cy By) (φ : ℕ → ℕ → ℂ) (hφ : cllw.rams π sc xw nw 0 φ) :
     ∀ q : ℕ, clpt.comp (cllw.Ps π u0 L dq nP Cy By) φ q =
-      clpt.fsmul (clpt.pscal dq (cllw.os nP good) γ q) (clpt.comp (cllw.Bs L Be) (clpt.iterv (cllw.Fs π u0 nY c κ 0) q φ) (2 * q))
+      clpt.fsmul (clpt.pscal dq (cllw.os nP good) γ q) (clpt.comp (cllw.Bs L Be) (clpt.iterv (cllw.Fs π u0 nY c κ 0) q φ) (2q))
   have hB := cllw.hram π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS
   have hBs := cllw.hBs π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS
   have hsl := cllw.hslide π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS
@@ -644,12 +644,12 @@ prop_structure cllw.pres (one : α) (Int : ℕ → α → Prop) (act : ℕ → �
     (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Jb : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hBL : ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, L j (Be j) ψ = clpt.lifts D C aut R Jb j ψ)
     (Rn : ℕ → ℕ) (w : ℕ → ℕ → ℂ) (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
     (dq : ℕ → ℂ) (nP : ℕ → ℕ) (good : ℕ → ℕ → Prop) (Cy By : ℕ → ℕ → β → ℂ) (hP : cllw.pres one Int act Be Ch sc xw nw nP good Cy By)
-    (hconv : ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw (2 * q) ψ → ctch.pair_step D C aut R Rn w J q ψ = cllw.Ps π u0 L dq nP Cy By q ψ) :
-    ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw (2 * q) ψ → ctch.pair_step D C aut R Rn w J q ψ =
-      clpt.fsmul (complex.mul (dq q) (cllw.os nP good q)) (cllw.Fs π u0 nY c κ (2 * q + 1 + 1) (clpt.lifts D C aut R Jb (2 * q + 1) (clpt.lifts D C aut R Jb (2 * q) ψ)))
+    (hconv : ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw (2q) ψ → ctch.pair_step D C aut R Rn w J q ψ = cllw.Ps π u0 L dq nP Cy By q ψ) :
+    ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw (2q) ψ → ctch.pair_step D C aut R Rn w J q ψ =
+      clpt.fsmul (complex.mul (dq q) (cllw.os nP good q)) (cllw.Fs π u0 nY c κ (2q + 1 + 1) (clpt.lifts D C aut R Jb (2q + 1) (clpt.lifts D C aut R Jb (2q) ψ)))
   intro q ψ hψ
   have h := cllw.hpair π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS dq nP good Cy By hP q ψ hψ
-  rw [cllw.Bs_eq, cllw.Bs_eq, hBL (2 * q) ψ, hBL (2 * q + 1) (clpt.lifts D C aut R Jb (2 * q) ψ)] at h
+  rw [cllw.Bs_eq, cllw.Bs_eq, hBL (2q) ψ, hBL (2q + 1) (clpt.lifts D C aut R Jb (2q) ψ)] at h
   rw [hconv q ψ hψ]
   exact h
 
@@ -660,9 +660,9 @@ prop_structure cllw.pres (one : α) (Int : ℕ → α → Prop) (act : ℕ → �
     (hS : cllw.sys π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw) (D C : ℕ → ℕ) (aut : ℕ → ℕ → ℕ) (R : ℕ → ℕ → (ℂ → ℝ) → ℕ → ℕ → ℂ) (Jb : ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ) (hBL : ∀ j : ℕ, ∀ ψ : ℕ → ℕ → ℂ, L j (Be j) ψ = clpt.lifts D C aut R Jb j ψ)
     (Rn : ℕ → ℕ) (w : ℕ → ℕ → ℂ) (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
     (dq : ℕ → ℂ) (nP : ℕ → ℕ) (good : ℕ → ℕ → Prop) (Cy By : ℕ → ℕ → β → ℂ) (hP : cllw.pres one Int act Be Ch sc xw nw nP good Cy By)
-    (hconv : ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw (2 * q) ψ → ctch.pair_step D C aut R Rn w J q ψ = cllw.Ps π u0 L dq nP Cy By q ψ)
+    (hconv : ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw (2q) ψ → ctch.pair_step D C aut R Rn w J q ψ = cllw.Ps π u0 L dq nP Cy By q ψ)
     (φ : ℕ → ℕ → ℂ) (hφ : cllw.rams π sc xw nw 0 φ) (p : ℕ) :
-    ctch.chain2 D C aut R Rn w J φ p = clpt.fsmul (clpt.pscal dq (cllw.os nP good) γ p) (ctch.chain D C aut R Jb (clpt.iterv (cllw.Fs π u0 nY c κ 0) p φ) (2 * p))
+    ctch.chain2 D C aut R Rn w J φ p = clpt.fsmul (clpt.pscal dq (cllw.os nP good) γ p) (ctch.chain D C aut R Jb (clpt.iterv (cllw.Fs π u0 nY c κ 0) p φ) (2p))
   have hram := cllw.hram_lifts π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS D C aut R Jb hBL
   have hsl := cllw.hslide_lifts π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS D C aut R Jb hBL
   have hF0 := cllw.hF0 π one Int act L u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS
@@ -960,11 +960,11 @@ prop_structure cllw.pres (one : α) (Int : ℕ → α → Prop) (act : ℕ → �
     (hS : cllw.sys π one Int act (cllw.Lk D C aut R (cllw.JmF N0 d s rk κw cc nm)) u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw)
     (Rn : ℕ → ℕ) (w : ℕ → ℕ → ℂ) (J : ℕ → ℕ → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ((ℂ → ℝ) → ℕ → ℕ → ℂ) → ℕ → ℕ → ℂ)
     (dq : ℕ → ℂ) (nP : ℕ → ℕ) (good : ℕ → ℕ → Prop) (Cy By : ℕ → ℕ → β → ℂ) (hP : cllw.pres one Int act Be Ch sc xw nw nP good Cy By)
-    (hconv : ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw (2 * q) ψ →
+    (hconv : ∀ q : ℕ, ∀ ψ : ℕ → ℕ → ℂ, cllw.rams π sc xw nw (2q) ψ →
       ctch.pair_step D C aut R Rn w J q ψ = cllw.Ps π u0 (cllw.Lk D C aut R (cllw.JmF N0 d s rk κw cc nm)) dq nP Cy By q ψ)
     (φ : ℕ → ℕ → ℂ) (hφ : cllw.rams π sc xw nw 0 φ) (p : ℕ) :
     ctch.chain2 D C aut R Rn w J φ p = clpt.fsmul (clpt.pscal dq (cllw.os nP good) γ p)
-      (ctch.chain D C aut R (ctch.jets d (cm_N1 N0 s) rk κw cc (fun i => ccjd.T N0 d s (rk (i + 1)) (rk i) (cllw.nmB nm Be i))) (clpt.iterv (cllw.Fs π u0 nY c κ 0) p φ) (2 * p))
+      (ctch.chain D C aut R (ctch.jets d (cm_N1 N0 s) rk κw cc (fun i => ccjd.T N0 d s (rk (i + 1)) (rk i) (cllw.nmB nm Be i))) (clpt.iterv (cllw.Fs π u0 nY c κ 0) p φ) (2p))
   have hBL := cllw.Lk_jets N0 d s rk κw cc nm Be D C aut R
   exact cllw.chain2_eq_smul_chain π one Int act (cllw.Lk D C aut R (cllw.JmF N0 d s rk κw cc nm)) u0 E Be Ch gN γ nY c κ Rw Cl sc xi xw nw gw hS
       D C aut R (ctch.jets d (cm_N1 N0 s) rk κw cc (fun i => ccjd.T N0 d s (rk (i + 1)) (rk i) (cllw.nmB nm Be i))) hBL Rn w J dq nP good Cy By hP hconv φ hφ p

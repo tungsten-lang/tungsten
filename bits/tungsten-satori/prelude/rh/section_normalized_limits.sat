@@ -10,7 +10,7 @@ import rh.finite_filter_meets
 
 -> jz.tends (F : (ℕ → Prop) → Prop) (p : ℕ) (x : ℕ → ℝ) (a : ℝ) : Prop :=
   ∀ e : ℝ, 0<e → F (fun k =>
-    (jz.scale p k)^2*(a-e)≤x k ∧ x k≤(jz.scale p k)^2*(a+e))
+    (jz.scale p k)^2*(a-e)≤x k ∧ x k≤(jz.scale p k)²*(a+e))
 
 + jz.congr (F : (ℕ → Prop) → Prop) (h : jz.tail F) (p : ℕ)
     (x y : ℕ → ℝ) (a : ℝ) (d : ℕ) (t : ∀ k, d≤k → x k=y k)
@@ -33,7 +33,7 @@ import rh.finite_filter_meets
   induction n with v n ih v
   · intro e b;apply h.1.2.1 _ _ h.1.1
     intro k _;rw [sum_below_zero,sum_below_zero]
-    have t : 0≤(jz.scale p k)^2 := by nlinarith
+    have t : 0≤(jz.scale p k)² := by nlinarith
     constructor <;> nlinarith
   rw [succ_eq_add_one.nat] at v
   have l := ih (by intro i u;exact v i (by omega))

@@ -1,14 +1,14 @@
 import interval_slope
 
 + affine (x m c : ℝ) (S : set ℝ) : has_deriv_within (fun z => m*z+c) S x m := by auto
-+ square (x : ℝ) (S : set ℝ) : has_deriv_within (fun z => z^2) S x (2*x) := by auto
++ square (x : ℝ) (S : set ℝ) : has_deriv_within (fun z => z²) S x (2x) := by auto
 
-+ quadratic_increment (a b : ℝ) (h : a ≤ b) : b^2-a^2 ≤ 2*b*(b-a)
-  apply interval.increment_le_of_deriv_le (fun z => z^2) (fun z => 2*z) a b (2*b) h
++ quadratic_increment (a b : ℝ) (h : a ≤ b) : b^2-a² ≤ 2b*(b-a)
+  apply interval.increment_le_of_deriv_le (fun z => z²) (fun z => 2z) a b (2b) h
   · intro t lo hi; auto
   · intro t lo hi; linarith
 
-+ decreasing (a b m c : ℝ) (h : a ≤ b) (neg : m ≤ -1) : (m*b+c)-(m*a+c) ≤ (-1)*(b-a)
++ decreasing (a b m c : ℝ) (h : a ≤ b) (neg : m ≤ -1) : (mb+c)-(m*a+c) ≤ (-1)*(b-a)
   apply interval.increment_le_of_deriv_le (fun z => m*z+c) (fun z => m) a b (-1) h
   · intro t lo hi; auto
   · intro t lo hi; exact neg

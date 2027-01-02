@@ -198,7 +198,7 @@ import number_theory.cm_prime_notation
 
 -- Orders multiply under powers.
 + cid_ord.pow (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v) (g : ℕ → ℂ) (hg : cv_int v g) (b : ℕ)
-    (hb : cid_ord_is v g b) (j : ℕ) : cid_ord_is v (sernau.fps_pow g j) (j * b)
+    (hb : cid_ord_is v g b) (j : ℕ) : cid_ord_is v (sernau.fps_pow g j) (jb)
   induction j with m ih
   · have e1 : sernau.fps_pow g 0 = sernau.fps_one := by rfl
     have e2 : 0 * b = 0 := by ring
@@ -678,7 +678,7 @@ import number_theory.cm_prime_notation
     cid_insep_is v (ctaylor (cm_phi w1 w2 t a1)) (cpow_nat al n) (b ^ n)
   have hR := quad_int.subring d (by omega)
   induction n with m ih
-  · have e2 : b ^ 0 = 1 := by ring
+  · have e2 : b⁰ = 1 := by ring
     rw [cpow_nat.zero_def, e2]
     exact cm_insep.eq_one w1 w2 t a1 (cm_lat.to0 d w1 w2 t a1 hC) complex.one l v hv (cpadic_place.one l v hv)
   · rw [succ_eq_add_one.nat, cpow_nat.succ_def, pow_succ.nat]
@@ -869,7 +869,7 @@ import number_theory.cm_prime_notation
   refine ⟨c, hcint, ?_, ?_⟩
   · by_contra hno
     have htor := cm_insep.t_div_torsion d w1 w2 t a1 hC al hal hal0 nu hnu
-    have hlt : ∀ i : ℕ, i < nu + 1 → v (complex.mul (c i) (cm_tval w1 w2 (2 * nu) (cm_mono w1 w2 t a1 (2 * nu - 2 * i) i 0)
+    have hlt : ∀ i : ℕ, i < nu + 1 → v (complex.mul (c i) (cm_tval w1 w2 (2 * nu) (cm_mono w1 w2 t a1 (2 * nu - 2i) i 0)
         (complex.mul (complex.inv al) t))) < 1
       intro i hi
       have hci : v (c i) ≤ 1 := hcint l v hv i hi
@@ -877,26 +877,26 @@ import number_theory.cm_prime_notation
         intro h1
         exact hno ⟨i, hi, h1⟩
       have hci2 : v (c i) < 1 := lt_of_le_of_ne.real (v (c i)) 1 hci hne
-      have hmi := ctv.int_mono d hd w1 w2 t a1 hC (2 * nu - 2 * i) i 0
-      have edeg : 2 * nu - 2 * i + 2 * i + 3 * 0 = 2 * nu := by omega
+      have hmi := ctv.int_mono d hd w1 w2 t a1 hC (2 * nu - 2i) i 0
+      have edeg : 2 * nu - 2i + 2i + 3 * 0 = 2 * nu := by omega
       rw [edeg] at hmi
-      exact cid.v_mul_lt_l l v hv (c i) (cm_tval w1 w2 (2 * nu) (cm_mono w1 w2 t a1 (2 * nu - 2 * i) i 0) (complex.mul (complex.inv al) t))
+      exact cid.v_mul_lt_l l v hv (c i) (cm_tval w1 w2 (2 * nu) (cm_mono w1 w2 t a1 (2 * nu - 2i) i 0) (complex.mul (complex.inv al) t))
           hci2 (hmi l v (complex.mul (complex.inv al) t) hv htor)
     have hsum := cid.csum_lt1 l v hv (nu + 1) (fun i => complex.mul (c i) (cm_tval w1 w2 (2 * nu)
-        (cm_mono w1 w2 t a1 (2 * nu - 2 * i) i 0) (complex.mul (complex.inv al) t))) hlt
+        (cm_mono w1 w2 t a1 (2 * nu - 2i) i 0) (complex.mul (complex.inv al) t))) hlt
     have hau : complex.mul al (complex.mul (complex.inv al) t) = t
       rw [← complex.mul_assoc, complex.mul_inv_cancel al hal0, complex.one_mul]
     have k1 := cm_tval.comp_isogeny w1 w2 w1 w2 al nu hA hA hN 2 (cid.sig2 w1 w2) (complex.mul (complex.inv al) t)
     rw [hau] at k1
     have k2 : cid.sig2 w1 w2 (complex.mul al (complex.mul (complex.inv al) t)) = csum (nu + 1) (fun i => complex.mul (c i)
-        (cm_mono w1 w2 t a1 (2 * nu - 2 * i) i 0 (complex.mul (complex.inv al) t))) := hfeq (complex.mul (complex.inv al) t)
+        (cm_mono w1 w2 t a1 (2 * nu - 2i) i 0 (complex.mul (complex.inv al) t))) := hfeq (complex.mul (complex.inv al) t)
     have hval : cm_tval w1 w2 2 (cid.sig2 w1 w2) t = csum (nu + 1) (fun i => complex.mul (c i) (cm_tval w1 w2 (2 * nu)
-        (cm_mono w1 w2 t a1 (2 * nu - 2 * i) i 0) (complex.mul (complex.inv al) t)))
+        (cm_mono w1 w2 t a1 (2 * nu - 2i) i 0) (complex.mul (complex.inv al) t)))
       rw [← k1, cm_tval.eq]
       show complex.mul (cid.sig2 w1 w2 (complex.mul al (complex.mul (complex.inv al) t)))
           (cpow_nat (ctv.ef w1 w2 (complex.mul (complex.inv al) t)) (2 * nu))
         = csum (nu + 1) (fun i => complex.mul (c i) (cm_tval w1 w2 (2 * nu)
-          (cm_mono w1 w2 t a1 (2 * nu - 2 * i) i 0) (complex.mul (complex.inv al) t)))
+          (cm_mono w1 w2 t a1 (2 * nu - 2i) i 0) (complex.mul (complex.inv al) t)))
       rw [k2, ← csum.scale_right]
       apply csum.congr
       intro i hi
@@ -927,7 +927,7 @@ import number_theory.cm_prime_notation
 + cid_red.poly_x_le (w1 w2 t a1 : ℂ) (hC : cm_lat0 w1 w2 t a1) (l : ℕ) (v : ℂ → ℝ) (hv : cpadic_place l v)
     (ha1 : v a1 ≤ 1) (n : ℕ) (c : ℕ → ℂ) (hc : ∀ j : ℕ, j < n → v (c j) ≤ 1) (i : ℕ) (hi : i < n) (hu : v (c i) = 1) :
     ∃ m : ℕ, cid_red_is v (ctaylor (cm_phi w1 w2 t a1))
-      (fun k => csum n (fun j => complex.mul (c j) (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) j k))) m ∧ m ≤ 2 * i
+      (fun k => csum n (fun j => complex.mul (c j) (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) j k))) m ∧ m ≤ 2i
   have hY := cm_phi.taylor_gen w1 w2 t a1 hC
   have hX := cm_xi.taylor_mem w1 w2 t a1 hC l v hv ha1
   have hX0 : ctaylor (cm_xi w1 w2 t) 0 = complex.zero
@@ -1019,10 +1019,10 @@ import number_theory.cm_prime_notation
     refine ⟨b, hb, ?_⟩
     have k1 := cid_red.rescale d hd w1 w2 t a1 hC al hal l v hv (ctaylor (cm_xi w1 w2 t)) hX 2 b hXr hb
     have k2 := cid_red.mul l v hv (ctaylor (cm_phi w1 w2 t a1)) hY (sernau.fps_pow V 2)
-        (sernau.fps_rescale al (ctaylor (cm_xi w1 w2 t))) hV2 hrX 0 (2 * b) hV2r k1
+        (sernau.fps_rescale al (ctaylor (cm_xi w1 w2 t))) hV2 hrX 0 (2b) hV2r k1
     rw [hkey] at k2
     have k3 := cid_red.unique v (ctaylor (cm_phi w1 w2 t a1))
-        (fun k => csum (nu + 1) (fun j => complex.mul (c j) (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) j k))) (0 + 2 * b) m k2 hm
+        (fun k => csum (nu + 1) (fun j => complex.mul (c j) (sernau.fps_pow (ctaylor (cm_xi w1 w2 t)) j k))) (0 + 2b) m k2 hm
     omega
 
 -- Lean `insepDegree_le`: o(α) ≤ α ᾱ = ν for α ≠ 0 integral (o(α) is finite: the first conjunct).
@@ -1065,10 +1065,10 @@ import number_theory.cm_prime_notation
       rw [← c_of_int.of_nat p]
       exact quad_int.of_int d (p : ℤ)
     have hp0 : complex.of_real (p : ℝ) ≠ complex.zero := complex.of_real_nat_ne_zero p (by omega)
-    have hpc : complex.mul (complex.of_real (p : ℝ)) (complex.conj (complex.of_real (p : ℝ))) = complex.of_real ((p ^ 2 : ℕ) : ℝ)
+    have hpc : complex.mul (complex.of_real (p : ℝ)) (complex.conj (complex.of_real (p : ℝ))) = complex.of_real ((p² : ℕ) : ℝ)
       have hcc : complex.conj (complex.of_real (p : ℝ)) = complex.of_real (p : ℝ) := by apply complex.ext <;> simp
       rw [hcc, cast_pow.real, pow_two.real, complex.of_real_mul]
-    obtain ⟨n, hn1, hnle⟩ := cm_insep.le_is d hd w1 w2 t a1 hC (complex.of_real (p : ℝ)) hpq hp0 (p ^ 2) hpc p v hv
+    obtain ⟨n, hn1, hnle⟩ := cm_insep.le_is d hd w1 w2 t a1 hC (complex.of_real (p : ℝ)) hpq hp0 (p²) hpc p v hv
     have hpow := cm_insep.pow d hd w1 w2 t a1 hC (complex.of_real (p : ℝ)) hpq p v hv n hn1 h
     rw [cid.cpow_of_nat p h] at hpow
     have heq := cid_insep.unique v (ctaylor (cm_phi w1 w2 t a1)) (complex.of_real ((p ^ h : ℕ) : ℝ)) (n ^ h) (m * 1) hpow hprod

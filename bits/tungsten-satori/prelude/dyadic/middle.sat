@@ -79,7 +79,7 @@ import dyadic.substitution
   have t := pow_le_pow_right.nat 2 (c*n) (dt.width b*n) (by decide) (mul_le_mul_right.nat n _ _ p)
   omega
 
-+ dt.endpoint (b n z a i : ℕ) (hn : 0 < n) (hz : z < 2^(b*n)) (ha : a < 2^(b*n)) (hi : i < 2^(b*n)) :
++ dt.endpoint (b n z a i : ℕ) (hn : 0 < n) (hz : z < 2^(bn)) (ha : a < 2^(bn)) (hi : i < 2^(bn)) :
     db.pair z (db.pair a i) < 2^(dt.width b*n)
   apply dt.cover b (dr.end_rate b)
   · exact dr.pair_bound b (dr.mix b b) n _ _ hn hz (dr.pair_bound b b n a i hn ha hi)

@@ -108,7 +108,7 @@ import cm.fock_compact_matrix_input
     (small : cmat.radius n (dsnear.mat_sub U cmat.id)≤1/2) :
     let X := dsnear.mat_sub U cmat.id in let x := 1-complex.norm_sq (U u u) in
     let L := cmat.trace n (cmat.mul n (dsnear.coord_proj (fun i => i=u)) (dsnear.log_one_add n X)) in
-    0≤x ∧ 2*x≤cmat.frob_norm_sq n X ∧
+    0≤x ∧ 2x≤cmat.frob_norm_sq n X ∧
     ∃ r : ℂ, U u u=complex.exp (complex.add (complex.sub L (complex.of_real (x/2))) r) ∧
       complex.abs r≤202*cmat.radius n X*x
   have mass := dsnear.coord_proj.mass n u hu U unit

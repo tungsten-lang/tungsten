@@ -4,7 +4,7 @@
 import arith
 
 + cro.factor (n u v : ℝ) (i : 0 ≤ n) (j : 0 ≤ u) (k : 0 ≤ v) (h : n ≠ u+v) :
-    0 < n^2+n*(u+v)+u^2-u*v+v^2
+    0 < n²+n*(u+v)+u^2-u*v+v²
   have s : 0 < (n+u+v)*(n+u+v)
     have p : 0 < n+u+v
       by_contra bad; apply h; linarith
@@ -13,9 +13,9 @@ import arith
   linarith [sq_nonneg.real n,sq_nonneg.real (u-v)]
 
 + cro.compare (n u v : ℝ) (i : 0 ≤ n) (j : 0 ≤ u) (k : 0 ≤ v) :
-    (n^3 ≤ u^3+v^3+3*u*v*n ↔ n ≤ u+v) ∧ (n^3 < u^3+v^3+3*u*v*n ↔ n < u+v)
+    (n³ ≤ u³+v³+3u*v*n ↔ n ≤ u+v) ∧ (n³ < u³+v³+3u*v*n ↔ n < u+v)
   by_cases h : n = u+v
-  · have f : n^3 = u^3+v^3+3*u*v*n := by rw [h]; ring
+  · have f : n³ = u³+v³+3u*v*n := by rw [h]; ring
     constructor <;> constructor <;> intro p <;> linarith
   · have p := cro.factor n u v i j k h
     by_cases l : n < u+v

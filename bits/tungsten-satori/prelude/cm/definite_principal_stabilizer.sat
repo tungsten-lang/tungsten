@@ -55,7 +55,7 @@ import algebra.trace_charpoly
 
 + ccm_type.unitary_trace_gap (E : ℂ → Prop) (degree r n M : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
     (nf : cnf E degree) (cm : ccm_type E r J phi) (U : Mat n n) (entries : ∀ i<n, ∀ j<n, E (U i j))
-    (unit : cmat.is_unitary n cmat.id U) (deep : 2*n<M) (z : ℂ) (integer : cnf_int E z)
+    (unit : cmat.is_unitary n cmat.id U) (deep : 2n<M) (z : ℂ) (integer : cnf_int E z)
     (gap : complex.sub (cmat.trace U) (ccm_box.den n)=complex.mul (ccm_box.den M) z) : cmat.eq_on n U cmat.id
   have zero : z=complex.zero
     apply cnf_int.zero_of_small_conjugates E degree nf z integer
@@ -69,7 +69,7 @@ import algebra.trace_charpoly
     unfold ccm_box.den at transformed; rw [cfield_aut.sub s aut,tr,cfield_aut.of_nat s aut n,aut.2.2.1,cfield_aut.of_nat s aut M] at transformed
     have triangle := complex.abs_sub_le_sum (cmat.trace n A) (ccm_box.den n)
     unfold ccm_box.den at triangle; rw [transformed,complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real _ (cast_nonneg.real M),complex.abs_of_real,abs_of_nonneg.real _ (cast_nonneg.real n)] at triangle
-    have d := (cast_lt.real (2*n) M).mpr deep; rw [cast_mul.real] at d; norm_num at d; unfold cmat.trace at triangle; nlinarith
+    have d := (cast_lt.real (2n) M).mpr deep; rw [cast_mul.real] at d; norm_num at d; unfold cmat.trace at triangle; nlinarith
   rw [zero,complex.mul_zero_r] at gap; apply cmat.unitary_trace_rigid n U unit; exact cfs.eq_of_sub_eq_zero _ _ gap
 
 #axioms ccm_type.unitary_trace_gap
@@ -82,7 +82,7 @@ import algebra.trace_charpoly
 
 + cm_adelic.principal_stabilizer.rigid (E : ℂ → Prop) (degree r n D : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
     (nf : cnf E degree) (cm : ccm_type E r J phi) (G : (ℂ → ℝ) → Mat n n) (U : Mat n n)
-    (regular : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (G w)≠complex.zero) (deep : 2*n<D*D*D)
+    (regular : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (G w)≠complex.zero) (deep : 2n<D*D*D)
     (member : cm_adelic.principal_stabilizer E n D G U) : cmat.eq_on n U cmat.id
   obtain ⟨entries,unit,K,⟨R,integer,inc⟩,sim⟩ := member
   set M := D*D*D with hM; set delta := complex.sub (cmat.trace n U) (ccm_box.den n) with hd
@@ -124,7 +124,7 @@ import algebra.trace_charpoly
 
 + cm_adelic.principal_stabilizer.mass_one (E : ℂ → Prop) (degree r n D : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ)
     (nf : cnf E degree) (cm : ccm_type E r J phi) (G : (ℂ → ℝ) → Mat n n)
-    (regular : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (G w)≠complex.zero) (deep : 2*n<D*D*D) :
+    (regular : ∀ w : ℂ → ℝ, cfin_place w → cmat.det n (G w)≠complex.zero) (deep : 2n<D*D*D) :
     (∀ U : Mat n n, cm_adelic.principal_stabilizer E n D G U ↔ cmat.eq_on n U cmat.id) ∧
     ∀ (k : ℕ) (A : ℕ → Mat n n), (∀ u<k, cm_adelic.principal_stabilizer E n D G (A u)) →
       (∀ u<k, ∀ v<k, cmat.eq_on n (A u) (A v) → u=v) →

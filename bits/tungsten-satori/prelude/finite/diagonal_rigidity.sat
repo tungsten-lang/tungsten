@@ -7,7 +7,7 @@ import finite.orthogonal_restriction
     (u : forr.pick m n U) (v : forr.pick m l V) (Q : ℕ → ℕ → ℝ) (q : fp.proj m Q) :
     (∑ j < m, fpr.energy m Q (fun i => K (U i) (V j))) ≤ b*fp.loss m Q
   have a : (∑ j < m, fpr.energy m Q (fun i => K (U i) (V j))) =
-      ∑ i < m, ∑ j < m, (finite_l2.dot m (fpr.row Q i) (fun s => K (U s) (V j)))^2
+      ∑ i < m, ∑ j < m, (finite_l2.dot m (fpr.row Q i) (fun s => K (U s) (V j)))²
     rw [sum_below.swap.real]
     apply sum_below.congr; intro j hj
     unfold fpr.energy; apply sum_below.congr; intro i hi
@@ -22,8 +22,8 @@ import finite.orthogonal_restriction
 + forr.rigidity (m k n l : ℕ) (K X Y : ℕ → ℕ → ℝ) (b c : ℝ)
     (p : finite_l2.orthogonal n l K b) (U V : ℕ → ℕ)
     (u : forr.pick m n U) (v : forr.pick m l V)
-    (s : ∀ i < m, ∀ j < m, (K (U i) (V j))^2 = 1)
+    (s : ∀ i < m, ∀ j < m, (K (U i) (V j))² = 1)
     (a : ∀ i < m, ∀ j < m, i ≠ j → finite_l2.dot k (X i) (Y j) = K (U i) (V j))
     (g : 0 ≤ b) (f : 0 ≤ c) :
-    c*(m:ℝ)*(m:ℝ) ≤ c*(m:ℝ)+((c+1)*b+c^2+c*(m:ℝ))*(k:ℝ)
+    c*(m:ℝ)*(m:ℝ) ≤ c*(m:ℝ)+((c+1)*b+c²+c*(m:ℝ))*(k:ℝ)
   exact fpr.bound m k X Y (fun j i => K (U i) (V j)) (by intro j hj i hi; exact s i hi j hj) a b c g f (forr.energy m n l K b p U V u v)

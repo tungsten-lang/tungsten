@@ -14,7 +14,7 @@ import symmetric_defect_rigidity
   · intro i hi j hj; have g := h i hi j hj r (by omega); unfold sfm.pad at g; exact g
   · intro t ht; exact sdl.twin k r _ _ _ (sfm.split k r U A B) h t ht
 
-+ sfm.symmetric_sides (k r : ℕ) (l : 2 < k) (y : 2*r = k*(k+1))
++ sfm.symmetric_sides (k r : ℕ) (l : 2 < k) (y : 2r = k*(k+1))
     (x : ℝ) (p : x ≠ 0) (U V A B C D : ℕ → ℕ → ℝ)
     (h : sfm.simple x x k r U V A B C D) :
     sfm.symmetric_side k r U A B ∧ sfm.symmetric_side k r V C D
@@ -25,7 +25,7 @@ import symmetric_defect_rigidity
   exact ⟨sdl.unpack k r U A B (sdl.rigid k r x _ _ t l _ _ _ _ g e),
     sdl.unpack k r V C D (sdl.rigid k r x _ _ (sdl.reverse k r x _ _ t) l _ _ _ _ e g)⟩
 
-+ sfm.rigid (k r : ℕ) (l : 4 ≤ k) (y : 2*r = k*(k+1))
++ sfm.rigid (k r : ℕ) (l : 4 ≤ k) (y : 2r = k*(k+1))
     (x z : ℝ) (p : x ≠ 0) (U V A B C D : ℕ → ℕ → ℝ)
     (h : sfm.simple x z k r U V A B C D) :
     x = z ∧ sfm.symmetric_side k r U A B ∧ sfm.symmetric_side k r V C D

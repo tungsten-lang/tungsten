@@ -39,7 +39,7 @@ import cm.divided_index_determinant
   let c := V.column_kernel_count B e s in let u := V.frequency_count (B.large*r) in let det := cm_split.det_abs (cm_split.stack_lattice e B.large piG s) V.count V.place in
   let left := J.sample_pairing (V.source_name B E piG) (fun b => V.moment_test B I (T b)) in
   let right := J.sample_pairing (fun v => complex.mul beta (V.target_name B e piG s v)) (fun v => complex.mul beta (V.moment_test B K v)) in
-  left=complex.mul (cmat.nat_entry (V.residue_index B A)) (complex.conj x) ∧ right=complex.mul (complex.of_real ((complex.abs beta)^2)) (complex.conj z) ∧
+  left=complex.mul (cmat.nat_entry (V.residue_index B A)) (complex.conj x) ∧ right=complex.mul (complex.of_real ((complex.abs beta)²)) (complex.conj z) ∧
   (x=z ↔ complex.mul (cmat.nat_entry c) left=complex.mul (complex.of_real ((u : ℝ)*det^r)) right)
 
 + SplitPrincipalPlaces.source_name_comparison.weil (V : SplitPrincipalPlaces) (B : DividedBlock) (E : ℂ → Prop) (e : ℕ) (piG beta : ℂ) (s : (ℂ → ℝ) → Mat e B.large)

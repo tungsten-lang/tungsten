@@ -22,6 +22,6 @@ import cm.graded_gauge_bounds
 
 + cuwa.row_gauge.bound (E : ℂ → Prop) (k p : ℕ) (Z : ℕ → ℕ → ℂ) (h v w i z : ℝ)
     (a : cuwa.rows_index E k p Z v) (b : cuwa.rows_index E k p (cmat.adj Z) w)
-    (pos : 0<h) (bound : i^2*z*(v*w)^2≤h) :
-    ∃ G, cuwa.row_gauge E k p Z h G ∧ 0<G ∧ i^2*z≤G^2
+    (pos : 0<h) (bound : i²*z*(vw)²≤h) :
+    ∃ G, cuwa.row_gauge E k p Z h G ∧ 0<G ∧ i²*z≤G²
   exact ⟨sqrt h/(v*w),⟨v,w,a,b,rfl⟩,cuwa.gauge_remove h v w i z pos a.1 b.1 bound⟩

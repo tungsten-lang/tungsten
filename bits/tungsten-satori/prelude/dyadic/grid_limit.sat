@@ -4,7 +4,7 @@ import dyadic.grid_triangle
 
 + dit.pow (a : ℕ) (t : 0 < a) : 1 < 2^a
   have u := pow_le_pow_right.nat 2 1 a (by decide) (by omega)
-  have v : 2^1 = (2:ℕ) := by decide
+  have v : 2¹ = (2:ℕ) := by decide
   omega
 
 + dit.square (x y z B : ℝ) (h : dit.bounds x y z B) (a m : ℕ) (b : 0 < a) (e : 2^a = m+1) :

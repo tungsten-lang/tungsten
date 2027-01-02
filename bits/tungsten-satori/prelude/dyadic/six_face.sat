@@ -17,7 +17,7 @@ import dyadic.six_action
       · intro h; obtain ⟨a,b⟩ := h; omega
   · intro x y p q; unfold cw6.face at q ⊢; rw [←p 1 (by decide),←p 0 (by decide),←p 2 (by decide),q]
 
-+ cw6.square (x y z : ℕ) (e : x+2*y = 3*z) :
++ cw6.square (x y z : ℕ) (e : x+2y = 3z) :
     3*(z*z) ≤ x*x+2*(y*y) ∧ (3*(z*z) = x*x+2*(y*y) → x = y)
   by_cases a : x = y
   · have b : z = y := by omega

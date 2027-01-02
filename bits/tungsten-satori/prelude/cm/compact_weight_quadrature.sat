@@ -25,16 +25,16 @@ import cm.bounded_complex_tests
     packing.continuous (cmat.in_max_compact n s) (cmat.close n) (fun X => complex.norm_sq (F X))
   obtain ⟨B,pos,bd,lip⟩ := h
   intro ε he
-  have p : 0<2*B*B := by nlinarith
-  obtain ⟨N,small⟩ := cmat.close.radius (ε/(2*B*B)) (div_pos.real _ _ he p)
+  have p : 0<2B*B := by nlinarith
+  obtain ⟨N,small⟩ := cmat.close.radius (ε/(2B*B)) (div_pos.real _ _ he p)
   refine ⟨N,?_⟩; intro t ht X Y x y e
-  have scale : cmat.dist n X Y<ε/(2*B*B) := lt_trans.real _ _ _ e (small t ht)
+  have scale : cmat.dist n X Y<ε/(2B*B) := lt_trans.real _ _ _ e (small t ht)
   have a := (lt_div_iff.real _ _ _ p).mp scale
   have q := complex.abs_sub_abs_le (F X) (F Y)
   have w := lip X Y x y
   have c := mul_le_mul_of_nonneg_right.real _ _ (complex.abs (F X)+complex.abs (F Y))
     (le_trans.real _ _ _ q w) (by linarith [complex.abs_nonneg (F X),complex.abs_nonneg (F Y)])
-  have u := mul_le_mul_of_nonneg_left.real (complex.abs (F X)+complex.abs (F Y)) (2*B) (B*cmat.dist n X Y)
+  have u := mul_le_mul_of_nonneg_left.real (complex.abs (F X)+complex.abs (F Y)) (2B) (B*cmat.dist n X Y)
     (by linarith [bd X x,bd Y y]) (mul_nonneg.real _ _ (by linarith) (cmat.dist.nn n s X Y x y))
   rw [←complex.abs_sq,←complex.abs_sq]; linarith
 

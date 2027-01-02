@@ -13,7 +13,7 @@ import arith
   by_cases odd : s%2=1
   · simp only [if_pos odd]; ring
   simp only [if_neg odd]
-  by_cases e : 2*i<s
+  by_cases e : 2i<s
   · have h : ¬2*(s-1-i)<s := by omega
     rw [if_pos e,if_neg h]; ring
   · have h : 2*(s-1-i)<s := by omega
@@ -40,7 +40,7 @@ import arith
   · have old : (s+1)%2=1 := by omega
     have m : (s+1+2)/2=(s+2)/2 := by omega
     rw [if_pos old,if_neg odd,m]
-    by_cases h : 2*i<s
+    by_cases h : 2i<s
     · have a : ¬(s%2=1 ↔ i≤s-1-i) := by intro e; exact odd (e.mpr (by omega))
       rw [if_neg a,if_pos h]; ring
     · have a : s%2=1 ↔ i≤s-1-i := by constructor <;> intro e <;> omega

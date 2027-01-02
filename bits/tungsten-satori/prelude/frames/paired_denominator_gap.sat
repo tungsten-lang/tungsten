@@ -26,23 +26,23 @@ import algebra.local_operator_denominator
 
 + cmat.frob.den (n m : ℕ) (A : ℕ → ℕ → ℂ) :
     complex.of_real (cmat.frob_norm_sq n (cmat.scalar_multiple (ccm_box.den m) A))=
-      complex.mul (ccm_box.den (m^2)) (complex.of_real (cmat.frob_norm_sq n A))
+      complex.mul (ccm_box.den (m²)) (complex.of_real (cmat.frob_norm_sq n A))
   unfold ccm_box.den
   rw [cast_pow.real,←complex.of_real_mul]; unfold cmat.frob_norm_sq
-  have eq : (∑ i<n, ∑ j<n, complex.norm_sq (cmat.scalar_multiple (complex.of_real (m:ℝ)) A i j))=(m:ℝ)^2*(∑ i<n, ∑ j<n, complex.norm_sq (A i j))
+  have eq : (∑ i<n, ∑ j<n, complex.norm_sq (cmat.scalar_multiple (complex.of_real (m:ℝ)) A i j))=(m:ℝ)²*(∑ i<n, ∑ j<n, complex.norm_sq (A i j))
     rw [←sum_const_mul.real]
     apply sum_congr.real; intro i hi; rw [←sum_const_mul.real]
     apply sum_congr.real; intro j hj
     unfold cmat.scalar_multiple
     rw [complex.norm_sq_mul]
-    have e : complex.norm_sq (complex.of_real (m:ℝ))=(m:ℝ)^2 := by unfold complex.norm_sq; rw [complex.of_real_re,complex.of_real_im]; ring
+    have e : complex.norm_sq (complex.of_real (m:ℝ))=(m:ℝ)² := by unfold complex.norm_sq; rw [complex.of_real_re,complex.of_real_im]; ring
     rw [e]
   rw [eq]
 
 + cmat.paired_clear.frob (n m : ℕ) (L R : (ℂ → ℝ) → ℕ → ℕ → ℂ)
     (l : cm_adelic.left_unitary n L) (r : cm_adelic.left_unitary n R)
     (A : ℕ → ℕ → ℂ) (a : cmat.paired_clear n m L R A) (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) :
-    w (complex.mul (ccm_box.den (m^2)) (complex.of_real (cmat.frob_norm_sq n A)))≤1
+    w (complex.mul (ccm_box.den (m²)) (complex.of_real (cmat.frob_norm_sq n A)))≤1
   have c : ∀ v, cfin_place v → cmat.is_val_int v n (cmat.mul n (cmat.mul n (L v) (cmat.scalar_multiple (ccm_box.den m) A)) (R v))
     intro v hv
     have e : cmat.mul n (L v) (cmat.scalar_multiple (ccm_box.den m) A)=cmat.scalar_multiple (ccm_box.den m) (cmat.mul n (L v) A)

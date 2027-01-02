@@ -3,7 +3,7 @@
 import dyadic.remainder
 
 + dq.lengths (j t r : ℕ) (pj : 0 < j) (pt : 0 < t) (hr : r < j) :
-    t ≤ j*t+r ∧ j*t+r ≤ (j+j)*t
+    t ≤ jt+r ∧ jt+r ≤ (j+j)*t
   have a := mul_le_mul_right.nat t 1 j (by omega)
   have b := mul_le_mul_left.nat j 1 t (by omega)
   rw [one_mul.nat] at a; rw [mul_one.nat] at b; rw [right_distrib.nat]; omega

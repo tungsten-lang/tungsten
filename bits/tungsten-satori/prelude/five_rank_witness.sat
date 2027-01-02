@@ -34,7 +34,7 @@ import five_rank_order
 + fr.join_window (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b)
     (k01 k02 k03 k04 k12 k13 k14 k23 k24 k34 c01 c02 c03 c04 c12 c13 c14 c23 c24 c34 : ℝ)
     (K : fr.window 2 6 k01 k02 k03 k04 k12 k13 k14 k23 k24 k34) (C : fr.window 1 2 c01 c02 c03 c04 c12 c13 c14 c23 c24 c34) :
-    fr.window (2*a+b) (6*a+2*b)
+    fr.window (2a+b) (6a+2b)
       (a*k01+b*c01) (a*k02+b*c02) (a*k03+b*c03) (a*k04+b*c04) (a*k12+b*c12)
       (a*k13+b*c13) (a*k14+b*c14) (a*k23+b*c23) (a*k24+b*c24) (a*k34+b*c34)
   obtain ⟨p,q⟩ := K; obtain ⟨r,s⟩ := C
@@ -47,7 +47,7 @@ import five_rank_order
 + fr.join (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b)
     (k01 k02 k03 k04 k12 k13 k14 k23 k24 k34 c01 c02 c03 c04 c12 c13 c14 c23 c24 c34 : ℝ)
     (K : fr.Fits 2 6 k01 k02 k03 k04 k12 k13 k14 k23 k24 k34) (C : fr.Fits 1 2 c01 c02 c03 c04 c12 c13 c14 c23 c24 c34) :
-    fr.Fits (2*a+b) (6*a+2*b)
+    fr.Fits (2a+b) (6a+2b)
       (a*k01+b*c01) (a*k02+b*c02) (a*k03+b*c03) (a*k04+b*c04) (a*k12+b*c12)
       (a*k13+b*c13) (a*k14+b*c14) (a*k23+b*c23) (a*k24+b*c24) (a*k34+b*c34)
   constructor
@@ -78,7 +78,7 @@ import five_rank_order
 
 + fr.test (x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) (h : fr.All x01 x02 x03 x04 x12 x13 x14 x23 x24 x34)
     (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b)
-    (l : 2*a+b = log 2) (t : 6*a+2*b ≤ log 7)
+    (l : 2a+b = log 2) (t : 6a+2b ≤ log 7)
     (k01 k02 k03 k04 k12 k13 k14 k23 k24 k34 c01 c02 c03 c04 c12 c13 c14 c23 c24 c34 : ℝ)
     (K : fr.Fits 2 6 k01 k02 k03 k04 k12 k13 k14 k23 k24 k34) (C : fr.Fits 1 2 c01 c02 c03 c04 c12 c13 c14 c23 c24 c34) :
     0 ≤ a*(k01*x01+k02*x02+k03*x03+k04*x04+k12*x12+k13*x13+k14*x14+k23*x23+k24*x24+k34*x34)+b*(c01*x01+c02*x02+c03*x03+c04*x04+c12*x12+c13*x13+c14*x14+c23*x23+c24*x24+c34*x34)
@@ -103,7 +103,7 @@ import five_rank_order
   linarith
 
 + fr.le_seven : 2*log 2 ≤ log 7
-  have z := (log_le_log (2^2) 7 (by decide) (by decide)).mpr (by decide)
+  have z := (log_le_log (2²) 7 (by decide) (by decide)).mpr (by decide)
   rw [log_pow 2 2 (by decide)] at z; linarith
 
 + fr.cut_test (x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) (h : fr.All x01 x02 x03 x04 x12 x13 x14 x23 x24 x34)

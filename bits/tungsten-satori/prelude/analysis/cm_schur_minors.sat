@@ -1552,7 +1552,7 @@ import algebra.weyl_cartan_products
     (hi' : schur.is_weyl_index nP N κ i') (hi : schur.is_weyl_index nP n κ i) :
     v (schur_jet nP N n κ F i' i) ≤
       rpow (p : ℝ) (-(predicted_divisibility d p nP pr κ N -
-        (nP : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes nP N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+        (nP : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes nP N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
   have hsel := exists_norm_schur_jet_le_norm_jet_minor_prod p v hv nP N n κ hκ F i' i hi' hi
   obtain ⟨y, hy1, hy2⟩ := hsel
   have hy : ∀ τ < nP, ∀ a < n, ∀ k : ℕ, v (y τ a k) ≤ 1

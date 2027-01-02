@@ -29,49 +29,49 @@ import cm.packing_by_radius
 + dsnear.polar.pack (n N : ℕ) (s : ℕ → ℝ) (β : ℝ)
     (count : n*n≤N) (size : (n : ℝ)≤β) (big : 2400≤β) :
     rule_packing (cmat.in_max_compact n s) (cmat.in_max_compact n s)
-      (fun X Y => cmat.radius n (dsnear.mat_sub (cmat.mul n (cmat.adj X) Y) cmat.id)≤1/(200*β^5)) (β^(16*N))
+      (fun X Y => cmat.radius n (dsnear.mat_sub (cmat.mul n (cmat.adj X) Y) cmat.id)≤1/(200β⁵)) (β^(16N))
   apply rule_packing.base _ _ _ (2*(n*n)) N β _ (fcoord.seminorm n) (fcoord.write n) (by omega) big
   · intro X x d
     rw [cmat.radius.congr n _ _ (fcoord.recover n X),cmat.radius.unitary n X x.2.1]
     nlinarith [sq_sqrt _ (cast_nonneg.real n)]
   intro X Y x d y e le
-  have dist : cmat.radius n (dsnear.mat_sub Y X)<1/(200*β^5*(2*β))
+  have dist : cmat.radius n (dsnear.mat_sub Y X)<1/(200β⁵*(2β))
     rw [←fcoord.chart.dist n (fun Z => Z) X Y]; exact le
   rw [cmat.radius.unitary_shift n X Y x.2]
-  have b : 1≤200*β^5 := by linarith [one_le_pow.real β 5 (by linarith)]
-  have p : 0<200*β^5*(2*β) := by nlinarith
+  have b : 1≤200β⁵ := by linarith [one_le_pow.real β 5 (by linarith)]
+  have p : 0<200β⁵*(2β) := by nlinarith
   have h := (le_div_iff.real _ _ _ p).mp (le_of_lt.real _ _ dist)
-  apply (le_div_iff.real _ _ (200*β^5) (by linarith)).mpr
-  have nn := mul_nonneg.real _ (200*β^5) (cmat.radius.nn n (dsnear.mat_sub Y X)) (by linarith)
+  apply (le_div_iff.real _ _ (200β⁵) (by linarith)).mpr
+  have nn := mul_nonneg.real _ (200β⁵) (cmat.radius.nn n (dsnear.mat_sub Y X)) (by linarith)
   nlinarith
 
 + dsnear.polar.scale (N : ℕ) (β T H : ℝ) (big : 2400≤β) (time : 1≤T)
-    (scale : T=(N : ℝ)*log β) (low : 1/2≤β^(16*N)*H) :
-    exp (-(5000*T))≤H
+    (scale : T=(N : ℝ)*log β) (low : 1/2≤β^(16N)*H) :
+    exp (-(5000T))≤H
   have pos : 0<β := by linarith
-  have e : β^(16*N)=exp (16*T)
-    have eq : 16*T=((16*N : ℕ) : ℝ)*log β := by rw [scale,cast_mul.real]; ring
+  have e : β^(16N)=exp (16T)
+    have eq : 16T=((16N : ℕ) : ℝ)*log β := by rw [scale,cast_mul.real]; ring
     rw [eq,exp_nat_mul,exp_log β pos]
   rw [e] at low
-  have h := mul_le_mul_of_nonneg_left.real _ _ _ low (le_of_lt.real _ _ (exp_pos (-(16*T))))
+  have h := mul_le_mul_of_nonneg_left.real _ _ _ low (le_of_lt.real _ _ (exp_pos (-(16T))))
   rw [←mul_assoc.real,←exp_add] at h
-  have z : -(16*T)+16*T=0 := by ring
+  have z : -(16T)+16T=0 := by ring
   rw [z,exp_zero] at h
-  have u := mul_le_mul_of_nonneg_left.real _ _ _ (exp_ge_one_add (4984*T)) (le_of_lt.real _ _ (exp_pos (-(5000*T))))
+  have u := mul_le_mul_of_nonneg_left.real _ _ _ (exp_ge_one_add (4984T)) (le_of_lt.real _ _ (exp_pos (-(5000T))))
   rw [←exp_add] at u
-  have v : -(5000*T)+4984*T= -(16*T) := by ring
+  have v : -(5000T)+4984T= -(16T) := by ring
   rw [v] at u
-  nlinarith [exp_pos (-(5000*T))]
+  nlinarith [exp_pos (-(5000T))]
 
 + dsnear.polar.lower (n N L : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ)
     (β T H : ℝ) (R : ℕ → AmpRule (ℕ → ℕ → ℂ))
     (hs : cmat.is_sign_vec n s) (dim : 1≤n) (rank : n≤L)
-    (lab : ∀ i<n, -((2*L : ℕ) : ℤ)≤w i ∧ w i≤((2*L : ℕ) : ℤ))
+    (lab : ∀ i<n, -((2L : ℕ) : ℤ)≤w i ∧ w i≤((2L : ℕ) : ℤ))
     (count : n*n≤N) (size : (L : ℝ)≤β) (big : 2400≤β) (time : 1≤T) (scale : T=(N : ℝ)*log β)
     (pos : ∀ t, (R t).positive (cmat.in_max_compact n s))
     (unit : ∀ t, (R t).mean (fun _ => 1)=1)
     (shifted : ∀ K, cmat.in_max_compact n s K → tends_to (fun t => (R t).mean (fun x => dsnear.polar.mass n w (cmat.mul n K x))) H) :
-    exp (-(5000*T))≤H
+    exp (-(5000T))≤H
   have pack := dsnear.polar.pack n N s β count (le_trans.real _ _ _ ((cast_le.real _ _).mpr rank) size) big
   apply dsnear.polar.scale N β T H big time scale
   apply rule_packing.moment _ _ _ H pack R pos unit (fun X Y => dsnear.polar.mass n w (cmat.mul n (cmat.adj X) Y))
@@ -107,7 +107,7 @@ import cm.packing_by_radius
 
 + dsnear.labels.range (n L : ℕ) (s : ℕ → ℝ) (l w : ℕ → ℤ)
     (lab : dsnear.labels n L l) (weight : ∀ i<n, dsnear.lowest_k_type n s l i=w i) :
-    ∀ i<n, -((2*L : ℕ) : ℤ)≤w i ∧ w i≤((2*L : ℕ) : ℤ)
+    ∀ i<n, -((2L : ℕ) : ℤ)≤w i ∧ w i≤((2L : ℕ) : ℤ)
   intro i hi; rw [←weight i hi]; unfold dsnear.lowest_k_type
   obtain ⟨r,t⟩ := dsnear.abs_two_rho_le n (fun x y => s x=s y) l i
   obtain ⟨a,b⟩ := dsnear.labels.half n L l lab i hi

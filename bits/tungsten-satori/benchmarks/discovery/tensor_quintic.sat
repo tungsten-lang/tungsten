@@ -1,3 +1,3 @@
 -> quintic (a b c d e f : ℚ) : ℚ :=
-    4*(a*e - 4*b*d + 3*c^2)*(b*f - 4*c*e + 3*d^2) -
-    (a*f - 3*b*e + 2*c*d)^2
+    4*(a*e - 4b*d + 3c²)*(b*f - 4c*e + 3d²) -
+    (a*f - 3b*e + 2c*d)^2

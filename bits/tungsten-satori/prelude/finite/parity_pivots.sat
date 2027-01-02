@@ -7,7 +7,7 @@ import finite.square_solve
 + fpar.nonzero (x : ℝ) (h : fpar.rem x 1) : x ≠ 0
   obtain ⟨m,q⟩ := h
   intro w
-  have t : (1:ℤ)+2*m = 0
+  have t : (1:ℤ)+2m = 0
     have u : ((2:ℤ):ℝ) = 2 := by decide
     rw [←int_cast_inj.real,int_cast_add.real,int_cast_mul.real,int_cast_zero.real,int_cast_one.real,u]
     linarith

@@ -27,7 +27,7 @@ import cm.matrix_minor_tests
   set q := dsnear.gap_weighted_norm_sq n (fun i => -(dsnear.param_add_rho n l i)) (dsnear.mat_sub g cmat.id)/4 with hq
   set E := cmat.trace n (cmat.mul n (dsnear.int_diag (dsnear.lowest_k_type n s l)) (dsnear.log_one_add n (dsnear.mat_sub g cmat.id))) with hE
   set A := dsnear.gap_weighted_norm_sq n (dsnear.lowest_k_type n s l) (fun _ _ => complex.one) with hA
-  refine ⟨exp (q-complex.re E-1000000*δ*(q+A/2+(n : ℝ)*(n : ℝ))),exp_pos _,?_⟩
+  refine ⟨exp (q-complex.re E-1000000δ*(q+A/2+(n : ℝ)*(n : ℝ))),exp_pos _,?_⟩
   intro x hx
   obtain ⟨a,eq,bd⟩ := dsnear.weight_minors_near_one_exp n dim s l g δ sign regular hg (by rw [he]; linarith) near x hx
   unfold dsnear.den; rw [eq,hq,hE,hA]

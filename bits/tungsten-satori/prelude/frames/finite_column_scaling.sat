@@ -8,7 +8,7 @@ import cm.finite_frame_reciprocal
     (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) (a : frame_ring.matrix (cm_field d (cm_N1 N0 s)) h n A) :
     let N := cm_N1 N0 s in let E := cm_field d N in
     ∃ T V x, fher.frame E n n T ∧ frame_ring.matrix E n n T ∧ clmn.frame_index E n T x ∧
-      x≤(g:ℝ)^(2*h*euler_totient N) ∧ frame_ring.matrix E n n V ∧
+      x≤(g:ℝ)^(2h*euler_totient N) ∧ frame_ring.matrix E n n V ∧
       ∀ w, ∀ i<h, ∀ j<n, cmat.mul n (A w) (T w) i j=complex.mul (ccm_box.den g) (cmat.mul n (A w) (V w) i j)
   have ok := ctf.field_ok_of_params N0 d s par
   have F := frame_ring.cm N0 d s par
@@ -26,7 +26,7 @@ import cm.finite_frame_reciprocal
   rw [one_mul.real] at it
   refine ⟨frame_ring.prod n V D,V,x,ft,mt,it,?_,v,?_⟩
   · have geg := (cast_le.real _ _).mpr pg; rw [cast_one.real] at geg
-    have le : 2*k*euler_totient (cm_N1 N0 s)≤2*h*euler_totient (cm_N1 N0 s)
+    have le : 2k*euler_totient (cm_N1 N0 s)≤2h*euler_totient (cm_N1 N0 s)
       exact mul_le_mul_right.nat _ _ _ (by omega)
     exact le_trans.real _ _ _ bd (pow_le_pow_right.real _ _ _ geg le)
   intro w i hi j hj

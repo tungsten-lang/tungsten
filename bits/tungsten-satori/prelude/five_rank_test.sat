@@ -4,9 +4,9 @@
 import five_metric_order
 import realx
 
--> fr.pay (R b : ℕ) : Prop := 7^(R+2*b) ≤ 2^(2*R+6*b)
+-> fr.pay (R b : ℕ) : Prop := 7^(R+2b) ≤ 2^(2R+6b)
 -> fr.allowed (R b : ℝ) : Prop :=
-  (R+2*b)*log 7 ≤ (2*R+6*b)*log 2
+  (R+2b)*log 7 ≤ (2R+6b)*log 2
 
 + fr.logarithm (n k : ℕ) :
     7^n ≤ 2^k ↔ (n:ℝ)*log 7 ≤ (k:ℝ)*log 2
@@ -23,7 +23,7 @@ import realx
   rw [fr.logarithm]; simp only [cast_add.real,cast_mul.real,u,v]
 
 + fr.positive : 0 < 3*log 2 - log 7
-  have z := (log_lt_log 7 (2^3) (by decide) (by decide)).mpr (by decide)
+  have z := (log_lt_log 7 (2³) (by decide) (by decide)).mpr (by decide)
   rw [log_pow 2 3 (by decide)] at z; linarith
 
 + fr.more (R b c : ℝ) (u : b ≤ c) (p : fr.allowed R b) : fr.allowed R c
@@ -40,7 +40,7 @@ import realx
   constructor <;> intro h <;> linarith
 
 + fr.nonneg (R : ℝ) (h : 0 ≤ R) : 0 ≤ fr.floor R
-  have t := (log_le_log (2^2) 7 (by decide) (by decide)).mpr (by decide)
+  have t := (log_le_log (2²) 7 (by decide) (by decide)).mpr (by decide)
   rw [log_pow 2 2 (by decide)] at t
   unfold fr.floor
   apply div_nonneg.real
@@ -52,7 +52,7 @@ import realx
 -- sum to 3A - 3W - 2Z.
 + fr.reserve (R A W Z : ℝ) (h : 0 ≤ R)
     (book : 2*log 2 + W ≤ A) (seven : Z ≤ log 7) :
-    0 ≤ R*(A-W-Z)+fr.floor R*(3*A-3*W-2*Z)
+    0 ≤ R*(A-W-Z)+fr.floor R*(3A-3W-2Z)
   have z := (fr.charge R (fr.floor R)).mpr (le_refl.real _)
   unfold fr.allowed at z; have b := fr.nonneg R h
   have l := mul_nonneg.real (R+2*fr.floor R) (A-W-Z-(2*log 2-log 7)) (by linarith) (by linarith)

@@ -1942,12 +1942,12 @@ private + tw_cast_two : ((2 : ℕ) : ℝ) = 2
           (vmat.mul_vec o0 oadd omul (tw.mdeg_card N k n) Z F)) ∧
       (∀ y : ℕ → α, (∀ i < tw.mdeg_card N k n, O (y i)) →
         tw.excess_cond W w0 w1 wadd wmul o0 o1 oadd omul N k n p o0_exp ι isEven a r
-          (fun x => scr.dvd O omul (scr.pow o1 omul w c) x) (θ - ((4 * c + 2 : ℕ) : ℝ)) y →
+          (fun x => scr.dvd O omul (scr.pow o1 omul w c) x) (θ - ((4c + 2 : ℕ) : ℝ)) y →
         ∀ F : ℕ → α, (∀ j < tw.mdeg_card N k n, O (F j)) →
           scr.dvd O omul (scr.pow o1 omul w c)
             (scr.sub oadd oneg
               (scr.sum o0 oadd (tw.mdeg_card N k n) (fun i => omul (y i) (omul (b i) (vmat.mul_vec o0 oadd omul (tw.mdeg_card N k n) Z F i))))
-              (omul (scr.pow o1 omul (scr.nat o0 o1 oadd p) ((k + k ^ 2) * (o0_exp * N) * N))
+              (omul (scr.pow o1 omul (scr.nat o0 o1 oadd p) ((k + k²) * (o0_exp * N) * N))
                 (scr.sum o0 oadd (tw.mdeg_card N k n) (fun i => omul (y i) (F i)))))) ∧
       (∀ g ginv, tw.is_gl W w0 w1 wadd wmul k g ginv →
         ∀ α0 < tw.mdeg_card N k n, ∀ β0 < tw.mdeg_card N k n,
@@ -2055,7 +2055,7 @@ private + tw_cast_two : ((2 : ℕ) : ℝ) = 2
     exact tw.letter_rep_transpose_symm W w0 w1 wadd wneg wmul O o0 o1 oadd oneg omul hR N k n hN ι hT.ι_hom isEven b0 hb0_O hb0_symm g ginv hg α0 β0 (by rw [← hMd_def]; exact hα0) (by rw [← hMd_def]; exact hβ0)
   -- 3. Construct class-mean families `κ_false` (cutoff `θ - (2*c+1) < t`) and `κ_true` (all `t`):
   obtain ⟨κF, NtF, uF, uinvF, LF, hκF⟩ :=
-    tw_exists_mean_family W w0 w1 wadd wneg wmul hW_svd O o0 o1 oadd oneg omul hO hchar0 N ι hT.ι_hom k p f D hT.prime hp_nu hD_lt S_res hSr_W hSr_dist (tw.two_block r) (tw.index_weight p o0_exp ell a r) (fun t => θ - ((2 * c + 1 : ℕ) : ℝ) < t)
+    tw_exists_mean_family W w0 w1 wadd wneg wmul hW_svd O o0 o1 oadd oneg omul hO hchar0 N ι hT.ι_hom k p f D hT.prime hp_nu hD_lt S_res hSr_W hSr_dist (tw.two_block r) (tw.index_weight p o0_exp ell a r) (fun t => θ - ((2c + 1 : ℕ) : ℝ) < t)
   obtain ⟨κT, _, _, _, _, hκT⟩ :=
     tw_exists_mean_family W w0 w1 wadd wneg wmul hW_svd O o0 o1 oadd oneg omul hO hchar0 N ι hT.ι_hom k p f D hT.prime hp_nu hD_lt S_res hSr_W hSr_dist (tw.two_block r) (tw.index_weight p o0_exp ell a r) (fun _ => 0 = 0)
   set κD : ℕ → ((ℕ → ℕ) → α) → α := fun j g => scr.sub oadd oneg (κT j g) (κF j g) with hκD_def
@@ -2074,7 +2074,7 @@ private + tw_cast_two : ((2 : ℕ) : ℝ) = 2
     intro j hj g0 g0i hg0 g hg; rw [hκD_def, (hκT j hj).2.2.2.1 g0 g0i hg0 g hg, (hκF j hj).2.2.2.1 g0 g0i hg0 g hg]
   have hκD_off : ∀ j < N, ∀ α0, sernau.is_midx (k * k) α0 → cm.row_wt k (tw.index_weight p o0_exp ell a r) α0 ≠ cm.col_wt k (tw.index_weight p o0_exp ell a r) α0 → κD j (mpoly.monomial o0 (k * k) α0 o1) = o0
     intro j hj α0 hα0 hne; rw [hκD_def, (hκT j hj).2.2.2.2.1 α0 hα0 hne, (hκF j hj).2.2.2.2.1 α0 hα0 hne, scr.sub_self O o0 o1 oadd oneg omul hR o0 hR.zero_mem]
-  have hκD_cut : ∀ j < N, ∀ α0, sernau.is_midx (k * k) α0 → θ - ((2 * c + 1 : ℕ) : ℝ) < cm.row_wt k (tw.index_weight p o0_exp ell a r) α0 → κD j (mpoly.monomial o0 (k * k) α0 o1) = o0
+  have hκD_cut : ∀ j < N, ∀ α0, sernau.is_midx (k * k) α0 → θ - ((2c + 1 : ℕ) : ℝ) < cm.row_wt k (tw.index_weight p o0_exp ell a r) α0 → κD j (mpoly.monomial o0 (k * k) α0 o1) = o0
     intro j hj α0 hα0 hgt; rw [hκD_def, (hκT j hj).2.2.2.2.2.1 α0 hα0 (by rfl), (hκF j hj).2.2.2.2.2.1 α0 hα0 hgt]
     have hm_O : O (if sernau.midx_deg (k * k) α0 ≤ D then omul (scr.pow o1 omul (scr.nat o0 o1 oadd p) (k * k * f)) (mpoly.eval o0 o1 oadd omul (k * k) (mpoly.monomial o0 (k * k) α0 o1) (fun u => rmat.id o0 o1 (u / k) (u % k))) else o0)
       by_cases hd : sernau.midx_deg (k * k) α0 ≤ D
@@ -2126,7 +2126,7 @@ private + tw_cast_two : ((2 : ℕ) : ℝ) = 2
                 apply scr.prod_mem O o0 o1 oadd oneg omul hR j0; intro j hj; exact hκD_m j (by omega) _ (mpoly.monomial_valid O o0 o1 oadd oneg omul hR (k * k) (tw.midx_curry k j ν) o1 hR.one_mem)
               rw [e, hz0, SubCommRing.mul_zero O o0 o1 oadd oneg omul hR _ hpm]
         exact hpz N (le_refl.nat N) hj0
-      · by_cases hcut : θ - ((2 * c + 1 : ℕ) : ℝ) < cm.row_wt k (tw.index_weight p o0_exp ell a r) (tw.midx_curry k i0 ν)
+      · by_cases hcut : θ - ((2c + 1 : ℕ) : ℝ) < cm.row_wt k (tw.index_weight p o0_exp ell a r) (tw.midx_curry k i0 ν)
         · left
           have hmi_i0 : sernau.is_midx (k * k) (tw.midx_curry k i0 ν) := fun u hu => by unfold tw.midx_curry; rw [if_neg (by omega)]
           have hz0 := hκD_cut i0 hi0 _ hmi_i0 hcut
@@ -2144,7 +2144,7 @@ private + tw_cast_two : ((2 : ℕ) : ℝ) = 2
         · right; refine ⟨?_, ?_⟩
           · intro j hj hne; by_contra hdiff; exact hoff ⟨j, hj, hne, hdiff⟩
           · rw [hβe, hi0_eq]
-            have hcast : ((2 * c + 1 : ℕ) : ℝ) = 2 * (c : ℝ) + 1 := by rw [cast_add.real, cast_mul.real, cast_one.real, tw_cast_two]
+            have hcast : ((2c + 1 : ℕ) : ℝ) = 2 * (c : ℝ) + 1 := by rw [cast_add.real, cast_mul.real, cast_one.real, tw_cast_two]
             have hpos : (2 * (c : ℝ) + 1) < midx.weight (k * N) (tw.excess_weight N p o0_exp isEven i a r) (tw.mdeg_at N k n β0) - cm.row_wt k (tw.index_weight p o0_exp ell a r) (tw.midx_curry k i0 ν) := by linarith
             have habs : midx.weight (k * N) (tw.excess_weight N p o0_exp isEven i a r) (tw.mdeg_at N k n β0) - cm.row_wt k (tw.index_weight p o0_exp ell a r) (tw.midx_curry k i0 ν) ≤ |midx.weight (k * N) (tw.excess_weight N p o0_exp isEven i a r) (tw.mdeg_at N k n β0) - cm.row_wt k (tw.index_weight p o0_exp ell a r) (tw.midx_curry k i0 ν)| := le_abs_self.real _
             linarith
@@ -2176,7 +2176,7 @@ private + tw_cast_two : ((2 : ℕ) : ℝ) = 2
     have hFv_O : ∀ j < M_deg, O (F_vec j) := fun j hj => by rw [hFv_def]; exact hR.mul_mem _ _ (hb'_O j hj) (hF_O j hj)
     -- Rewrite LHS target as `-(y_vec · (proj_mat κT * F_vec) - y_vec · (proj_mat κD * F_vec))`:
     have hκT_eval : scr.sum o0 oadd M_deg (fun i => omul (y_vec i) (vmat.mul_vec o0 oadd omul M_deg (tw.proj_mat o0 o1 oadd oneg omul N k n p o0_exp isEven r ell κT) F_vec i)) =
-        omul (scr.pow o1 omul (scr.nat o0 o1 oadd p) ((k + k ^ 2) * f * N)) (scr.sum o0 oadd M_deg (fun i => omul (y i) (F i)))
+        omul (scr.pow o1 omul (scr.nat o0 o1 oadd p) ((k + k²) * f * N)) (scr.sum o0 oadd M_deg (fun i => omul (y i) (F i)))
       have hp_O : O (scr.nat o0 o1 oadd p) := scr.nat_mem O o0 o1 oadd oneg omul hR p
       have hC_O : O (scr.pow o1 omul (scr.nat o0 o1 oadd p) (k * k * f)) := scr.pow_mem O o0 o1 oadd oneg omul hR (scr.nat o0 o1 oadd p) hp_O (k * k * f)
       have hpm_T : ∀ β < M_deg, ∀ γ < M_deg,
@@ -2186,11 +2186,11 @@ private + tw_cast_two : ((2 : ℕ) : ℝ) = 2
         have h1 := tw.proj_mat_const_eval O o0 o1 oadd oneg omul hR N k n p o0_exp hN hP1 isEven r ell (scr.pow o1 omul (scr.nat o0 o1 oadd p) (k * k * f)) hC_O κT (fun j hj => (hκT j hj).1) (fun j hj α0 hα0 hdle => by rw [(hκT j hj).2.2.2.2.2.1 α0 hα0 (by rfl), if_pos (by rw [hD_def, hPe_def]; exact hdle)]) β γ (by rw [← hMd_def]; exact hβ) (by rw [← hMd_def]; exact hγ)
         rw [h1, ← scr.pow_mul O o0 o1 oadd oneg omul hR _ hp_O (k * k * f) N]
       have hpow_exp : omul (scr.pow o1 omul (scr.nat o0 o1 oadd p) (k * f * N)) (scr.pow o1 omul (scr.nat o0 o1 oadd p) (k * k * f * N)) =
-          scr.pow o1 omul (scr.nat o0 o1 oadd p) ((k + k ^ 2) * f * N)
+          scr.pow o1 omul (scr.nat o0 o1 oadd p) ((k + k²) * f * N)
         rw [← scr.pow_add O o0 o1 oadd oneg omul hR _ hp_O (k * f * N) (k * k * f * N)]
-        have e : k * f * N + k * k * f * N = (k + k ^ 2) * f * N := by rw [pow_two.nat]; ring
+        have e : k * f * N + k * k * f * N = (k + k²) * f * N := by rw [pow_two.nat]; ring
         rw [e]
-      rw [← scr.sum_scale_left O o0 o1 oadd oneg omul hR (scr.pow o1 omul (scr.nat o0 o1 oadd p) ((k + k ^ 2) * f * N)) (scr.pow_mem O o0 o1 oadd oneg omul hR (scr.nat o0 o1 oadd p) hp_O ((k + k ^ 2) * f * N)) M_deg (fun i => omul (y i) (F i)) (fun i hi => hR.mul_mem _ _ (hy_O i hi) (hF_O i hi))]
+      rw [← scr.sum_scale_left O o0 o1 oadd oneg omul hR (scr.pow o1 omul (scr.nat o0 o1 oadd p) ((k + k²) * f * N)) (scr.pow_mem O o0 o1 oadd oneg omul hR (scr.nat o0 o1 oadd p) hp_O ((k + k²) * f * N)) M_deg (fun i => omul (y i) (F i)) (fun i hi => hR.mul_mem _ _ (hy_O i hi) (hF_O i hi))]
       apply scr.sum_congr; intro i hi
       have hmv : vmat.mul_vec o0 oadd omul M_deg (tw.proj_mat o0 o1 oadd oneg omul N k n p o0_exp isEven r ell κT) F_vec i =
           omul (scr.pow o1 omul (scr.nat o0 o1 oadd p) (k * k * f * N)) (F_vec i)
@@ -2371,7 +2371,7 @@ private + tw_cast_two : ((2 : ℕ) : ℝ) = 2
           apply tw.tensor_dual_key N W w0 w1 wadd wneg wmul qW fadd fneg fmul finv res O o0 o1 oadd oneg omul p o0_exp ι isEven w hT k n ell a r s c ha_lt hr ha hs hn_le' hl_le (uF s t) (uinvF s t) hu_levi (mr t) (lr t) (hmr_O t ht) (hlr_O t ht) (hlr_a t ht) (hlr_s t ht) hml_t y_vec F_vec (fun i hi => hyv_O i (by rw [hMd_def]; exact hi)) (fun j hj => hFv_O j (by rw [hMd_def]; exact hj))
           intro β hβ
           rw [← hMd_def] at hβ
-          by_cases hex_β : θ - ((4 * c + 2 : ℕ) : ℝ) < midx.weight (k * N) (tw.excess_weight N p o0_exp isEven ((s + ell) % N) a r) (tw.mdeg_at N k n β)
+          by_cases hex_β : θ - ((4c + 2 : ℕ) : ℝ) < midx.weight (k * N) (tw.excess_weight N p o0_exp isEven ((s + ell) % N) a r) (tw.mdeg_at N k n β)
           · left
             rw [← hMd_def]
             -- Rewrite `((letter_rep (uinvF s t) (uF s t))^T * (b * y)) β = b β * (letter_rep (uinvF s t)^T (uF s t)^T * y) β` via `hsymm_b`!
@@ -2430,12 +2430,12 @@ private + tw_cast_two : ((2 : ℕ) : ℝ) = 2
                       apply scr.prod_mem O o0 o1 oadd oneg omul hR j0; intro j hj; exact hlr_O t ht j (by omega) _ (mpoly.monomial_valid O o0 o1 oadd oneg omul hR (k * k) (tw.midx_curry k j ν) o1 hR.one_mem)
                     rw [e, hz0, SubCommRing.mul_zero O o0 o1 oadd oneg omul hR _ hpm]
               exact hpz N (le_refl.nat N) hj0
-            · by_cases hcut : θ - ((2 * c + 1 : ℕ) : ℝ) < cm.row_wt k (tw.index_weight p o0_exp ell a r) (tw.midx_curry k s ν)
+            · by_cases hcut : θ - ((2c + 1 : ℕ) : ℝ) < cm.row_wt k (tw.index_weight p o0_exp ell a r) (tw.midx_curry k s ν)
               · right; refine ⟨?_, ?_⟩
                 · intro j hj hne; by_contra hdiff; exact hoff ⟨j, hj, hne, hdiff⟩
-                · have hc1 : ((2 * c + 1 : ℕ) : ℝ) = 2 * (c : ℝ) + 1 := by rw [cast_add.real, cast_mul.real, cast_one.real, tw_cast_two]
+                · have hc1 : ((2c + 1 : ℕ) : ℝ) = 2 * (c : ℝ) + 1 := by rw [cast_add.real, cast_mul.real, cast_one.real, tw_cast_two]
                   have hc4 : ((4 : ℕ) : ℝ) = 4 := by have e4 : (4 : ℕ) = 2 + 2 := by omega; rw [e4, cast_add.real, tw_cast_two]; ring
-                  have hc2 : ((4 * c + 2 : ℕ) : ℝ) = 4 * (c : ℝ) + 2 := by rw [cast_add.real, cast_mul.real, tw_cast_two, hc4]
+                  have hc2 : ((4c + 2 : ℕ) : ℝ) = 4 * (c : ℝ) + 2 := by rw [cast_add.real, cast_mul.real, tw_cast_two, hc4]
                   have hneg : (2 * (c : ℝ) + 1) < -(midx.weight (k * N) (tw.excess_weight N p o0_exp isEven ((s + ell) % N) a r) (tw.mdeg_at N k n β) - cm.row_wt k (tw.index_weight p o0_exp ell a r) (tw.midx_curry k s ν)) := by linarith
                   have habs := neg_le_abs.real (midx.weight (k * N) (tw.excess_weight N p o0_exp isEven ((s + ell) % N) a r) (tw.mdeg_at N k n β) - cm.row_wt k (tw.index_weight p o0_exp ell a r) (tw.midx_curry k s ν))
                   linarith
@@ -2572,23 +2572,23 @@ private + tw_has_type_hecke_pairing
     (hp_nu : ¬ scr.is_unit O o1 omul (scr.nat o0 o1 oadd p))
     (k n a r m X_card B_card H_card : ℕ) (y : ℝ)
     (hX_pos : 0 < X_card) (hB_pos : 0 < B_card) (hH_pos : 0 < H_card) (hMd_pos : 0 < tw.mdeg_card N k n)
-    (h6c : ((6 * (2 * ((k + k ^ 2) * (o0_exp * N) * N) + 2) + 2 : ℕ) : ℝ) ≤ y)
+    (h6c : ((6 * (2 * ((k + k²) * (o0_exp * N) * N) + 2) + 2 : ℕ) : ℝ) ≤ y)
     (u uinv : ℕ → ℕ → ℕ → ℕ → α) (hu : ∀ c0 < X_card, ∀ b0 < B_card, tw.is_gl O o0 o1 oadd omul H_card (u c0 b0) (uinv c0 b0))
     (b_vec : ℕ → α) (Z : ℕ → ℕ → α)
     (hb_O : ∀ i < tw.mdeg_card N k n, O (b_vec i)) (hZ_v : rmat.valid O (tw.mdeg_card N k n) Z)
     (hZ : ∀ F : ℕ → α, (∀ j < tw.mdeg_card N k n, O (F j)) →
       tw.excess_cond W w0 w1 wadd wmul o0 o1 oadd omul N k n p o0_exp ι isEven a r
-        (fun x => scr.dvd O omul (scr.pow o1 omul w (2 * ((k + k ^ 2) * (o0_exp * N) * N) + 2)) x) y
+        (fun x => scr.dvd O omul (scr.pow o1 omul w (2 * ((k + k²) * (o0_exp * N) * N) + 2)) x) y
         (vmat.mul_vec o0 oadd omul (tw.mdeg_card N k n) Z F))
     (hZ' : ∀ y_v : ℕ → α, (∀ i < tw.mdeg_card N k n, O (y_v i)) →
       tw.excess_cond W w0 w1 wadd wmul o0 o1 oadd omul N k n p o0_exp ι isEven a r
-        (fun x => scr.dvd O omul (scr.pow o1 omul w (2 * ((k + k ^ 2) * (o0_exp * N) * N) + 2)) x)
-        (y - ((4 * (2 * ((k + k ^ 2) * (o0_exp * N) * N) + 2) + 2 : ℕ) : ℝ)) y_v →
+        (fun x => scr.dvd O omul (scr.pow o1 omul w (2 * ((k + k²) * (o0_exp * N) * N) + 2)) x)
+        (y - ((4 * (2 * ((k + k²) * (o0_exp * N) * N) + 2) + 2 : ℕ) : ℝ)) y_v →
       ∀ F : ℕ → α, (∀ j < tw.mdeg_card N k n, O (F j)) →
-        scr.dvd O omul (scr.pow o1 omul w (2 * ((k + k ^ 2) * (o0_exp * N) * N) + 2))
+        scr.dvd O omul (scr.pow o1 omul w (2 * ((k + k²) * (o0_exp * N) * N) + 2))
           (scr.sub oadd oneg
             (scr.sum o0 oadd (tw.mdeg_card N k n) (fun i => omul (y_v i) (omul (b_vec i) (vmat.mul_vec o0 oadd omul (tw.mdeg_card N k n) Z F i))))
-            (omul (scr.pow o1 omul (scr.nat o0 o1 oadd p) ((k + k ^ 2) * (o0_exp * N) * N))
+            (omul (scr.pow o1 omul (scr.nat o0 o1 oadd p) ((k + k²) * (o0_exp * N) * N))
               (scr.sum o0 oadd (tw.mdeg_card N k n) (fun i => omul (y_v i) (F i))))))
     (Q R Q' R' : ℕ → ℕ → α)
     (hQ_v : vmat.rvalid O (X_card * B_card * H_card * tw.mdeg_card N k n) (X_card * H_card * tw.mdeg_card N k n) Q)
@@ -2600,14 +2600,14 @@ private + tw_has_type_hecke_pairing
     (hR'Q' : ∀ i < X_card * H_card * tw.mdeg_card N k n, ∀ j < X_card * H_card * tw.mdeg_card N k n,
       vmat.rmul o0 oadd omul (X_card * B_card * H_card * tw.mdeg_card N k n) R' Q' i j = rmat.id o0 o1 i j)
     (hQ_ex : ∀ j_vec : ℕ → α, kvec.valid O (X_card * H_card * tw.mdeg_card N k n) j_vec →
-      ∀ e < X_card * B_card * H_card, ∀ h : ℝ, 2 * ((2 * ((k + k ^ 2) * (o0_exp * N) * N) + 2 : ℕ) : ℝ) ≤ h →
+      ∀ e < X_card * B_card * H_card, ∀ h : ℝ, 2 * ((2 * ((k + k²) * (o0_exp * N) * N) + 2 : ℕ) : ℝ) ≤ h →
         tw.excess_cond W w0 w1 wadd wmul o0 o1 oadd omul N k n p o0_exp ι isEven a r
-          (fun u0 => scr.dvd O omul (scr.pow o1 omul w (2 * ((k + k ^ 2) * (o0_exp * N) * N) + 2)) u0) h
+          (fun u0 => scr.dvd O omul (scr.pow o1 omul w (2 * ((k + k²) * (o0_exp * N) * N) + 2)) u0) h
           (fun β => vmat.mul_vec o0 oadd omul (X_card * H_card * tw.mdeg_card N k n) Q j_vec (e * tw.mdeg_card N k n + β)))
     (hQ'_ex : ∀ j_vec : ℕ → α, kvec.valid O (X_card * H_card * tw.mdeg_card N k n) j_vec →
-      ∀ e < X_card * B_card * H_card, ∀ h : ℝ, 2 * ((2 * ((k + k ^ 2) * (o0_exp * N) * N) + 2 : ℕ) : ℝ) ≤ h →
+      ∀ e < X_card * B_card * H_card, ∀ h : ℝ, 2 * ((2 * ((k + k²) * (o0_exp * N) * N) + 2 : ℕ) : ℝ) ≤ h →
         tw.excess_cond W w0 w1 wadd wmul o0 o1 oadd omul N k n p o0_exp ι isEven a r
-          (fun u0 => scr.dvd O omul (scr.pow o1 omul w (2 * ((k + k ^ 2) * (o0_exp * N) * N) + 2)) u0) h
+          (fun u0 => scr.dvd O omul (scr.pow o1 omul w (2 * ((k + k²) * (o0_exp * N) * N) + 2)) u0) h
           (fun β => vmat.mul_vec o0 oadd omul (X_card * H_card * tw.mdeg_card N k n) Q' j_vec (e * tw.mdeg_card N k n + β))) :
     ∃ l : ℕ,
       X_card * H_card * tw.mdeg_card N k n + l ≤
@@ -2637,7 +2637,7 @@ private + tw_has_type_hecke_pairing
             (val_mod_ring.free_vec O o0 (X_card * H_card * tw.mdeg_card N k n)))
           (val_mod_ring.smul_set (val_mod_ring.fn_smul omul) (scr.pow o1 omul (scr.nat o0 o1 oadd p) m)
             (val_mod_ring.free_vec O o0 (X_card * H_card * tw.mdeg_card N k n))))
-        (omul (scr.pow o1 omul (scr.pow o1 omul (scr.nat o0 o1 oadd p) ((k + k ^ 2) * (o0_exp * N) * N)) (X_card * H_card * tw.mdeg_card N k n))
+        (omul (scr.pow o1 omul (scr.pow o1 omul (scr.nat o0 o1 oadd p) ((k + k²) * (o0_exp * N) * N)) (X_card * H_card * tw.mdeg_card N k n))
           (scr.pow o1 omul (scr.pow o1 omul (scr.nat o0 o1 oadd p) m) l))
   have hR := hO.dom.ring
   have hN := hT.N_pos
@@ -2647,7 +2647,7 @@ private + tw_has_type_hecke_pairing
   set E_card := X_card * B_card * H_card with hEc_def
   set D_X := X_card * H_card * M_deg with hDX_def
   set D_E := E_card * M_deg with hDE_def
-  set K_exp := (k + k ^ 2) * (o0_exp * N) * N with hKe_def
+  set K_exp := (k + k²) * (o0_exp * N) * N with hKe_def
   set c := 2 * K_exp + 2 with hc_def
   set a_sc := scr.pow o1 omul w (2 * K_exp) with ha_def
   have ha_O : O a_sc := by rw [ha_def]; exact scr.pow_mem O o0 o1 oadd oneg omul hR w hw (2 * K_exp)
@@ -2878,21 +2878,21 @@ private + tw_has_type_hecke_pairing
         have hlt_all : ∀ α < M_deg, e * M_deg + α < D_E := fun α hα => by rw [hDE_def]; have h1 := mul_le_mul_right.nat M_deg (e + 1) E_card (by omega); have h2 : (e + 1) * M_deg = e * M_deg + M_deg := by ring; omega
         set ei : ℕ → α := fun t => if t = i then o1 else o0 with hei_def
         have hei_v : kvec.valid O D_X ei := fun t _ => by rw [hei_def]; by_cases h : t = i; (rw [if_pos h]; exact hR.one_mem); (rw [if_neg h]; exact hR.zero_mem)
-        have h2c_le : 2 * ((c : ℕ) : ℝ) ≤ y - ((4 * c + 2 : ℕ) : ℝ)
-          have h1 : ((6 * c + 2 : ℕ) : ℝ) = 6 * (c : ℝ) + 2
+        have h2c_le : 2 * ((c : ℕ) : ℝ) ≤ y - ((4c + 2 : ℕ) : ℝ)
+          have h1 : ((6c + 2 : ℕ) : ℝ) = 6 * (c : ℝ) + 2
             have e6 : (6 : ℕ) = 2 + 2 + 2 := by omega
             rw [cast_add.real, cast_mul.real, tw_cast_two, e6, cast_add.real, cast_add.real, tw_cast_two]; ring
-          have h2 : ((4 * c + 2 : ℕ) : ℝ) = 4 * (c : ℝ) + 2
+          have h2 : ((4c + 2 : ℕ) : ℝ) = 4 * (c : ℝ) + 2
             have e4 : (4 : ℕ) = 2 + 2 := by omega
             rw [cast_add.real, cast_mul.real, tw_cast_two, e4, cast_add.real, tw_cast_two]; ring
           linarith
-        have hy_ex := hQ'_ex ei hei_v e he (y - ((4 * c + 2 : ℕ) : ℝ)) h2c_le
+        have hy_ex := hQ'_ex ei hei_v e he (y - ((4c + 2 : ℕ) : ℝ)) h2c_le
         have hQ'_pt : ∀ α < M_deg, vmat.mul_vec o0 oadd omul D_X Q' ei (e * M_deg + α) = Q' (e * M_deg + α) i
           intro α hα; unfold vmat.mul_vec
           have hzi : ∀ t < D_X, t ≠ i → omul (Q' (e * M_deg + α) t) (ei t) = o0 := fun t ht hne => by rw [hei_def, if_neg hne, SubCommRing.mul_zero O o0 o1 oadd oneg omul hR _ (hQ'_v _ (hlt_all α hα) t ht)]
           have hti : O (omul (Q' (e * M_deg + α) i) (ei i)) := by rw [hei_def, if_pos (by rfl)]; exact hR.mul_mem _ _ (hQ'_v _ (hlt_all α hα) i hi) hR.one_mem
           rw [scr.sum_single O o0 o1 oadd oneg omul hR D_X i hi (fun t => omul (Q' (e * M_deg + α) t) (ei t)) hti hzi, hei_def, if_pos (by rfl), SubCommRing.mul_one O o0 o1 oadd oneg omul hR _ (hQ'_v _ (hlt_all α hα) i hi)]
-        have hy_ex' : tw.excess_cond W w0 w1 wadd wmul o0 o1 oadd omul N k n p o0_exp ι isEven a r (fun x => scr.dvd O omul (scr.pow o1 omul w c) x) (y - ((4 * c + 2 : ℕ) : ℝ)) (fun α => Q' (e * M_deg + α) i)
+        have hy_ex' : tw.excess_cond W w0 w1 wadd wmul o0 o1 oadd omul N k n p o0_exp ι isEven a r (fun x => scr.dvd O omul (scr.pow o1 omul w c) x) (y - ((4c + 2 : ℕ) : ℝ)) (fun α => Q' (e * M_deg + α) i)
           intro g0 g0i hg0 β0 hβ0 hB0
           have h0 := hy_ex g0 g0i hg0 β0 hβ0 hB0
           have hsum_eq : scr.sum o0 oadd M_deg (fun α => omul (tw.letter_rep o0 o1 oadd omul N k n ι isEven g0 g0i β0 α) (vmat.mul_vec o0 oadd omul D_X Q' ei (e * M_deg + α))) =
@@ -2918,7 +2918,7 @@ private + tw_has_type_hecke_pairing
     have hLR_v : rmat.valid O M_deg (tw.letter_rep o0 o1 oadd omul N k n ι isEven g0 g0i) := by rw [hMd_def]; exact tw.letter_rep_valid W w0 w1 wadd wneg wmul O o0 o1 oadd oneg omul hR N k n hN ι hT.ι_hom isEven g0 g0i hg0.1
     -- 1) `w^c ∣ (letter_rep g0 * (Q * u_v)_e) β0` by `hQ_ex`:
     have h2c_le_y : 2 * ((c : ℕ) : ℝ) ≤ y
-      have h1 : ((6 * c + 2 : ℕ) : ℝ) = 6 * (c : ℝ) + 2
+      have h1 : ((6c + 2 : ℕ) : ℝ) = 6 * (c : ℝ) + 2
         have e6 : (6 : ℕ) = 2 + 2 + 2 := by omega
         rw [cast_add.real, cast_mul.real, tw_cast_two, e6, cast_add.real, cast_add.real, tw_cast_two]; ring
       linarith
@@ -3573,7 +3573,7 @@ private + tw_has_type_hecke_algebra
     set a := r - 1 with ha_def
     have ha : a + 1 = r := by omega
     have ha_lt : a < r := by omega
-    set K_exp := (k + k ^ 2) * (o0_exp * N) * N with hKe_def
+    set K_exp := (k + k²) * (o0_exp * N) * N with hKe_def
     set c := 2 * K_exp + 2 with hc_def
     set E_card := X_card * B_card * H_card with hEc_def
     set D_E := E_card * M_deg with hDE_def
@@ -3902,8 +3902,8 @@ private + tw_has_type_hecke_algebra
           · intro t iht; rw [sum_below_succ, sum_below_succ, cast_add.real, iht]
         rw [hSd_def, hcast_sum x_max, hMd_def]; exact hU'
       have hK1_le_y : ((K_exp : ℕ) : ℝ) + 1 ≤ y
-        have hc_cast : ((6 * c + 2 : ℕ) : ℝ) = 6 * (2 * ((K_exp : ℕ) : ℝ) + 2) + 2
-          have e : 6 * c + 2 = 12 * K_exp + 14 := by rw [hc_def]; ring
+        have hc_cast : ((6c + 2 : ℕ) : ℝ) = 6 * (2 * ((K_exp : ℕ) : ℝ) + 2) + 2
+          have e : 6c + 2 = 12 * K_exp + 14 := by rw [hc_def]; ring
           have e12 : ((12 : ℕ) : ℝ) = 12 := by have h : (12 : ℕ) = 2 * 2 * 2 + 2 + 2 := by omega; rw [h, cast_add.real, cast_add.real, cast_mul.real, cast_mul.real, tw_cast_two]; ring
           have e14 : ((14 : ℕ) : ℝ) = 14 := by have h : (14 : ℕ) = 12 + 2 := by omega; rw [h, cast_add.real, e12, tw_cast_two]; ring
           rw [e, cast_add.real, cast_mul.real, e12, e14]; ring

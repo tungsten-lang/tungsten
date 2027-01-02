@@ -297,7 +297,7 @@ import integral_parameter
   have ha1 : |a| ≤ 1 := by linarith
   have hexp_rem : |exp a - 1 - a| ≤ a * a
     have h1 := abs_exp_sub_one_sub_id_le a ha1
-    have hsq : a ^ 2 = a * a := by ring
+    have hsq : a² = a * a := by ring
     rw [hsq] at h1; exact h1
   have hexp_a_le : exp a ≤ 3
     have hlo : -1 ≤ a := by linarith [neg_le_abs.real a]

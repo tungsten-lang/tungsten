@@ -935,7 +935,7 @@ private + fh3_lower_raise_csum (η : ℕ → ℤ) (a b m : ℕ) (f : ℕ → (�
             · rw [abs_of_nonneg.int _ hlt]; omega
             · rw [abs_of_nonpos.int _ (by omega)]; omega
     obtain ⟨B, _, hB⟩ := hbd R
-    exact ⟨-(2 * B), by intro a ha b hb; have h1 := hB a ha; have h2 := hB b hb; omega⟩
+    exact ⟨-(2B), by intro a ha b hb; have h1 := hB a ha; have h2 := hB b hb; omega⟩
   obtain ⟨M, hM⟩ := hex_min
   -- Induction on `k : ℕ`: `l b - l a ≤ M + k → fock_laplacian a b P = 0`!
   have hind : ∀ k : ℕ, ∀ a < R, ∀ b < R, ε a ≠ ε b → l b - l a ≤ M + (k : ℤ) →
@@ -1046,9 +1046,9 @@ private + fh3_lower_raise_csum (η : ℕ → ℤ) (a b m : ℕ) (f : ℕ → (�
       (glmod.casimir_all C sernau.mvps_zero sernau.mvps_add
         (fock_howe.osc_rows C R (-σ) ε' ε γ' (fun c r => var r c) (fun v => -η v)) P d)
       (complex.add
-        (complex.mul (complex.of_real ((2 * γ + 2 * γ' - (R : ℤ) - (C : ℤ) : ℤ) : ℝ))
+        (complex.mul (complex.of_real ((2γ + 2γ' - (R : ℤ) - (C : ℤ) : ℤ) : ℝ))
                      (fock_howe.total_deg_op R C var η P d))
-        (complex.mul (complex.of_real (((R : ℤ) * γ * γ - (C : ℤ) * γ' * γ' + 2 * γ' * (R : ℤ) * (C : ℤ) - (R : ℤ) * (R : ℤ) * (C : ℤ) : ℤ) : ℝ))
+        (complex.mul (complex.of_real (((R : ℤ) * γ * γ - (C : ℤ) * γ' * γ' + 2γ' * (R : ℤ) * (C : ℤ) - (R : ℤ) * (R : ℤ) * (C : ℤ) : ℤ) : ℝ))
                      (P d)))
   -- Helper: evaluate `val_mod.vsum` on `(ℕ → ℕ) → ℂ` as `csum`:
   have hvsum : ∀ (m : ℕ) (f : ℕ → (ℕ → ℕ) → ℂ) (e : ℕ → ℕ),
@@ -1090,13 +1090,13 @@ private + fh3_lower_raise_csum (η : ℕ → ℤ) (a b m : ℕ) (f : ℕ → (�
   -- Compute row Casimir `C_R = Q_op + (R + 2γ) N_op + R γ² P d`:
   have hCR : glmod.casimir_all R sernau.mvps_zero sernau.mvps_add (fock_howe.osc_rows R C σ ε ε' γ var η) P d =
       complex.add Q_op
-        (complex.add (complex.mul (complex.of_real (((R : ℤ) + 2 * γ : ℤ) : ℝ)) N_op)
+        (complex.add (complex.mul (complex.of_real (((R : ℤ) + 2γ : ℤ) : ℝ)) N_op)
                      (complex.mul (complex.of_real (((R : ℤ) * γ * γ : ℤ) : ℝ)) (P d)))
     have hterm_ab : ∀ a < R, ∀ b < R,
         fock_howe.osc_rows R C σ ε ε' γ var η a b (fock_howe.osc_rows R C σ ε ε' γ var η b a P) d =
         complex.add
           (csum C (fun c => csum C (fun u => fock_howe.gl_op η (var a c) (var b c) (fock_howe.gl_op η (var b u) (var a u) P) d)))
-          (if a = b then complex.add (complex.mul (complex.of_real ((2 * γ : ℤ) : ℝ)) (csum C (fun c => fock_howe.gl_op η (var a c) (var a c) P d)))
+          (if a = b then complex.add (complex.mul (complex.of_real ((2γ : ℤ) : ℝ)) (csum C (fun c => fock_howe.gl_op η (var a c) (var a c) P d)))
                                      (complex.mul (complex.of_real ((γ * γ : ℤ) : ℝ)) (P d))
                     else complex.zero)
       intro a ha b hb
@@ -1145,8 +1145,8 @@ private + fh3_lower_raise_csum (η : ℕ → ℤ) (a b m : ℕ) (f : ℕ → (�
       rw [hsum_add]; unfold sernau.mvps_add sernau.mvps_smul sernau.mvps_zero
       by_cases hab : a = b
       · have hs1 : s = 1 := by rw [hs_def, hab]; have h : ε b = ε b := rfl; rw [if_pos h]
-        have h2g : complex.of_real (((2 * γ : ℤ) : ℝ)) = complex.add (complex.of_real ((γ : ℤ) : ℝ)) (complex.of_real ((γ : ℤ) : ℝ))
-          have h : (2 * γ : ℤ) = γ + γ := by omega
+        have h2g : complex.of_real (((2γ : ℤ) : ℝ)) = complex.add (complex.of_real ((γ : ℤ) : ℝ)) (complex.of_real ((γ : ℤ) : ℝ))
+          have h : (2γ : ℤ) = γ + γ := by omega
           rw [h, int_cast_add.real, complex.of_real_add]
         have hgg : complex.of_real (((γ * γ : ℤ) : ℝ)) = complex.mul (complex.of_real ((γ : ℤ) : ℝ)) (complex.of_real ((γ : ℤ) : ℝ))
           rw [int_cast_mul.real]; apply complex.ext <;> simp <;> ring
@@ -1166,7 +1166,7 @@ private + fh3_lower_raise_csum (η : ℕ → ℤ) (a b m : ℕ) (f : ℕ → (�
         csum R (fun a => csum R (fun b =>
           complex.add
             (csum C (fun c => csum C (fun u => fock_howe.gl_op η (var a c) (var b c) (fock_howe.gl_op η (var b u) (var a u) P) d)))
-            (if a = b then complex.add (complex.mul (complex.of_real ((2 * γ : ℤ) : ℝ)) (csum C (fun c => fock_howe.gl_op η (var a c) (var a c) P d)))
+            (if a = b then complex.add (complex.mul (complex.of_real ((2γ : ℤ) : ℝ)) (csum C (fun c => fock_howe.gl_op η (var a c) (var a c) P d)))
                                        (complex.mul (complex.of_real ((γ * γ : ℤ) : ℝ)) (P d))
                       else complex.zero)))
       unfold glmod.casimir_all glmod.casimir; rw [hvsum]
@@ -1200,14 +1200,14 @@ private + fh3_lower_raise_csum (η : ℕ → ℤ) (a b m : ℕ) (f : ℕ → (�
         rw [csum.congr R _ _ (hinner a ha), csum.add, fh3_csum_const]
       rw [csum.congr R _ _ ha_eq, csum.add, csum.scale_left, hQ_def, hN_def]; unfold fock_howe.total_deg_op; trivial
     have hdiag : csum R (fun a => csum R (fun b =>
-        if a = b then complex.add (complex.mul (complex.of_real ((2 * γ : ℤ) : ℝ)) (csum C (fun c => fock_howe.gl_op η (var a c) (var a c) P d)))
+        if a = b then complex.add (complex.mul (complex.of_real ((2γ : ℤ) : ℝ)) (csum C (fun c => fock_howe.gl_op η (var a c) (var a c) P d)))
                                   (complex.mul (complex.of_real ((γ * γ : ℤ) : ℝ)) (P d))
                  else complex.zero)) =
-        complex.add (complex.mul (complex.of_real ((2 * γ : ℤ) : ℝ)) N_op)
+        complex.add (complex.mul (complex.of_real ((2γ : ℤ) : ℝ)) N_op)
                     (complex.mul (complex.of_real (((R : ℤ) * γ * γ : ℤ) : ℝ)) (P d))
       have ha_d : ∀ a < R,
-          csum R (fun b => if a = b then complex.add (complex.mul (complex.of_real ((2 * γ : ℤ) : ℝ)) (csum C (fun c => fock_howe.gl_op η (var a c) (var a c) P d))) (complex.mul (complex.of_real ((γ * γ : ℤ) : ℝ)) (P d)) else complex.zero) =
-          complex.add (complex.mul (complex.of_real ((2 * γ : ℤ) : ℝ)) (csum C (fun c => fock_howe.gl_op η (var a c) (var a c) P d)))
+          csum R (fun b => if a = b then complex.add (complex.mul (complex.of_real ((2γ : ℤ) : ℝ)) (csum C (fun c => fock_howe.gl_op η (var a c) (var a c) P d))) (complex.mul (complex.of_real ((γ * γ : ℤ) : ℝ)) (P d)) else complex.zero) =
+          complex.add (complex.mul (complex.of_real ((2γ : ℤ) : ℝ)) (csum C (fun c => fock_howe.gl_op η (var a c) (var a c) P d)))
                       (complex.mul (complex.of_real ((γ * γ : ℤ) : ℝ)) (P d))
         intro a ha; exact fh3_csum_single_symm R a ha _
       rw [csum.congr R _ _ ha_d, csum.add, csum.scale_left, fh3_csum_const, hN_def]
@@ -1222,30 +1222,30 @@ private + fh3_lower_raise_csum (η : ℕ → ℤ) (a b m : ℕ) (f : ℕ → (�
     have hsplit_out : csum R (fun a => csum R (fun b =>
         complex.add
           (csum C (fun c => csum C (fun u => fock_howe.gl_op η (var a c) (var b c) (fock_howe.gl_op η (var b u) (var a u) P) d)))
-          (if a = b then complex.add (complex.mul (complex.of_real ((2 * γ : ℤ) : ℝ)) (csum C (fun c => fock_howe.gl_op η (var a c) (var a c) P d)))
+          (if a = b then complex.add (complex.mul (complex.of_real ((2γ : ℤ) : ℝ)) (csum C (fun c => fock_howe.gl_op η (var a c) (var a c) P d)))
                                      (complex.mul (complex.of_real ((γ * γ : ℤ) : ℝ)) (P d))
                     else complex.zero))) =
         complex.add
           (csum R (fun a => csum R (fun b => csum C (fun c => csum C (fun u => fock_howe.gl_op η (var a c) (var b c) (fock_howe.gl_op η (var b u) (var a u) P) d)))))
-          (csum R (fun a => csum R (fun b => if a = b then complex.add (complex.mul (complex.of_real ((2 * γ : ℤ) : ℝ)) (csum C (fun c => fock_howe.gl_op η (var a c) (var a c) P d))) (complex.mul (complex.of_real ((γ * γ : ℤ) : ℝ)) (P d)) else complex.zero)))
+          (csum R (fun a => csum R (fun b => if a = b then complex.add (complex.mul (complex.of_real ((2γ : ℤ) : ℝ)) (csum C (fun c => fock_howe.gl_op η (var a c) (var a c) P d))) (complex.mul (complex.of_real ((γ * γ : ℤ) : ℝ)) (P d)) else complex.zero)))
       rw [← csum.add]; apply csum.congr; intro a _; exact csum.add R _ _
     rw [hsplit_out, h4, hdiag]
-    have hcoef : complex.of_real (((R : ℤ) + 2 * γ : ℤ) : ℝ) =
-        complex.add (complex.of_real ((R : ℕ) : ℝ)) (complex.of_real ((2 * γ : ℤ) : ℝ))
+    have hcoef : complex.of_real (((R : ℤ) + 2γ : ℤ) : ℝ) =
+        complex.add (complex.of_real ((R : ℕ) : ℝ)) (complex.of_real ((2γ : ℤ) : ℝ))
       rw [int_cast_add.real, complex.of_real_add]
     rw [hcoef]; ring
   -- Now compute column Casimir `C_C = Q_op + (2R + C - 2γ') N_op + (C γ'² - 2γ' R C + R² C) P d`:
   have hCC : glmod.casimir_all C sernau.mvps_zero sernau.mvps_add
       (fock_howe.osc_rows C R (-σ) ε' ε γ' (fun c r => var r c) (fun v => -η v)) P d =
       complex.add Q_op
-        (complex.add (complex.mul (complex.of_real ((2 * (R : ℤ) + (C : ℤ) - 2 * γ' : ℤ) : ℝ)) N_op)
-                     (complex.mul (complex.of_real (((C : ℤ) * γ' * γ' - 2 * γ' * (R : ℤ) * (C : ℤ) + (R : ℤ) * (R : ℤ) * (C : ℤ) : ℤ) : ℝ)) (P d)))
+        (complex.add (complex.mul (complex.of_real ((2 * (R : ℤ) + (C : ℤ) - 2γ' : ℤ) : ℝ)) N_op)
+                     (complex.mul (complex.of_real (((C : ℤ) * γ' * γ' - 2γ' * (R : ℤ) * (C : ℤ) + (R : ℤ) * (R : ℤ) * (C : ℤ) : ℤ) : ℝ)) (P d)))
     have hterm_cd : ∀ c < C, ∀ u < C,
         fock_howe.osc_rows C R (-σ) ε' ε γ' (fun c1 r1 => var r1 c1) (fun v => -η v) c u
           (fock_howe.osc_rows C R (-σ) ε' ε γ' (fun c1 r1 => var r1 c1) (fun v => -η v) u c P) d =
         complex.add
           (csum R (fun a => csum R (fun b => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a u) (fock_howe.lower_op η (var b u) (fock_howe.raise_op η (var b c) P))) d)))
-          (if c = u then complex.add (complex.neg (complex.mul (complex.of_real ((2 * γ' : ℤ) : ℝ)) (csum R (fun a => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a c) P) d))))
+          (if c = u then complex.add (complex.neg (complex.mul (complex.of_real ((2γ' : ℤ) : ℝ)) (csum R (fun a => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a c) P) d))))
                                      (complex.mul (complex.of_real ((γ' * γ' : ℤ) : ℝ)) (P d))
                     else complex.zero)
       intro c hc u hu
@@ -1298,8 +1298,8 @@ private + fh3_lower_raise_csum (η : ℕ → ℤ) (a b m : ℕ) (f : ℕ → (�
       rw [hsum_add]; unfold sernau.mvps_add sernau.mvps_smul sernau.mvps_zero
       by_cases hcu : c = u
       · have ht1 : t = 1 := by rw [ht_def, hcu]; have h : ε' u = ε' u := rfl; rw [if_pos h]
-        have h2g' : complex.of_real (((2 * γ' : ℤ) : ℝ)) = complex.add (complex.of_real ((γ' : ℤ) : ℝ)) (complex.of_real ((γ' : ℤ) : ℝ))
-          have h : (2 * γ' : ℤ) = γ' + γ' := by omega
+        have h2g' : complex.of_real (((2γ' : ℤ) : ℝ)) = complex.add (complex.of_real ((γ' : ℤ) : ℝ)) (complex.of_real ((γ' : ℤ) : ℝ))
+          have h : (2γ' : ℤ) = γ' + γ' := by omega
           rw [h, int_cast_add.real, complex.of_real_add]
         have hgg' : complex.of_real (((γ' * γ' : ℤ) : ℝ)) = complex.mul (complex.of_real ((γ' : ℤ) : ℝ)) (complex.of_real ((γ' : ℤ) : ℝ))
           rw [int_cast_mul.real]; apply complex.ext <;> simp <;> ring
@@ -1319,7 +1319,7 @@ private + fh3_lower_raise_csum (η : ℕ → ℤ) (a b m : ℕ) (f : ℕ → (�
         csum C (fun c => csum C (fun u =>
           complex.add
             (csum R (fun a => csum R (fun b => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a u) (fock_howe.lower_op η (var b u) (fock_howe.raise_op η (var b c) P))) d)))
-            (if c = u then complex.add (complex.neg (complex.mul (complex.of_real ((2 * γ' : ℤ) : ℝ)) (csum R (fun a => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a c) P) d))))
+            (if c = u then complex.add (complex.neg (complex.mul (complex.of_real ((2γ' : ℤ) : ℝ)) (csum R (fun a => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a c) P) d))))
                                        (complex.mul (complex.of_real ((γ' * γ' : ℤ) : ℝ)) (P d))
                       else complex.zero)))
       unfold glmod.casimir_all glmod.casimir; rw [hvsum]
@@ -1392,25 +1392,25 @@ private + fh3_lower_raise_csum (η : ℕ → ℤ) (a b m : ℕ) (f : ℕ → (�
     have hsplit_out : csum C (fun c => csum C (fun u =>
         complex.add
           (csum R (fun a => csum R (fun b => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a u) (fock_howe.lower_op η (var b u) (fock_howe.raise_op η (var b c) P))) d)))
-          (if c = u then complex.add (complex.neg (complex.mul (complex.of_real ((2 * γ' : ℤ) : ℝ)) (csum R (fun a => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a c) P) d))))
+          (if c = u then complex.add (complex.neg (complex.mul (complex.of_real ((2γ' : ℤ) : ℝ)) (csum R (fun a => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a c) P) d))))
                                      (complex.mul (complex.of_real ((γ' * γ' : ℤ) : ℝ)) (P d))
                     else complex.zero))) =
         complex.add
           (csum C (fun c => csum C (fun u => csum R (fun a => csum R (fun b => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a u) (fock_howe.lower_op η (var b u) (fock_howe.raise_op η (var b c) P))) d)))))
-          (csum C (fun c => csum C (fun u => if c = u then complex.add (complex.neg (complex.mul (complex.of_real ((2 * γ' : ℤ) : ℝ)) (csum R (fun a => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a c) P) d)))) (complex.mul (complex.of_real ((γ' * γ' : ℤ) : ℝ)) (P d)) else complex.zero)))
+          (csum C (fun c => csum C (fun u => if c = u then complex.add (complex.neg (complex.mul (complex.of_real ((2γ' : ℤ) : ℝ)) (csum R (fun a => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a c) P) d)))) (complex.mul (complex.of_real ((γ' * γ' : ℤ) : ℝ)) (P d)) else complex.zero)))
       rw [← csum.add]; apply csum.congr; intro c _; exact csum.add C _ _
     rw [hsplit_out]
     -- Evaluate the diagonal sum: `-2γ'(N + RC P) + C γ'² P`
     have hdiagC : csum C (fun c => csum C (fun u =>
-        if c = u then complex.add (complex.neg (complex.mul (complex.of_real ((2 * γ' : ℤ) : ℝ)) (csum R (fun a => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a c) P) d))))
+        if c = u then complex.add (complex.neg (complex.mul (complex.of_real ((2γ' : ℤ) : ℝ)) (csum R (fun a => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a c) P) d))))
                                   (complex.mul (complex.of_real ((γ' * γ' : ℤ) : ℝ)) (P d))
                  else complex.zero)) =
         complex.add
-          (complex.neg (complex.mul (complex.of_real ((2 * γ' : ℤ) : ℝ)) (complex.add N_op (complex.mul (complex.of_real (((R : ℤ) * (C : ℤ) : ℤ) : ℝ)) (P d)))))
+          (complex.neg (complex.mul (complex.of_real ((2γ' : ℤ) : ℝ)) (complex.add N_op (complex.mul (complex.of_real (((R : ℤ) * (C : ℤ) : ℤ) : ℝ)) (P d)))))
           (complex.mul (complex.of_real (((C : ℤ) * γ' * γ' : ℤ) : ℝ)) (P d))
       have hc_d : ∀ c < C,
-          csum C (fun u => if c = u then complex.add (complex.neg (complex.mul (complex.of_real ((2 * γ' : ℤ) : ℝ)) (csum R (fun a => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a c) P) d)))) (complex.mul (complex.of_real ((γ' * γ' : ℤ) : ℝ)) (P d)) else complex.zero) =
-          complex.add (complex.neg (complex.mul (complex.of_real ((2 * γ' : ℤ) : ℝ)) (csum R (fun a => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a c) P) d))))
+          csum C (fun u => if c = u then complex.add (complex.neg (complex.mul (complex.of_real ((2γ' : ℤ) : ℝ)) (csum R (fun a => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a c) P) d)))) (complex.mul (complex.of_real ((γ' * γ' : ℤ) : ℝ)) (P d)) else complex.zero) =
+          complex.add (complex.neg (complex.mul (complex.of_real ((2γ' : ℤ) : ℝ)) (csum R (fun a => fock_howe.lower_op η (var a c) (fock_howe.raise_op η (var a c) P) d))))
                       (complex.mul (complex.of_real ((γ' * γ' : ℤ) : ℝ)) (P d))
         intro c hc; exact fh3_csum_single_symm C c hc _
       rw [csum.congr C _ _ hc_d, csum.add, fh3_csum_neg, csum.scale_left, fh3_csum_const]
@@ -1518,27 +1518,27 @@ private + fh3_lower_raise_csum (η : ℕ → ℤ) (a b m : ℕ) (f : ℕ → (�
         apply complex.ext <;> simp <;> ring
       rw [hc2RC, hcRRC]; ring
     rw [h4C, hdiagC]
-    have h1 : complex.of_real ((2 * (R : ℤ) + (C : ℤ) - 2 * γ' : ℤ) : ℝ) =
-        complex.sub (complex.of_real ((2 * (R : ℤ) + (C : ℤ) : ℤ) : ℝ)) (complex.of_real ((2 * γ' : ℤ) : ℝ))
+    have h1 : complex.of_real ((2 * (R : ℤ) + (C : ℤ) - 2γ' : ℤ) : ℝ) =
+        complex.sub (complex.of_real ((2 * (R : ℤ) + (C : ℤ) : ℤ) : ℝ)) (complex.of_real ((2γ' : ℤ) : ℝ))
       rw [int_cast_sub.real]; apply complex.ext <;> simp <;> ring
-    have h2 : complex.of_real (((C : ℤ) * γ' * γ' - 2 * γ' * (R : ℤ) * (C : ℤ) + (R : ℤ) * (R : ℤ) * (C : ℤ) : ℤ) : ℝ) =
+    have h2 : complex.of_real (((C : ℤ) * γ' * γ' - 2γ' * (R : ℤ) * (C : ℤ) + (R : ℤ) * (R : ℤ) * (C : ℤ) : ℤ) : ℝ) =
         complex.add (complex.sub (complex.of_real (((C : ℤ) * γ' * γ' : ℤ) : ℝ))
-                                 (complex.mul (complex.of_real ((2 * γ' : ℤ) : ℝ)) (complex.of_real (((R : ℤ) * (C : ℤ) : ℤ) : ℝ))))
+                                 (complex.mul (complex.of_real ((2γ' : ℤ) : ℝ)) (complex.of_real (((R : ℤ) * (C : ℤ) : ℤ) : ℝ))))
                     (complex.of_real (((R : ℤ) * (R : ℤ) * (C : ℤ) : ℤ) : ℝ))
       rw [int_cast_add.real, int_cast_sub.real]
-      have hm : (((2 * γ' * (R : ℤ) * (C : ℤ) : ℤ) : ℝ)) = ((2 * γ' : ℤ) : ℝ) * (((R : ℤ) * (C : ℤ) : ℤ) : ℝ)
-        have h : 2 * γ' * (R : ℤ) * (C : ℤ) = (2 * γ') * ((R : ℤ) * (C : ℤ)) := by ring
+      have hm : (((2γ' * (R : ℤ) * (C : ℤ) : ℤ) : ℝ)) = ((2γ' : ℤ) : ℝ) * (((R : ℤ) * (C : ℤ) : ℤ) : ℝ)
+        have h : 2γ' * (R : ℤ) * (C : ℤ) = (2γ') * ((R : ℤ) * (C : ℤ)) := by ring
         rw [h, int_cast_mul.real]
       rw [hm]; apply complex.ext <;> simp <;> ring
     rw [h1, h2]; ring
   -- Combine `hCR` and `hCC`:
   rw [hCR, hCC]
-  have hcN : complex.of_real (((R : ℤ) + 2 * γ : ℤ) : ℝ) =
-      complex.add (complex.of_real ((2 * (R : ℤ) + (C : ℤ) - 2 * γ' : ℤ) : ℝ))
-                  (complex.of_real ((2 * γ + 2 * γ' - (R : ℤ) - (C : ℤ) : ℤ) : ℝ))
+  have hcN : complex.of_real (((R : ℤ) + 2γ : ℤ) : ℝ) =
+      complex.add (complex.of_real ((2 * (R : ℤ) + (C : ℤ) - 2γ' : ℤ) : ℝ))
+                  (complex.of_real ((2γ + 2γ' - (R : ℤ) - (C : ℤ) : ℤ) : ℝ))
     rw [← complex.of_real_add, ← int_cast_add.real]; congr 1; congr 1; ring
   have hcP : complex.of_real (((R : ℤ) * γ * γ : ℤ) : ℝ) =
-      complex.add (complex.of_real (((C : ℤ) * γ' * γ' - 2 * γ' * (R : ℤ) * (C : ℤ) + (R : ℤ) * (R : ℤ) * (C : ℤ) : ℤ) : ℝ))
-                  (complex.of_real (((R : ℤ) * γ * γ - (C : ℤ) * γ' * γ' + 2 * γ' * (R : ℤ) * (C : ℤ) - (R : ℤ) * (R : ℤ) * (C : ℤ) : ℤ) : ℝ))
+      complex.add (complex.of_real (((C : ℤ) * γ' * γ' - 2γ' * (R : ℤ) * (C : ℤ) + (R : ℤ) * (R : ℤ) * (C : ℤ) : ℤ) : ℝ))
+                  (complex.of_real (((R : ℤ) * γ * γ - (C : ℤ) * γ' * γ' + 2γ' * (R : ℤ) * (C : ℤ) - (R : ℤ) * (R : ℤ) * (C : ℤ) : ℤ) : ℝ))
     rw [← complex.of_real_add, ← int_cast_add.real]; congr 1; congr 1; ring
   rw [hcN, hcP]; ring

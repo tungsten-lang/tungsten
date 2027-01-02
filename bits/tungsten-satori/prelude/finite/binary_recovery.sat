@@ -16,7 +16,7 @@ import finite.biorthogonal
   rw [←succ_eq_add_one.nat]; unfold fbr.decode; rw [nat_rec_succ]
 
 + fbr.copy (m n : ℕ) (A B : ℕ → ℕ → ℝ) (h : ∀ i < m, ∀ j < n, B i j = A i j)
-    (p j : ℕ) (hp : p < 2*n) (hj : j < n) : fbr.moment m n B p j = fbr.moment m n A p j
+    (p j : ℕ) (hp : p < 2n) (hj : j < n) : fbr.moment m n B p j = fbr.moment m n A p j
   unfold fbr.moment; apply sum_below.congr; intro i hi; rw [h i hi j hj,fbr.bit]
   by_cases v : p < n
   · rw [if_pos v,if_pos v,h i hi p v]
@@ -33,7 +33,7 @@ import finite.biorthogonal
   rw [fbr.moment,e,sum_below.split.real,z,sum_below_succ,(t i hi).2.1]; ring
 
 + fbr.restore (m n d : ℕ) (H A B : ℕ → ℕ → ℝ) (P : ℕ → ℕ)
-    (h : ∀ p < 2*n, ∀ j < n, H p j = fbr.moment (m+d+1) n A p j)
+    (h : ∀ p < 2n, ∀ j < n, H p j = fbr.moment (m+d+1) n A p j)
     (t : fbr.triangle n d (fun i => A (m+i)) P)
     (b : ∀ i < m, ∀ j < n, B i j = A i j) :
     ∀ l, l ≤ d → ∀ i < m+l, ∀ j < n, fbr.decode m n H B P l i j = A i j

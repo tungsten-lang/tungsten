@@ -7,7 +7,7 @@ import rh.integer_taylor_trace
     (A : α → β) (O : β → Prop) (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ)
     (B : ResidueCone δ) (X : ParabolicBundle α δ) (V : FiniteDraw ℤ) (W : FiniteDraw GaussInt)
     (k n r : ℕ) (a e : ℝ) (c b : ℕ → ℝ → ℝ) : Prop :=
-  ∃ η T P, 0≤η ∧ (k:ℝ)^6*η≤1 ∧ hn.lifts H J T P ∧
+  ∃ η T P, 0≤η ∧ (k:ℝ)⁶η≤1 ∧ hn.lifts H J T P ∧
     (∃ l j t, 0<l ∧ r=j+t ∧ c=rd.strip p l j t ∧
       tx.model S D Z B X H J T W p (p^k) n a (hn.mass p n) η (tx.counts p a l j t) b c) ∧
     hn.observes H J A O T (H.join (L.value V b) (J (bx.f Z W (p^k)))) (L.value (bx.bottom W) c)

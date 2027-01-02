@@ -38,16 +38,16 @@ import number_theory.dirichlet_sieve_gamma
         have h := has_deriv_within.mul (fun z => z) (fun z => z) S t 1 1 hid hid
         have hv : 1 * t + t * 1 = t + t := by ring
         rw [hv] at h; exact h
-      have hcub : has_deriv_within (fun z => z * z * z) S t (3 * t * t)
+      have hcub : has_deriv_within (fun z => z * z * z) S t (3t * t)
         have h := has_deriv_within.mul (fun z => z * z) (fun z => z) S t (t + t) 1 hsq hid
-        have hv : (t + t) * t + t * t * 1 = 3 * t * t := by ring
+        have hv : (t + t) * t + t * t * 1 = 3t * t := by ring
         rw [hv] at h; exact h
-      have hsc := has_deriv_within.scale (1 / 6) (fun z => z * z * z) S t (3 * t * t) hcub
+      have hsc := has_deriv_within.scale (1 / 6) (fun z => z * z * z) S t (3t * t) hcub
       have hneg_id := has_deriv_within.scale (-1) (fun z => z) S t 1 hid
       have h1 := has_deriv_within.add sin (fun z => (-1) * z) S t (cos t) ((-1) * 1) hs hneg_id
-      have h2 := has_deriv_within.add (fun z => sin z + (-1) * z) (fun z => (1 / 6) * (z * z * z)) S t (cos t + (-1) * 1) ((1 / 6) * (3 * t * t)) h1 hsc
+      have h2 := has_deriv_within.add (fun z => sin z + (-1) * z) (fun z => (1 / 6) * (z * z * z)) S t (cos t + (-1) * 1) ((1 / 6) * (3t * t)) h1 hsc
       have hf : (fun z => (sin z + (-1) * z) + (1 / 6) * (z * z * z)) = g := by rw [hg]; funext z; ring
-      have hv : (cos t + (-1) * 1) + (1 / 6) * (3 * t * t) = dg t := by rw [hdg]; ring
+      have hv : (cos t + (-1) * 1) + (1 / 6) * (3t * t) = dg t := by rw [hdg]; ring
       rw [hf, hv] at h2; exact h2
     have hdg_nn : ∀ t, 0 ≤ t → t ≤ u → 0 ≤ dg t
       intro t _ _
@@ -95,7 +95,7 @@ import number_theory.dirichlet_sieve_gamma
 
 -- Exact Dirichlet kernel trig telescope: sin(pi * x) * D_N(x) = sin((2*N + 1) * pi * x)!
 + dirichlet_kernel.telescope (N : ℕ) (x : ℝ) :
-    sin (pi * x) * dirichlet_kernel N x = sin (((2 * N + 1 : ℕ) : ℝ) * pi * x)
+    sin (pi * x) * dirichlet_kernel N x = sin (((2N + 1 : ℕ) : ℝ) * pi * x)
   unfold dirichlet_kernel
   induction N with j ihj
   · rw [sum_below_zero]
@@ -107,7 +107,7 @@ import number_theory.dirichlet_sieve_gamma
     -- Product-to-sum: sin((2j+1)pi x) + 2 sin(pi x) cos(2(j+1)pi x) = sin((2j+3)pi x)!
     set A := (2 * (j : ℝ) + 2) * pi * x with hA
     set B := pi * x with hB
-    have hcast1 : ((2 * j + 1 : ℕ) : ℝ) * pi * x = A - B := by rw [hA, hB]; ring
+    have hcast1 : ((2j + 1 : ℕ) : ℝ) * pi * x = A - B := by rw [hA, hB]; ring
     have hcast2 : ((2 * (j + 1) + 1 : ℕ) : ℝ) * pi * x = A + B := by rw [hA, hB]; ring
     have hcast3 : 2 * pi * ((j + 1 : ℕ) : ℝ) * x = A := by rw [hA]; ring
     rw [hcast1, hcast2, hcast3]
@@ -161,15 +161,15 @@ import number_theory.dirichlet_sieve_gamma
 -- THEOREM 1 (RIEMANN-LEBESGUE LEMMA FOR C^1 FUNCTIONS VIA 1 IBP — 0 AXIOMS!):
 + fourier.riemann_lebesgue_sin_c1 (g gp : ℝ → ℝ) (delta I J B M : ℝ) (N : ℕ)
     (hd0 : 0 < delta) (hd1 : delta ≤ 1 / 2) (hB : 0 ≤ B) (hM : 0 ≤ M)
-    (hI : darboux.has_integral (fun x => g x * sin (((2 * N + 1 : ℕ) : ℝ) * pi * x)) delta (1 / 2) I)
-    (hJ : darboux.has_integral (fun x => gp x * cos (((2 * N + 1 : ℕ) : ℝ) * pi * x)) delta (1 / 2) J)
+    (hI : darboux.has_integral (fun x => g x * sin (((2N + 1 : ℕ) : ℝ) * pi * x)) delta (1 / 2) I)
+    (hJ : darboux.has_integral (fun x => gp x * cos (((2N + 1 : ℕ) : ℝ) * pi * x)) delta (1 / 2) J)
     (hg_bd : ∀ x, delta ≤ x → x ≤ 1 / 2 → |g x| ≤ B)
     (hgp_bd : ∀ x, delta ≤ x → x ≤ 1 / 2 → |gp x| ≤ M)
     (hderiv : ∀ t, delta ≤ t → t ≤ 1 / 2 → has_deriv_within g (fun z => delta ≤ z ∧ z ≤ 1 / 2) t (gp t)) :
-    |I| ≤ (2 * B + M) / (((2 * N + 1 : ℕ) : ℝ) * pi)
+    |I| ≤ (2B + M) / (((2N + 1 : ℕ) : ℝ) * pi)
   have hpi_pos : 0 < pi := by linarith [pi_bounds.1]
-  set w := ((2 * N + 1 : ℕ) : ℝ) * pi with hw
-  have hw_pos : 0 < w := by rw [hw]; exact mul_pos.real ((2 * N + 1 : ℕ) : ℝ) pi ((cast_pos.real (2 * N + 1)).mpr (by omega)) hpi_pos
+  set w := ((2N + 1 : ℕ) : ℝ) * pi with hw
+  have hw_pos : 0 < w := by rw [hw]; exact mul_pos.real ((2N + 1 : ℕ) : ℝ) pi ((cast_pos.real (2N + 1)).mpr (by omega)) hpi_pos
   have hcw := mul_inv_cancel.real w (by linarith)
   set G := (fun x => -(1 / w) * cos (w * x)) with hG
   have hG_deriv : ∀ t, delta ≤ t → t ≤ 1 / 2 → has_deriv_within G (fun z => delta ≤ z ∧ z ≤ 1 / 2) t (sin (w * t))
@@ -228,7 +228,7 @@ import number_theory.dirichlet_sieve_gamma
     have h1 : -(1 / w) * J = -((1 / w) * J) := by ring
     rw [h1, abs_neg_eq]
   rw [hre] at htri1; rw [hneg3] at hb3
-  have hsum_div : B / w + B / w + M / w = (2 * B + M) / w := by field_simp
+  have hsum_div : B / w + B / w + M / w = (2B + M) / w := by field_simp
   linarith
 
 -- Reciprocal continuity & derivative for positive functions (0 axioms!):
@@ -328,7 +328,7 @@ import number_theory.dirichlet_sieve_gamma
   have hd_pos : 0 < delta := by rw [hdelta]; exact lt_min.real (1 / 4) (e / (8 * (L + 1))) 0 (by decide) (div_pos.real e (8 * (L + 1)) he (by linarith))
   have hd_le4 : delta ≤ 1 / 4 := by rw [hdelta]; exact min_le_left.real (1 / 4) (e / (8 * (L + 1)))
   have hd_le_e : delta ≤ e / (8 * (L + 1)) := by rw [hdelta]; exact min_le_right.real (1 / 4) (e / (8 * (L + 1)))
-  have h2Ld_lt : 2 * L * (delta * delta) < e / 2
+  have h2Ld_lt : 2L * (delta * delta) < e / 2
     have h1 : delta * (8 * (L + 1)) ≤ e := (le_div_iff.real delta e (8 * (L + 1)) (by linarith)).mp hd_le_e
     nlinarith
   -- Get derivative & bound for F on [delta, 1/2]:
@@ -447,52 +447,52 @@ import number_theory.dirichlet_sieve_gamma
         have hsin_ge_x : x ≤ sin (pi * x) := sin_pi_ge_self x hx1 (by linarith)
         have hsin_pos_x : 0 < sin (pi * x) := by linarith
         have htel := dirichlet_kernel.telescope N x
-        have hD_eq : dirichlet_kernel N x = sin (((2 * N + 1 : ℕ) : ℝ) * pi * x) / sin (pi * x)
-          exact (eq_div_iff.real (dirichlet_kernel N x) (sin (((2 * N + 1 : ℕ) : ℝ) * pi * x)) (sin (pi * x)) (by linarith)).mpr (by linarith)
-        rw [hD_eq, abs_mul.real, div_def.real (sin (((2 * N + 1 : ℕ) : ℝ) * pi * x)) (sin (pi * x)), abs_mul.real]
+        have hD_eq : dirichlet_kernel N x = sin (((2N + 1 : ℕ) : ℝ) * pi * x) / sin (pi * x)
+          exact (eq_div_iff.real (dirichlet_kernel N x) (sin (((2N + 1 : ℕ) : ℝ) * pi * x)) (sin (pi * x)) (by linarith)).mpr (by linarith)
+        rw [hD_eq, abs_mul.real, div_def.real (sin (((2N + 1 : ℕ) : ℝ) * pi * x)) (sin (pi * x)), abs_mul.real]
         rw [abs_of_pos.real (1 / sin (pi * x)) (one_div_pos.real (sin (pi * x)) hsin_pos_x)]
         have hq := hquad x hx1 (by linarith)
-        have hsin1 := sin_abs_le_one (((2 * N + 1 : ℕ) : ℝ) * pi * x)
+        have hsin1 := sin_abs_le_one (((2N + 1 : ℕ) : ℝ) * pi * x)
         have hinv_le : 1 / sin (pi * x) ≤ 1 / x
           have h1 : 1 ≤ sin (pi * x) * (1 / x)
             have h := mul_le_mul_of_nonneg_right.real x (sin (pi * x)) (1 / x) hsin_ge_x (by linarith [one_div_pos.real x hx_pos])
             have hc := mul_inv_cancel.real x (by linarith)
             linarith
           exact (div_le_iff.real 1 (1 / x) (sin (pi * x)) hsin_pos_x).mpr (by linarith)
-        have hm1 : |sin (((2 * N + 1 : ℕ) : ℝ) * pi * x)| * (1 / sin (pi * x)) ≤ 1 / x
-          have ha := mul_le_mul_of_nonneg_right.real (|sin (((2 * N + 1 : ℕ) : ℝ) * pi * x)|) 1 (1 / sin (pi * x)) hsin1 (by linarith [one_div_pos.real (sin (pi * x)) hsin_pos_x])
+        have hm1 : |sin (((2N + 1 : ℕ) : ℝ) * pi * x)| * (1 / sin (pi * x)) ≤ 1 / x
+          have ha := mul_le_mul_of_nonneg_right.real (|sin (((2N + 1 : ℕ) : ℝ) * pi * x)|) 1 (1 / sin (pi * x)) hsin1 (by linarith [one_div_pos.real (sin (pi * x)) hsin_pos_x])
           linarith
-        have hm2 := mul_le_mul_of_nonneg_right.real (|F x - F 0|) (L * (x * x)) (|sin (((2 * N + 1 : ℕ) : ℝ) * pi * x)| * (1 / sin (pi * x))) hq (mul_nonneg.real (|sin (((2 * N + 1 : ℕ) : ℝ) * pi * x)|) (1 / sin (pi * x)) (abs_nonneg.real (sin (((2 * N + 1 : ℕ) : ℝ) * pi * x))) (by linarith [one_div_pos.real (sin (pi * x)) hsin_pos_x]))
-        have hm3 := mul_le_mul_of_nonneg_left.real (|sin (((2 * N + 1 : ℕ) : ℝ) * pi * x)| * (1 / sin (pi * x))) (1 / x) (L * (x * x)) hm1 (by nlinarith)
+        have hm2 := mul_le_mul_of_nonneg_right.real (|F x - F 0|) (L * (x * x)) (|sin (((2N + 1 : ℕ) : ℝ) * pi * x)| * (1 / sin (pi * x))) hq (mul_nonneg.real (|sin (((2N + 1 : ℕ) : ℝ) * pi * x)|) (1 / sin (pi * x)) (abs_nonneg.real (sin (((2N + 1 : ℕ) : ℝ) * pi * x))) (by linarith [one_div_pos.real (sin (pi * x)) hsin_pos_x]))
+        have hm3 := mul_le_mul_of_nonneg_left.real (|sin (((2N + 1 : ℕ) : ℝ) * pi * x)| * (1 / sin (pi * x))) (1 / x) (L * (x * x)) hm1 (by nlinarith)
         have hcx := mul_inv_cancel.real x (by linarith)
         have hsimp : L * (x * x) * (1 / x) = L * x := by linear_combination (L * x) * hcx
         nlinarith
     have hbd := darboux.abs_le_const (fun x => (F x - F 0) * dirichlet_kernel N x) 0 delta I1 (L * delta) hI1 hpt
     nlinarith
   -- Bound 2: On [delta, 1/2], (F(x) - F(0)) * D_N(x) = g(x) * sin((2N+1)*pi*x), apply RL!
-  have hI2_congr : darboux.has_integral (fun x => g x * sin (((2 * N + 1 : ℕ) : ℝ) * pi * x)) delta (1 / 2) I2
-    apply darboux.congr (fun x => (F x - F 0) * dirichlet_kernel N x) (fun x => g x * sin (((2 * N + 1 : ℕ) : ℝ) * pi * x)) delta (1 / 2) I2 hI2
+  have hI2_congr : darboux.has_integral (fun x => g x * sin (((2N + 1 : ℕ) : ℝ) * pi * x)) delta (1 / 2) I2
+    apply darboux.congr (fun x => (F x - F 0) * dirichlet_kernel N x) (fun x => g x * sin (((2N + 1 : ℕ) : ℝ) * pi * x)) delta (1 / 2) I2 hI2
     intro x hx1 hx2
     have hsp := hsin_pos x hx1 hx2
     have htel := dirichlet_kernel.telescope N x
-    have hD_eq : dirichlet_kernel N x = sin (((2 * N + 1 : ℕ) : ℝ) * pi * x) / sin (pi * x)
-      exact (eq_div_iff.real (dirichlet_kernel N x) (sin (((2 * N + 1 : ℕ) : ℝ) * pi * x)) (sin (pi * x)) (by linarith)).mpr (by linarith)
-    rw [hg, hD_eq, div_def.real (F x - F 0) (sin (pi * x)), div_def.real (sin (((2 * N + 1 : ℕ) : ℝ) * pi * x)) (sin (pi * x))]; ring
-  have hJ_cont : ∀ t, delta ≤ t → t ≤ 1 / 2 → continuous_at (fun x => gp x * cos (((2 * N + 1 : ℕ) : ℝ) * pi * x)) t
+    have hD_eq : dirichlet_kernel N x = sin (((2N + 1 : ℕ) : ℝ) * pi * x) / sin (pi * x)
+      exact (eq_div_iff.real (dirichlet_kernel N x) (sin (((2N + 1 : ℕ) : ℝ) * pi * x)) (sin (pi * x)) (by linarith)).mpr (by linarith)
+    rw [hg, hD_eq, div_def.real (F x - F 0) (sin (pi * x)), div_def.real (sin (((2N + 1 : ℕ) : ℝ) * pi * x)) (sin (pi * x))]; ring
+  have hJ_cont : ∀ t, delta ≤ t → t ≤ 1 / 2 → continuous_at (fun x => gp x * cos (((2N + 1 : ℕ) : ℝ) * pi * x)) t
     intro t ht1 ht2; have hcg := hgp_cont t ht1 ht2; continuity [hcg]
-  obtain ⟨J, hJ⟩ := darboux.continuous (fun x => gp x * cos (((2 * N + 1 : ℕ) : ℝ) * pi * x)) delta (1 / 2) (by linarith) hJ_cont
+  obtain ⟨J, hJ⟩ := darboux.continuous (fun x => gp x * cos (((2N + 1 : ℕ) : ℝ) * pi * x)) delta (1 / 2) (by linarith) hJ_cont
   have hI2_bd := fourier.riemann_lebesgue_sin_c1 g gp delta I2 J B_g M_g N hd_pos (by linarith) hBg_nn hMg_nn hI2_congr hJ hg_bd hgp_bd hg_deriv
   -- Combine: |S_N - F(0)| = 2 * |I1 + I2| <= 2 * L * delta^2 + 2 * (2*B_g + M_g)/((2N+1)*pi) < e!
   have h2I2_lt : 2 * |I2| < e / 2
-    have h2N1_gt : (N0 : ℝ) < ((2 * N + 1 : ℕ) : ℝ) := (cast_lt.real N0 (2 * N + 1)).mpr (by omega)
-    have hw_pos : 0 < ((2 * N + 1 : ℕ) : ℝ) * pi := mul_pos.real ((2 * N + 1 : ℕ) : ℝ) pi ((cast_pos.real (2 * N + 1)).mpr (by omega)) hpi_pos
-    have h1 : 2 * (2 * B_g + M_g) < ((2 * N + 1 : ℕ) : ℝ) * ((e / 2) * pi)
-      have ha := (div_lt_iff.real (2 * (2 * B_g + M_g)) ((2 * N + 1 : ℕ) : ℝ) ((e / 2) * pi) (by nlinarith)).mp (by linarith)
+    have h2N1_gt : (N0 : ℝ) < ((2N + 1 : ℕ) : ℝ) := (cast_lt.real N0 (2N + 1)).mpr (by omega)
+    have hw_pos : 0 < ((2N + 1 : ℕ) : ℝ) * pi := mul_pos.real ((2N + 1 : ℕ) : ℝ) pi ((cast_pos.real (2N + 1)).mpr (by omega)) hpi_pos
+    have h1 : 2 * (2 * B_g + M_g) < ((2N + 1 : ℕ) : ℝ) * ((e / 2) * pi)
+      have ha := (div_lt_iff.real (2 * (2 * B_g + M_g)) ((2N + 1 : ℕ) : ℝ) ((e / 2) * pi) (by nlinarith)).mp (by linarith)
       linarith
-    have h2 : 2 * (2 * B_g + M_g) / (((2 * N + 1 : ℕ) : ℝ) * pi) < e / 2
-      exact (div_lt_iff.real (2 * (2 * B_g + M_g)) (e / 2) (((2 * N + 1 : ℕ) : ℝ) * pi) hw_pos).mpr (by linarith)
-    have h3 : 2 * ((2 * B_g + M_g) / (((2 * N + 1 : ℕ) : ℝ) * pi)) = 2 * (2 * B_g + M_g) / (((2 * N + 1 : ℕ) : ℝ) * pi)
-      rw [div_def.real (2 * B_g + M_g) (((2 * N + 1 : ℕ) : ℝ) * pi), div_def.real (2 * (2 * B_g + M_g)) (((2 * N + 1 : ℕ) : ℝ) * pi)]; ring
+    have h2 : 2 * (2 * B_g + M_g) / (((2N + 1 : ℕ) : ℝ) * pi) < e / 2
+      exact (div_lt_iff.real (2 * (2 * B_g + M_g)) (e / 2) (((2N + 1 : ℕ) : ℝ) * pi) hw_pos).mpr (by linarith)
+    have h3 : 2 * ((2 * B_g + M_g) / (((2N + 1 : ℕ) : ℝ) * pi)) = 2 * (2 * B_g + M_g) / (((2N + 1 : ℕ) : ℝ) * pi)
+      rw [div_def.real (2 * B_g + M_g) (((2N + 1 : ℕ) : ℝ) * pi), div_def.real (2 * (2 * B_g + M_g)) (((2N + 1 : ℕ) : ℝ) * pi)]; ring
     linarith
   have hS_eq : 2 * c 0 + 4 * (∑ k < N, c (k + 1)) - F 0 = 2 * (I1 + I2) := by linarith
   rw [hS_eq, abs_mul.real, abs_of_pos.real 2 (by decide)]
@@ -1346,17 +1346,17 @@ import number_theory.dirichlet_sieve_gamma
     · rw [succ_eq_add_one.nat, pow_succ.real, ihj, hr, ← exp_add, cast_add.real j 1]; simp
       have h1 : -c * (j : ℝ) + -c = -c * ((j : ℝ) + 1) := by ring
       rw [h1]
-  set K0 := 2 * (C + 1) * exp (2 * c) with hK0
-  have hK0_pos : 0 < K0 := by rw [hK0]; exact mul_pos.real (2 * (C + 1)) (exp (2 * c)) (by linarith) (exp_pos (2 * c))
+  set K0 := 2 * (C + 1) * exp (2c) with hK0
+  have hK0_pos : 0 < K0 := by rw [hK0]; exact mul_pos.real (2 * (C + 1)) (exp (2c)) (by linarith) (exp_pos (2c))
   -- Single unified geometric bound on [-1/4, 3/4] (covers [0, 1/2] and two-sided neighborhoods!):
   have hterm_bd_wide : ∀ (f : ℝ → ℝ), (∀ u : ℝ, |f u| ≤ C * exp (-c * u * u)) →
       ∀ (n : ℕ) (x : ℝ), -(1 / 4) ≤ x → x ≤ 3 / 4 →
       |sp_term f a n x| ≤ K0 * r ^ n ∧ |sp_d1_term f a n x| ≤ K0 * r ^ n ∧ |sp_d2_term f a n x| ≤ K0 * r ^ n
     intro f hf n x hx0 hx1
-    have hpt : ∀ (m : ℕ) (z : ℝ), (m : ℝ) - 2 ≤ |z| → |f z| ≤ (C + 1) * exp (2 * c) * r ^ m
+    have hpt : ∀ (m : ℕ) (z : ℝ), (m : ℝ) - 2 ≤ |z| → |f z| ≤ (C + 1) * exp (2c) * r ^ m
       intro m z hz
       have h1 := hf z
-      have h2 : exp (-c * z * z) ≤ exp (2 * c) * r ^ m
+      have h2 : exp (-c * z * z) ≤ exp (2c) * r ^ m
         rw [hr_pow m, ← exp_add]
         have hz2 : (m : ℝ) - 2 ≤ z * z
           by_cases hm3 : 3 ≤ m
@@ -1367,29 +1367,29 @@ import number_theory.dirichlet_sieve_gamma
           · have hm_le : (m : ℝ) ≤ 2 := (cast_le.real m 2).mpr (by omega)
             nlinarith
         have hmul := mul_le_mul_of_nonneg_left.real ((m : ℝ) - 2) (z * z) c hz2 (by linarith)
-        exact (exp_le_exp (-c * z * z) (2 * c + -c * (m : ℝ))).mpr (by linarith)
-      have h3 := mul_le_mul_of_nonneg_left.real (exp (-c * z * z)) (exp (2 * c) * r ^ m) C h2 hC
-      have h4 : C * (exp (2 * c) * r ^ m) ≤ (C + 1) * exp (2 * c) * r ^ m
-        have he_pos : 0 < exp (2 * c) * r ^ m := mul_pos.real (exp (2 * c)) (r ^ m) (exp_pos (2 * c)) (by rw [hr_pow m]; exact exp_pos (-c * (m : ℝ)))
+        exact (exp_le_exp (-c * z * z) (2c + -c * (m : ℝ))).mpr (by linarith)
+      have h3 := mul_le_mul_of_nonneg_left.real (exp (-c * z * z)) (exp (2c) * r ^ m) C h2 hC
+      have h4 : C * (exp (2c) * r ^ m) ≤ (C + 1) * exp (2c) * r ^ m
+        have he_pos : 0 < exp (2c) * r ^ m := mul_pos.real (exp (2c)) (r ^ m) (exp_pos (2c)) (by rw [hr_pow m]; exact exp_pos (-c * (m : ℝ)))
         linarith
       linarith
     induction n with m _
     · have h1 := hpt 0 (a + x) (by simp; linarith [abs_nonneg.real (a + x)])
       have h2 := hpt 0 (a - x) (by simp; linarith [abs_nonneg.real (a - x)])
-      have hsp0 : |sp_term f a 0 x| ≤ K0 * r ^ 0
+      have hsp0 : |sp_term f a 0 x| ≤ K0 * r⁰
         unfold sp_term
         have ht := abs_add_le (f (a + x)) (f (a - x))
         have hlo := neg_le_abs.real (f (a + x) + f (a - x))
         have hhi := le_abs_self.real (f (a + x) + f (a - x))
         apply abs_le_of.real <;> (rw [hK0]; linarith)
-      have hd10 : |sp_d1_term f a 0 x| ≤ K0 * r ^ 0
+      have hd10 : |sp_d1_term f a 0 x| ≤ K0 * r⁰
         unfold sp_d1_term
         have heq : f (a + x) - f (a - x) = f (a + x) + -f (a - x) := by ring
         rw [heq]; have ht := abs_add_le (f (a + x)) (-f (a - x)); rw [abs_neg_eq] at ht
         have hlo := neg_le_abs.real (f (a + x) + -f (a - x))
         have hhi := le_abs_self.real (f (a + x) + -f (a - x))
         apply abs_le_of.real <;> (rw [hK0]; linarith)
-      have hd20 : |sp_d2_term f a 0 x| ≤ K0 * r ^ 0
+      have hd20 : |sp_d2_term f a 0 x| ≤ K0 * r⁰
         unfold sp_d2_term
         have ht := abs_add_le (f (a + x)) (f (a - x))
         have hlo := neg_le_abs.real (f (a + x) + f (a - x))
@@ -1898,18 +1898,18 @@ import number_theory.dirichlet_sieve_gamma
   obtain ⟨M1, hM1⟩ := hlim (e / 2) (by linarith)
   set K := 2 * (C + 1) * (|a| + 1) with hK
   have hK_pos : 0 < K := by rw [hK]; exact mul_pos.real (2 * (C + 1)) (|a| + 1) (by linarith) (by linarith [abs_nonneg.real a])
-  obtain ⟨M2, hM2⟩ := exists_nat_gt.real (|a| + log (2 * K / e + 1) / c + 3)
+  obtain ⟨M2, hM2⟩ := exists_nat_gt.real (|a| + log (2K / e + 1) / c + 3)
   use M1 + M2; intro M hM
   have hsym := hM1 M (by omega)
-  have hM_gt : |a| + log (2 * K / e + 1) / c + 3 < (M : ℝ) := by
+  have hM_gt : |a| + log (2K / e + 1) / c + 3 < (M : ℝ) := by
     have hle := (cast_le.real M2 M).mpr (by omega); linarith
   set R := (M : ℝ) + b - |a| with hR
-  have hlog_nn : 0 ≤ log (2 * K / e + 1) / c
-    have h1 := log_nonneg (2 * K / e + 1) (by linarith [div_pos.real (2 * K) e (by linarith) he])
-    exact div_nonneg.real (log (2 * K / e + 1)) c h1 (by linarith)
+  have hlog_nn : 0 ≤ log (2K / e + 1) / c
+    have h1 := log_nonneg (2K / e + 1) (by linarith [div_pos.real (2K) e (by linarith) he])
+    exact div_nonneg.real (log (2K / e + 1)) c h1 (by linarith)
   have hR_ge1 : 1 ≤ R := by rw [hR]; linarith [abs_nonneg.real a]
-  have hR_big : log (2 * K / e + 1) / c < R := by rw [hR]; linarith
-  have hdiff_le : |rint f (a - ((M : ℝ) + b)) (a + ((M : ℝ) + b)) - rint f (-(((M : ℝ) + b))) ((M : ℝ) + b)| ≤ 2 * C * exp (-c * R) * |a|
+  have hR_big : log (2K / e + 1) / c < R := by rw [hR]; linarith
+  have hdiff_le : |rint f (a - ((M : ℝ) + b)) (a + ((M : ℝ) + b)) - rint f (-(((M : ℝ) + b))) ((M : ℝ) + b)| ≤ 2C * exp (-c * R) * |a|
     have hadj : ∀ p q r : ℝ, p ≤ q → q ≤ r → rint f p q + rint f q r = rint f p r
       intro p q r hpq hqr
       exact darboux.unique f p r (rint f p q + rint f q r) (rint f p r) (darboux.adjacent f p q r (rint f p q) (rint f q r) (hf_int p q hpq) (hf_int q r hqr)) (hf_int p r (by linarith))
@@ -1938,25 +1938,25 @@ import number_theory.dirichlet_sieve_gamma
       have hd1 : -(((M : ℝ) + b)) - (a - ((M : ℝ) + b)) = -a := by ring
       have hd2 : ((M : ℝ) + b) - (a + ((M : ℝ) + b)) = -a := by ring
       rw [hd1] at w1; rw [hd2] at w2; rw [ha_abs]; linarith
-  have hsmall : 2 * C * exp (-c * R) * |a| < e / 2
-    have hlog_lt : log (2 * K / e + 1) < c * R := by
-      have h := (div_lt_iff.real (log (2 * K / e + 1)) R c hc).mp hR_big; linarith
-    have hexp_gt : 2 * K / e + 1 < exp (c * R)
-      have h := (exp_lt_exp (log (2 * K / e + 1)) (c * R)).mpr hlog_lt
-      rw [exp_log (2 * K / e + 1) (by linarith [div_pos.real (2 * K) e (by linarith) he])] at h; exact h
+  have hsmall : 2C * exp (-c * R) * |a| < e / 2
+    have hlog_lt : log (2K / e + 1) < c * R := by
+      have h := (div_lt_iff.real (log (2K / e + 1)) R c hc).mp hR_big; linarith
+    have hexp_gt : 2K / e + 1 < exp (c * R)
+      have h := (exp_lt_exp (log (2K / e + 1)) (c * R)).mpr hlog_lt
+      rw [exp_log (2K / e + 1) (by linarith [div_pos.real (2K) e (by linarith) he])] at h; exact h
     have hinv_e : exp (-c * R) * exp (c * R) = 1
       rw [← exp_add]; have h0 : -c * R + c * R = 0 := by ring
       rw [h0, exp_zero]
-    have hm := mul_lt_mul_of_pos_left.real (2 * K / e) (exp (c * R)) (exp (-c * R)) (by linarith) (exp_pos (-c * R))
+    have hm := mul_lt_mul_of_pos_left.real (2K / e) (exp (c * R)) (exp (-c * R)) (by linarith) (exp_pos (-c * R))
     rw [hinv_e] at hm
-    have hme := mul_lt_mul_of_pos_right.real (exp (-c * R) * (2 * K / e)) 1 (e / 2) hm (by linarith)
+    have hme := mul_lt_mul_of_pos_right.real (exp (-c * R) * (2K / e)) 1 (e / 2) hm (by linarith)
     have hce := mul_inv_cancel.real e (by linarith)
-    have hre : exp (-c * R) * (2 * K / e) * (e / 2) = K * exp (-c * R)
-      rw [div_def.real (2 * K) e, div_def.real e 2]; linear_combination (K * exp (-c * R)) * hce
-    have hK_ge : 2 * C * |a| ≤ K
+    have hre : exp (-c * R) * (2K / e) * (e / 2) = K * exp (-c * R)
+      rw [div_def.real (2K) e, div_def.real e 2]; linear_combination (K * exp (-c * R)) * hce
+    have hK_ge : 2C * |a| ≤ K
       rw [hK]; have h1 : C * |a| ≤ (C + 1) * (|a| + 1) := by nlinarith [abs_nonneg.real a]
       linarith
-    have hm_K := mul_le_mul_of_nonneg_right.real (2 * C * |a|) K (exp (-c * R)) hK_ge (by linarith [exp_pos (-c * R)])
+    have hm_K := mul_le_mul_of_nonneg_right.real (2C * |a|) K (exp (-c * R)) hK_ge (by linarith [exp_pos (-c * R)])
     linarith
   have hsp : rint f (a - ((M : ℝ) + b)) (a + ((M : ℝ) + b)) - L = (rint f (a - ((M : ℝ) + b)) (a + ((M : ℝ) + b)) - rint f (-(((M : ℝ) + b))) ((M : ℝ) + b)) + (rint f (-(((M : ℝ) + b))) ((M : ℝ) + b) - L) := by ring
   rw [hsp]
@@ -2007,7 +2007,7 @@ import number_theory.dirichlet_sieve_gamma
     have he4 : (p * (u * u)) * (p * (u * u)) / 2 ≤ exp (p * (u * u))
       have h := exp_ge_pow_div_fact 2 (p * (u * u)) (mul_nonneg.real p (u * u) (by linarith) (by nlinarith))
       have hf2 : ((fact 2 : ℕ) : ℝ) = 2 := by unfold fact; simp
-      have hp2 : (p * (u * u)) ^ 2 = (p * (u * u)) * (p * (u * u))
+      have hp2 : (p * (u * u))² = (p * (u * u)) * (p * (u * u))
         have h2 : (2 : ℕ) = 1 + 1 := by decide
         have h1 : (1 : ℕ) = 0 + 1 := by decide
         rw [h2, pow_succ.real, h1, pow_succ.real, pow_zero.real]; ring

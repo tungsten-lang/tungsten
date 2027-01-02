@@ -109,11 +109,11 @@ import analysis.cm_gal_conjugate
   rw [h0, complex.zero_mul] at ey
   exact cml.w1_ne v1 v2 hpos ey
 
-+ cil.real_cancel (a b x n S : ℝ) (hS : 0 < S) (h : 2 * a / S = x * (n * (2 * b / S))) : a = x * n * b
-  have e1 : 2 * a / S * S = 2 * a := by field_simp
-  have e2 : 2 * b / S * S = 2 * b := by field_simp
-  have k : 2 * a / S * S = x * (n * (2 * b / S)) * S := by rw [h]
-  have k2 : x * (n * (2 * b / S)) * S = x * n * (2 * b / S * S) := by ring
++ cil.real_cancel (a b x n S : ℝ) (hS : 0 < S) (h : 2a / S = x * (n * (2b / S))) : a = x * n * b
+  have e1 : 2a / S * S = 2a := by field_simp
+  have e2 : 2b / S * S = 2b := by field_simp
+  have k : 2a / S * S = x * (n * (2b / S)) * S := by rw [h]
+  have k2 : x * (n * (2b / S)) * S = x * n * (2b / S * S) := by ring
   rw [e1, k2, e2] at k
   linarith
 

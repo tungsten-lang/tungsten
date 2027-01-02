@@ -274,28 +274,28 @@ import analysis.mellin_zeta_strip
   rw [hc2]; linarith
 
 + wallis_int.pos (k : ℕ) : 0 < wallis_int k
-  have hstep : ∀ n : ℕ, 0 < wallis_int (2 * n) ∧ 0 < wallis_int (2 * n + 1)
+  have hstep : ∀ n : ℕ, 0 < wallis_int (2n) ∧ 0 < wallis_int (2n + 1)
     intro n; induction n with m ihm
     · have h0 : 2 * 0 = 0 := by omega
       have h1 : 2 * 0 + 1 = 1 := by omega
       rw [h1, h0, wallis_int.zero, wallis_int.one]
       exact ⟨by linarith [pi_pos], by decide⟩
     · rw [succ_eq_add_one.nat]
-      have he : 2 * (m + 1) = 2 * m + 2 := by omega
-      have ho : 2 * (m + 1) + 1 = (2 * m + 1) + 2 := by omega
+      have he : 2 * (m + 1) = 2m + 2 := by omega
+      have ho : 2 * (m + 1) + 1 = (2m + 1) + 2 := by omega
       rw [ho, he]
-      have hr1 := wallis_int.recurrence (2 * m)
-      have hr2 := wallis_int.recurrence (2 * m + 1)
-      have hp1 : (0 : ℝ) < ((2 * m + 1 : ℕ) : ℝ) := (cast_pos.real (2 * m + 1)).mpr (by omega)
-      have hp3 : (0 : ℝ) < (((2 * m + 1) + 1 : ℕ) : ℝ) := (cast_pos.real ((2 * m + 1) + 1)).mpr (by omega)
+      have hr1 := wallis_int.recurrence (2m)
+      have hr2 := wallis_int.recurrence (2m + 1)
+      have hp1 : (0 : ℝ) < ((2m + 1 : ℕ) : ℝ) := (cast_pos.real (2m + 1)).mpr (by omega)
+      have hp3 : (0 : ℝ) < (((2m + 1) + 1 : ℕ) : ℝ) := (cast_pos.real ((2m + 1) + 1)).mpr (by omega)
       constructor
       · by_contra hle
-        have h1 := mul_le_mul_of_nonneg_left.real (wallis_int (2 * m + 2)) 0 ((2 * m + 2 : ℕ) : ℝ) (by linarith) (by linarith)
-        have h2 := mul_pos.real ((2 * m + 1 : ℕ) : ℝ) (wallis_int (2 * m)) hp1 ihm.1
+        have h1 := mul_le_mul_of_nonneg_left.real (wallis_int (2m + 2)) 0 ((2m + 2 : ℕ) : ℝ) (by linarith) (by linarith)
+        have h2 := mul_pos.real ((2m + 1 : ℕ) : ℝ) (wallis_int (2m)) hp1 ihm.1
         linarith
       · by_contra hle
-        have h1 := mul_le_mul_of_nonneg_left.real (wallis_int ((2 * m + 1) + 2)) 0 (((2 * m + 1) + 2 : ℕ) : ℝ) (by linarith) (by linarith)
-        have h2 := mul_pos.real (((2 * m + 1) + 1 : ℕ) : ℝ) (wallis_int (2 * m + 1)) hp3 ihm.2
+        have h1 := mul_le_mul_of_nonneg_left.real (wallis_int ((2m + 1) + 2)) 0 (((2m + 1) + 2 : ℕ) : ℝ) (by linarith) (by linarith)
+        have h2 := mul_pos.real (((2m + 1) + 1 : ℕ) : ℝ) (wallis_int (2m + 1)) hp3 ihm.2
         linarith
   by_cases hev : k % 2 = 0
   · have hk : k = 2 * (k / 2) := by omega
@@ -315,94 +315,94 @@ import analysis.mellin_zeta_strip
     linear_combination ihm + wallis_int (m + 1) * hrec
 
 + wallis_int.even_closed (n : ℕ) :
-    ((4 : ℝ) ^ n * ((fact n : ℕ) : ℝ) * ((fact n : ℕ) : ℝ)) * wallis_int (2 * n) = ((fact (2 * n) : ℕ) : ℝ) * (pi / 2)
+    ((4 : ℝ) ^ n * ((fact n : ℕ) : ℝ) * ((fact n : ℕ) : ℝ)) * wallis_int (2n) = ((fact (2n) : ℕ) : ℝ) * (pi / 2)
   induction n with m ihm
   · have h0 : 2 * 0 = 0 := by omega
     rw [h0, pow_zero.real, fact_zero, wallis_int.zero]; simp
   · rw [succ_eq_add_one.nat]
-    have h2m : 2 * (m + 1) = 2 * m + 2 := by omega
-    have hrec := wallis_int.recurrence (2 * m)
+    have h2m : 2 * (m + 1) = 2m + 2 := by omega
+    have hrec := wallis_int.recurrence (2m)
     rw [h2m, pow_succ.real, fact_succ m]
-    have hf2 : fact (2 * m + 2) = (2 * m + 2) * ((2 * m + 1) * fact (2 * m))
-      have h1 : 2 * m + 2 = (2 * m + 1) + 1 := by omega
-      rw [h1, fact_succ (2 * m + 1), fact_succ (2 * m)]
+    have hf2 : fact (2m + 2) = (2m + 2) * ((2m + 1) * fact (2m))
+      have h1 : 2m + 2 = (2m + 1) + 1 := by omega
+      rw [h1, fact_succ (2m + 1), fact_succ (2m)]
     rw [hf2]
     have hc1 : (((m + 1) * fact m : ℕ) : ℝ) = ((m + 1 : ℕ) : ℝ) * ((fact m : ℕ) : ℝ) := cast_mul.real (m + 1) (fact m)
-    have hc2 : (((2 * m + 2) * ((2 * m + 1) * fact (2 * m)) : ℕ) : ℝ) = ((2 * m + 2 : ℕ) : ℝ) * (((2 * m + 1 : ℕ) : ℝ) * ((fact (2 * m) : ℕ) : ℝ)) := by rw [cast_mul.real (2 * m + 2) ((2 * m + 1) * fact (2 * m)), cast_mul.real (2 * m + 1) (fact (2 * m))]
-    have hc3 : ((2 * m + 2 : ℕ) : ℝ) = 2 * ((m + 1 : ℕ) : ℝ)
-      have h1 : 2 * m + 2 = 2 * (m + 1) := by omega
+    have hc2 : (((2m + 2) * ((2m + 1) * fact (2m)) : ℕ) : ℝ) = ((2m + 2 : ℕ) : ℝ) * (((2m + 1 : ℕ) : ℝ) * ((fact (2m) : ℕ) : ℝ)) := by rw [cast_mul.real (2m + 2) ((2m + 1) * fact (2m)), cast_mul.real (2m + 1) (fact (2m))]
+    have hc3 : ((2m + 2 : ℕ) : ℝ) = 2 * ((m + 1 : ℕ) : ℝ)
+      have h1 : 2m + 2 = 2 * (m + 1) := by omega
       rw [h1, cast_mul.real 2 (m + 1)]; simp
     rw [hc1, hc2, hc3]
     rw [hc3] at hrec
-    linear_combination (2 * ((m + 1 : ℕ) : ℝ) * ((2 * m + 1 : ℕ) : ℝ)) * ihm + (2 * ((m + 1 : ℕ) : ℝ) * ((4 : ℝ) ^ m * ((fact m : ℕ) : ℝ) * ((fact m : ℕ) : ℝ))) * hrec
+    linear_combination (2 * ((m + 1 : ℕ) : ℝ) * ((2m + 1 : ℕ) : ℝ)) * ihm + (2 * ((m + 1 : ℕ) : ℝ) * ((4 : ℝ) ^ m * ((fact m : ℕ) : ℝ) * ((fact m : ℕ) : ℝ))) * hrec
 
 -- Helper: clean rewriting of `wallis_int.even_closed` using explicit algebra:
 + wallis_int.even_sq_sandwich (n : ℕ) (hn : 1 ≤ n) :
-    2 / (pi * ((2 * n + 1 : ℕ) : ℝ)) ≤ (((fact (2 * n) : ℕ) : ℝ) / ((4 : ℝ) ^ n * ((fact n : ℕ) : ℝ) * ((fact n : ℕ) : ℝ))) * (((fact (2 * n) : ℕ) : ℝ) / ((4 : ℝ) ^ n * ((fact n : ℕ) : ℝ) * ((fact n : ℕ) : ℝ))) ∧
-    (((fact (2 * n) : ℕ) : ℝ) / ((4 : ℝ) ^ n * ((fact n : ℕ) : ℝ) * ((fact n : ℕ) : ℝ))) * (((fact (2 * n) : ℕ) : ℝ) / ((4 : ℝ) ^ n * ((fact n : ℕ) : ℝ) * ((fact n : ℕ) : ℝ))) ≤ 2 / (pi * ((2 * n : ℕ) : ℝ))
+    2 / (pi * ((2n + 1 : ℕ) : ℝ)) ≤ (((fact (2n) : ℕ) : ℝ) / ((4 : ℝ) ^ n * ((fact n : ℕ) : ℝ) * ((fact n : ℕ) : ℝ))) * (((fact (2n) : ℕ) : ℝ) / ((4 : ℝ) ^ n * ((fact n : ℕ) : ℝ) * ((fact n : ℕ) : ℝ))) ∧
+    (((fact (2n) : ℕ) : ℝ) / ((4 : ℝ) ^ n * ((fact n : ℕ) : ℝ) * ((fact n : ℕ) : ℝ))) * (((fact (2n) : ℕ) : ℝ) / ((4 : ℝ) ^ n * ((fact n : ℕ) : ℝ) * ((fact n : ℕ) : ℝ))) ≤ 2 / (pi * ((2n : ℕ) : ℝ))
   -- From W(2n+1) <= W(2n) <= W(2n-1):
   --   (2n+1) * W(2n)^2 >= (2n+1) * W(2n) * W(2n+1) = pi / 2
   --   (2n) * W(2n)^2   <= (2n) * W(2n-1) * W(2n)   = pi / 2!
-  have hW_pos := wallis_int.pos (2 * n)
+  have hW_pos := wallis_int.pos (2n)
   have hpi := pi_pos
-  have h2n_pos : (0 : ℝ) < ((2 * n : ℕ) : ℝ) := (cast_pos.real (2 * n)).mpr (by omega)
-  have h2n1_pos : (0 : ℝ) < ((2 * n + 1 : ℕ) : ℝ) := (cast_pos.real (2 * n + 1)).mpr (by omega)
-  have hlo_W : pi / (2 * ((2 * n + 1 : ℕ) : ℝ)) ≤ wallis_int (2 * n) * wallis_int (2 * n)
-    have hp := wallis_int.prod_adjacent (2 * n)
-    have hmo := wallis_int.mono_step (2 * n)
-    have hm1 := mul_le_mul_of_nonneg_left.real (wallis_int (2 * n + 1)) (wallis_int (2 * n)) (((2 * n + 1 : ℕ) : ℝ) * wallis_int (2 * n)) hmo (by linarith [mul_pos.real ((2 * n + 1 : ℕ) : ℝ) (wallis_int (2 * n)) h2n1_pos hW_pos])
-    have hdiv := (div_le_iff.real pi (wallis_int (2 * n) * wallis_int (2 * n)) (2 * ((2 * n + 1 : ℕ) : ℝ)) (by linarith)).mpr (by linarith)
+  have h2n_pos : (0 : ℝ) < ((2n : ℕ) : ℝ) := (cast_pos.real (2n)).mpr (by omega)
+  have h2n1_pos : (0 : ℝ) < ((2n + 1 : ℕ) : ℝ) := (cast_pos.real (2n + 1)).mpr (by omega)
+  have hlo_W : pi / (2 * ((2n + 1 : ℕ) : ℝ)) ≤ wallis_int (2n) * wallis_int (2n)
+    have hp := wallis_int.prod_adjacent (2n)
+    have hmo := wallis_int.mono_step (2n)
+    have hm1 := mul_le_mul_of_nonneg_left.real (wallis_int (2n + 1)) (wallis_int (2n)) (((2n + 1 : ℕ) : ℝ) * wallis_int (2n)) hmo (by linarith [mul_pos.real ((2n + 1 : ℕ) : ℝ) (wallis_int (2n)) h2n1_pos hW_pos])
+    have hdiv := (div_le_iff.real pi (wallis_int (2n) * wallis_int (2n)) (2 * ((2n + 1 : ℕ) : ℝ)) (by linarith)).mpr (by linarith)
     exact hdiv
-  have hhi_W : wallis_int (2 * n) * wallis_int (2 * n) ≤ pi / (2 * ((2 * n : ℕ) : ℝ))
-    have h2m1 : (2 * n - 1) + 1 = 2 * n := by omega
-    have hp := wallis_int.prod_adjacent (2 * n - 1)
+  have hhi_W : wallis_int (2n) * wallis_int (2n) ≤ pi / (2 * ((2n : ℕ) : ℝ))
+    have h2m1 : (2n - 1) + 1 = 2n := by omega
+    have hp := wallis_int.prod_adjacent (2n - 1)
     rw [h2m1] at hp
-    have hmo := wallis_int.mono_step (2 * n - 1)
+    have hmo := wallis_int.mono_step (2n - 1)
     rw [h2m1] at hmo
-    have hm1 := mul_le_mul_of_nonneg_left.real (wallis_int (2 * n)) (wallis_int (2 * n - 1)) ((2 * n : ℕ) : ℝ) hmo (by linarith)
-    have hm2 := mul_le_mul_of_nonneg_right.real (((2 * n : ℕ) : ℝ) * wallis_int (2 * n)) (((2 * n : ℕ) : ℝ) * wallis_int (2 * n - 1)) (wallis_int (2 * n)) hm1 (by linarith)
-    exact (le_div_iff.real (wallis_int (2 * n) * wallis_int (2 * n)) pi (2 * ((2 * n : ℕ) : ℝ)) (by linarith)).mpr (by linarith)
+    have hm1 := mul_le_mul_of_nonneg_left.real (wallis_int (2n)) (wallis_int (2n - 1)) ((2n : ℕ) : ℝ) hmo (by linarith)
+    have hm2 := mul_le_mul_of_nonneg_right.real (((2n : ℕ) : ℝ) * wallis_int (2n)) (((2n : ℕ) : ℝ) * wallis_int (2n - 1)) (wallis_int (2n)) hm1 (by linarith)
+    exact (le_div_iff.real (wallis_int (2n) * wallis_int (2n)) pi (2 * ((2n : ℕ) : ℝ)) (by linarith)).mpr (by linarith)
   -- Express R = (2n)! / (4^n * (n!)^2) = (2 / pi) * W(2n)!
   set D := (4 : ℝ) ^ n * ((fact n : ℕ) : ℝ) * ((fact n : ℕ) : ℝ) with hD_def
   have hD_pos : 0 < D
     have h4 : (0 : ℝ) < (4 : ℝ) ^ n := pow_pos.real 4 n (by decide)
     have hf : (0 : ℝ) < ((fact n : ℕ) : ℝ) := (cast_pos.real (fact n)).mpr (fact_pos n)
     rw [hD_def]; exact mul_pos.real ((4 : ℝ) ^ n * ((fact n : ℕ) : ℝ)) ((fact n : ℕ) : ℝ) (mul_pos.real ((4 : ℝ) ^ n) ((fact n : ℕ) : ℝ) h4 hf) hf
-  have hR_eq : ((fact (2 * n) : ℕ) : ℝ) / D = (2 / pi) * wallis_int (2 * n)
+  have hR_eq : ((fact (2n) : ℕ) : ℝ) / D = (2 / pi) * wallis_int (2n)
     have hev := wallis_int.even_closed n
     have hcD := mul_inv_cancel.real D (by linarith)
     have hcpi := mul_inv_cancel.real pi (by linarith)
-    rw [div_def.real ((fact (2 * n) : ℕ) : ℝ) D, div_def.real 2 pi]
-    have h1 : D * pi * (((fact (2 * n) : ℕ) : ℝ) * (1 / D) - 2 * (1 / pi) * wallis_int (2 * n)) = 0
-      have ha1 : D * pi * (((fact (2 * n) : ℕ) : ℝ) * (1 / D)) = pi * ((fact (2 * n) : ℕ) : ℝ) * (D * (1 / D)) := by ring
-      have ha2 : D * pi * (2 * (1 / pi) * wallis_int (2 * n)) = 2 * D * wallis_int (2 * n) * (pi * (1 / pi)) := by ring
+    rw [div_def.real ((fact (2n) : ℕ) : ℝ) D, div_def.real 2 pi]
+    have h1 : D * pi * (((fact (2n) : ℕ) : ℝ) * (1 / D) - 2 * (1 / pi) * wallis_int (2n)) = 0
+      have ha1 : D * pi * (((fact (2n) : ℕ) : ℝ) * (1 / D)) = pi * ((fact (2n) : ℕ) : ℝ) * (D * (1 / D)) := by ring
+      have ha2 : D * pi * (2 * (1 / pi) * wallis_int (2n)) = 2D * wallis_int (2n) * (pi * (1 / pi)) := by ring
       rw [mul_sub.real, ha1, ha2, hcD, hcpi]
       rw [← hD_def] at hev; linarith
     have hcDp := mul_inv_cancel.real (D * pi) (by linarith [mul_pos.real D pi hD_pos hpi])
-    linear_combination (1 / (D * pi)) * h1 - (((fact (2 * n) : ℕ) : ℝ) * (1 / D) - 2 * (1 / pi) * wallis_int (2 * n)) * hcDp
+    linear_combination (1 / (D * pi)) * h1 - (((fact (2n) : ℕ) : ℝ) * (1 / D) - 2 * (1 / pi) * wallis_int (2n)) * hcDp
   rw [hR_eq]
   have h2pi_pos : 0 < 2 / pi := div_pos.real 2 pi (by decide) hpi
   have h2pi_sq_pos : 0 < (2 / pi) * (2 / pi) := mul_pos.real (2 / pi) (2 / pi) h2pi_pos h2pi_pos
-  have hfac : ((2 / pi) * wallis_int (2 * n)) * ((2 / pi) * wallis_int (2 * n)) = ((2 / pi) * (2 / pi)) * (wallis_int (2 * n) * wallis_int (2 * n)) := by ring
+  have hfac : ((2 / pi) * wallis_int (2n)) * ((2 / pi) * wallis_int (2n)) = ((2 / pi) * (2 / pi)) * (wallis_int (2n) * wallis_int (2n)) := by ring
   rw [hfac]
-  have hcancel : ∀ M : ℝ, 0 < M → ((2 / pi) * (2 / pi)) * (pi / (2 * M)) = 2 / (pi * M)
+  have hcancel : ∀ M : ℝ, 0 < M → ((2 / pi) * (2 / pi)) * (pi / (2M)) = 2 / (pi * M)
     intro M hM
     have hcp := mul_inv_cancel.real pi (by linarith)
-    have hc2M := mul_inv_cancel.real (2 * M) (by linarith)
+    have hc2M := mul_inv_cancel.real (2M) (by linarith)
     have hcpM := mul_inv_cancel.real (pi * M) (by linarith [mul_pos.real pi M hpi hM])
     have h2piM_pos : 0 < 2 * pi * pi * M := mul_pos.real (2 * pi * pi) M (mul_pos.real (2 * pi) pi (by linarith) hpi) hM
-    have h0 : (2 * pi * pi * M) * (((2 / pi) * (2 / pi)) * (pi / (2 * M)) - 2 / (pi * M)) = 0
-      rw [div_def.real 2 pi, div_def.real pi (2 * M), div_def.real 2 (pi * M)]
-      have ha1 : (2 * pi * pi * M) * ((2 * (1 / pi) * (2 * (1 / pi))) * (pi * (1 / (2 * M)))) = 4 * pi * (pi * (1 / pi)) * (pi * (1 / pi)) * ((2 * M) * (1 / (2 * M))) := by ring
+    have h0 : (2 * pi * pi * M) * (((2 / pi) * (2 / pi)) * (pi / (2M)) - 2 / (pi * M)) = 0
+      rw [div_def.real 2 pi, div_def.real pi (2M), div_def.real 2 (pi * M)]
+      have ha1 : (2 * pi * pi * M) * ((2 * (1 / pi) * (2 * (1 / pi))) * (pi * (1 / (2M)))) = 4 * pi * (pi * (1 / pi)) * (pi * (1 / pi)) * ((2M) * (1 / (2M))) := by ring
       have ha2 : (2 * pi * pi * M) * (2 * (1 / (pi * M))) = 4 * pi * ((pi * M) * (1 / (pi * M))) := by ring
       rw [mul_sub.real, ha1, ha2, hcp, hc2M, hcpM]; ring
     have hcAll := mul_inv_cancel.real (2 * pi * pi * M) (by linarith)
-    linear_combination (1 / (2 * pi * pi * M)) * h0 - (((2 / pi) * (2 / pi)) * (pi / (2 * M)) - 2 / (pi * M)) * hcAll
+    linear_combination (1 / (2 * pi * pi * M)) * h0 - (((2 / pi) * (2 / pi)) * (pi / (2M)) - 2 / (pi * M)) * hcAll
   constructor
-  · have hm := mul_le_mul_of_nonneg_left.real (pi / (2 * ((2 * n + 1 : ℕ) : ℝ))) (wallis_int (2 * n) * wallis_int (2 * n)) ((2 / pi) * (2 / pi)) hlo_W (by linarith)
-    rw [hcancel ((2 * n + 1 : ℕ) : ℝ) h2n1_pos] at hm; exact hm
-  · have hm := mul_le_mul_of_nonneg_left.real (wallis_int (2 * n) * wallis_int (2 * n)) (pi / (2 * ((2 * n : ℕ) : ℝ))) ((2 / pi) * (2 / pi)) hhi_W (by linarith)
-    rw [hcancel ((2 * n : ℕ) : ℝ) h2n_pos] at hm; exact hm
+  · have hm := mul_le_mul_of_nonneg_left.real (pi / (2 * ((2n + 1 : ℕ) : ℝ))) (wallis_int (2n) * wallis_int (2n)) ((2 / pi) * (2 / pi)) hlo_W (by linarith)
+    rw [hcancel ((2n + 1 : ℕ) : ℝ) h2n1_pos] at hm; exact hm
+  · have hm := mul_le_mul_of_nonneg_left.real (wallis_int (2n) * wallis_int (2n)) (pi / (2 * ((2n : ℕ) : ℝ))) ((2 / pi) * (2 / pi)) hhi_W (by linarith)
+    rw [hcancel ((2n : ℕ) : ℝ) h2n_pos] at hm; exact hm
 
 -- ====================================================================================
 -- 3. Exact Stirling-Robbins Log-Factorial Sandwich (INCLUDING sqrt(2*pi)!)
@@ -460,7 +460,7 @@ import analysis.mellin_zeta_strip
     have h4 : m - 0 = m := by ring
     rw [h1, h2, h3, h4]; ring
   rw [hval_ftc] at hftc
-  have hsum_id : ∀ t : ℝ, 0 ≤ t → t ≤ 1 / 2 → 1 / (m + t) + 1 / (m - t) = 2 * m / (m * m - t * t)
+  have hsum_id : ∀ t : ℝ, 0 ≤ t → t ≤ 1 / 2 → 1 / (m + t) + 1 / (m - t) = 2m / (m * m - t * t)
     intro t ht0 ht1
     have hmp : 0 < m + t := by rw [hm_def]; linarith
     have hmm : 0 < m - t := by rw [hm_def]; linarith
@@ -470,10 +470,10 @@ import analysis.mellin_zeta_strip
     have hc1 := mul_inv_cancel.real (m + t) (by linarith)
     have hc2 := mul_inv_cancel.real (m - t) (by linarith)
     have hc3 := mul_inv_cancel.real (m * m - t * t) (by linarith)
-    have h0 : (m * m - t * t) * (1 / (m + t) + 1 / (m - t) - 2 * m / (m * m - t * t)) = 0
-      rw [div_def.real (2 * m) (m * m - t * t)]
-      linear_combination (m - t) * hc1 + (m + t) * hc2 - 2 * m * hc3
-    linear_combination (1 / (m * m - t * t)) * h0 - (1 / (m + t) + 1 / (m - t) - 2 * m / (m * m - t * t)) * hc3
+    have h0 : (m * m - t * t) * (1 / (m + t) + 1 / (m - t) - 2m / (m * m - t * t)) = 0
+      rw [div_def.real (2m) (m * m - t * t)]
+      linear_combination (m - t) * hc1 + (m + t) * hc2 - 2m * hc3
+    linear_combination (1 / (m * m - t * t)) * h0 - (1 / (m + t) + 1 / (m - t) - 2m / (m * m - t * t)) * hc3
   have hc_m := mul_inv_cancel.real m (by linarith)
   constructor
   · -- Lower bound: 1/(m+t) + 1/(m-t) >= 2/m => integral >= 1/m => m * log((n+1)/n) - 1 >= 0!
@@ -488,8 +488,8 @@ import analysis.mellin_zeta_strip
         rw [hfac]; exact mul_pos.real (m + t) (m - t) hmp hmm
       have hle_t2 : m * m - t * t ≤ m * m := by linarith [mul_nonneg.real t t ht0 ht0]
       have hm1 := mul_le_mul_of_nonneg_left.real (m * m - t * t) (m * m) (2 / m) hle_t2 (by linarith [div_pos.real 2 m (by decide) hm_pos])
-      have hcan : (2 / m) * (m * m) = 2 * m := by rw [div_def.real 2 m]; linear_combination (2 * m) * hc_m
-      exact (le_div_iff.real (2 / m) (2 * m) (m * m - t * t) hdiff_pos).mpr (by linarith)
+      have hcan : (2 / m) * (m * m) = 2m := by rw [div_def.real 2 m]; linear_combination (2m) * hc_m
+      exact (le_div_iff.real (2 / m) (2m) (m * m - t * t) hdiff_pos).mpr (by linarith)
     have hmono := darboux.mono (fun _ => 2 / m) (fun u => 1 / (m + u) + 1 / (m - u)) 0 (1 / 2) ((2 / m) * (1 / 2 - 0)) (log ((n + 1 : ℕ) : ℝ) - log (n : ℝ)) hlo_int hftc hpt_lo
     have h1m : (2 / m) * (1 / 2 - 0) = 1 / m := by rw [div_def.real 2 m]; ring
     rw [h1m] at hmono
@@ -508,9 +508,9 @@ import analysis.mellin_zeta_strip
       rw [h21, h3, h0]; decide
     rw [hp_val] at hp_int
     set K := 2 / (m * ((n : ℝ) * ((n + 1 : ℕ) : ℝ))) with hK_def
-    have hs_int := darboux.scale (fun x => x ^ 2) 0 (1 / 2) (1 / 24) K hp_int
-    have hadd_int := darboux.add (fun _ => 2 / m) (fun x => K * x ^ 2) 0 (1 / 2) ((2 / m) * (1 / 2 - 0)) (K * (1 / 24)) hc_int hs_int
-    have hpt_hi : ∀ t : ℝ, 0 ≤ t → t ≤ 1 / 2 → 1 / (m + t) + 1 / (m - t) ≤ 2 / m + K * t ^ 2
+    have hs_int := darboux.scale (fun x => x²) 0 (1 / 2) (1 / 24) K hp_int
+    have hadd_int := darboux.add (fun _ => 2 / m) (fun x => K * x²) 0 (1 / 2) ((2 / m) * (1 / 2 - 0)) (K * (1 / 24)) hc_int hs_int
+    have hpt_hi : ∀ t : ℝ, 0 ≤ t → t ≤ 1 / 2 → 1 / (m + t) + 1 / (m - t) ≤ 2 / m + K * t²
       intro t ht0 ht1
       rw [hsum_id t ht0 ht1]
       have hmp : 0 < m + t := by rw [hm_def]; linarith
@@ -523,29 +523,29 @@ import analysis.mellin_zeta_strip
         have hm2 := mul_le_mul_of_nonneg_right.real t (1 / 2) (1 / 2) ht1 (by decide)
         linarith
       have hdiff_ge : (n : ℝ) * ((n + 1 : ℕ) : ℝ) ≤ m * m - t * t := by linarith
-      have hdiff_eq : 2 * m / (m * m - t * t) - 2 / m = 2 * (t * t) / (m * (m * m - t * t))
+      have hdiff_eq : 2m / (m * m - t * t) - 2 / m = 2 * (t * t) / (m * (m * m - t * t))
         have hcm := mul_inv_cancel.real m (by linarith)
         have hcd := mul_inv_cancel.real (m * m - t * t) (by linarith)
         have hcmd := mul_inv_cancel.real (m * (m * m - t * t)) (by linarith [mul_pos.real m (m * m - t * t) hm_pos hdiff_pos])
-        have h0 : (m * (m * m - t * t)) * (2 * m / (m * m - t * t) - 2 / m - 2 * (t * t) / (m * (m * m - t * t))) = 0
-          rw [div_def.real (2 * m) (m * m - t * t), div_def.real 2 m, div_def.real (2 * (t * t)) (m * (m * m - t * t))]
-          have ha1 : (m * (m * m - t * t)) * (2 * m * (1 / (m * m - t * t))) = 2 * m * m * ((m * m - t * t) * (1 / (m * m - t * t))) := by ring
+        have h0 : (m * (m * m - t * t)) * (2m / (m * m - t * t) - 2 / m - 2 * (t * t) / (m * (m * m - t * t))) = 0
+          rw [div_def.real (2m) (m * m - t * t), div_def.real 2 m, div_def.real (2 * (t * t)) (m * (m * m - t * t))]
+          have ha1 : (m * (m * m - t * t)) * (2m * (1 / (m * m - t * t))) = 2m * m * ((m * m - t * t) * (1 / (m * m - t * t))) := by ring
           have ha2 : (m * (m * m - t * t)) * (2 * (1 / m)) = 2 * (m * m - t * t) * (m * (1 / m)) := by ring
           have ha3 : (m * (m * m - t * t)) * (2 * (t * t) * (1 / (m * (m * m - t * t)))) = 2 * (t * t) * ((m * (m * m - t * t)) * (1 / (m * (m * m - t * t)))) := by ring
           rw [mul_sub.real, mul_sub.real, ha1, ha2, ha3, hcd, hcm, hcmd]; ring
-        linear_combination (1 / (m * (m * m - t * t))) * h0 - (2 * m / (m * m - t * t) - 2 / m - 2 * (t * t) / (m * (m * m - t * t))) * hcmd
+        linear_combination (1 / (m * (m * m - t * t))) * h0 - (2m / (m * m - t * t) - 2 / m - 2 * (t * t) / (m * (m * m - t * t))) * hcmd
       have hinv_le : 1 / (m * (m * m - t * t)) ≤ 1 / (m * ((n : ℝ) * ((n + 1 : ℕ) : ℝ)))
         have hmd_ge : m * ((n : ℝ) * ((n + 1 : ℕ) : ℝ)) ≤ m * (m * m - t * t) := mul_le_mul_of_nonneg_left.real ((n : ℝ) * ((n + 1 : ℕ) : ℝ)) (m * m - t * t) m hdiff_ge (by linarith)
         have hmd_pos : 0 < m * (m * m - t * t) := mul_pos.real m (m * m - t * t) hm_pos hdiff_pos
         have hc1 := mul_inv_cancel.real (m * (m * m - t * t)) (by linarith)
         have hm1 := mul_le_mul_of_nonneg_left.real (m * ((n : ℝ) * ((n + 1 : ℕ) : ℝ))) (m * (m * m - t * t)) (1 / (m * (m * m - t * t))) hmd_ge (by linarith [one_div_pos.real (m * (m * m - t * t)) hmd_pos])
         exact (le_div_iff.real (1 / (m * (m * m - t * t))) 1 (m * ((n : ℝ) * ((n + 1 : ℕ) : ℝ))) hmnn1_pos).mpr (by linarith)
-      have hsq_eq : t ^ 2 = t * t := by ring
+      have hsq_eq : t² = t * t := by ring
       have hm2 := mul_le_mul_of_nonneg_left.real (1 / (m * (m * m - t * t))) (1 / (m * ((n : ℝ) * ((n + 1 : ℕ) : ℝ)))) (2 * (t * t)) hinv_le (by linarith [mul_nonneg.real t t ht0 ht0])
       rw [div_def.real (2 * (t * t)) (m * (m * m - t * t))] at hdiff_eq
       rw [hK_def, div_def.real 2 (m * ((n : ℝ) * ((n + 1 : ℕ) : ℝ))), hsq_eq]
       linarith
-    have hmono := darboux.mono (fun u => 1 / (m + u) + 1 / (m - u)) (fun u => 2 / m + K * u ^ 2) 0 (1 / 2) (log ((n + 1 : ℕ) : ℝ) - log (n : ℝ)) ((2 / m) * (1 / 2 - 0) + K * (1 / 24)) hftc hadd_int hpt_hi
+    have hmono := darboux.mono (fun u => 1 / (m + u) + 1 / (m - u)) (fun u => 2 / m + K * u²) 0 (1 / 2) (log ((n + 1 : ℕ) : ℝ) - log (n : ℝ)) ((2 / m) * (1 / 2 - 0) + K * (1 / 24)) hftc hadd_int hpt_hi
     have h1m : (2 / m) * (1 / 2 - 0) = 1 / m := by rw [div_def.real 2 m]; ring
     rw [h1m] at hmono
     have hm_mul := mul_le_mul_of_nonneg_left.real (log ((n + 1 : ℕ) : ℝ) - log (n : ℝ)) (1 / m + K * (1 / 24)) m hmono (by linarith)
@@ -648,17 +648,17 @@ import analysis.mellin_zeta_strip
   have hpi := pi_pos
   have hL_eq : L = log (2 * pi) / 2
     by_contra hne
-    set gap := |2 * L - log (2 * pi)| with hgap_def
+    set gap := |2L - log (2 * pi)| with hgap_def
     have hgap_pos : 0 < gap
       rw [hgap_def]
-      by_contra hle; have hz : 2 * L - log (2 * pi) = 0 := (abs_eq_zero.real (2 * L - log (2 * pi))).mp (by linarith [abs_nonneg.real (2 * L - log (2 * pi))])
+      by_contra hle; have hz : 2L - log (2 * pi) = 0 := (abs_eq_zero.real (2L - log (2 * pi))).mp (by linarith [abs_nonneg.real (2L - log (2 * pi))])
       exact hne (by linarith)
     -- Choose m >= 1 large enough that 1 / (2*m) < gap / 4 AND 1 / (3 * m) < gap / 4!
     obtain ⟨m0, hm0⟩ := exists_nat_gt.real (4 / gap)
     set m := m0 + 1 with hm_def
     have hm_ge1 : 1 ≤ m := by rw [hm_def]; omega
     have hm_pos : (0 : ℝ) < (m : ℝ) := (cast_pos.real m).mpr (by omega)
-    have h2m1_pos : (0 : ℝ) < ((2 * m + 1 : ℕ) : ℝ) := (cast_pos.real (2 * m + 1)).mpr (by omega)
+    have h2m1_pos : (0 : ℝ) < ((2m + 1 : ℕ) : ℝ) := (cast_pos.real (2m + 1)).mpr (by omega)
     have hinv_m : 1 / (m : ℝ) < gap / 4
       have hgt : 4 / gap < (m : ℝ)
         have hle : (m0 : ℝ) ≤ (m : ℝ) := (cast_le.real m0 m).mpr (by rw [hm_def]; omega)
@@ -666,24 +666,24 @@ import analysis.mellin_zeta_strip
       have h1 := (div_lt_iff.real 4 (m : ℝ) gap hgap_pos).mp hgt
       exact (div_lt_iff.real 1 (gap / 4) (m : ℝ) hm_pos).mpr (by linarith)
     -- From Wallis sandwich: 2*m / (pi * (2*m + 1)) <= m * R^2 <= 1 / pi!
-    set R := ((fact (2 * m) : ℕ) : ℝ) / ((4 : ℝ) ^ m * ((fact m : ℕ) : ℝ) * ((fact m : ℕ) : ℝ)) with hR_def
+    set R := ((fact (2m) : ℕ) : ℝ) / ((4 : ℝ) ^ m * ((fact m : ℕ) : ℝ) * ((fact m : ℕ) : ℝ)) with hR_def
     have hD_pos : 0 < (4 : ℝ) ^ m * ((fact m : ℕ) : ℝ) * ((fact m : ℕ) : ℝ)
       have h4 := pow_pos.real 4 m (by decide)
       have hf := (cast_pos.real (fact m)).mpr (fact_pos m)
       exact mul_pos.real ((4 : ℝ) ^ m * ((fact m : ℕ) : ℝ)) ((fact m : ℕ) : ℝ) (mul_pos.real ((4 : ℝ) ^ m) ((fact m : ℕ) : ℝ) h4 hf) hf
-    have hR_pos : 0 < R := by rw [hR_def]; exact div_pos.real ((fact (2 * m) : ℕ) : ℝ) ((4 : ℝ) ^ m * ((fact m : ℕ) : ℝ) * ((fact m : ℕ) : ℝ)) ((cast_pos.real (fact (2 * m))).mpr (fact_pos (2 * m))) hD_pos
+    have hR_pos : 0 < R := by rw [hR_def]; exact div_pos.real ((fact (2m) : ℕ) : ℝ) ((4 : ℝ) ^ m * ((fact m : ℕ) : ℝ) * ((fact m : ℕ) : ℝ)) ((cast_pos.real (fact (2m))).mpr (fact_pos (2m))) hD_pos
     have hws := wallis_int.even_sq_sandwich m hm_ge1
     rw [← hR_def] at hws
     -- Multiply Wallis sandwich by m > 0:
-    have hlo_m : (2 * (m : ℝ)) / (pi * ((2 * m + 1 : ℕ) : ℝ)) ≤ (m : ℝ) * (R * R)
-      have h1 := mul_le_mul_of_nonneg_left.real (2 / (pi * ((2 * m + 1 : ℕ) : ℝ))) (R * R) (m : ℝ) hws.1 (by linarith)
-      have h2 : (m : ℝ) * (2 / (pi * ((2 * m + 1 : ℕ) : ℝ))) = (2 * (m : ℝ)) / (pi * ((2 * m + 1 : ℕ) : ℝ))
-        rw [div_def.real 2 (pi * ((2 * m + 1 : ℕ) : ℝ)), div_def.real (2 * (m : ℝ)) (pi * ((2 * m + 1 : ℕ) : ℝ))]; ring
+    have hlo_m : (2 * (m : ℝ)) / (pi * ((2m + 1 : ℕ) : ℝ)) ≤ (m : ℝ) * (R * R)
+      have h1 := mul_le_mul_of_nonneg_left.real (2 / (pi * ((2m + 1 : ℕ) : ℝ))) (R * R) (m : ℝ) hws.1 (by linarith)
+      have h2 : (m : ℝ) * (2 / (pi * ((2m + 1 : ℕ) : ℝ))) = (2 * (m : ℝ)) / (pi * ((2m + 1 : ℕ) : ℝ))
+        rw [div_def.real 2 (pi * ((2m + 1 : ℕ) : ℝ)), div_def.real (2 * (m : ℝ)) (pi * ((2m + 1 : ℕ) : ℝ))]; ring
       linarith
     have hhi_m : (m : ℝ) * (R * R) ≤ 1 / pi
-      have h1 := mul_le_mul_of_nonneg_left.real (R * R) (2 / (pi * ((2 * m : ℕ) : ℝ))) (m : ℝ) hws.2 (by linarith)
-      have h2m_cast : ((2 * m : ℕ) : ℝ) = 2 * (m : ℝ) := by rw [cast_mul.real 2 m]; simp
-      have hcan : (m : ℝ) * (2 / (pi * ((2 * m : ℕ) : ℝ))) = 1 / pi
+      have h1 := mul_le_mul_of_nonneg_left.real (R * R) (2 / (pi * ((2m : ℕ) : ℝ))) (m : ℝ) hws.2 (by linarith)
+      have h2m_cast : ((2m : ℕ) : ℝ) = 2 * (m : ℝ) := by rw [cast_mul.real 2 m]; simp
+      have hcan : (m : ℝ) * (2 / (pi * ((2m : ℕ) : ℝ))) = 1 / pi
         rw [h2m_cast]
         have hcp := mul_inv_cancel.real pi (by linarith)
         have hc2 := mul_inv_cancel.real (pi * (2 * (m : ℝ))) (by linarith [mul_pos.real pi (2 * (m : ℝ)) hpi (by linarith)])
@@ -695,18 +695,18 @@ import analysis.mellin_zeta_strip
         linear_combination (1 / (pi * (2 * (m : ℝ)))) * h0 - ((m : ℝ) * (2 / (pi * (2 * (m : ℝ)))) - 1 / pi) * hc2
       linarith
     -- Take log of both inequalities:
-    have hlog_mR2 : log ((m : ℝ) * (R * R)) = 2 * (stirling_seq (2 * m) - 2 * stirling_seq m) + log 2
+    have hlog_mR2 : log ((m : ℝ) * (R * R)) = 2 * (stirling_seq (2m) - 2 * stirling_seq m) + log 2
       rw [log_mul (m : ℝ) (R * R) hm_pos (mul_pos.real R R hR_pos hR_pos), log_mul R R hR_pos hR_pos]
-      have hlogR : log R = stirling_seq (2 * m) - 2 * stirling_seq m + log 2 / 2 - log (m : ℝ) / 2
-        rw [hR_def, log_div ((fact (2 * m) : ℕ) : ℝ) ((4 : ℝ) ^ m * ((fact m : ℕ) : ℝ) * ((fact m : ℕ) : ℝ)) ((cast_pos.real (fact (2 * m))).mpr (fact_pos (2 * m))) hD_pos]
+      have hlogR : log R = stirling_seq (2m) - 2 * stirling_seq m + log 2 / 2 - log (m : ℝ) / 2
+        rw [hR_def, log_div ((fact (2m) : ℕ) : ℝ) ((4 : ℝ) ^ m * ((fact m : ℕ) : ℝ) * ((fact m : ℕ) : ℝ)) ((cast_pos.real (fact (2m))).mpr (fact_pos (2m))) hD_pos]
         have h4_pos : (0 : ℝ) < (4 : ℝ) ^ m := pow_pos.real 4 m (by decide)
         have hfm_pos : (0 : ℝ) < ((fact m : ℕ) : ℝ) := (cast_pos.real (fact m)).mpr (fact_pos m)
         rw [log_mul ((4 : ℝ) ^ m * ((fact m : ℕ) : ℝ)) ((fact m : ℕ) : ℝ) (mul_pos.real ((4 : ℝ) ^ m) ((fact m : ℕ) : ℝ) h4_pos hfm_pos) hfm_pos, log_mul ((4 : ℝ) ^ m) ((fact m : ℕ) : ℝ) h4_pos hfm_pos, log_pow 4 m (by decide)]
         have hlog4 : log 4 = 2 * log 2
           have h4 : (4 : ℝ) = 2 * 2 := by decide
           rw [h4, log_mul 2 2 (by decide) (by decide)]; ring
-        have h2m_cast : ((2 * m : ℕ) : ℝ) = 2 * (m : ℝ) := by rw [cast_mul.real 2 m]; simp
-        have hlog2m : log ((2 * m : ℕ) : ℝ) = log 2 + log (m : ℝ)
+        have h2m_cast : ((2m : ℕ) : ℝ) = 2 * (m : ℝ) := by rw [cast_mul.real 2 m]; simp
+        have hlog2m : log ((2m : ℕ) : ℝ) = log 2 + log (m : ℝ)
           rw [h2m_cast, log_mul 2 (m : ℝ) (by decide) hm_pos]
         unfold stirling_seq ph
         rw [hlog4, hlog2m, h2m_cast]; ring
@@ -715,16 +715,16 @@ import analysis.mellin_zeta_strip
       have h1 := (log_le_log ((m : ℝ) * (R * R)) (1 / pi) (mul_pos.real (m : ℝ) (R * R) hm_pos (mul_pos.real R R hR_pos hR_pos)) (one_div_pos.real pi hpi)).mpr hhi_m
       rw [log_div 1 pi (by decide) hpi, log_one] at h1; linarith
     have hlog_lo : -log pi - 1 / (2 * (m : ℝ)) ≤ log ((m : ℝ) * (R * R))
-      have hlhs_pos : 0 < (2 * (m : ℝ)) / (pi * ((2 * m + 1 : ℕ) : ℝ)) := div_pos.real (2 * (m : ℝ)) (pi * ((2 * m + 1 : ℕ) : ℝ)) (by linarith) (mul_pos.real pi ((2 * m + 1 : ℕ) : ℝ) hpi h2m1_pos)
-      have h1 := (log_le_log ((2 * (m : ℝ)) / (pi * ((2 * m + 1 : ℕ) : ℝ))) ((m : ℝ) * (R * R)) hlhs_pos (mul_pos.real (m : ℝ) (R * R) hm_pos (mul_pos.real R R hR_pos hR_pos))).mpr hlo_m
-      rw [log_div (2 * (m : ℝ)) (pi * ((2 * m + 1 : ℕ) : ℝ)) (by linarith) (mul_pos.real pi ((2 * m + 1 : ℕ) : ℝ) hpi h2m1_pos), log_mul pi ((2 * m + 1 : ℕ) : ℝ) hpi h2m1_pos] at h1
-      have hratio_le : log ((2 * m + 1 : ℕ) : ℝ) - log (2 * (m : ℝ)) ≤ 1 / (2 * (m : ℝ))
-        have hq_pos : 0 < ((2 * m + 1 : ℕ) : ℝ) / (2 * (m : ℝ)) := div_pos.real ((2 * m + 1 : ℕ) : ℝ) (2 * (m : ℝ)) h2m1_pos (by linarith)
-        have hl := log_le_sub_one (((2 * m + 1 : ℕ) : ℝ) / (2 * (m : ℝ))) hq_pos
-        rw [log_div ((2 * m + 1 : ℕ) : ℝ) (2 * (m : ℝ)) h2m1_pos (by linarith)] at hl
-        have h2m1_eq : ((2 * m + 1 : ℕ) : ℝ) = 2 * (m : ℝ) + 1
-          rw [cast_add.real (2 * m) 1, cast_mul.real 2 m]; simp
-        have hsub1 : ((2 * m + 1 : ℕ) : ℝ) / (2 * (m : ℝ)) - 1 = 1 / (2 * (m : ℝ))
+      have hlhs_pos : 0 < (2 * (m : ℝ)) / (pi * ((2m + 1 : ℕ) : ℝ)) := div_pos.real (2 * (m : ℝ)) (pi * ((2m + 1 : ℕ) : ℝ)) (by linarith) (mul_pos.real pi ((2m + 1 : ℕ) : ℝ) hpi h2m1_pos)
+      have h1 := (log_le_log ((2 * (m : ℝ)) / (pi * ((2m + 1 : ℕ) : ℝ))) ((m : ℝ) * (R * R)) hlhs_pos (mul_pos.real (m : ℝ) (R * R) hm_pos (mul_pos.real R R hR_pos hR_pos))).mpr hlo_m
+      rw [log_div (2 * (m : ℝ)) (pi * ((2m + 1 : ℕ) : ℝ)) (by linarith) (mul_pos.real pi ((2m + 1 : ℕ) : ℝ) hpi h2m1_pos), log_mul pi ((2m + 1 : ℕ) : ℝ) hpi h2m1_pos] at h1
+      have hratio_le : log ((2m + 1 : ℕ) : ℝ) - log (2 * (m : ℝ)) ≤ 1 / (2 * (m : ℝ))
+        have hq_pos : 0 < ((2m + 1 : ℕ) : ℝ) / (2 * (m : ℝ)) := div_pos.real ((2m + 1 : ℕ) : ℝ) (2 * (m : ℝ)) h2m1_pos (by linarith)
+        have hl := log_le_sub_one (((2m + 1 : ℕ) : ℝ) / (2 * (m : ℝ))) hq_pos
+        rw [log_div ((2m + 1 : ℕ) : ℝ) (2 * (m : ℝ)) h2m1_pos (by linarith)] at hl
+        have h2m1_eq : ((2m + 1 : ℕ) : ℝ) = 2 * (m : ℝ) + 1
+          rw [cast_add.real (2m) 1, cast_mul.real 2 m]; simp
+        have hsub1 : ((2m + 1 : ℕ) : ℝ) / (2 * (m : ℝ)) - 1 = 1 / (2 * (m : ℝ))
           rw [h2m1_eq, div_def.real (2 * (m : ℝ) + 1) (2 * (m : ℝ))]
           have hc := mul_inv_cancel.real (2 * (m : ℝ)) (by linarith)
           linear_combination hc
@@ -732,8 +732,8 @@ import analysis.mellin_zeta_strip
       linarith
     -- Now combine with L <= stirling_seq k <= L + 1/(12*k):
     have hb_m := hL_bounds m hm_ge1
-    have hb_2m := hL_bounds (2 * m) (by omega)
-    have h2m_cast : ((2 * m : ℕ) : ℝ) = 2 * (m : ℝ) := by rw [cast_mul.real 2 m]; simp
+    have hb_2m := hL_bounds (2m) (by omega)
+    have h2m_cast : ((2m : ℕ) : ℝ) = 2 * (m : ℝ) := by rw [cast_mul.real 2 m]; simp
     have hlog2pi : log (2 * pi) = log 2 + log pi := log_mul 2 pi (by decide) hpi
     have h2m_le : 1 / (2 * (m : ℝ)) ≤ 1 / (m : ℝ)
       have hc := mul_inv_cancel.real (2 * (m : ℝ)) (by linarith)
@@ -742,7 +742,7 @@ import analysis.mellin_zeta_strip
     -- From hlog_lo and hlog_hi:
     --   -2 * L - 4 / m + log 2 <= log(m*R^2) <= -log pi   ==>  log(2*pi) - 2*L <= 4/m < gap
     --   -log pi - 1/(2m) <= log(m*R^2) <= -2*L + 2/m + log 2  ==>  2*L - log(2*pi) <= 3/m < gap
-    have hdiff_abs : |2 * L - log (2 * pi)| < gap
+    have hdiff_abs : |2L - log (2 * pi)| < gap
       -- Wait: tighten 4 / (12 * m) = 1 / (3 * m) <= (1/2) / m!
       have h4_12 : 4 * (1 / (12 * (m : ℝ))) = (1 / 3) * (1 / (m : ℝ))
         have hc1 := mul_inv_cancel.real (12 * (m : ℝ)) (by linarith)
@@ -752,7 +752,7 @@ import analysis.mellin_zeta_strip
           have ha2 : (12 * (m : ℝ)) * ((1 / 3) * (1 / (m : ℝ))) = 4 * ((m : ℝ) * (1 / (m : ℝ))) := by ring
           rw [mul_sub.real, ha1, ha2, hc1, hc2]; ring
         linear_combination (1 / (12 * (m : ℝ))) * h0 - (4 * (1 / (12 * (m : ℝ))) - (1 / 3) * (1 / (m : ℝ))) * hc1
-      have h2_24 : 2 * (1 / (12 * ((2 * m : ℕ) : ℝ))) = (1 / 12) * (1 / (m : ℝ))
+      have h2_24 : 2 * (1 / (12 * ((2m : ℕ) : ℝ))) = (1 / 12) * (1 / (m : ℝ))
         rw [h2m_cast]
         have hc1 := mul_inv_cancel.real (12 * (2 * (m : ℝ))) (by linarith)
         have hc2 := mul_inv_cancel.real (m : ℝ) (by linarith)
@@ -761,7 +761,7 @@ import analysis.mellin_zeta_strip
           have ha2 : (12 * (2 * (m : ℝ))) * ((1 / 12) * (1 / (m : ℝ))) = 2 * ((m : ℝ) * (1 / (m : ℝ))) := by ring
           rw [mul_sub.real, ha1, ha2, hc1, hc2]; ring
         linear_combination (1 / (12 * (2 * (m : ℝ)))) * h0 - (2 * (1 / (12 * (2 * (m : ℝ)))) - (1 / 12) * (1 / (m : ℝ))) * hc1
-      exact abs_lt_of.real (2 * L - log (2 * pi)) gap (by linarith) (by linarith)
+      exact abs_lt_of.real (2L - log (2 * pi)) gap (by linarith) (by linarith)
     rw [← hgap_def] at hdiff_abs; linarith
   rw [← hL_eq]; exact hL_bounds n hn
 

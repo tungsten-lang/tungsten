@@ -1,7 +1,7 @@
 import dyadic.hamiltonian
 
 -- Visit 0,2,4,1,3. The last two prices cannot be merged directly.
--> pgs.v (i : ℕ) : ℕ := (2*i)%5
+-> pgs.v (i : ℕ) : ℕ := (2i)%5
 -> pgs.w (L : ℝ) (i : ℕ) : ℝ :=
   if i = 4 then 3*L/4 else if i = 3 then L/2 else L/4
 
@@ -29,7 +29,7 @@ import dyadic.hamiltonian
   have z : ((5:ℕ):ℝ) = 5 := by decide
   rw [sum_const.real,z] at t; linarith
 
-+ pgs.repeat : ¬dpg.perm 6 (fun i => (2*i)%6)
++ pgs.repeat : ¬dpg.perm 6 (fun i => (2i)%6)
   decide
 
 + pgs.out : ¬dpg.perm 4 (fun i => i+1)

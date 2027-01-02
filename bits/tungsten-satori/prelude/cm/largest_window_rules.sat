@@ -19,7 +19,7 @@ import cm.laplace_window_packing
 -> LaplacePair.extent (P : LaplacePair α) (t : ℕ) : ℝ := (t : ℝ)+P.beta+2*P.beta*P.inner_scale
 
 + LaplacePair.extent.bounds (P : LaplacePair α) (b : 2400≤P.beta) (t : ℕ) :
-    P.beta≤P.extent t ∧ (t : ℝ)≤P.extent t ∧ 2*P.beta*P.inner_scale≤200*(P.extent t)^5
+    P.beta≤P.extent t ∧ (t : ℝ)≤P.extent t ∧ 2*P.beta*P.inner_scale≤200*(P.extent t)⁵
   have a := (LaplacePair.inner_scale.bound P b).1
   have h : 0≤2*P.beta*P.inner_scale := by positivity
   have z : 0≤(t : ℝ) := by positivity
@@ -32,7 +32,7 @@ import cm.laplace_window_packing
 -> LaplacePair.separated (P : LaplacePair α) (C : β → Prop) (j : β → α) (move : β → β → β)
     (t : ℕ) (S : AmpRule β) : Prop :=
   ∃ m n : ℕ, ∃ F G : ℕ → β,
-    packing.windows C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)^5)) m n F G ∧
+    packing.windows C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)⁵)) m n F G ∧
     S=packing.scaled m n G
 
 -> LaplacePair.sample (P : LaplacePair α) (C : β → Prop) (j : β → α) (move : β → β → β) (t : ℕ) : AmpRule β :=
@@ -50,7 +50,7 @@ import cm.laplace_window_packing
   have w := (LaplacePair.extent.bounds P b t).1
   have pack := LaplacePair.geometry.window_pack P l l2 C j move h g (P.extent t) (by linarith)
   have sub := LaplacePair.geometry.in_window P l l2 C j move h g (P.extent t) w
-  obtain ⟨m,n,F,G,u⟩ := packing.windows.exists C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)^5)) _ pack sub a ca ba
+  obtain ⟨m,n,F,G,u⟩ := packing.windows.exists C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)⁵)) _ pack sub a ca ba
   unfold LaplacePair.sample
   apply choice.spec (fun S => P.separated C j move t S)
   exact ⟨packing.scaled m n G,m,n,F,G,u,by rfl⟩
@@ -59,4 +59,4 @@ import cm.laplace_window_packing
     (t : ℕ) (S : AmpRule β) (u : P.separated C j move t S) :
     S.positive C
   obtain ⟨m,n,F,G,v,e⟩ := u; rw [e]
-  exact packing.windows.positive C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)^5)) m n F G v
+  exact packing.windows.positive C (P.ball j) (P.window j (P.extent t)) (P.close j move (200*(P.extent t)⁵)) m n F G v

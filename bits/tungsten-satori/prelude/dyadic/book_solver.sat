@@ -36,7 +36,7 @@ import dyadic.triangle_solver
 
 + db.book_unknown (d k b q t : ℕ) :
     db.book_decide d k b q t = dnet_unknown ↔
-      dbook.cuts d k b q t ∧ 2 < d ∧ k < q ∧ (d-1)*(2*k)+b < (d-1)*q+t
+      dbook.cuts d k b q t ∧ 2 < d ∧ k < q ∧ (d-1)*(2k)+b < (d-1)*q+t
   unfold db.book_decide
   constructor
   · intro e

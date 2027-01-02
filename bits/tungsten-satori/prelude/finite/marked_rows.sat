@@ -21,8 +21,8 @@ import simple.walsh_distinct
 
 + fmr.distinct (k m d : ℕ) (X Y : ℕ → ℕ → ℝ) (I : ℕ → ℕ)
     (p : fsb.robust k (m+1) Y) (q : ∀ i < m+1, I i < d)
-    (s : ∀ i < m, (finite_l2.dot k (X i) (Y i))^2 ≠ 1)
-    (v : ∀ i < m+1, ∀ j < m+1, i ≠ j → (finite_l2.dot k (X i) (Y j))^2 = 1)
+    (s : ∀ i < m, (finite_l2.dot k (X i) (Y i))² ≠ 1)
+    (v : ∀ i < m+1, ∀ j < m+1, i ≠ j → (finite_l2.dot k (X i) (Y j))² = 1)
     (t : ∀ i < m+1, ∀ j < m+1, I i = I j → ∀ o < m+1, o ≠ i → o ≠ j →
       finite_l2.dot k (X i) (Y o) = finite_l2.dot k (X j) (Y o)) :
     sws.listing (m+1) d I

@@ -305,7 +305,7 @@ import algebra.gram_legendre
   have hdp_nd : ¬ (p ∣ d ^ p)
     have hall : ∀ k : ℕ, p ∣ d ^ k → False
       intro k hd; induction k with hd r ihr hd
-      · have h1 : d ^ 0 = 1 := pow_zero.nat d
+      · have h1 : d⁰ = 1 := pow_zero.nat d
         rw [h1] at hd
         exact not_dvd_one_of_ge_two p hp hd
       · rw [succ_eq_add_one.nat, pow_succ.nat] at hd

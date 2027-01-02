@@ -4,7 +4,7 @@ import interval_sign
 
 -> hc.quad (a b c u v : ℝ) : ℝ := a*u*u+b*u*v+c*v*v
 -> hc.qok (a b c : ℝ) : Prop := ∀ u v, 0 ≤ u → 0 ≤ v → 0 ≤ hc.quad a b c u v
--> hc.delta (a b c : ℝ) : ℝ := 4*a*c-b*b
+-> hc.delta (a b c : ℝ) : ℝ := 4a*c-b*b
 
 + hc.unscale (a b : ℝ) (pos : 0 < a) (p : 0 ≤ a*b) : 0 ≤ b
   by_contra bad
@@ -14,7 +14,7 @@ import interval_sign
 + hc.qscale (a b c : ℝ) (p : hc.qok a b c) (pos : 0 < a) (neg : b < 0) :
     0 ≤ hc.delta a b c
   apply hc.unscale a _ pos
-  have e : a*hc.delta a b c = hc.quad a b c (0-b) (2*a)
+  have e : a*hc.delta a b c = hc.quad a b c (0-b) (2a)
     unfold hc.delta; unfold hc.quad; ring
   rw [e]; exact p _ _ (by linarith) (by linarith)
 
@@ -54,8 +54,8 @@ import interval_sign
         by_contra bad; have e : a = 0 := by linarith
         have t := mul_pos.real (0-b) (0-b) (by linarith) (by linarith)
         unfold hc.delta at d; rw [e] at d; nlinarith
-      have e : 4*a*hc.quad a b c u v = (2*a*u+b*v)^2 + hc.delta a b c*v*v
+      have e : 4a*hc.quad a b c u v = (2a*u+b*v)² + hc.delta a b c*v*v
         unfold hc.quad; unfold hc.delta; ring
-      apply hc.unscale (4*a) _ (by linarith); rw [e]
+      apply hc.unscale (4a) _ (by linarith); rw [e]
       have z := mul_nonneg.real _ _ (mul_nonneg.real _ _ d j) j
-      linarith [sq_nonneg.real (2*a*u+b*v)]
+      linarith [sq_nonneg.real (2a*u+b*v)]

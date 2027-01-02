@@ -1452,7 +1452,7 @@ prop_structure ctp.field_ok (d N1 : ℕ) :=
     rw [e, csum.split_add, ih, csum.succ]
 
 + ctp.flat_div (n s i : ℕ) (hi : i < n) : (s * n + i) / n = s ∧ (s * n + i) % n = i
-  have e : s * n + i = i + n * s := by ring
+  have e : s * n + i = i + ns := by ring
   rw [e]
   have h1 := add_mul_div.nat i s n (by omega)
   have h2 := add_mul_mod.nat i s n
@@ -2257,7 +2257,7 @@ prop_structure ctp.field_ok (d N1 : ℕ) :=
       field_simp
     · rw [varpi_val.of_inert d p hd hi.2.1, pi_prime_val.of_ne d p hi.1]
       have h1 : (p : ℝ) - 1 ≠ 0 := by linarith
-      have h2 : (p : ℝ) ^ 2 - 1 ≠ 0 := by nlinarith
+      have h2 : (p : ℝ)² - 1 ≠ 0 := by nlinarith
       field_simp
   rw [hexp]
 

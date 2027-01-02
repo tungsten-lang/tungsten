@@ -5,7 +5,7 @@ import rh.taylor_indicator_bound
 
 + tz.disjoint (M : JetGeometry σ η) (r : (σ → Prop) → ℝ)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
-    (x y : α) (p : C.U x) (q : C.U y) (opp : (K.len (K.join x y))^2≤0)
+    (x y : α) (p : C.U x) (q : C.U y) (opp : (K.len (K.join x y))²≤0)
     (t u : ℝ) (pos : 0<t+u) (v : σ) (f : C.H x t v) (g : C.H y u v) :
     v=C.J.zero
   have b := h.2.1

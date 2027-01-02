@@ -12,10 +12,10 @@ import rh.parabolic_node_energy
   have pos := mul_pos.real _ _ ((cast_pos.real m).mpr hm) ht
   exact ⟨pos,div_nonneg.real _ _ (by linarith) (by linarith),by field_simp <;> nlinarith⟩
 
-+ hn.normalize (M z w : ℝ) (p : 0<M) (e : M*(1/M)=1) (b : z^2≤M*w) :
-    M*((1/M)^2*z^2)≤w
-  have u : (M*(1/M))^2=1 := by rw [e];ring
-  have a : (M*(1/M))^2*z^2=z^2 := by rw [u];ring
++ hn.normalize (M z w : ℝ) (p : 0<M) (e : M*(1/M)=1) (b : z²≤M*w) :
+    M*((1/M)²z²)≤w
+  have u : (M*(1/M))²=1 := by rw [e];ring
+  have a : (M*(1/M))²z²=z² := by rw [u];ring
   nlinarith
 
 + hn.average (D : GaussianDigits α) (B : ResidueCone δ) (X : ParabolicBundle α δ)
@@ -23,7 +23,7 @@ import rh.parabolic_node_energy
     (m : ℕ) (r : ℕ → ℕ) (Y : ℕ → α) (t : ℝ) (g : δ) (hm : 0<m) (ht : 0<t)
     (grad : hn.nodes D B X m r Y t g) :
     X.finite (hn.mean B m t g) ∧
-    (m:ℝ)*t*(B.len (hn.mean B m t g))^2≤(∑ i<m, t*(bp.len D (Y i))^2) ∧
+    (m:ℝ)*t*(B.len (hn.mean B m t g))²≤(∑ i<m, t*(bp.len D (Y i))²) ∧
     ∀ x, (∑ i<m, t*D.inner (Y i) x)≤(m:ℝ)*t*B.inner (hn.mean B m t g) (X.constant x)
   obtain ⟨p,n,e⟩ := hn.weight m t hm ht
   have scale := b.2.2.2.2.2.2.2.1 g _ grad.1 n

@@ -16,7 +16,7 @@ import rh.pencil_constant_comparison
   have k := h.1.1
   have a := f.2 _ _ t (nz.constant U m h s v)
   rw [i] at a
-  have e : (U.U.dist (V x) v)^2≤(U.B.dist x (U.X.constant v))^2
+  have e : (U.U.dist (V x) v)²≤(U.B.dist x (U.X.constant v))²
     nlinarith [k.2.2 (V x) v]
   rw [k.1.1.2.2.1,h.1.2.1.1.1.2.2.1,f.1 x t,(h.2.1.1 v).1] at e;linarith
 

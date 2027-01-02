@@ -5,7 +5,7 @@ import rh.pencil_average_error
 
 -> nz.together (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ)
     (T S : OrbitTriple α) (g w : δ) (p : ℕ) : Prop :=
-  ∀ L : ℕ, ∃ n r v z, L<n ∧ pl.apart n r ∧ (∑ i<n, P.U.dist (v i) (z i))^2≤(n:ℝ) ∧
+  ∀ L : ℕ, ∃ n r v z, L<n ∧ pl.apart n r ∧ (∑ i<n, P.U.dist (v i) (z i))²≤(n:ℝ) ∧
     ∀ i<n, yx.last T<r i ∧ yx.last S<r i ∧
       nz.data D P g (v i) (r i) T p ∧ nz.data D P w (z i) (r i) S p
 
@@ -15,7 +15,7 @@ import rh.pencil_average_error
     (pair : nz.together D P T S g w p) : g=w
   apply h.1.2.1.1.2.2
   apply yx.limit _ (6*(P.X.deg g+P.X.deg w)+3)
-  intro c nc;obtain ⟨L,u⟩ := exists_nat_gt.real (3*c)
+  intro c nc;obtain ⟨L,u⟩ := exists_nat_gt.real (3c)
   obtain ⟨n,r,v,z,large,ap,cost,same⟩ := pair L
   have en := (cast_lt.real L n).mpr large
   obtain ⟨x,f⟩ := h.2.2 n r (fun i => yx.third P (v i)) ap

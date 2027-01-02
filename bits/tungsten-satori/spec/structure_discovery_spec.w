@@ -27,8 +27,8 @@ replay.run_source(proof)
 if !proof.include?("DETOUR logarithm, dimension 2") || !proof.include?("DETOUR parameters, dimension 1") ||
     !proof.include?("DETOUR translated, dimension 2") || proof.include?("+ slant.undo")
   raise "incorrect structure selection"
-replay.run_source("+ check.log (a : ℝ) : glide.encode2 a = -a^2/2\n  simp only \[glide.encode2] <;> ring")
-replay.run_source("+ check.norm (x y : ℝ) : slant.norm1 x y = x^2+(3*y-x)^2\n  simp only \[slant.norm1] <;> ring")
+replay.run_source("+ check.log (a : ℝ) : glide.encode2 a = -a²/2\n  simp only \[glide.encode2] <;> ring")
+replay.run_source("+ check.norm (x y : ℝ) : slant.norm1 x y = x²+(3y-x)²\n  simp only \[slant.norm1] <;> ring")
 
 # A diagonal logarithm also exists here. It agrees on repeated arguments,
 # but fails on two different arguments. Check both failed cheap routes.

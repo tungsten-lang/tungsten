@@ -2865,14 +2865,14 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
 + rbox.grid_count_approx (d : ℕ) (a b : ℕ → ℝ) (ε : ℝ) (hε : 0 < ε) :
     ∃ (R0 m0 : ℕ), 0 < m0 ∧
       ∀ (m K : ℕ), m0 ≤ m → R0 * m + 2 ≤ K →
-        |rgrid.sum d (2 * K) (fun n => rbox.ind d a b (rgrid.pt d m K n)) / ((m : ℝ) ^ d) - rbox.vol d a b| < ε
+        |rgrid.sum d (2K) (fun n => rbox.ind d a b (rgrid.pt d m K n)) / ((m : ℝ) ^ d) - rbox.vol d a b| < ε
   by_cases hempty : ∃ i < d, b i ≤ a i
   · refine ⟨1, 1, by omega, ?_⟩
     intro m K hm hK
     have hvol0 := rbox.vol_zero_of_ge d a b hempty
-    have hsum0 : rgrid.sum d (2 * K) (fun n => rbox.ind d a b (rgrid.pt d m K n)) = 0
+    have hsum0 : rgrid.sum d (2K) (fun n => rbox.ind d a b (rgrid.pt d m K n)) = 0
       unfold rgrid.sum; apply sum_below.eq_zero.real; intro idx _
-      unfold rbox.ind; rw [if_neg (rbox.empty_of_ge d a b (rgrid.pt d m K (rgrid.coord (2 * K) idx)) hempty)]
+      unfold rbox.ind; rw [if_neg (rbox.empty_of_ge d a b (rgrid.pt d m K (rgrid.coord (2K) idx)) hempty)]
     rw [hsum0, hvol0]
     have h0 : (0 : ℝ) / ((m : ℝ) ^ d) - 0 = 0 := by rw [zero_div.real]; ring
     rw [h0, abs_zero.real]; exact hε
@@ -2905,7 +2905,7 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
     refine ⟨R0, m0 + 1, by omega, ?_⟩
     intro m K hm hK
     have hm_pos : (0 : ℝ) < (m : ℝ) := (cast_lt.real 0 m).mpr (by omega)
-    have hK_pos : 0 < 2 * K := by omega
+    have hK_pos : 0 < 2K := by omega
     -- Rewrite `rbox.ind` as a product over `i < d`:
     have hind_prod : ∀ x : ℕ → ℝ, rbox.ind d a b x =
         real_prod d (fun i => if a i ≤ x i ∧ x i < b i then (1 : ℝ) else 0)
@@ -2933,17 +2933,17 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
             · rw [his] at hgi; rw [hgi]; ring
             · rw [ihs g ⟨i, by omega, hgi⟩]; ring
         symm; apply hz d; refine ⟨i0, hi0, ?_⟩; rw [if_neg hni0]
-    have hsum_eq : rgrid.sum d (2 * K) (fun n => rbox.ind d a b (rgrid.pt d m K n)) / ((m : ℝ) ^ d) =
-        real_prod d (fun i => (∑ t < 2 * K, if a i ≤ ((t : ℝ) - (K : ℝ)) / (m : ℝ) ∧ ((t : ℝ) - (K : ℝ)) / (m : ℝ) < b i then (1 : ℝ) else 0) / (m : ℝ))
-      have h1 : rgrid.sum d (2 * K) (fun n => rbox.ind d a b (rgrid.pt d m K n)) =
-          real_prod d (fun i => ∑ t < 2 * K, if a i ≤ ((t : ℝ) - (K : ℝ)) / (m : ℝ) ∧ ((t : ℝ) - (K : ℝ)) / (m : ℝ) < b i then (1 : ℝ) else 0)
+    have hsum_eq : rgrid.sum d (2K) (fun n => rbox.ind d a b (rgrid.pt d m K n)) / ((m : ℝ) ^ d) =
+        real_prod d (fun i => (∑ t < 2K, if a i ≤ ((t : ℝ) - (K : ℝ)) / (m : ℝ) ∧ ((t : ℝ) - (K : ℝ)) / (m : ℝ) < b i then (1 : ℝ) else 0) / (m : ℝ))
+      have h1 : rgrid.sum d (2K) (fun n => rbox.ind d a b (rgrid.pt d m K n)) =
+          real_prod d (fun i => ∑ t < 2K, if a i ≤ ((t : ℝ) - (K : ℝ)) / (m : ℝ) ∧ ((t : ℝ) - (K : ℝ)) / (m : ℝ) < b i then (1 : ℝ) else 0)
         set g : ℕ → ℕ → ℝ := fun i t => if a i ≤ ((t : ℝ) - (K : ℝ)) / (m : ℝ) ∧ ((t : ℝ) - (K : ℝ)) / (m : ℝ) < b i then (1 : ℝ) else 0 with hg_def
-        have hc : rgrid.sum d (2 * K) (fun n => rbox.ind d a b (rgrid.pt d m K n)) =
-            rgrid.sum d (2 * K) (fun n => real_prod d (fun i => g i (n i)))
+        have hc : rgrid.sum d (2K) (fun n => rbox.ind d a b (rgrid.pt d m K n)) =
+            rgrid.sum d (2K) (fun n => real_prod d (fun i => g i (n i)))
           unfold rgrid.sum; apply sum_congr.real; intro idx _
-          rw [hind_prod (rgrid.pt d m K (rgrid.coord (2 * K) idx))]
+          rw [hind_prod (rgrid.pt d m K (rgrid.coord (2K) idx))]
           apply real_prod.congr; intro i hi; unfold rgrid.pt; rw [if_pos hi, hg_def]
-        rw [hc, rgrid.sum_prod d (2 * K) hK_pos g]
+        rw [hc, rgrid.sum_prod d (2K) hK_pos g]
         apply real_prod.congr; intro i _; apply sum_congr.real; intro t _; rw [hg_def]
       rw [h1]
       have hdiv_prod : ∀ n, ∀ f : ℕ → ℝ, real_prod n f / ((m : ℝ) ^ n) = real_prod n (fun i => f i / (m : ℝ))
@@ -2957,7 +2957,7 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
           field_simp
       exact hdiv_prod d _
     rw [hsum_eq, rbox.vol_eq_of_le d a b hle]
-    set u : ℕ → ℝ := fun i => (∑ t < 2 * K, if a i ≤ ((t : ℝ) - (K : ℝ)) / (m : ℝ) ∧ ((t : ℝ) - (K : ℝ)) / (m : ℝ) < b i then (1 : ℝ) else 0) / (m : ℝ) with hu_def
+    set u : ℕ → ℝ := fun i => (∑ t < 2K, if a i ≤ ((t : ℝ) - (K : ℝ)) / (m : ℝ) ∧ ((t : ℝ) - (K : ℝ)) / (m : ℝ) < b i then (1 : ℝ) else 0) / (m : ℝ) with hu_def
     set v : ℕ → ℝ := fun i => b i - a i with hv_def
     have hdiff : ∀ i < d, |u i - v i| ≤ 1 / (m : ℝ)
       intro i hi
@@ -2972,11 +2972,11 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
         rw [hα_def]; nlinarith [habs_a.1]
       have hαβ : α ≤ β
         rw [hα_def, hβ_def]; nlinarith [hle i hi]
-      have hβL : β ≤ ((2 * K : ℕ) : ℝ)
+      have hβL : β ≤ ((2K : ℕ) : ℝ)
         rw [hβ_def, cast_mul.real]; nlinarith [habs_b.2]
-      have hcnt := rgrid.count_interval (2 * K) α β hα0 hαβ hβL
-      have hcon : (∑ t < 2 * K, if a i ≤ ((t : ℝ) - (K : ℝ)) / (m : ℝ) ∧ ((t : ℝ) - (K : ℝ)) / (m : ℝ) < b i then (1 : ℝ) else 0) =
-          ∑ t < 2 * K, if α ≤ (t : ℝ) ∧ (t : ℝ) < β then (1 : ℝ) else 0
+      have hcnt := rgrid.count_interval (2K) α β hα0 hαβ hβL
+      have hcon : (∑ t < 2K, if a i ≤ ((t : ℝ) - (K : ℝ)) / (m : ℝ) ∧ ((t : ℝ) - (K : ℝ)) / (m : ℝ) < b i then (1 : ℝ) else 0) =
+          ∑ t < 2K, if α ≤ (t : ℝ) ∧ (t : ℝ) < β then (1 : ℝ) else 0
         apply sum_congr.real; intro t _
         have hiff : (a i ≤ ((t : ℝ) - (K : ℝ)) / (m : ℝ) ∧ ((t : ℝ) - (K : ℝ)) / (m : ℝ) < b i) ↔ (α ≤ (t : ℝ) ∧ (t : ℝ) < β)
           rw [hα_def, hβ_def]
@@ -3006,7 +3006,7 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
             intro hh; exact h (hiff.mp hh)
           rw [if_neg h', if_neg h]
       rw [hu_def, hv_def, hcon]
-      set S := ∑ t < 2 * K, if α ≤ (t : ℝ) ∧ (t : ℝ) < β then (1 : ℝ) else 0
+      set S := ∑ t < 2K, if α ≤ (t : ℝ) ∧ (t : ℝ) < β then (1 : ℝ) else 0
       have hba : β - α = (m : ℝ) * (b i - a i) := by rw [hα_def, hβ_def]; ring
       have hsub : S / (m : ℝ) - (b i - a i) = (S - (β - α)) / (m : ℝ)
         have hmne : (m : ℝ) ≠ 0
@@ -3071,11 +3071,11 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
   have hstep_approx : ∀ N, ∀ (w : ℕ → ℝ) (a b : ℕ → ℕ → ℝ) (ε : ℝ), 0 < ε →
       ∃ (R0 m0 : ℕ), 0 < m0 ∧
         ∀ (m K : ℕ), m0 ≤ m → R0 * m + 2 ≤ K →
-          |rgrid.sum d (2 * K) (fun n => rstep.eval d N w a b (rgrid.pt d m K n)) / ((m : ℝ) ^ d) - rstep.int d N w a b| < ε
-    intro N; apply nat.induct (fun N => ∀ (w : ℕ → ℝ) (a b : ℕ → ℕ → ℝ) (ε : ℝ), 0 < ε → ∃ (R0 m0 : ℕ), 0 < m0 ∧ ∀ (m K : ℕ), m0 ≤ m → R0 * m + 2 ≤ K → |rgrid.sum d (2 * K) (fun n => rstep.eval d N w a b (rgrid.pt d m K n)) / ((m : ℝ) ^ d) - rstep.int d N w a b| < ε)
+          |rgrid.sum d (2K) (fun n => rstep.eval d N w a b (rgrid.pt d m K n)) / ((m : ℝ) ^ d) - rstep.int d N w a b| < ε
+    intro N; apply nat.induct (fun N => ∀ (w : ℕ → ℝ) (a b : ℕ → ℕ → ℝ) (ε : ℝ), 0 < ε → ∃ (R0 m0 : ℕ), 0 < m0 ∧ ∀ (m K : ℕ), m0 ≤ m → R0 * m + 2 ≤ K → |rgrid.sum d (2K) (fun n => rstep.eval d N w a b (rgrid.pt d m K n)) / ((m : ℝ) ^ d) - rstep.int d N w a b| < ε)
     · intro w a b ε hε; refine ⟨1, 1, by omega, ?_⟩
       intro m K hm hK
-      have h0 : rgrid.sum d (2 * K) (fun n => rstep.eval d 0 w a b (rgrid.pt d m K n)) = 0
+      have h0 : rgrid.sum d (2K) (fun n => rstep.eval d 0 w a b (rgrid.pt d m K n)) = 0
         unfold rgrid.sum; apply sum_below.eq_zero.real; intro idx _; exact rstep.eval_zero d w a b _
       rw [h0, rstep.int_zero]
       have hz : (0 : ℝ) / ((m : ℝ) ^ d) - 0 = 0 := by rw [zero_div.real]; ring
@@ -3084,7 +3084,7 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
       obtain ⟨R1, m1, hm1, h1⟩ := ihs w a b (ε / 2) (by linarith)
       set W := |w s| + 1 with hW_def
       have hW_pos : 0 < W := by rw [hW_def]; linarith [abs_nonneg.real (w s)]
-      obtain ⟨R2, m2, hm2, h2⟩ := rbox.grid_count_approx d (a s) (b s) (ε / (2 * W)) (div_pos.real ε (2 * W) hε (by linarith))
+      obtain ⟨R2, m2, hm2, h2⟩ := rbox.grid_count_approx d (a s) (b s) (ε / (2W)) (div_pos.real ε (2W) hε (by linarith))
       refine ⟨R1 + R2, m1 + m2, by omega, ?_⟩
       intro m K hm hK
       have hK1 : R1 * m + 2 ≤ K
@@ -3093,9 +3093,9 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
         have := mul_le_mul_right.nat m R2 (R1 + R2) (by omega); omega
       have ha1 := h1 m K (by omega) hK1
       have ha2 := h2 m K (by omega) hK2
-      have hsum_step : rgrid.sum d (2 * K) (fun n => rstep.eval d (s + 1) w a b (rgrid.pt d m K n)) =
-          rgrid.sum d (2 * K) (fun n => rstep.eval d s w a b (rgrid.pt d m K n)) +
-          w s * rgrid.sum d (2 * K) (fun n => rbox.ind d (a s) (b s) (rgrid.pt d m K n))
+      have hsum_step : rgrid.sum d (2K) (fun n => rstep.eval d (s + 1) w a b (rgrid.pt d m K n)) =
+          rgrid.sum d (2K) (fun n => rstep.eval d s w a b (rgrid.pt d m K n)) +
+          w s * rgrid.sum d (2K) (fun n => rbox.ind d (a s) (b s) (rgrid.pt d m K n))
         unfold rgrid.sum; rw [← sum_const_mul.real (w s), ← sum_add.real]
         apply sum_congr.real; intro idx _
         unfold rstep.eval; rw [sum_below_succ]
@@ -3105,8 +3105,8 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
       have hm_pos : (0 : ℝ) < (m : ℝ) := (cast_lt.real 0 m).mpr (by omega)
       have hmd_ne : (m : ℝ) ^ d ≠ 0
         intro hz; linarith [pow_pos.real (m : ℝ) d hm_pos]
-      set A1 := rgrid.sum d (2 * K) (fun n => rstep.eval d s w a b (rgrid.pt d m K n))
-      set A2 := rgrid.sum d (2 * K) (fun n => rbox.ind d (a s) (b s) (rgrid.pt d m K n))
+      set A1 := rgrid.sum d (2K) (fun n => rstep.eval d s w a b (rgrid.pt d m K n))
+      set A2 := rgrid.sum d (2K) (fun n => rbox.ind d (a s) (b s) (rgrid.pt d m K n))
       have hsplit : (A1 + w s * A2) / ((m : ℝ) ^ d) - (rstep.int d s w a b + w s * rbox.vol d (a s) (b s)) =
           (A1 / ((m : ℝ) ^ d) - rstep.int d s w a b) + w s * (A2 / ((m : ℝ) ^ d) - rbox.vol d (a s) (b s))
         field_simp
@@ -3117,7 +3117,7 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
       have ht2 : |w s| * |A2 / ((m : ℝ) ^ d) - rbox.vol d (a s) (b s)| < ε / 2
         have hlt1 := mul_le_mul_of_nonneg_right.real _ _ _ hw_le (abs_nonneg.real (A2 / ((m : ℝ) ^ d) - rbox.vol d (a s) (b s)))
         have hlt2 := mul_lt_mul_of_pos_left.real _ _ _ ha2 hW_pos
-        have heq : W * (ε / (2 * W)) = ε / 2
+        have heq : W * (ε / (2W)) = ε / 2
           have hWne : W ≠ 0
             intro hz; linarith
           field_simp
@@ -3136,17 +3136,17 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
     have := mul_le_mul_right.nat m R2 (R1 + R2) (by omega); omega
   have ha1 := (abs_lt.real _ _).mp (h1 m K (by omega) hK1)
   have ha2 := (abs_lt.real _ _).mp (h2 m K (by omega) hK2)
-  have hsum_le : rgrid.sum d (2 * K) (fun n => rstep.eval d N1 w1 a1 b1 (rgrid.pt d m K n)) ≤
-      rgrid.sum d (2 * K) (fun n => rstep.eval d N2 w2 a2 b2 (rgrid.pt d m K n))
+  have hsum_le : rgrid.sum d (2K) (fun n => rstep.eval d N1 w1 a1 b1 (rgrid.pt d m K n)) ≤
+      rgrid.sum d (2K) (fun n => rstep.eval d N2 w2 a2 b2 (rgrid.pt d m K n))
     unfold rgrid.sum; apply sum_le.real; intro idx _; exact hle _
   have hm_pos : (0 : ℝ) < (m : ℝ) := (cast_lt.real 0 m).mpr (by omega)
   have hmd_pos : 0 < (m : ℝ) ^ d := pow_pos.real (m : ℝ) d hm_pos
-  have hdiv_le : rgrid.sum d (2 * K) (fun n => rstep.eval d N1 w1 a1 b1 (rgrid.pt d m K n)) / ((m : ℝ) ^ d) ≤
-      rgrid.sum d (2 * K) (fun n => rstep.eval d N2 w2 a2 b2 (rgrid.pt d m K n)) / ((m : ℝ) ^ d)
+  have hdiv_le : rgrid.sum d (2K) (fun n => rstep.eval d N1 w1 a1 b1 (rgrid.pt d m K n)) / ((m : ℝ) ^ d) ≤
+      rgrid.sum d (2K) (fun n => rstep.eval d N2 w2 a2 b2 (rgrid.pt d m K n)) / ((m : ℝ) ^ d)
     have hinv_nn : 0 ≤ 1 / ((m : ℝ) ^ d) := div_nonneg.real 1 _ (by linarith) (le_of_lt.real hmd_pos)
     have h1 := mul_le_mul_of_nonneg_right.real _ _ _ hsum_le hinv_nn
-    rw [div_def.real (rgrid.sum d (2 * K) (fun n => rstep.eval d N1 w1 a1 b1 (rgrid.pt d m K n))) ((m : ℝ) ^ d)]
-    rw [div_def.real (rgrid.sum d (2 * K) (fun n => rstep.eval d N2 w2 a2 b2 (rgrid.pt d m K n))) ((m : ℝ) ^ d)]
+    rw [div_def.real (rgrid.sum d (2K) (fun n => rstep.eval d N1 w1 a1 b1 (rgrid.pt d m K n))) ((m : ℝ) ^ d)]
+    rw [div_def.real (rgrid.sum d (2K) (fun n => rstep.eval d N2 w2 a2 b2 (rgrid.pt d m K n))) ((m : ℝ) ^ d)]
     exact h1
   linarith
 
@@ -3375,10 +3375,10 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
     (E : (ℕ → ℝ) → Prop) (hE : jvol.has_vol d E 0) (heq : ∀ x, ¬ E x → f x = g x)
     (hf : jvol.has_int d f I) : jvol.has_int d g I
   -- `f x - 2 B * 1_E x ≤ g x ≤ f x + 2 B * 1_E x`
-  have h1 := jvol.has_int_scale d (2 * B) (fun x => if E x then (1 : ℝ) else 0) 0 hE
-  have h2 := jvol.has_int_scale d (-(2 * B)) (fun x => if E x then (1 : ℝ) else 0) 0 hE
-  have hlo_int := jvol.has_int_add d f (fun x => -(2 * B) * (if E x then (1 : ℝ) else 0)) I (-(2 * B) * 0) hf h2
-  have hhi_int := jvol.has_int_add d f (fun x => (2 * B) * (if E x then (1 : ℝ) else 0)) I ((2 * B) * 0) hf h1
+  have h1 := jvol.has_int_scale d (2B) (fun x => if E x then (1 : ℝ) else 0) 0 hE
+  have h2 := jvol.has_int_scale d (-(2B)) (fun x => if E x then (1 : ℝ) else 0) 0 hE
+  have hlo_int := jvol.has_int_add d f (fun x => -(2B) * (if E x then (1 : ℝ) else 0)) I (-(2B) * 0) hf h2
+  have hhi_int := jvol.has_int_add d f (fun x => (2B) * (if E x then (1 : ℝ) else 0)) I ((2B) * 0) hf h1
   intro ε hε
   obtain ⟨N1, w1, a1, b1, _, _, _, _, hlo1, _, hI1, _⟩ := hlo_int ε hε
   obtain ⟨_, _, _, _, N2, w2, a2, b2, _, hhi2, _, hI2⟩ := hhi_int ε hε
@@ -3445,15 +3445,15 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
   have hstep_approx : ∀ N, ∀ (w : ℕ → ℝ) (a b : ℕ → ℕ → ℝ),
       ∃ (R0 m0 : ℕ), 0 < m0 ∧
         ∀ (m K : ℕ), m0 ≤ m → R0 * m + 2 ≤ K →
-          |rgrid.sum d (2 * K) (fun n => rstep.eval d N w a b (rgrid.pt d m K n)) / ((m : ℝ) ^ d) - rstep.int d N w a b| < ε / 2
+          |rgrid.sum d (2K) (fun n => rstep.eval d N w a b (rgrid.pt d m K n)) / ((m : ℝ) ^ d) - rstep.int d N w a b| < ε / 2
     intro N w a b
     have hall : ∀ n, ∀ (e : ℝ), 0 < e → ∃ (R0 m0 : ℕ), 0 < m0 ∧
         ∀ (m K : ℕ), m0 ≤ m → R0 * m + 2 ≤ K →
-          |rgrid.sum d (2 * K) (fun pt => rstep.eval d n w a b (rgrid.pt d m K pt)) / ((m : ℝ) ^ d) - rstep.int d n w a b| < e
-      intro n; apply nat.induct (fun n => ∀ (e : ℝ), 0 < e → ∃ (R0 m0 : ℕ), 0 < m0 ∧ ∀ (m K : ℕ), m0 ≤ m → R0 * m + 2 ≤ K → |rgrid.sum d (2 * K) (fun pt => rstep.eval d n w a b (rgrid.pt d m K pt)) / ((m : ℝ) ^ d) - rstep.int d n w a b| < e)
+          |rgrid.sum d (2K) (fun pt => rstep.eval d n w a b (rgrid.pt d m K pt)) / ((m : ℝ) ^ d) - rstep.int d n w a b| < e
+      intro n; apply nat.induct (fun n => ∀ (e : ℝ), 0 < e → ∃ (R0 m0 : ℕ), 0 < m0 ∧ ∀ (m K : ℕ), m0 ≤ m → R0 * m + 2 ≤ K → |rgrid.sum d (2K) (fun pt => rstep.eval d n w a b (rgrid.pt d m K pt)) / ((m : ℝ) ^ d) - rstep.int d n w a b| < e)
       · intro e he; refine ⟨1, 1, by omega, ?_⟩
         intro m K _ _
-        have h0 : rgrid.sum d (2 * K) (fun pt => rstep.eval d 0 w a b (rgrid.pt d m K pt)) = 0
+        have h0 : rgrid.sum d (2K) (fun pt => rstep.eval d 0 w a b (rgrid.pt d m K pt)) = 0
           unfold rgrid.sum; apply sum_below.eq_zero.real; intro idx _; exact rstep.eval_zero d w a b _
         rw [h0, rstep.int_zero]
         have hz : (0 : ℝ) / ((m : ℝ) ^ d) - 0 = 0 := by rw [zero_div.real]; ring
@@ -3462,7 +3462,7 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
         obtain ⟨R1, m1, hm1, h1⟩ := ihs (e / 2) (by linarith)
         set W := |w s| + 1 with hW_def
         have hW_pos : 0 < W := by rw [hW_def]; linarith [abs_nonneg.real (w s)]
-        obtain ⟨R2, m2, hm2, h2⟩ := rbox.grid_count_approx d (a s) (b s) (e / (2 * W)) (div_pos.real e (2 * W) he (by linarith))
+        obtain ⟨R2, m2, hm2, h2⟩ := rbox.grid_count_approx d (a s) (b s) (e / (2W)) (div_pos.real e (2W) he (by linarith))
         refine ⟨R1 + R2, m1 + m2, by omega, ?_⟩
         intro m K hm hK
         have hK1 : R1 * m + 2 ≤ K
@@ -3471,9 +3471,9 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
           have := mul_le_mul_right.nat m R2 (R1 + R2) (by omega); omega
         have ha1 := h1 m K (by omega) hK1
         have ha2 := h2 m K (by omega) hK2
-        have hsum_step : rgrid.sum d (2 * K) (fun pt => rstep.eval d (s + 1) w a b (rgrid.pt d m K pt)) =
-            rgrid.sum d (2 * K) (fun pt => rstep.eval d s w a b (rgrid.pt d m K pt)) +
-            w s * rgrid.sum d (2 * K) (fun pt => rbox.ind d (a s) (b s) (rgrid.pt d m K pt))
+        have hsum_step : rgrid.sum d (2K) (fun pt => rstep.eval d (s + 1) w a b (rgrid.pt d m K pt)) =
+            rgrid.sum d (2K) (fun pt => rstep.eval d s w a b (rgrid.pt d m K pt)) +
+            w s * rgrid.sum d (2K) (fun pt => rbox.ind d (a s) (b s) (rgrid.pt d m K pt))
           unfold rgrid.sum; rw [← sum_const_mul.real (w s), ← sum_add.real]
           apply sum_congr.real; intro idx _; unfold rstep.eval; rw [sum_below_succ]
         have hint_step : rstep.int d (s + 1) w a b = rstep.int d s w a b + w s * rbox.vol d (a s) (b s)
@@ -3482,8 +3482,8 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
         have hm_pos : (0 : ℝ) < (m : ℝ) := (cast_lt.real 0 m).mpr (by omega)
         have hmd_ne : (m : ℝ) ^ d ≠ 0
           intro hz; linarith [pow_pos.real (m : ℝ) d hm_pos]
-        set A1 := rgrid.sum d (2 * K) (fun pt => rstep.eval d s w a b (rgrid.pt d m K pt))
-        set A2 := rgrid.sum d (2 * K) (fun pt => rbox.ind d (a s) (b s) (rgrid.pt d m K pt))
+        set A1 := rgrid.sum d (2K) (fun pt => rstep.eval d s w a b (rgrid.pt d m K pt))
+        set A2 := rgrid.sum d (2K) (fun pt => rbox.ind d (a s) (b s) (rgrid.pt d m K pt))
         have hsplit : (A1 + w s * A2) / ((m : ℝ) ^ d) - (rstep.int d s w a b + w s * rbox.vol d (a s) (b s)) =
             (A1 / ((m : ℝ) ^ d) - rstep.int d s w a b) + w s * (A2 / ((m : ℝ) ^ d) - rbox.vol d (a s) (b s))
           field_simp
@@ -3494,7 +3494,7 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
         have ht2 : |w s| * |A2 / ((m : ℝ) ^ d) - rbox.vol d (a s) (b s)| < e / 2
           have hlt1 := mul_le_mul_of_nonneg_right.real _ _ _ hw_le (abs_nonneg.real (A2 / ((m : ℝ) ^ d) - rbox.vol d (a s) (b s)))
           have hlt2 := mul_lt_mul_of_pos_left.real _ _ _ ha2 hW_pos
-          have heq : W * (e / (2 * W)) = e / 2
+          have heq : W * (e / (2W)) = e / 2
             have hWne : W ≠ 0
               intro hz; linarith
             field_simp
@@ -3515,39 +3515,39 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
   have hm_pos : (0 : ℝ) < (m : ℝ) := (cast_lt.real 0 m).mpr (by omega)
   -- Show `rgrid.sum d L (1_S (n / m)) = rgrid.sum d (2 * K) (1_S (rgrid.pt d m K n))`:
   have hgrid_eq : rgrid.sum d L (fun n => if S (fun i => if i < d then (n i : ℝ) / (m : ℝ) else 0) then (1 : ℝ) else 0) =
-      rgrid.sum d (2 * K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0)
+      rgrid.sum d (2K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0)
     have hshift2 : ∀ d0, ∀ (tail : ℕ → ℕ) (F : (ℕ → ℕ) → ℝ),
         (∀ n1 n2, (∀ i < d0, n1 i = n2 i) → F (fun i => if i < d0 then n1 i else tail i) = F (fun i => if i < d0 then n2 i else tail i)) →
         (∀ n, (∃ i < d0, n i < K ∨ K + L ≤ n i) → F (fun i => if i < d0 then n i else tail i) = 0) →
         rgrid.sum d0 L (fun n => F (fun i => if i < d0 then K + n i else tail i)) =
-          rgrid.sum d0 (2 * K) (fun n => F (fun i => if i < d0 then n i else tail i))
-      intro d0; apply nat.induct (fun d0 => ∀ (tail : ℕ → ℕ) (F : (ℕ → ℕ) → ℝ), (∀ n1 n2, (∀ i < d0, n1 i = n2 i) → F (fun i => if i < d0 then n1 i else tail i) = F (fun i => if i < d0 then n2 i else tail i)) → (∀ n, (∃ i < d0, n i < K ∨ K + L ≤ n i) → F (fun i => if i < d0 then n i else tail i) = 0) → rgrid.sum d0 L (fun n => F (fun i => if i < d0 then K + n i else tail i)) = rgrid.sum d0 (2 * K) (fun n => F (fun i => if i < d0 then n i else tail i)))
+          rgrid.sum d0 (2K) (fun n => F (fun i => if i < d0 then n i else tail i))
+      intro d0; apply nat.induct (fun d0 => ∀ (tail : ℕ → ℕ) (F : (ℕ → ℕ) → ℝ), (∀ n1 n2, (∀ i < d0, n1 i = n2 i) → F (fun i => if i < d0 then n1 i else tail i) = F (fun i => if i < d0 then n2 i else tail i)) → (∀ n, (∃ i < d0, n i < K ∨ K + L ≤ n i) → F (fun i => if i < d0 then n i else tail i) = 0) → rgrid.sum d0 L (fun n => F (fun i => if i < d0 then K + n i else tail i)) = rgrid.sum d0 (2K) (fun n => F (fun i => if i < d0 then n i else tail i)))
       · intro tail F hcong _
         unfold rgrid.sum
         have h10 : (1 : ℕ) = 0 + 1 := rfl
         rw [pow_zero.nat, pow_zero.nat, h10, sum_below_succ, sum_below_zero, sum_below_succ, sum_below_zero]
-        have he := hcong (fun i => K + rgrid.coord L 0 i) (rgrid.coord (2 * K) 0) (fun i hi => by omega)
+        have he := hcong (fun i => K + rgrid.coord L 0 i) (rgrid.coord (2K) 0) (fun i hi => by omega)
         linarith
       · intro s ihs tail F hcong hzero
         unfold rgrid.sum
         have hLpos : 0 < L := by omega
-        have h2Kpos : 0 < 2 * K := by omega
+        have h2Kpos : 0 < 2K := by omega
         have hpowL : L ^ (s + 1) = L ^ s * L
           rw [pow_succ.nat L s]; ring
-        have hpowK : (2 * K) ^ (s + 1) = (2 * K) ^ s * (2 * K)
-          rw [pow_succ.nat (2 * K) s]; ring
-        rw [hpowL, hpowK, rsum_mul_split (L ^ s) L, rsum_mul_split ((2 * K) ^ s) (2 * K)]
+        have hpowK : (2K) ^ (s + 1) = (2K) ^ s * (2K)
+          rw [pow_succ.nat (2K) s]; ring
+        rw [hpowL, hpowK, rsum_mul_split (L ^ s) L, rsum_mul_split ((2K) ^ s) (2K)]
         have hl_sw : (∑ r < L ^ s, ∑ q < L, F (fun i => if i < s + 1 then K + rgrid.coord L (q * L ^ s + r) i else tail i)) =
             ∑ q < L, ∑ r < L ^ s, F (fun i => if i < s + 1 then K + rgrid.coord L (q * L ^ s + r) i else tail i) :=
           sum_below.swap.real (fun r q => F (fun i => if i < s + 1 then K + rgrid.coord L (q * L ^ s + r) i else tail i)) (L ^ s) L
-        have hr_sw : (∑ r < (2 * K) ^ s, ∑ q < 2 * K, F (fun i => if i < s + 1 then rgrid.coord (2 * K) (q * (2 * K) ^ s + r) i else tail i)) =
-            ∑ q < 2 * K, ∑ r < (2 * K) ^ s, F (fun i => if i < s + 1 then rgrid.coord (2 * K) (q * (2 * K) ^ s + r) i else tail i) :=
-          sum_below.swap.real (fun r q => F (fun i => if i < s + 1 then rgrid.coord (2 * K) (q * (2 * K) ^ s + r) i else tail i)) ((2 * K) ^ s) (2 * K)
+        have hr_sw : (∑ r < (2K) ^ s, ∑ q < 2K, F (fun i => if i < s + 1 then rgrid.coord (2K) (q * (2K) ^ s + r) i else tail i)) =
+            ∑ q < 2K, ∑ r < (2K) ^ s, F (fun i => if i < s + 1 then rgrid.coord (2K) (q * (2K) ^ s + r) i else tail i) :=
+          sum_below.swap.real (fun r q => F (fun i => if i < s + 1 then rgrid.coord (2K) (q * (2K) ^ s + r) i else tail i)) ((2K) ^ s) (2K)
         rw [hl_sw, hr_sw]
-        set gq : ℕ → ℝ := fun q => ∑ r < (2 * K) ^ s, F (fun i => if i < s + 1 then rgrid.coord (2 * K) (q * (2 * K) ^ s + r) i else tail i) with hgq_def
-        set rtail := 2 * K - (K + L) with hrt_def
-        have e2K : 2 * K = (K + L) + rtail := by omega
-        have hr_split : (∑ q < 2 * K, gq q) = (∑ q < K, gq q) + (∑ q < L, gq (K + q)) + (∑ q < rtail, gq (K + L + q))
+        set gq : ℕ → ℝ := fun q => ∑ r < (2K) ^ s, F (fun i => if i < s + 1 then rgrid.coord (2K) (q * (2K) ^ s + r) i else tail i) with hgq_def
+        set rtail := 2K - (K + L) with hrt_def
+        have e2K : 2K = (K + L) + rtail := by omega
+        have hr_split : (∑ q < 2K, gq q) = (∑ q < K, gq q) + (∑ q < L, gq (K + q)) + (∑ q < rtail, gq (K + L + q))
           rw [e2K, sum_below.split.real gq (K + L) rtail, sum_below.split.real gq K L]
         rw [hr_split]
         have hhead0 : (∑ q < K, gq q) = 0
@@ -3556,14 +3556,14 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
           apply hzero; use s; constructor
           · omega
           · left; unfold rgrid.coord
-            rw [nat_mul_add_div ((2 * K) ^ s) q r hr, nat_mod_eq_of_lt q (2 * K) (by omega)]; exact hq
+            rw [nat_mul_add_div ((2K) ^ s) q r hr, nat_mod_eq_of_lt q (2K) (by omega)]; exact hq
         have htail0 : (∑ q < rtail, gq (K + L + q)) = 0
           apply sum_below.eq_zero.real; intro q hq; rw [hgq_def]
           apply sum_below.eq_zero.real; intro r hr
           apply hzero; use s; constructor
           · omega
           · right; unfold rgrid.coord
-            rw [nat_mul_add_div ((2 * K) ^ s) (K + L + q) r hr, nat_mod_eq_of_lt (K + L + q) (2 * K) (by omega)]; omega
+            rw [nat_mul_add_div ((2K) ^ s) (K + L + q) r hr, nat_mod_eq_of_lt (K + L + q) (2K) (by omega)]; omega
         rw [hhead0, htail0]
         have hmid : (∑ q < L, ∑ r < L ^ s, F (fun i => if i < s + 1 then K + rgrid.coord L (q * L ^ s + r) i else tail i)) =
             ∑ q < L, gq (K + q)
@@ -3601,33 +3601,33 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
               · exact hc1 i hi
               · rw [if_neg hi, if_neg (by omega), htail'_def, if_neg (by omega)]
             rw [hfe]
-          have hK_eq : (∑ r < (2 * K) ^ s, F (fun i => if i < s + 1 then rgrid.coord (2 * K) ((K + q) * (2 * K) ^ s + r) i else tail i)) =
-              rgrid.sum s (2 * K) (fun n => F (fun i => if i < s then n i else tail' i))
+          have hK_eq : (∑ r < (2K) ^ s, F (fun i => if i < s + 1 then rgrid.coord (2K) ((K + q) * (2K) ^ s + r) i else tail i)) =
+              rgrid.sum s (2K) (fun n => F (fun i => if i < s then n i else tail' i))
             unfold rgrid.sum; apply sum_congr.real; intro r hr
-            have hc1 : ∀ i < s + 1, (if i < s + 1 then rgrid.coord (2 * K) ((K + q) * (2 * K) ^ s + r) i else tail i) =
-                (if i < s then rgrid.coord (2 * K) r i else tail' i)
+            have hc1 : ∀ i < s + 1, (if i < s + 1 then rgrid.coord (2K) ((K + q) * (2K) ^ s + r) i else tail i) =
+                (if i < s then rgrid.coord (2K) r i else tail' i)
               intro i hi; rw [if_pos hi]
               by_cases his : i < s
               · rw [if_pos his]
-                have hc : rgrid.coord (2 * K) ((K + q) * (2 * K) ^ s + r) i = rgrid.coord (2 * K) r i
+                have hc : rgrid.coord (2K) ((K + q) * (2K) ^ s + r) i = rgrid.coord (2K) r i
                   unfold rgrid.coord
                   have hexp : s = i + (s - i) := by omega
-                  have hpow2 : (2 * K) ^ s = (2 * K) ^ i * (2 * K) ^ (s - i) := by rw [← pow_add.nat, ← hexp]
-                  have hLi_pos : 0 < (2 * K) ^ i := pow_pos.nat (2 * K) i h2Kpos
-                  have hsplit : (K + q) * (2 * K) ^ s + r = r + (2 * K) ^ i * ((K + q) * (2 * K) ^ (s - i))
+                  have hpow2 : (2K) ^ s = (2K) ^ i * (2K) ^ (s - i) := by rw [← pow_add.nat, ← hexp]
+                  have hLi_pos : 0 < (2K) ^ i := pow_pos.nat (2K) i h2Kpos
+                  have hsplit : (K + q) * (2K) ^ s + r = r + (2K) ^ i * ((K + q) * (2K) ^ (s - i))
                     rw [hpow2]; ring
-                  rw [hsplit, add_mul_div.nat r ((K + q) * (2 * K) ^ (s - i)) ((2 * K) ^ i) hLi_pos]
+                  rw [hsplit, add_mul_div.nat r ((K + q) * (2K) ^ (s - i)) ((2K) ^ i) hLi_pos]
                   set k := s - i - 1 with hk_def
                   have hsi : s - i = k + 1 := by omega
-                  have hmulL : r / (2 * K) ^ i + (K + q) * (2 * K) ^ (s - i) = r / (2 * K) ^ i + (2 * K) * ((K + q) * (2 * K) ^ k)
-                    rw [hsi, pow_succ.nat (2 * K) k]; ring
+                  have hmulL : r / (2K) ^ i + (K + q) * (2K) ^ (s - i) = r / (2K) ^ i + (2K) * ((K + q) * (2K) ^ k)
+                    rw [hsi, pow_succ.nat (2K) k]; ring
                   rw [hmulL, add_mul_mod.nat]
                 rw [hc]
               · have eis : i = s := by omega
                 rw [if_neg his, htail'_def, if_pos eis, eis]
-                unfold rgrid.coord; rw [nat_mul_add_div ((2 * K) ^ s) (K + q) r hr, nat_mod_eq_of_lt (K + q) (2 * K) (by omega)]
-            have hfe : (fun i => if i < s + 1 then rgrid.coord (2 * K) ((K + q) * (2 * K) ^ s + r) i else tail i) =
-                (fun i => if i < s then rgrid.coord (2 * K) r i else tail' i)
+                unfold rgrid.coord; rw [nat_mul_add_div ((2K) ^ s) (K + q) r hr, nat_mod_eq_of_lt (K + q) (2K) (by omega)]
+            have hfe : (fun i => if i < s + 1 then rgrid.coord (2K) ((K + q) * (2K) ^ s + r) i else tail i) =
+                (fun i => if i < s then rgrid.coord (2K) r i else tail' i)
               funext i
               by_cases hi : i < s + 1
               · exact hc1 i hi
@@ -3714,11 +3714,11 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
         · rw [if_pos hi, if_pos hi, if_pos hi, cast_add.real]; ring
         · rw [if_neg hi, if_neg hi]
       rw [hpt]
-    have hK_con : rgrid.sum d (2 * K) (fun n => F (fun i => if i < d then n i else 0)) =
-        rgrid.sum d (2 * K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0)
+    have hK_con : rgrid.sum d (2K) (fun n => F (fun i => if i < d then n i else 0)) =
+        rgrid.sum d (2K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0)
       unfold rgrid.sum; apply sum_congr.real; intro idx _; rw [hF_def]
-      have hpt : rgrid.pt d m K (fun i => if i < d then rgrid.coord (2 * K) idx i else 0) =
-          rgrid.pt d m K (rgrid.coord (2 * K) idx)
+      have hpt : rgrid.pt d m K (fun i => if i < d then rgrid.coord (2K) idx i else 0) =
+          rgrid.pt d m K (rgrid.coord (2K) idx)
         funext i; unfold rgrid.pt
         by_cases hi : i < d
         · rw [if_pos hi, if_pos hi, if_pos hi]
@@ -3726,28 +3726,28 @@ private + real_prod_sub_abs_le (d : ℕ) (B δ : ℝ) (hB : 0 ≤ B) (hδ : 0 �
       rw [hpt]
     rw [hL_con, hsh_eq, hK_con, hF_def]
   rw [hgrid_eq]
-  have hsum_lo : rgrid.sum d (2 * K) (fun n => rstep.eval d N1 w1 a1 b1 (rgrid.pt d m K n)) ≤
-      rgrid.sum d (2 * K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0)
+  have hsum_lo : rgrid.sum d (2K) (fun n => rstep.eval d N1 w1 a1 b1 (rgrid.pt d m K n)) ≤
+      rgrid.sum d (2K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0)
     unfold rgrid.sum; apply sum_le.real; intro idx _; exact hlo _
-  have hsum_hi : rgrid.sum d (2 * K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0) ≤
-      rgrid.sum d (2 * K) (fun n => rstep.eval d N2 w2 a2 b2 (rgrid.pt d m K n))
+  have hsum_hi : rgrid.sum d (2K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0) ≤
+      rgrid.sum d (2K) (fun n => rstep.eval d N2 w2 a2 b2 (rgrid.pt d m K n))
     unfold rgrid.sum; apply sum_le.real; intro idx _; exact hhi _
   have hmd_pos : 0 < (m : ℝ) ^ d := pow_pos.real (m : ℝ) d hm_pos
   have hinv_nn : 0 ≤ 1 / ((m : ℝ) ^ d) := div_nonneg.real 1 _ (by linarith) (le_of_lt.real hmd_pos)
-  have hdiv_lo : rgrid.sum d (2 * K) (fun n => rstep.eval d N1 w1 a1 b1 (rgrid.pt d m K n)) / ((m : ℝ) ^ d) ≤
-      rgrid.sum d (2 * K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0) / ((m : ℝ) ^ d)
+  have hdiv_lo : rgrid.sum d (2K) (fun n => rstep.eval d N1 w1 a1 b1 (rgrid.pt d m K n)) / ((m : ℝ) ^ d) ≤
+      rgrid.sum d (2K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0) / ((m : ℝ) ^ d)
     have h1 := mul_le_mul_of_nonneg_right.real _ _ _ hsum_lo hinv_nn
-    rw [div_def.real (rgrid.sum d (2 * K) (fun n => rstep.eval d N1 w1 a1 b1 (rgrid.pt d m K n))) ((m : ℝ) ^ d)]
-    rw [div_def.real (rgrid.sum d (2 * K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0)) ((m : ℝ) ^ d)]
+    rw [div_def.real (rgrid.sum d (2K) (fun n => rstep.eval d N1 w1 a1 b1 (rgrid.pt d m K n))) ((m : ℝ) ^ d)]
+    rw [div_def.real (rgrid.sum d (2K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0)) ((m : ℝ) ^ d)]
     exact h1
-  have hdiv_hi : rgrid.sum d (2 * K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0) / ((m : ℝ) ^ d) ≤
-      rgrid.sum d (2 * K) (fun n => rstep.eval d N2 w2 a2 b2 (rgrid.pt d m K n)) / ((m : ℝ) ^ d)
+  have hdiv_hi : rgrid.sum d (2K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0) / ((m : ℝ) ^ d) ≤
+      rgrid.sum d (2K) (fun n => rstep.eval d N2 w2 a2 b2 (rgrid.pt d m K n)) / ((m : ℝ) ^ d)
     have h1 := mul_le_mul_of_nonneg_right.real _ _ _ hsum_hi hinv_nn
-    rw [div_def.real (rgrid.sum d (2 * K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0)) ((m : ℝ) ^ d)]
-    rw [div_def.real (rgrid.sum d (2 * K) (fun n => rstep.eval d N2 w2 a2 b2 (rgrid.pt d m K n))) ((m : ℝ) ^ d)]
+    rw [div_def.real (rgrid.sum d (2K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0)) ((m : ℝ) ^ d)]
+    rw [div_def.real (rgrid.sum d (2K) (fun n => rstep.eval d N2 w2 a2 b2 (rgrid.pt d m K n))) ((m : ℝ) ^ d)]
     exact h1
-  have hlt_bds : 0 - ε < rgrid.sum d (2 * K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0) / ((m : ℝ) ^ d) - V ∧
-      rgrid.sum d (2 * K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0) / ((m : ℝ) ^ d) - V < ε
+  have hlt_bds : 0 - ε < rgrid.sum d (2K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0) / ((m : ℝ) ^ d) - V ∧
+      rgrid.sum d (2K) (fun n => if S (rgrid.pt d m K n) then (1 : ℝ) else 0) / ((m : ℝ) ^ d) - V < ε
     exact ⟨by linarith, by linarith⟩
   exact (abs_lt.real _ _).mpr hlt_bds
 
@@ -4749,7 +4749,7 @@ private + jvol_has_int_pullback_elem (d : ℕ) (E : ℕ → ℕ → ℝ) (hE : r
     ∃ (N : ℕ) (wt : ℕ → ℝ) (a b : ℕ → ℕ → ℝ),
       (∀ x, (if (∀ i < d, -R ≤ x i ∧ x i ≤ R) ∧ c - δ ≤ (∑ j < d, w j * x j) ∧ (∑ j < d, w j * x j) ≤ c + δ then (1 : ℝ) else 0) ≤
         rstep.eval d N wt a b x) ∧
-      rstep.int d N wt a b ≤ ((2 * R + 2) ^ d * (2 * δ)) / |w p| + ε
+      rstep.int d N wt a b ≤ ((2R + 2) ^ d * (2δ)) / |w p| + ε
   -- Define invertible linear map `T` replacing row `p` of `I_d` by `w`:
   set T : ℕ → ℕ → ℝ := fun i j => if i = p then w j else rmat_R.id i j with hT_def
   have hdetT : rmat_R.det d T = w p
@@ -4762,7 +4762,7 @@ private + jvol_has_int_pullback_elem (d : ℕ) (E : ℕ → ℕ → ℝ) (hE : r
       by_cases hjp : j = p
       · rw [if_pos hjp, hjp]
         have heven : (p + p) % 2 = 0
-          have e2 : p + p = 0 + 2 * p := by ring
+          have e2 : p + p = 0 + 2p := by ring
           rw [e2, add_mul_mod.nat]; decide
         have hTpp : T p p = w p
           rw [hT_def]; simp
@@ -4816,8 +4816,8 @@ private + jvol_has_int_pullback_elem (d : ℕ) (E : ℕ → ℕ → ℝ) (hE : r
   have hwp_pos : 0 < |w p|
     have hnn := abs_nonneg.real (w p)
     by_contra hle; exact hwp ((abs_eq_zero.real _).mp (by linarith))
-  have hR2_pos : 0 < 2 * R + 2 := by linarith
-  set η := (ε * |w p|) / (2 * (2 * R + 2) ^ d) with hη_def
+  have hR2_pos : 0 < 2R + 2 := by linarith
+  set η := (ε * |w p|) / (2 * (2R + 2) ^ d) with hη_def
   have hη_pos : 0 < η
     rw [hη_def]; exact div_pos.real _ _ (mul_pos.real _ _ hε hwp_pos) (mul_pos.real 2 _ (by linarith) (pow_pos.real _ d hR2_pos))
   set a0 : ℕ → ℝ := fun i => if i = p then c - δ else -R - 1 with ha0_def
@@ -4827,21 +4827,21 @@ private + jvol_has_int_pullback_elem (d : ℕ) (E : ℕ → ℕ → ℝ) (hE : r
     · intro h i hi; rw [← hxy i hi]; exact h i hi
     · intro h i hi; rw [hxy i hi]; exact h i hi
   have hbox_pre := jvol.has_vol_linear_preimage d T hdetT_ne (rbox.mem d a0 b0) (rbox.vol d a0 b0) hdep0 (jvol.has_vol_box d a0 b0)
-  have hvol_le : rbox.vol d a0 b0 ≤ (2 * R + 2) ^ d * (2 * δ + η)
+  have hvol_le : rbox.vol d a0 b0 ≤ (2R + 2) ^ d * (2δ + η)
     have hle0 : ∀ i < d, a0 i ≤ b0 i
       intro i hi; rw [ha0_def, hb0_def]
       by_cases hip : i = p
       · rw [if_pos hip, if_pos hip]; linarith
       · rw [if_neg hip, if_neg hip]; linarith
     rw [rbox.vol_eq_of_le d a0 b0 hle0, real_prod_factor_out d p hp (fun i => b0 i - a0 i)]
-    have hp_side : b0 p - a0 p = 2 * δ + η
+    have hp_side : b0 p - a0 p = 2δ + η
       rw [ha0_def, hb0_def]; simp; linarith
-    have hrest_eq : real_prod d (fun i => if i = p then 1 else b0 i - a0 i) * (2 * R + 2) = (2 * R + 2) ^ d
-      have hconst : ∀ n, real_prod n (fun _ => 2 * R + 2) = (2 * R + 2) ^ n
-        intro n; apply nat.induct (fun n => real_prod n (fun _ => 2 * R + 2) = (2 * R + 2) ^ n)
+    have hrest_eq : real_prod d (fun i => if i = p then 1 else b0 i - a0 i) * (2R + 2) = (2R + 2) ^ d
+      have hconst : ∀ n, real_prod n (fun _ => 2R + 2) = (2R + 2) ^ n
+        intro n; apply nat.induct (fun n => real_prod n (fun _ => 2R + 2) = (2R + 2) ^ n)
         · rw [real_prod.zero, pow_zero.real]
         · intro s ihs; rw [real_prod.succ, pow_succ.real, ihs]
-      rw [← hconst d, real_prod_factor_out d p hp (fun _ => 2 * R + 2)]
+      rw [← hconst d, real_prod_factor_out d p hp (fun _ => 2R + 2)]
       have hcon : real_prod d (fun i => if i = p then 1 else b0 i - a0 i) =
           real_prod d (fun i => if i = p then 1 else 2 * R + 2)
         apply real_prod.congr; intro i _
@@ -4849,11 +4849,11 @@ private + jvol_has_int_pullback_elem (d : ℕ) (E : ℕ → ℕ → ℝ) (hE : r
         · rw [if_pos hip, if_pos hip]
         · rw [if_neg hip, if_neg hip, ha0_def, hb0_def, if_neg hip, if_neg hip]; ring
       rw [hcon]; ring
-    have hrest_le : real_prod d (fun i => if i = p then 1 else b0 i - a0 i) ≤ (2 * R + 2) ^ d
-      have hnn : 0 ≤ (2 * R + 2) ^ d := pow_nonneg.real _ d (by linarith)
+    have hrest_le : real_prod d (fun i => if i = p then 1 else b0 i - a0 i) ≤ (2R + 2) ^ d
+      have hnn : 0 ≤ (2R + 2) ^ d := pow_nonneg.real _ d (by linarith)
       nlinarith
     rw [hp_side]
-    have h2δη : 0 ≤ 2 * δ + η := by linarith
+    have h2δη : 0 ≤ 2δ + η := by linarith
     have hm := mul_le_mul_of_nonneg_left.real _ _ _ hrest_le h2δη
     linarith
   obtain ⟨_, _, _, _, N, wt, a, b, _, hhi, _, hI2⟩ := hbox_pre (ε / 2) (by linarith)
@@ -4877,9 +4877,9 @@ private + jvol_has_int_pullback_elem (d : ℕ) (E : ℕ → ℕ → ℝ) (hE : r
     rw [← div_def.real, ← div_def.real] at h1
     have hwp_ne : |w p| ≠ 0
       intro hz; linarith
-    have hR_ne : (2 * R + 2) ^ d ≠ 0
-      intro hz; linarith [pow_pos.real (2 * R + 2) d hR2_pos]
-    have hsplit : (2 * R + 2) ^ d * (2 * δ + η) / |w p| = ((2 * R + 2) ^ d * (2 * δ)) / |w p| + ε / 2
+    have hR_ne : (2R + 2) ^ d ≠ 0
+      intro hz; linarith [pow_pos.real (2R + 2) d hR2_pos]
+    have hsplit : (2R + 2) ^ d * (2δ + η) / |w p| = ((2R + 2) ^ d * (2δ)) / |w p| + ε / 2
       rw [hη_def]; field_simp
     linarith
 
@@ -4904,8 +4904,8 @@ private + jvol_has_int_pullback_elem (d : ℕ) (E : ℕ → ℕ → ℝ) (hE : r
       · rw [if_pos hcond] at hx; linarith
       · rw [if_neg hcond] at hx; linarith
   · rw [rstep.int_zero]; linarith
-  · have hz : (2 * R + 2) ^ d * (2 * (0 : ℝ)) / |w p| = 0
-      have h0 : (2 * R + 2) ^ d * (2 * (0 : ℝ)) = 0 := by ring
+  · have hz : (2R + 2) ^ d * (2 * (0 : ℝ)) / |w p| = 0
+      have h0 : (2R + 2) ^ d * (2 * (0 : ℝ)) = 0 := by ring
       rw [h0, zero_div.real]
     rw [hz] at hI2; linarith
 
@@ -4982,13 +4982,13 @@ private + rstep_concat_fin (d K : ℕ) :
       have hwp_pos : 0 < |A r p|
         have hnn := abs_nonneg.real (A r p)
         by_contra hle; exact hArp ((abs_eq_zero.real _).mp (by linarith))
-      set Cr := ((2 * R1 + 2) ^ d * 2) / |A r p| with hCr_def
+      set Cr := ((2R1 + 2) ^ d * 2) / |A r p| with hCr_def
       have hCr_nn : 0 ≤ Cr
         rw [hCr_def]
-        have h1 : 0 ≤ 2 * R1 + 2 := by linarith
-        have h2 : 0 ≤ (2 * R1 + 2) ^ d := pow_nonneg.real (2 * R1 + 2) d h1
-        have h3 : 0 ≤ (2 * R1 + 2) ^ d * 2 := mul_nonneg.real ((2 * R1 + 2) ^ d) 2 h2 (by linarith)
-        exact div_nonneg.real ((2 * R1 + 2) ^ d * 2) |A r p| h3 (le_of_lt.real hwp_pos)
+        have h1 : 0 ≤ 2R1 + 2 := by linarith
+        have h2 : 0 ≤ (2R1 + 2) ^ d := pow_nonneg.real (2R1 + 2) d h1
+        have h3 : 0 ≤ (2R1 + 2) ^ d * 2 := mul_nonneg.real ((2R1 + 2) ^ d) 2 h2 (by linarith)
+        exact div_nonneg.real ((2R1 + 2) ^ d * 2) |A r p| h3 (le_of_lt.real hwp_pos)
       refine ⟨Wr, Cr, hWr_nn, hCr_nn, hlip, ?_⟩
       intro δ η hδ hη
       obtain ⟨N, wt, a, b, hhi, hI⟩ := jvol.affine_slab_bound d p hp (A r) hArp R1 (c r) δ η (by linarith) hδ hη
@@ -5004,7 +5004,7 @@ private + rstep_concat_fin (d K : ℕ) :
           by_cases hc2 : (∀ i < d, -R1 ≤ x i ∧ x i ≤ R1) ∧ c r - δ ≤ (∑ j < d, A r j * x j) ∧ (∑ j < d, A r j * x j) ≤ c r + δ
           · rw [if_pos hc2] at hx; linarith
           · rw [if_neg hc2] at hx; linarith
-      · have hceq : (2 * R1 + 2) ^ d * (2 * δ) / |A r p| = Cr * δ
+      · have hceq : (2R1 + 2) ^ d * (2δ) / |A r p| = Cr * δ
           rw [hCr_def]
           have hwp_ne : |A r p| ≠ 0
             intro hz; linarith
@@ -5132,11 +5132,11 @@ private + rstep_concat_fin (d K : ℕ) :
         rw [hei_def]
         have hm_eq : m = m := rfl
         rw [if_pos hm_eq]; exact abs_of_nonneg.real 1 (by linarith)
-      set C1 := (2 * R1 + 2) ^ d * 4 with hC1_def
+      set C1 := (2R1 + 2) ^ d * 4 with hC1_def
       have hC1_nn : 0 ≤ C1
         rw [hC1_def]
-        have h1 : 0 ≤ 2 * R1 + 2 := by linarith
-        exact mul_nonneg.real ((2 * R1 + 2) ^ d) 4 (pow_nonneg.real (2 * R1 + 2) d h1) (by linarith)
+        have h1 : 0 ≤ 2R1 + 2 := by linarith
+        exact mul_nonneg.real ((2R1 + 2) ^ d) 4 (pow_nonneg.real (2R1 + 2) d h1) (by linarith)
       refine ⟨Cm + C1, by linarith, ?_⟩
       intro step η hst hη
       obtain ⟨N1, w1, a1, b1, hhi1, hI1⟩ := hcov_m step (η / 3) hst (by linarith)
@@ -5183,20 +5183,20 @@ private + rstep_concat_fin (d K : ℕ) :
         · rw [if_neg hcond]; linarith
       · rw [rstep.int_concat, hN12_def, hw12_def, ha12_def, hb12_def, rstep.int_concat]
         rw [habs1] at hI2 hI3
-        have hdiv1 : (2 * R1 + 2) ^ d * (2 * step) / 1 = (2 * R1 + 2) ^ d * (2 * step) := by ring
+        have hdiv1 : (2R1 + 2) ^ d * (2 * step) / 1 = (2R1 + 2) ^ d * (2 * step) := by ring
         rw [hdiv1] at hI2 hI3
         rw [hC1_def]; nlinarith
   obtain ⟨Crows, hCrows_nn, hrows⟩ := hrows_cov K (by omega)
   obtain ⟨Cfac, hCfac_nn, hfacs⟩ := hfaces_cov d (by omega)
   set Ctot := Crows + Cfac + 1 with hCtot_def
   have hCtot_pos : 0 < Ctot := by rw [hCtot_def]; linarith
-  obtain ⟨M0, hM0⟩ := exists_nat_gt.real (2 * R1 * Ctot / (ε / 2) + 1)
+  obtain ⟨M0, hM0⟩ := exists_nat_gt.real (2R1 * Ctot / (ε / 2) + 1)
   set M := M0 + 1 with hM_def
   have hM_pos : (0 : ℝ) < (M : ℝ) := (cast_lt.real 0 M).mpr (by omega)
-  set step := (2 * R1) / (M : ℝ) with hstep_def
+  set step := (2R1) / (M : ℝ) with hstep_def
   have hstep_pos : 0 < step
     rw [hstep_def]; exact div_pos.real _ _ (by linarith) hM_pos
-  have hMstep : (M : ℝ) * step = 2 * R1
+  have hMstep : (M : ℝ) * step = 2R1
     have hMne : (M : ℝ) ≠ 0
       intro hz; linarith
     rw [hstep_def]; field_simp
@@ -5294,10 +5294,10 @@ private + rstep_concat_fin (d K : ℕ) :
         rw [ht_def]
         have hst_ne : step ≠ 0
           intro hz; linarith
-        have h1 : x i + R1 < 2 * R1 := by linarith [(hx i hi).2]
+        have h1 : x i + R1 < 2R1 := by linarith [(hx i hi).2]
         have h2 := mul_lt_mul_of_pos_right.real _ _ _ h1 (div_pos.real 1 step (by linarith) hstep_pos)
         have e1 : (x i + R1) * (1 / step) = (x i + R1) / step := by field_simp
-        have e2 : 2 * R1 * (1 / step) = (M : ℝ) := by rw [← hMstep]; field_simp
+        have e2 : 2R1 * (1 / step) = (M : ℝ) := by rw [← hMstep]; field_simp
         rw [e1, e2] at h2; exact h2
       have hex_u : ∀ n : ℕ, t < (n : ℝ) → ∃ s < n, (s : ℝ) ≤ t ∧ t < ((s + 1 : ℕ) : ℝ)
         intro n; apply nat.induct (fun n => t < (n : ℝ) → ∃ s < n, (s : ℝ) ≤ t ∧ t < ((s + 1 : ℕ) : ℝ))
@@ -5498,7 +5498,7 @@ private + rstep_concat_fin (d K : ℕ) :
       unfold rstep.int; rw [← sum_sub.real]; apply sum_congr.real; intro idx _; ring
     rw [hsub_i] at hres; exact hres
   have hstep_bd : Ctot * step ≤ ε / 2
-    have hM_gt : 2 * R1 * Ctot / (ε / 2) < (M : ℝ)
+    have hM_gt : 2R1 * Ctot / (ε / 2) < (M : ℝ)
       rw [hM_def, cast_succ.real]; linarith
     have hεne : ε / 2 ≠ 0
       intro hz; linarith
@@ -5506,10 +5506,10 @@ private + rstep_concat_fin (d K : ℕ) :
       intro hz; linarith
     have hε2_pos : 0 < ε / 2 := by linarith
     have h1 := mul_lt_mul_of_pos_right.real _ _ _ hM_gt hε2_pos
-    have e1 : 2 * R1 * Ctot / (ε / 2) * (ε / 2) = 2 * R1 * Ctot := by field_simp
+    have e1 : 2R1 * Ctot / (ε / 2) * (ε / 2) = 2R1 * Ctot := by field_simp
     rw [e1] at h1
     have h2 := mul_lt_mul_of_pos_right.real _ _ _ h1 (div_pos.real 1 (M : ℝ) (by linarith) hM_pos)
-    have e2 : 2 * R1 * Ctot * (1 / (M : ℝ)) = Ctot * step := by rw [hstep_def]; field_simp
+    have e2 : 2R1 * Ctot * (1 / (M : ℝ)) = Ctot * step := by rw [hstep_def]; field_simp
     have e3 : (M : ℝ) * (ε / 2) * (1 / (M : ℝ)) = ε / 2 := by field_simp
     rw [e2, e3] at h2; linarith
   refine ⟨M ^ d, wIn, ac, bc, M ^ d, wOut, ac, bc, ?_, ?_, ?_⟩
@@ -5925,7 +5925,7 @@ private + real_pow_mono_nonneg (n : ℕ) (a b : ℝ) (ha : 0 ≤ a) (hab : a ≤
   apply nat.induct (fun n => ∀ t : ℝ, 0 ≤ t → jvol.has_vol n (jvol.simplex n t) (t ^ n / (fact n : ℝ)))
   · intro t ht
     have h0 := jvol.has_vol_box 0 (fun _ => 0) (fun _ => 1)
-    have hv : rbox.vol 0 (fun _ => 0) (fun _ => 1) = t ^ 0 / (fact 0 : ℝ)
+    have hv : rbox.vol 0 (fun _ => 0) (fun _ => 1) = t⁰ / (fact 0 : ℝ)
       unfold rbox.vol; rw [real_prod.zero, pow_zero.real, fact_zero, cast_one.real]; ring
     rw [hv] at h0
     have heq_f : ∀ x, (if rbox.mem 0 (fun _ => 0) (fun _ => 1) x then (1 : ℝ) else 0) = (if jvol.simplex 0 t x then (1 : ℝ) else 0)
@@ -5935,7 +5935,7 @@ private + real_pow_mono_nonneg (n : ℕ) (a b : ℝ) (ha : 0 ≤ a) (hab : a ≤
         unfold jvol.simplex; refine ⟨fun i hi => by omega, ?_⟩
         rw [sum_below_zero]; exact ht
       rw [if_pos h1, if_pos h2]
-    exact jvol.has_int_congr_eq 0 (fun x => if rbox.mem 0 (fun _ => 0) (fun _ => 1) x then (1 : ℝ) else 0) (fun x => if jvol.simplex 0 t x then (1 : ℝ) else 0) (t ^ 0 / (fact 0 : ℝ)) heq_f h0
+    exact jvol.has_int_congr_eq 0 (fun x => if rbox.mem 0 (fun _ => 0) (fun _ => 1) x then (1 : ℝ) else 0) (fun x => if jvol.simplex 0 t x then (1 : ℝ) else 0) (t⁰ / (fact 0 : ℝ)) heq_f h0
   · intro m ihm t ht
     have hfm_pos : (0 : ℝ) < (fact m : ℝ) := (cast_lt.real 0 (fact m)).mpr (fact_pos m)
     have hfm1_pos : (0 : ℝ) < (fact (m + 1) : ℝ) := (cast_lt.real 0 (fact (m + 1))).mpr (fact_pos (m + 1))

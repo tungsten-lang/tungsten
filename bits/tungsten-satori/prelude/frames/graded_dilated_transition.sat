@@ -24,7 +24,7 @@ import cm.finite_frame_unitary_gram
   unfold fher.on_places at z; rw [if_pos fw,if_pos (frame_ring.at_conj w fw)] at z
   exact z.1
 + cuwa.chart_divisibility.dilate (E : ℂ → Prop) (r n b k m g : ℕ)
-    (nf : cnf E r) (R : frame_ring.base E) (pos : 1≤g) (len : n=b+(2*k+1))
+    (nf : cnf E r) (R : frame_ring.base E) (pos : 1≤g) (len : n=b+(2k+1))
     (H A B U F : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (c : ℂ)
     (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg c) (cmat.id (b+k) j))
     (mem : ∀ i<b+1, ∀ j<b+1, E (cuwa.middle_metric b c i j))

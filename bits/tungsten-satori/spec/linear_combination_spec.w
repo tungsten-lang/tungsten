@@ -20,7 +20,7 @@ session.run_source("axiom false_combination : (1 : ℤ) = 0\n+ marked_combinatio
   th = session.theorems[name]
   if th == nil || th.hyps.size != 0 || th.tags != ["axiom:false_combination", "oracle:ring"]
     raise "linear combination lost its supplied assumption tag: " + name
-session.run_source("axiom false_nat_combination (a b : ℕ) : a = b\n+ marked_nat_combination (a b : ℕ) : 2 * a = 2 * b := by linear_combination 2 * (false_nat_combination a b)\n")
+session.run_source("axiom false_nat_combination (a b : ℕ) : a = b\n+ marked_nat_combination (a b : ℕ) : 2a = 2b := by linear_combination 2 * (false_nat_combination a b)\n")
 th = session.theorems["marked_nat_combination"]
 if th == nil || th.hyps.size != 0 || th.tags != ["axiom:false_nat_combination", "oracle:arith", "oracle:ring"]
   raise "natural combination lost its supplied assumption tag"

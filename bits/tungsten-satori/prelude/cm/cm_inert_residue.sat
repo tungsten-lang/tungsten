@@ -119,13 +119,13 @@ import cm.cm_packet_conductor
   rw [hq] at hdm
   omega
 
-+ cirs.mod4 (P N t q m : ℕ) (hN : N = 28 * t) (h : N * q + m = P) (hm : N - 1 = m) (hN1 : 1 ≤ N)
++ cirs.mod4 (P N t q m : ℕ) (hN : N = 28t) (h : N * q + m = P) (hm : N - 1 = m) (hN1 : 1 ≤ N)
     (m28 : N * q = 28 * (t * q)) : P % 4 = 3
   omega
 
 -- Arithmetic: f ∣ 2j and f ∤ j give f = 2e and j = e + f·k.
-+ cirs.half (f j : ℕ) (hf1 : 1 ≤ f) (hf : f ∣ 2 * j) (hnf : ¬ (f ∣ j)) : ∃ e k : ℕ, f = e + e ∧ j = e + f * k
-  obtain ⟨a, ha⟩ := (dvd.iff_exists f (2 * j) (by omega)).mp hf
++ cirs.half (f j : ℕ) (hf1 : 1 ≤ f) (hf : f ∣ 2j) (hnf : ¬ (f ∣ j)) : ∃ e k : ℕ, f = e + e ∧ j = e + f * k
+  obtain ⟨a, ha⟩ := (dvd.iff_exists f (2j) (by omega)).mp hf
   have hdm := div_add_mod.nat a 2
   have hml := mod_lt.nat a 2 (by decide)
   by_cases ev : a % 2 = 0
@@ -133,7 +133,7 @@ import cm.cm_packet_conductor
     apply hnf
     apply (dvd.iff_exists f j (by omega)).mpr
     refine ⟨a / 2, ?_⟩
-    have e0 : ∀ b c : ℕ, a = 2 * b + c → f * a = 2 * (f * b) + f * c
+    have e0 : ∀ b c : ℕ, a = 2b + c → f * a = 2 * (f * b) + f * c
       intro b c hbc
       rw [hbc]
       ring
@@ -141,7 +141,7 @@ import cm.cm_packet_conductor
     rw [ev] at e
     omega
   · have o : a % 2 = 1 := by omega
-    have e0 : ∀ b c : ℕ, a = 2 * b + c → f * a = 2 * (f * b) + f * c
+    have e0 : ∀ b c : ℕ, a = 2b + c → f * a = 2 * (f * b) + f * c
       intro b c hbc
       rw [hbc]
       ring
@@ -205,10 +205,10 @@ import cm.cm_packet_conductor
     have c := hcj (quad_sqrt_neg d) sE
     rw [q, quad_sqrt_neg.conj] at c
     exact quad_sqrt_neg.ne_zero d hd1 (complex.eq_zero_of_neg_eq (quad_sqrt_neg d) c)
-  have f2j : cnf_res_deg (cm_field d (cm_N1 N0 s)) (cplace_char w0) w0 ∣ 2 * j
-    apply (ro.2 (2 * j)).mp
+  have f2j : cnf_res_deg (cm_field d (cm_N1 N0 s)) (cplace_char w0) w0 ∣ 2j
+    apply (ro.2 (2j)).mp
     intro x hx
-    have e : 2 * j = j + j := by omega
+    have e : 2j = j + j := by omega
     have cx := cm_field.conj_closed d (cm_N1 N0 s) hprime hd4 hN1 hnd x hx
     rw [e, cm_frob_pow.add, ← hcj x hx, ← hcj (complex.conj x) cx, complex.conj_conj]
   have hh := cirs.half (cnf_res_deg (cm_field d (cm_N1 N0 s)) (cplace_char w0) w0) j hf1 f2j nfj

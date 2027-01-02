@@ -51,7 +51,7 @@ import frames.covariant_trace_energy
   obtain ⟨eq,B,bound⟩ := ltest.avg.trace L h n Y c
   set x := fun t => ∑ a<k, cmat.hs_norm_sq n n (X t a) with hx
   set y := fun t => β*(α+2*cmat.real_trace n (Y t)-(n:ℝ)) with hy
-  have bd : ∀ t, K≤t → 0≤x t ∧ x t≤y t ∧ y t≤β*(α+2*B-(n:ℝ))
+  have bd : ∀ t, K≤t → 0≤x t ∧ x t≤y t ∧ y t≤β*(α+2B-(n:ℝ))
     intro t ht; rw [hx,hy]; refine ⟨?_,?_,?_⟩
     · apply sum_nonneg.real; intro i hi; exact cmat.hs_norm_sq_nonneg _ _ _
     · rw [mul_comm.real β]; exact est t ht

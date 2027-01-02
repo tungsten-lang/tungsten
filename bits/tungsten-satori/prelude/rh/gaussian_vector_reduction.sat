@@ -5,22 +5,22 @@
 import rh.gaussian_sheet_coordinates
 
 -> draw.polar (d : α → α → ℝ) (o x y : α) : ℝ :=
-  ((d x o)^2+(d y o)^2-(d x y)^2)/2
+  ((d x o)²+(d y o)^2-(d x y)²)/2
 
 + draw.polar.rigid (d : α → α → ℝ) (o x y : α) (h : d x y=0 → x=y)
-    (short : (d x o)^2≤(d y o)^2) (seen : (d y o)^2≤draw.polar d o x y) : x=y
+    (short : (d x o)²≤(d y o)²) (seen : (d y o)²≤draw.polar d o x y) : x=y
   unfold draw.polar at seen
   apply h;nlinarith [sq_nonneg.real (d x y)]
 
 + gi.sheet_uniform.readout (V : FiniteDraw (ℕ → GaussInt)) (n τ g : ℕ) (s : ℝ)
     (p : 0<s) (h : gi.sheet_uniform V n τ g)
     (d : α → α → ℝ) (o x z : α) (y : ℕ → α) (sep : d x z=0 → x=z)
-    (short : (d x o)^2≤(g:ℝ)*darboux.integral s (10*s) (fun t => mellin.windows 5 n (t/s)*(1/t)))
-    (norm : (d z o)^2=gi.digit_entropy V n τ g)
+    (short : (d x o)²≤(g:ℝ)*darboux.integral s (10s) (fun t => mellin.windows 5 n (t/s)*(1/t)))
+    (norm : (d z o)²=gi.digit_entropy V n τ g)
     (join : (∑ i<g, draw.polar d o x (y i))≤draw.polar d o x z)
     (each : ∀ i<g, (∀ a, V.total (gi.coordinate n τ i a)*((5^n:ℕ):ℝ)=(V.size:ℝ)) →
       draw.entropy V (fun v => gi.coordinate n τ i (gi.act τ (v i)))≤draw.polar d o x (y i)) :
-    x=z ∧ (d x o)^2=(g:ℝ)*((n:ℝ)*log 5)
+    x=z ∧ (d x o)²=(g:ℝ)*((n:ℝ)*log 5)
   have b := sum_le.real (fun i => draw.entropy V (fun v => gi.coordinate n τ i (gi.act τ (v i))))
     (fun i => draw.polar d o x (y i)) g (by intro i hi;exact each i hi (gi.sheet_uniform.coordinate V n τ g h i hi))
   rw [gi.sheet_uniform.additive V n τ g h] at b

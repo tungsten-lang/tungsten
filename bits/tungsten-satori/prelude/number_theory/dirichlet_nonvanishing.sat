@@ -19,32 +19,32 @@ import number_theory.dirichlet_twists
   exact ⟨hval'.1, dchar.mul_is_char chi.level chi.val chi.val hval'.2 hval'.2⟩
 
 -- Fast low-degree real power helpers (avoiding high-degree polynomial expansion in `ring`!):
-+ rmul_pow2 (x y : ℝ) : (x * y) ^ 2 = x ^ 2 * y ^ 2 := by ring
++ rmul_pow2 (x y : ℝ) : (x * y)² = x² * y² := by ring
 
-+ rmul_pow3 (x y : ℝ) : (x * y) ^ 3 = x ^ 3 * y ^ 3
-  have h : ∀ z : ℝ, z ^ 3 = z ^ 2 * z := by intro z; ring
++ rmul_pow3 (x y : ℝ) : (x * y)³ = x³ * y³
+  have h : ∀ z : ℝ, z³ = z² * z := by intro z; ring
   rw [h (x * y), h x, h y, rmul_pow2 x y]
-  set x2 := x ^ 2; set y2 := y ^ 2; ring
+  set x2 := x ^ 2; set y2 := y²; ring
 
-+ rmul_pow4 (x y : ℝ) : (x * y) ^ 4 = x ^ 4 * y ^ 4
-  have h : ∀ z : ℝ, z ^ 4 = z ^ 2 * z ^ 2 := by intro z; ring
++ rmul_pow4 (x y : ℝ) : (x * y)⁴ = x⁴ * y⁴
+  have h : ∀ z : ℝ, z⁴ = z² * z² := by intro z; ring
   rw [h (x * y), h x, h y, rmul_pow2 x y]
-  set x2 := x ^ 2; set y2 := y ^ 2; ring
+  set x2 := x ^ 2; set y2 := y²; ring
 
 + r341_mul (u0 v0 u1 v1 u2 v2 : ℝ) :
-    (u0 * v0) ^ 3 * (u1 * v1) ^ 4 * (u2 * v2) = (u0 ^ 3 * u1 ^ 4 * u2) * (v0 ^ 3 * v1 ^ 4 * v2)
+    (u0 * v0) ^ 3 * (u1 * v1)⁴ * (u2 * v2) = (u0³ * u1⁴ * u2) * (v0³ * v1⁴ * v2)
   rw [rmul_pow3 u0 v0, rmul_pow4 u1 v1]
-  set a0 := u0 ^ 3; set b0 := v0 ^ 3; set a1 := u1 ^ 4; set b1 := v1 ^ 4
+  set a0 := u0 ^ 3; set b0 := v0³; set a1 := u1⁴; set b1 := v1⁴
   ring
 
 + r341_sq (a b c : ℝ) :
-    (a ^ 3 * b ^ 4 * c) * (a ^ 3 * b ^ 4 * c) = (a * a) ^ 3 * (b * b) ^ 4 * (c * c)
+    (a³ * b⁴ * c) * (a³ * b⁴ * c) = (a * a)³ * (b * b)⁴ * (c * c)
   rw [rmul_pow3 a a, rmul_pow4 b b]
-  set a3 := a ^ 3; set b4 := b ^ 4
+  set a3 := a ^ 3; set b4 := b⁴
   ring
 
 + r_le_of_sq_le (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (h : a * a ≤ b * b) : a ≤ b := by nlinarith
-+ r_pow2_mono (a b : ℝ) (ha : 0 ≤ a) (h : a ≤ b) : a ^ 2 ≤ b ^ 2 := by nlinarith
++ r_pow2_mono (a b : ℝ) (ha : 0 ≤ a) (h : a ≤ b) : a² ≤ b² := by nlinarith
 + r_nonneg_of_mul_pos_left (a b : ℝ) (ha : 0 < a) (h : 0 ≤ a * b) : 0 ≤ b := by nlinarith
 + r_nonneg_of_mul_pos_right (a b : ℝ) (hb : 0 < b) (h : 0 ≤ a * b) : 0 ≤ a := by nlinarith
 + r_le_of_mul_pos_right (a b c : ℝ) (hc : 0 < c) (h : a * c ≤ b * c) : a ≤ b := by nlinarith
@@ -52,29 +52,29 @@ import number_theory.dirichlet_twists
 + r_eq_of_mul_eq_pos (a b c : ℝ) (hc : 0 < c) (h : a * c = b * c) : a = b := by nlinarith
 + r_false_of_pos_mul_le_zero (a b : ℝ) (ha : 0 < a) (hb : 0 < b) (h : a * b ≤ 0) : False := by nlinarith
 
--> r341_term (a b c : ℝ) : ℝ := a ^ 3 * b ^ 4 * c
+-> r341_term (a b c : ℝ) : ℝ := a ^ 3 * b⁴ * c
 
 + r341_term_one : r341_term 1 1 1 = 1 := by unfold r341_term; trivial
 
 + r341_term_nonneg (a b c : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c) : 0 ≤ r341_term a b c
   unfold r341_term
-  exact mul_nonneg.real (a ^ 3 * b ^ 4) c (mul_nonneg.real (a ^ 3) (b ^ 4) (pow_nonneg.real a ha 3) (pow_nonneg.real b hb 4)) hc
+  exact mul_nonneg.real (a³ * b⁴) c (mul_nonneg.real (a³) (b⁴) (pow_nonneg.real a ha 3) (pow_nonneg.real b hb 4)) hc
 
 + r341_term_pos (a b c : ℝ) (ha : 0 < a) (hb : 0 < b) (hc : 0 < c) : 0 < r341_term a b c
   unfold r341_term
-  exact mul_pos.real (a ^ 3 * b ^ 4) c (mul_pos.real (a ^ 3) (b ^ 4) (pow_pos.real a ha 3) (pow_pos.real b hb 4)) hc
+  exact mul_pos.real (a³ * b⁴) c (mul_pos.real (a³) (b⁴) (pow_pos.real a ha 3) (pow_pos.real b hb 4)) hc
 
 + r341_term_mul (u0 v0 u1 v1 u2 v2 : ℝ) :
     r341_term (u0 * v0) (u1 * v1) (u2 * v2) = r341_term u0 u1 u2 * r341_term v0 v1 v2
   unfold r341_term; exact r341_mul u0 v0 u1 v1 u2 v2
 
-+ r341_term_scale_left (t a b c : ℝ) : t ^ 3 * r341_term a b c = r341_term (t * a) b c
++ r341_term_scale_left (t a b c : ℝ) : t³ * r341_term a b c = r341_term (t * a) b c
   unfold r341_term; rw [rmul_pow3 t a]
-  set p0 := t ^ 3; set q0 := a ^ 3; set q1 := b ^ 4; ring
+  set p0 := t ^ 3; set q0 := a³; set q1 := b⁴; ring
 
-+ r341_term_scale_mid (t a b c : ℝ) : r341_term a (b * t) c = r341_term a b c * t ^ 4
++ r341_term_scale_mid (t a b c : ℝ) : r341_term a (b * t) c = r341_term a b c * t⁴
   unfold r341_term; rw [rmul_pow4 b t]
-  set p0 := a ^ 3; set p1 := b ^ 4; set pt := t ^ 4; ring
+  set p0 := a ^ 3; set p1 := b⁴; set pt := t⁴; ring
 
 + r341_term_mono (a0 b0 c0 a1 b1 c1 : ℝ)
     (ha0 : 0 ≤ a0) (hb0 : 0 ≤ b0) (hc0 : 0 ≤ c0)
@@ -82,26 +82,26 @@ import number_theory.dirichlet_twists
     r341_term a0 b0 c0 ≤ r341_term a1 b1 c1
   have ha1_nn : 0 ≤ a1 := by linarith
   have hb1_nn : 0 ≤ b1 := by linarith
-  have hp3 : a0 ^ 3 ≤ a1 ^ 3
-    have h2 : a0 ^ 2 ≤ a1 ^ 2 := r_pow2_mono a0 a1 ha0 ha
-    have hc3 : ∀ z : ℝ, z ^ 3 = z ^ 2 * z := by intro z; ring
+  have hp3 : a0³ ≤ a1³
+    have h2 : a0² ≤ a1² := r_pow2_mono a0 a1 ha0 ha
+    have hc3 : ∀ z : ℝ, z³ = z² * z := by intro z; ring
     rw [hc3 a0, hc3 a1]
-    have hm1 := mul_le_mul_of_nonneg_right.real (a0 ^ 2) (a1 ^ 2) a0 h2 ha0
-    have hm2 := mul_le_mul_of_nonneg_left.real a0 a1 (a1 ^ 2) ha (pow_nonneg.real a1 ha1_nn 2)
-    set x := a0 ^ 2; set y := a1 ^ 2; linarith
-  have hp4 : b0 ^ 4 ≤ b1 ^ 4
-    have h2 : b0 ^ 2 ≤ b1 ^ 2 := r_pow2_mono b0 b1 hb0 hb
-    have hc4 : ∀ z : ℝ, z ^ 4 = z ^ 2 * z ^ 2 := by intro z; ring
+    have hm1 := mul_le_mul_of_nonneg_right.real (a0²) (a1²) a0 h2 ha0
+    have hm2 := mul_le_mul_of_nonneg_left.real a0 a1 (a1²) ha (pow_nonneg.real a1 ha1_nn 2)
+    set x := a0 ^ 2; set y := a1²; linarith
+  have hp4 : b0⁴ ≤ b1⁴
+    have h2 : b0² ≤ b1² := r_pow2_mono b0 b1 hb0 hb
+    have hc4 : ∀ z : ℝ, z⁴ = z² * z² := by intro z; ring
     rw [hc4 b0, hc4 b1]
-    have hm1 := mul_le_mul_of_nonneg_right.real (b0 ^ 2) (b1 ^ 2) (b0 ^ 2) h2 (pow_nonneg.real b0 hb0 2)
-    have hm2 := mul_le_mul_of_nonneg_left.real (b0 ^ 2) (b1 ^ 2) (b1 ^ 2) h2 (pow_nonneg.real b1 hb1_nn 2)
-    set x := b0 ^ 2; set y := b1 ^ 2; linarith
+    have hm1 := mul_le_mul_of_nonneg_right.real (b0²) (b1²) (b0²) h2 (pow_nonneg.real b0 hb0 2)
+    have hm2 := mul_le_mul_of_nonneg_left.real (b0²) (b1²) (b1²) h2 (pow_nonneg.real b1 hb1_nn 2)
+    set x := b0 ^ 2; set y := b1²; linarith
   unfold r341_term
-  have hu0 : 0 ≤ a0 ^ 3 := pow_nonneg.real a0 ha0 3
-  have hv0 : 0 ≤ a1 ^ 3 := pow_nonneg.real a1 ha1_nn 3
-  have hu1 : 0 ≤ b0 ^ 4 := pow_nonneg.real b0 hb0 4
-  have hv1 : 0 ≤ b1 ^ 4 := pow_nonneg.real b1 hb1_nn 4
-  set u0 := a0 ^ 3; set v0 := a1 ^ 3; set u1 := b0 ^ 4; set v1 := b1 ^ 4
+  have hu0 : 0 ≤ a0³ := pow_nonneg.real a0 ha0 3
+  have hv0 : 0 ≤ a1³ := pow_nonneg.real a1 ha1_nn 3
+  have hu1 : 0 ≤ b0⁴ := pow_nonneg.real b0 hb0 4
+  have hv1 : 0 ≤ b1⁴ := pow_nonneg.real b1 hb1_nn 4
+  set u0 := a0 ^ 3; set v0 := a1³; set u1 := b0⁴; set v1 := b1⁴
   have hm1 := mul_le_mul_of_nonneg_right.real u0 v0 u1 hp3 hu1
   have hm2 := mul_le_mul_of_nonneg_left.real u1 v1 v0 hp4 hv0
   have hm12 : u0 * u1 ≤ v0 * v1 := by linarith
@@ -113,12 +113,12 @@ import number_theory.dirichlet_twists
     (hr0 : 0 ≤ r) (hr1 : r < 1) (hc0 : -1 ≤ c) (hc1 : c ≤ 1)
     (ha0 : 0 ≤ a0) (ha1 : 0 ≤ a1) (ha2 : 0 ≤ a2)
     (h0 : a0 * a0 = (1 - r) * (1 - r))
-    (h1 : a1 * a1 = 1 - 2 * r * c + r * r)
-    (h2 : a2 * a2 = 1 - 2 * r * (2 * (c * c) - 1) + r * r) :
+    (h1 : a1 * a1 = 1 - 2r * c + r * r)
+    (h2 : a2 * a2 = 1 - 2r * (2 * (c * c) - 1) + r * r) :
     r341_term a0 a1 a2 ≤ 1
   have hpoly := mertens.poly_341_le_one r c hr0 hr1 hc0 hc1
   rw [← h0, ← h1, ← h2, ← r341_sq a0 a1 a2] at hpoly
-  have hfold : a0 ^ 3 * a1 ^ 4 * a2 = r341_term a0 a1 a2 := rfl
+  have hfold : a0³ * a1⁴ * a2 = r341_term a0 a1 a2 := rfl
   rw [hfold] at hpoly
   have h11 : (1 : ℝ) = 1 * 1 := by ring
   rw [h11] at hpoly
@@ -143,10 +143,10 @@ import number_theory.dirichlet_twists
   set f2 := (fun P : ℕ => complex.abs (complex.mul (ep2 P) L2)) with hf2
   have ht0_3 := tends_to.pow f0 1 3 ht0
   have ht1_4 := tends_to.pow f1 1 4 ht1
-  have ht01 := tends_to.mul (fun P => f0 P ^ 3) (fun P => f1 P ^ 4) (1 ^ 3) (1 ^ 4) ht0_3 ht1_4
-  have httot0 := tends_to.mul (fun P => f0 P ^ 3 * f1 P ^ 4) f2 (1 ^ 3 * 1 ^ 4) 1 ht01 ht2
+  have ht01 := tends_to.mul (fun P => f0 P ^ 3) (fun P => f1 P ^ 4) (1³) (1⁴) ht0_3 ht1_4
+  have httot0 := tends_to.mul (fun P => f0 P ^ 3 * f1 P ^ 4) f2 (1³ * 1⁴) 1 ht01 ht2
   have hfe_tot : (fun P : ℕ => f0 P ^ 3 * f1 P ^ 4 * f2 P) = (fun P : ℕ => r341_term (f0 P) (f1 P) (f2 P)) := by funext P; unfold r341_term; trivial
-  have h1_tot : (1 : ℝ) ^ 3 * 1 ^ 4 * 1 = 1 := by ring
+  have h1_tot : (1 : ℝ)³ * 1⁴ * 1 = 1 := by ring
   rw [hfe_tot, h1_tot] at httot0
   set RHS := r341_term (complex.abs L0) (complex.abs L1) (complex.abs L2) with hRHS
   have hRHS_nn : 0 ≤ RHS := by rw [hRHS]; exact r341_term_nonneg _ _ _ (complex.abs_nonneg L0) (complex.abs_nonneg L1) (complex.abs_nonneg L2)
@@ -220,14 +220,14 @@ import number_theory.dirichlet_twists
         set a2 := complex.abs (euler_factor (complex.mul z z) (k : ℝ) s) with ha2
         have ha0_sq : a0 * a0 = (1 - r) * (1 - r)
           rw [ha0, complex.abs_sq]; unfold euler_factor; rw [hcp_r]; unfold complex.norm_sq complex.of_real; simp; ring
-        have ha1_sq : a1 * a1 = 1 - 2 * r * z.re + r * r
+        have ha1_sq : a1 * a1 = 1 - 2r * z.re + r * r
           rw [ha1, complex.abs_sq]; unfold euler_factor; rw [hcp_r]; unfold complex.norm_sq complex.of_real; simp
           linear_combination (r * r) * hns_re
-        have ha2_sq : a2 * a2 = 1 - 2 * r * (2 * (z.re * z.re) - 1) + r * r
+        have ha2_sq : a2 * a2 = 1 - 2r * (2 * (z.re * z.re) - 1) + r * r
           rw [ha2, complex.abs_sq]; unfold euler_factor; rw [hcp_r]; unfold complex.norm_sq complex.of_real; simp
           have hzz : (z.re * z.re - z.im * z.im) * (z.re * z.re - z.im * z.im) + (z.re * z.im + z.im * z.re) * (z.re * z.im + z.im * z.re) = (z.re * z.re + z.im * z.im) * (z.re * z.re + z.im * z.im) := by ring
           have hns2 : (z.re * z.re - z.im * z.im) * (z.re * z.re - z.im * z.im) + (z.re * z.im + z.im * z.re) * (z.re * z.im + z.im * z.re) = 1 := by rw [hzz, hns_re]; ring
-          linear_combination (r * r) * hns2 + (2 * r) * hns_re
+          linear_combination (r * r) * hns2 + (2r) * hns_re
         exact r341_term_sq_le_one a0 a1 a2 r z.re (by linarith) hr_lt1 hzre_lo hzre_hi (by rw [ha0]; exact complex.abs_nonneg _) (by rw [ha1]; exact complex.abs_nonneg _) (by rw [ha2]; exact complex.abs_nonneg _) ha0_sq ha1_sq ha2_sq
       · have hz0 : chi0.val k = complex.zero := by rw [hchi0_def]; unfold dchar.change_level; simp; rw [if_neg hu]
         have hz1 : chi.val k = complex.zero := hval'.2.2.2.1 k hu
@@ -449,7 +449,7 @@ import number_theory.dirichlet_twists
             rw [h2, sum_below_succ]
             have hnd : ¬ (p ∣ (p * k + 1))
               unfold dvd; rw [hp_eq2]; have hm1 := add_mul_mod.nat 1 k 2
-              have h1 : 1 + 2 * k = 2 * k + 1 := by ring
+              have h1 : 1 + 2k = 2k + 1 := by ring
               rw [h1] at hm1; rw [hm1]; decide
             rw [if_neg hnd]; ring
           · have hm_lt : p - 2 < p - 1 := by omega
@@ -1034,7 +1034,7 @@ import number_theory.dirichlet_twists
       · have h00 : 0 * 0 = 0 := rfl; rw [h00, sum_below_zero, sum_below_zero]; linarith
       · rw [succ_eq_add_one.nat, sum_below_succ]
         -- Split (r + 1)*(r + 1) = r * r + (2 * r + 1) = (r * r + 2 * r) + 1!
-        have hrr : (r + 1) * (r + 1) = (r * r + 2 * r) + 1 := by ring
+        have hrr : (r + 1) * (r + 1) = (r * r + 2r) + 1 := by ring
         have hnonneg_mid : ∀ d : ℕ, (∑ m < r * r, (((sernau.c_div f (m + 1) : ℤ) : ℝ) / sqrt ((m + 1 : ℕ) : ℝ))) ≤
             ∑ m < r * r + d, (((sernau.c_div f (m + 1) : ℤ) : ℝ) / sqrt ((m + 1 : ℕ) : ℝ))
           intro d; induction d with u ihu
@@ -1049,8 +1049,8 @@ import number_theory.dirichlet_twists
             have hsp : 0 < sqrt ((r * r + u + 1 : ℕ) : ℝ) := rsqrt_pos _ ((cast_pos.real (r * r + u + 1)).mpr (by omega))
             linarith [div_nonneg.real ((sernau.c_div f (r * r + u + 1) : ℤ) : ℝ) (sqrt ((r * r + u + 1 : ℕ) : ℝ)) hcd_nn (by linarith)]
         rw [hrr, sum_below_succ]
-        have hmid := hnonneg_mid (2 * r)
-        have htop_idx : (r * r + 2 * r) + 1 = (r + 1) * (r + 1) := by ring
+        have hmid := hnonneg_mid (2r)
+        have htop_idx : (r * r + 2r) + 1 = (r + 1) * (r + 1) := by ring
         rw [htop_idx]
         have hcd_sq : 1 ≤ ((sernau.c_div f ((r + 1) * (r + 1)) : ℤ) : ℝ)
           have h1 : ((1 : ℤ) : ℝ) = 1 := by simp
@@ -1570,8 +1570,8 @@ import number_theory.dirichlet_twists
   have h341 : 1 ≤ r341_term (complex.abs (L_fn chi0 s)) (complex.abs (L_fn chi s)) (complex.abs (L_fn chi2 s))
     unfold r341_term; rw [hchi0_def, hchi2_def, hq_def, hs_def]
     exact h341_fn chi (1 + t) hval (by linarith)
-  have ht3_pos : 0 < t ^ 3 := pow_pos.real t ht_pos 3
-  have hm_341 := mul_le_mul_of_nonneg_left.real 1 _ (t ^ 3) h341 (by linarith)
+  have ht3_pos : 0 < t³ := pow_pos.real t ht_pos 3
+  have hm_341 := mul_le_mul_of_nonneg_left.real 1 _ (t³) h341 (by linarith)
   have htL0 : t * complex.abs (L_fn chi0 s) = complex.abs (reg_fn chi0 s)
     have hreg0 := heq_triv chi0 s hval0 hs_re hs_ne1 htriv0
     rw [hreg0, complex.abs_mul, hs_dist]
@@ -1596,18 +1596,18 @@ import number_theory.dirichlet_twists
     rw [hK1]; linarith
   have hprod_ub := r341_term_mono _ _ _ K0 (K1 * t) K2 (complex.abs_nonneg (reg_fn chi0 s)) (complex.abs_nonneg (reg_fn chi s)) (complex.abs_nonneg (reg_fn chi2 s)) hb0 hb1 hb2
   rw [r341_term_scale_mid t K0 K1 K2] at hprod_ub
-  have ht3_le : t ^ 3 ≤ B_tot * t ^ 4
-    have h1 : r341_term K0 K1 K2 * t ^ 4 ≤ B_tot * t ^ 4
+  have ht3_le : t³ ≤ B_tot * t⁴
+    have h1 : r341_term K0 K1 K2 * t⁴ ≤ B_tot * t⁴
       rw [hBtot]; linarith [pow_nonneg.real t (by linarith) 4]
     linarith
   have htB_lt1 : B_tot * t < 1
     have hm := mul_lt_mul_of_pos_left.real t (1 / B_tot) B_tot ht_lt_B hBtot_pos
     have hcB := mul_inv_cancel.real B_tot (by linarith)
     linarith
-  have hcontra : t ^ 3 * (1 - B_tot * t) ≤ 0
-    have he : t ^ 3 * (1 - B_tot * t) = t ^ 3 - B_tot * t ^ 4 := by ring
+  have hcontra : t³ * (1 - B_tot * t) ≤ 0
+    have he : t³ * (1 - B_tot * t) = t³ - B_tot * t⁴ := by ring
     linarith
-  exact r_false_of_pos_mul_le_zero (t ^ 3) (1 - B_tot * t) ht3_pos (by linarith) hcontra
+  exact r_false_of_pos_mul_le_zero (t³) (1 - B_tot * t) ht3_pos (by linarith) hcontra
 
 + classical_L_reg.eq_triv_re_pos (xi : DChar) (z : ℂ) (hv : dchar.valid xi) (hz : 0 < complex.re z) (hne : z ≠ complex.one) (htr : dchar.is_trivial xi) :
     classical_L_reg xi z = complex.mul (complex.sub z complex.one) (classical_L.l_fn xi z)

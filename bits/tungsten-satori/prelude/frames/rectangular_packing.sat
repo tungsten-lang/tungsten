@@ -49,18 +49,18 @@ import adelic
 
 + RuleChart.factor.radius (U : RuleChart α) (s : box_seminorm U.d U.p)
     (C : α → Prop) (R : ℝ) (r : 1≤R) (rad : ∀ x, C x → U.size x≤R) :
-    packing.factor C (fun x y => U.dist x y<1/R) (fun _ => 1) ((6*R^2)^U.d)
-  have ratio := rule_packing.ratio R 2 (6*R^2) r (by linarith) (by linarith)
-  apply packing.factor.single C _ (fun x y => U.dist x y<1/(2*R)) _ (pow_pos.real (6*R^2) U.d (by linarith [ratio.2.1]))
+    packing.factor C (fun x y => U.dist x y<1/R) (fun _ => 1) ((6R²)^U.d)
+  have ratio := rule_packing.ratio R 2 (6R²) r (by linarith) (by linarith)
+  apply packing.factor.single C _ (fun x y => U.dist x y<1/(2R)) _ (pow_pos.real (6R²) U.d (by linarith [ratio.2.1]))
   · intro x y z cx cy cz a b
     have tri : U.dist y z≤U.dist x y+U.dist x z
       have t := box_seminorm.diam U.d U.p s (fun i => U.v z i-U.v x i) (fun i => U.v y i-U.v x i)
       have e : (fun i => (U.v z i-U.v x i)-(U.v y i-U.v x i))=(fun i => U.v z i-U.v y i) := by funext i;ring
       rw [e] at t;unfold RuleChart.dist;linarith
-    have h : 1/(2*R)+1/(2*R)=1/R
+    have h : 1/(2R)+1/(2R)=1/R
       have nz : R≠0 := by linarith
       apply (eq_div_iff.real _ _ _ nz).mpr
-      linarith [mul_div_cancel.real 1 (2*R) (by linarith)]
+      linarith [mul_div_cancel.real 1 (2R) (by linarith)]
     linarith
   apply rule_packing.of_radius C C _ U.d U.p s U.v _ R _ ratio.1 ratio.2.1 ratio.2.2
   · intro x cx hx;exact rad x cx

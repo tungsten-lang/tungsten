@@ -17,13 +17,13 @@ structure ScalarStage α β γ δ ε :=
   (other : ℕ → ℕ → FiniteDraw ℕ → FiniteDraw ℕ → DigitProbe α β γ)
 
 -> vx.uniform (B : ScalarStage α β γ δ ε) (j : ℕ) (I : FiniteDraw ℕ) (e : ℝ) : Prop :=
-  ∀ z, B.accept j I z → B.mass j≤(B.V.len z)^2+e
+  ∀ z, B.accept j I z → B.mass j≤(B.V.len z)²+e
 
 -> vx.below (B : ScalarStage α β γ δ ε) (j q c : ℕ) : Prop :=
-  ∃ I : FiniteDraw ℕ, 0<I.size ∧ I.all (fun n => n≤q^(4*j)) ∧ vx.uniform B j I ((c:ℝ)/(q:ℝ))
+  ∃ I : FiniteDraw ℕ, 0<I.size ∧ I.all (fun n => n≤q^(4j)) ∧ vx.uniform B j I ((c:ℝ)/(q:ℝ))
 
 -> vx.residue (B : ScalarStage α β γ δ ε) (j : ℕ) (A : DigitProbe α β γ) : Prop :=
-  vx.regular A ∧ A.V=B.V ∧ (A.U.len A.v)^2=B.mass j ∧
+  vx.regular A ∧ A.V=B.V ∧ (A.U.len A.v)²=B.mass j ∧
   A.V.len (ux.point A)=A.U.len A.v ∧ ∀ y, B.accept j (vx.box (B.base^j)) y → tx.along A.S A.v y
 
 + vx.full (A : DigitProbe α β γ) (a : vx.regular A)
@@ -37,10 +37,10 @@ structure ScalarStage α β γ δ ε :=
   rw [e] at b;linarith [sq_nonneg.real (A.V.dist (tx.restrict A.G A.S A.v) z)]
 
 + vx.start (B : ScalarStage α β γ δ ε) (j q c : ℕ)
-    (p : 0<B.base) (a : vx.residue B j (B.whole j)) (hq : 0<q) (room : B.base^j≤q^(4*j)) :
+    (p : 0<B.base) (a : vx.residue B j (B.whole j)) (hq : 0<q) (room : B.base^j≤q^(4j)) :
     vx.below B j q c
   refine ⟨vx.box (B.base^j),pow_pos.nat _ _ p,?_,?_⟩
-  · intro i hi;change i<B.base^j at hi;change i≤q^(4*j);omega
+  · intro i hi;change i<B.base^j at hi;change i≤q^(4j);omega
   intro z h;obtain ⟨r,v,m,n,k⟩ := a
   have t := vx.full _ r n z (k z h)
   rw [m,v] at t

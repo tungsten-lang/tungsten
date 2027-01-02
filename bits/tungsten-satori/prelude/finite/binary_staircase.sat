@@ -3,11 +3,11 @@
 import finite.binary_split
 
 -> fbr.triangle (n d : ℕ) (A : ℕ → ℕ → ℝ) (P : ℕ → ℕ) : Prop :=
-  ∀ i < d, P i < 2*n ∧ fbr.bit n (P i) (A i) = 1 ∧
+  ∀ i < d, P i < 2n ∧ fbr.bit n (P i) (A i) = 1 ∧
     ∀ j < d+1, i < j → fbr.bit n (P i) (A j) = 0
 
 + fbr.choose (n d : ℕ) :
-    ∀ m, 2^d < 2*m → ∀ A, fbr.rows m n A →
+    ∀ m, 2^d < 2m → ∀ A, fbr.rows m n A →
       ∃ T P, range_embedding (d+1) m T ∧ fbr.triangle n d (fun i => A (T i)) P
   induction d with m l A h d ih m l A h
   · have y : 0 < m := by have q := two_pow_pos.nat 0; omega

@@ -3,7 +3,7 @@
 import rh.prime_side_of_natural
 
 + ladder.entropy (z h a b : ℝ) (pz : 0<z) (ph : 0<h) (pa : 0<a) (pb : 0<b) (size : z≤h*(a+b)) :
-    b^2*log (z/b)≤b^2*h+b*a
+    b^2*log (z/b)≤b²*h+ba
   have ab : 0<a+b := by linarith
   have e := (log_le_log _ _ pz (mul_pos.real _ _ ph ab)).mpr size
   rw [log_mul _ _ ph ab] at e
@@ -11,12 +11,12 @@ import rh.prime_side_of_natural
   rw [log_div _ _ ab pb] at v
   have w : log (z/b)≤h+((a+b)/b-1)
     rw [log_div _ _ pz pb];linarith [log_le_sub_one h ph]
-  have eq : b^2*((a+b)/b-1)=b*a := by field_simp <;> nlinarith
+  have eq : b²*((a+b)/b-1)=b*a := by field_simp <;> nlinarith
   linarith [mul_le_mul_of_nonneg_left.real _ _ _ w (sq_nonneg.real b)]
 
 + ladder.log_cost (c u n m : ℝ) (pc : 1≤c) (pu : 1≤u) (pn : 0<n) (pm : 0<m) :
-    n^2+exp u*m^2≤ladder.loss u n m ∧
-    n^2*log (c*u*(n+m)/n)+exp u*m^2*log (c*u*(n+m)/m)≤(c+1)*ladder.loss u n m
+    n^2+exp u*m²≤ladder.loss u n m ∧
+    n^2*log (c*u*(n+m)/n)+exp u*m²*log (c*u*(n+m)/m)≤(c+1)*ladder.loss u n m
   set r := exp (u/2) with er
   have pr : 1≤r := by rw [er];linarith [exp_ge_one_add (u/2)]
   have sq : exp u=r*r := by rw [er,←exp_add];congr 1;ring
@@ -33,7 +33,7 @@ import rh.prime_side_of_natural
   have k := log_nonneg 2 (by linarith)
   have t := sq_nonneg.real n
   have v := sq_nonneg.real (r*m)
-  have ub : n^2*u+r*r*m^2*(2*u)≤ladder.loss u n m
+  have ub : n²*u+r*r*m²*(2u)≤ladder.loss u n m
     unfold ladder.loss;rw [sq];nlinarith
   rw [sq]
   constructor

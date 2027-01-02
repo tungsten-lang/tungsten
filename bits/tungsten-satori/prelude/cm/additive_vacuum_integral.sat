@@ -2,8 +2,8 @@
 import cm.vacuum_coset_integral
 
 + cpadic_place.square_add_digit (p : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w) (x y : ℂ) (a b : ℕ)
-    (xa : w (complex.sub x (cmat.nat_entry a))≤(1/(p : ℝ))^2) (yb : w (complex.sub y (cmat.nat_entry b))≤(1/(p : ℝ))^2) :
-    w (complex.sub (complex.add x y) (cmat.nat_entry ((a+b)%(p*p))))≤(1/(p : ℝ))^2
+    (xa : w (complex.sub x (cmat.nat_entry a))≤(1/(p : ℝ))²) (yb : w (complex.sub y (cmat.nat_entry b))≤(1/(p : ℝ))²) :
+    w (complex.sub (complex.add x y) (cmat.nat_entry ((a+b)%(p*p))))≤(1/(p : ℝ))²
   set rad := (1/(p : ℝ))^2 with hr
   have sum := nfres.add_le p w pw _ _ rad xa yb; have reduced := cpadic_place.reduce_square p (a+b) w pw; rw [←hr] at reduced
   have cast : cmat.nat_entry (a+b)=complex.add (cmat.nat_entry a) (cmat.nat_entry b) := by unfold cmat.nat_entry; rw [cast_add.real,complex.of_real_add]
@@ -38,7 +38,7 @@ import cm.vacuum_coset_integral
     intro k kk i ii j jj; rw [hU]; have x := fx k kk i ii j jj; have y := fy k kk i ii j jj
     exact ⟨field.1.2.2.1 _ _ x.1 y.1,nfres.add_le _ _ (split.valid k kk) _ _ 1 x.2 y.2⟩
   have spec : ∀ W, (∀ k<V.count, ∀ i<n, ∀ j<r, E (W k i j) ∧ V.place k (W k i j)≤1) →
-    let v := V.square_point n r W in v<(V.square_frame n r).ambient ∧ ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (W k i j) (cmat.nat_entry (V.square_digit n r v k i j)))≤(1/(V.prime k : ℝ))^2
+    let v := V.square_point n r W in v<(V.square_frame n r).ambient ∧ ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (W k i j) (cmat.nat_entry (V.square_digit n r v k i j)))≤(1/(V.prime k : ℝ))²
     intro W fw; apply SplitPrincipalPlaces.square_point_spec V d N n r piG par.d_prime ok.d4 ok.N1_pos ok.not_dvd split W
     · intro k kk i ii j jj; rw [←hE]; exact (fw k kk i ii j jj).1
     · intro k kk i ii j jj; exact (fw k kk i ii j jj).2

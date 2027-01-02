@@ -15,7 +15,7 @@ import finite.rational_product
     spn.rat r k (spn.left k x A B)
   have f := fsl.rationals
   have v : fsl.rational 1 := ⟨1,rat_cast_one.real⟩
-  have t : fsl.rational (2*x) := by have o : 2*x = x+x := by ring; rw [o]; exact f.2.1 _ _ g g
+  have t : fsl.rational (2x) := by have o : 2x = x+x := by ring; rw [o]; exact f.2.1 _ _ g g
   intro i hi j hj
   have e : fsl.rational (spn.gap k A B j)
     have m := fsl.product fsl.rational f k _ _ (a j hj) (b j hj)
@@ -47,7 +47,7 @@ import finite.rational_product
   refine ⟨W,Z,A,B,C,D,?_,p,q,a,b,c,d⟩
   intro i hi j hj l hl m hm; rw [h i hi j hj l hl m hm,t i hi j hj l hl m hm]
 
-+ spn.formula (k r : ℕ) (y : 2*r = k*(k+1)) (x : ℝ) (g : fsl.rational x)
++ spn.formula (k r : ℕ) (y : 2r = k*(k+1)) (x : ℝ) (g : fsl.rational x)
     (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) (a : spn.rat k r A) (b : spn.rat k r B) :
     sfm.rational_formula k r x x
   obtain ⟨U,V,h⟩ := spn.simple k r y x A B p

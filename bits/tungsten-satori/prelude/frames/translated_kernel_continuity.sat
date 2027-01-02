@@ -23,7 +23,7 @@ import cm.compact_test_minimum
 
 + bframe.ambient.nearby (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2k+2))
     (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y)
     (F : ℕ → Mat n n) (u : ∀ t, cmat.is_unitary n (bframe.metric d k N) (F t)) (c : cmat.tends n F Y) :
     ∃ M : ℝ, 0<M ∧ ∃ T : ℕ, ∀ t, T≤t → ∀ S, bframe.member d k N S →
@@ -47,7 +47,7 @@ import cm.compact_test_minimum
   rw [e] at le ⊢; linarith [le_abs_self.real (A+(2*sqrt (n : ℝ))^(18*Q.N)*(cmat.radius n (bframe.matrix n W Y)+sqrt (Q.m : ℝ))^(8*Q.N+1))]
 + bframe.ambient.uniform_limit (n d k a : ℕ) (N : ℝ) (p : ℂ) (l : ℕ → ℤ)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (h : bframe.model n d k a N p l K Q)
-    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2*k+2))
+    (W : ℕ → ℕ → ℂ) (g : bframe.ambient n d k N W K Q) (size : n=d+(2k+2))
     (Y : ℕ → ℕ → ℂ) (v : cmat.is_unitary n (bframe.metric d k N) Y)
     (F : ℕ → Mat n n) (u : ∀ t, cmat.is_unitary n (bframe.metric d k N) (F t)) (c : cmat.tends n F Y) :
     ∀ δ : ℝ, 0<δ → ∃ T : ℕ, ∀ t, T≤t → ∀ S, bframe.member d k N S →

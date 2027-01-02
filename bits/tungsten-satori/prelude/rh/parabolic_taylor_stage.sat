@@ -25,11 +25,11 @@ structure TaylorStage α β γ δ ε :=
   rw [←e];exact tx.bound A.P.U A.Q.U A.G A.S s p.1 q.1 g A.v
 
 + tx.loss (M L t η e : ℝ) (nm : 0≤M) (nl : 0≤L) (l : L≤M) (n : 0≤η) (pe : 0<e)
-    (full : M^2*(M^2-t^2)≤η^2) (near : M^2*t^2≤M^2*L^2+e^2) :
-    ∃ r : ℝ, 0≤r ∧ M^2≤L^2+r^2 ∧ r*M≤η+e
-  have q : 0≤M^2-L^2 := by nlinarith
-  have b := sq_sqrt _ q;have p := sqrt_nonneg (M^2-L^2)
-  refine ⟨sqrt (M^2-L^2),p,by linarith,?_⟩
-  have c : (sqrt (M^2-L^2)*M)^2≤(η+e)^2
+    (full : M²*(M^2-t²)≤η²) (near : M²*t²≤M²*L²+e²) :
+    ∃ r : ℝ, 0≤r ∧ M²≤L²+r² ∧ r*M≤η+e
+  have q : 0≤M^2-L² := by nlinarith
+  have b := sq_sqrt _ q;have p := sqrt_nonneg (M^2-L²)
+  refine ⟨sqrt (M^2-L²),p,by linarith,?_⟩
+  have c : (sqrt (M^2-L²)*M)²≤(η+e)²
     rw [mul_pow.real,b];nlinarith
   nlinarith [mul_nonneg.real _ _ p nm]

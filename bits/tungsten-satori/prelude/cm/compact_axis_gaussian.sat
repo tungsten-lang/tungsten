@@ -38,9 +38,9 @@ import analysis.gaussian_fourier
 
 + dsnear.axis.exp_error (T v k : ℝ) (r : ℂ) (time : 1≤T)
     (lo : 0≤k) (hi : k≤exp (-(v/2))) (small : complex.abs r*T≤v/1000000) :
-    complex.abs (complex.sub (complex.mul (complex.of_real k) (complex.exp r)) (complex.of_real k))≤k/10+exp (-(100*T))
+    complex.abs (complex.sub (complex.mul (complex.of_real k) (complex.exp r)) (complex.of_real k))≤k/10+exp (-(100T))
   have norm : complex.abs (complex.of_real k)=k := by rw [complex.abs_of_real,abs_of_nonneg.real k lo]
-  by_cases cut : v≤300*T
+  by_cases cut : v≤300T
   · have e : complex.abs r≤1/100 := by nlinarith
     have err := cexp.sub_one_sub_le r (by linarith)
     have eq : complex.sub (complex.exp r) complex.one=complex.add (complex.sub (complex.sub (complex.exp r) complex.one) r) r := by ring
@@ -50,16 +50,16 @@ import analysis.gaussian_fourier
     have f : complex.sub (complex.mul (complex.of_real k) (complex.exp r)) (complex.of_real k)=
         complex.mul (complex.of_real k) (complex.sub (complex.exp r) complex.one) := by ring
     rw [f,complex.abs_mul,norm]
-    linarith [mul_le_mul_of_nonneg_left.real _ _ _ b lo,exp_pos (-(100*T))]
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ b lo,exp_pos (-(100T))]
   have a : complex.re r≤v/1000000
     nlinarith [complex.abs_nonneg r,complex.re_abs_le r,le_abs_self.real (complex.re r)]
   have b := mul_le_mul_of_nonneg_right.real _ _ _ hi (le_of_lt.real _ _ (exp_pos (complex.re r)))
   rw [←exp_add] at b
-  have c := (exp_le_exp (-(v/2)+complex.re r) (-(100*T)-1)).mpr (by linarith)
-  have d := (exp_le_exp (-(v/2)) (-(100*T)-1)).mpr (by linarith)
-  have t := mul_le_mul_of_nonneg_left.real _ _ _ (exp_ge_one_add 1) (le_of_lt.real _ _ (exp_pos (-(100*T)-1)))
+  have c := (exp_le_exp (-(v/2)+complex.re r) (-(100T)-1)).mpr (by linarith)
+  have d := (exp_le_exp (-(v/2)) (-(100T)-1)).mpr (by linarith)
+  have t := mul_le_mul_of_nonneg_left.real _ _ _ (exp_ge_one_add 1) (le_of_lt.real _ _ (exp_pos (-(100T)-1)))
   rw [←exp_add] at t
-  have s : -(100*T)-1+1= -(100*T) := by ring
+  have s : -(100T)-1+1= -(100T) := by ring
   rw [s] at t
   have m : complex.sub (complex.mul (complex.of_real k) (complex.exp r)) (complex.of_real k)=
       complex.add (complex.mul (complex.of_real k) (complex.exp r)) (complex.neg (complex.of_real k)) := by ring
@@ -70,14 +70,14 @@ import analysis.gaussian_fourier
 + dsnear.axis.gaussian (n u a : ℕ) (w : ℕ → ℤ) (hu : u<n)
     (weight : ∀ i<n, w i=if i=u then (a : ℤ) else 0) (T : ℝ) (time : 1≤T)
     (U : ℕ → ℕ → ℂ) (unit : cmat.is_unitary n cmat.id U)
-    (near : cmat.radius n (dsnear.mat_sub U cmat.id)≤10*((1/(10 : ℝ)^13)/T)) :
+    (near : cmat.radius n (dsnear.mat_sub U cmat.id)≤10*((1/(10 : ℝ)¹³)/T)) :
     ∃ k : ℝ, 0≤k ∧ k≤1 ∧
       complex.abs (complex.sub
         (complex.mul (complex.conj (cpow_nat (U u u) a)) (complex.exp (dsnear.linear n w U))) (complex.of_real k))≤
-        k/10+exp (-(100*T))
+        k/10+exp (-(100T))
   have b : cmat.radius n (dsnear.mat_sub U cmat.id)*T≤1/1000000000000
     have d := mul_le_mul_of_nonneg_right.real _ _ T near (by linarith)
-    have f := (le_div_iff.real ((1/(10 : ℝ)^13)/T) (1/(10 : ℝ)^13) T (by linarith)).mp (by linarith)
+    have f := (le_div_iff.real ((1/(10 : ℝ)¹³)/T) (1/(10 : ℝ)¹³) T (by linarith)).mp (by linarith)
     linarith
   have small : cmat.radius n (dsnear.mat_sub U cmat.id)≤1/2
     nlinarith [cmat.radius.nn n (dsnear.mat_sub U cmat.id)]

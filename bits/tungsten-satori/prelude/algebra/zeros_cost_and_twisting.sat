@@ -6134,7 +6134,7 @@ prop_structure TwistingData (N : ℕ) (W : ω → Prop) (w0 w1 : ω) (wadd : ω 
     rw [hA_def]; by_cases h : v = tw.root_var N isEven a a' (v % N)
     · rw [if_pos h]; exact ⟨hA_nn, hA_le⟩
     · rw [if_neg h]; exact ⟨by linarith, by linarith⟩
-  have hB_bnd : 0 ≤ B ∧ 5 * B ≤ (((p ^ o0) ^ N : ℕ) : ℝ)
+  have hB_bnd : 0 ≤ B ∧ 5B ≤ (((p ^ o0) ^ N : ℕ) : ℝ)
     rw [hB_def]; by_cases h : v = tw.root_var N isEven a' a (v % N)
     · rw [if_pos h]; exact ⟨hB_nn, hB_le⟩
     · rw [if_neg h]; exact ⟨by linarith, by linarith⟩
@@ -6327,7 +6327,7 @@ prop_structure TwistingData (N : ℕ) (W : ω → Prop) (w0 w1 : ω) (wadd : ω 
     (fun v => if tw.deep_indicator N isEven r v = 0 then mpoly.C c0 (k * N) (x (mpoly.X r0 r1 (k * N) v)) else mpoly.X c0 c1 (k * N) v)
     (mpoly.map (fun c => x (mpoly.C r0 (k * N) c)) f)
 
-+ tw.df_rho_sigma_bounds (k m_rem r t : ℕ) (hk : k = 2 * r + m_rem) (ht : t < r * (m_rem + 1)) :
++ tw.df_rho_sigma_bounds (k m_rem r t : ℕ) (hk : k = 2r + m_rem) (ht : t < r * (m_rem + 1)) :
     tw.df_rho m_rem t < r ∧ r ≤ tw.df_sigma k m_rem r t ∧ tw.df_sigma k m_rem r t < k
   have h1 : t / (m_rem + 1) < r := zct_div_lt t r (m_rem + 1) (by omega) ht
   have h2 : t % (m_rem + 1) < m_rem + 1 := mod_lt.nat t (m_rem + 1) (by omega)
@@ -6336,7 +6336,7 @@ prop_structure TwistingData (N : ℕ) (W : ω → Prop) (w0 w1 : ω) (wadd : ω 
   · rw [if_pos h0]; omega
   · rw [if_neg h0]; omega
 
-+ tw.df_rho_sigma_inj (k m_rem r t1 t2 : ℕ) (hk : k = 2 * r + m_rem)
++ tw.df_rho_sigma_inj (k m_rem r t1 t2 : ℕ) (hk : k = 2r + m_rem)
     (ht1 : t1 < r * (m_rem + 1)) (ht2 : t2 < r * (m_rem + 1))
     (hrho : tw.df_rho m_rem t1 = tw.df_rho m_rem t2)
     (hsigma : tw.df_sigma k m_rem r t1 = tw.df_sigma k m_rem r t2) : t1 = t2
@@ -6652,7 +6652,7 @@ prop_structure TwistingData (N : ℕ) (W : ω → Prop) (w0 w1 : ω) (wadd : ω 
     (emb : ((ℕ → ℕ) → α) → β)
     (hemb : SubRingHom (mpoly.valid R r0 (k * N)) (mpoly.zero r0) (mpoly.one r0 r1 (k * N)) (mpoly.add radd) (mpoly.neg rneg) (mpoly.mul r0 radd rmul (k * N)) F c0 c1 cadd cneg cmul emb)
     (hemb_inj : ∀ f1 f2, mpoly.valid R r0 (k * N) f1 → mpoly.valid R r0 (k * N) f2 → emb f1 = emb f2 → f1 = f2)
-    (r m_rem : ℕ) (hk : k = 2 * r + m_rem) (hNr : 2 * r < N) (i : ℕ) (hi : i < N)
+    (r m_rem : ℕ) (hk : k = 2r + m_rem) (hNr : 2r < N) (i : ℕ) (hi : i < N)
     (u : ℕ → β) (hu : ∀ t < r * (m_rem + 1), F (u t)) :
     ∃ g : (ℕ → ℕ) → β, mpoly.valid F c0 (k * N) g ∧
       (∀ γ, g γ ≠ c0 → midx.weight (k * N) (fun v => (1 : ℝ) / (((p ^ o0) ^ (tw.deep_indicator N isEven r v * (if 2 * r ≤ v / N then 2 * r else 1)) : ℕ) : ℝ)) γ < 1) ∧
@@ -6667,28 +6667,28 @@ prop_structure TwistingData (N : ℕ) (W : ω → Prop) (w0 w1 : ω) (wadd : ω 
   have hN1 := hT.N_pos
   have hP5 := hT.five_le_P
   set I_card := r * (m_rem + 1) with hIc_def
-  set J : ℕ → ℕ := fun b => if isEven (i + N - 2 * b) then 2 * b else 2 * b + 1 with hJ_def
-  have hJ_spec : ∀ b < r, J b / 2 = b ∧ J b < 2 * r ∧ isEven (i + N - J b)
+  set J : ℕ → ℕ := fun b => if isEven (i + N - 2b) then 2 * b else 2 * b + 1 with hJ_def
+  have hJ_spec : ∀ b < r, J b / 2 = b ∧ J b < 2r ∧ isEven (i + N - J b)
     intro b hb; rw [hJ_def]
-    by_cases he : isEven (i + N - 2 * b)
+    by_cases he : isEven (i + N - 2b)
     · rw [if_pos he]
-      have hd : (2 * b) / 2 = b
-        have e : 2 * b = b * 2 + 0 := by omega
+      have hd : (2b) / 2 = b
+        have e : 2b = b * 2 + 0 := by omega
         rw [e, zct_mul_add_div 2 b 0 (by omega)]
       exact ⟨hd, by omega, he⟩
     · rw [if_neg he]
-      have hd : (2 * b + 1) / 2 = b
-        have e : 2 * b + 1 = b * 2 + 1 := by omega
+      have hd : (2b + 1) / 2 = b
+        have e : 2b + 1 = b * 2 + 1 := by omega
         rw [e, zct_mul_add_div 2 b 1 (by omega)]
-      have he1 : isEven (i + N - (2 * b + 1))
-        have es : (i + N - (2 * b + 1)) + 1 = i + N - 2 * b := by omega
-        have hsc := hT.isEven_succ (i + N - (2 * b + 1))
+      have he1 : isEven (i + N - (2b + 1))
+        have es : (i + N - (2b + 1)) + 1 = i + N - 2b := by omega
+        have hsc := hT.isEven_succ (i + N - (2b + 1))
         rw [es] at hsc; by_contra hno; exact he (hsc.mpr hno)
       exact ⟨hd, by omega, he1⟩
   set j_of : ℕ → ℕ := fun t => if t % (m_rem + 1) = 0 then 0 else J (t / (m_rem + 1)) with hj_def
   set s_of : ℕ → ℕ := fun t => (i + N - j_of t) % N with hs_def
   set v_of : ℕ → ℕ := fun t => tw.root_var N isEven (tw.df_rho m_rem t) (tw.df_sigma k m_rem r t) (s_of t) with hv_def
-  have hj_lt : ∀ t < I_card, j_of t < 2 * r
+  have hj_lt : ∀ t < I_card, j_of t < 2r
     intro t ht; rw [hj_def]
     by_cases h0 : t % (m_rem + 1) = 0
     · rw [if_pos h0]
@@ -7014,12 +7014,12 @@ prop_structure TwistingData (N : ℕ) (W : ω → Prop) (w0 w1 : ω) (wadd : ω 
         rw [hIc_def, e0, zero_mul.nat] at ht; omega
       by_cases hrem0 : t % (m_rem + 1) = 0
       · rw [hj_def, if_pos hrem0]
-        by_cases h2r : 2 * r ≤ v_of t / N; (rw [if_pos h2r]; omega); (rw [if_neg h2r]; omega)
+        by_cases h2r : 2r ≤ v_of t / N; (rw [if_pos h2r]; omega); (rw [if_neg h2r]; omega)
       · have he := hs_even_of_ne t ht hrem0
         have hvd : v_of t / N = k - t % (m_rem + 1)
           rw [hvp.2.2.1, if_pos he]; unfold tw.df_sigma; rw [if_neg hrem0]
         have hrem_lt : t % (m_rem + 1) < m_rem + 1 := mod_lt.nat t (m_rem + 1) (by omega)
-        have h2r : 2 * r ≤ v_of t / N := by rw [hvd]; omega
+        have h2r : 2r ≤ v_of t / N := by rw [hvd]; omega
         rw [if_pos h2r]; exact hj_lt t ht
     have hnat_lt : (p ^ o0) ^ (j_of t) < (p ^ o0) ^ (if 2 * r ≤ v_of t / N then 2 * r else 1)
       exact tw.nat_pow_lt_of_lt (p ^ o0) (j_of t) _ (by omega) hexp_lt
@@ -7100,7 +7100,7 @@ prop_structure TwistingData (N : ℕ) (W : ω → Prop) (w0 w1 : ω) (wadd : ω 
     (hT : TwistingData N W w0 w1 wadd wneg wmul qW fadd fneg fmul finv res R r0 r1 radd rneg rmul p o0 ι isEven w)
     (emb : ((ℕ → ℕ) → α) → β)
     (hemb : SubRingHom (mpoly.valid R r0 (k * N)) (mpoly.zero r0) (mpoly.one r0 r1 (k * N)) (mpoly.add radd) (mpoly.neg rneg) (mpoly.mul r0 radd rmul (k * N)) F c0 c1 cadd cneg cmul emb)
-    (r m_rem τ : ℕ) (hk : k = 2 * r + m_rem)
+    (r m_rem τ : ℕ) (hk : k = 2r + m_rem)
     (V : ℕ → α) (hV : ∀ j < tw.mdeg_card N k n, R (V j))
     (hDF : tw.deep_forms W w0 w1 wadd wmul r0 r1 radd rmul N k n ι isEven r τ V)
     (y : ℕ → ℕ) (hy : ∀ t < r * (m_rem + 1), y t < qW) :
@@ -7757,7 +7757,7 @@ prop_structure TwistingData (N : ℕ) (W : ω → Prop) (w0 w1 : ω) (wadd : ω 
     (p o0 k n r τ : ℕ) (ι : ℕ → ω → α) (isEven : ℕ → Prop) (w : α)
     (hT : TwistingData N W w0 w1 wadd wneg wmul qW fadd fneg fmul finv res R r0 r1 radd rneg rmul p o0 ι isEven w)
     (hchar : scr.nat r0 r1 radd p = r0)
-    (hk : 2 * r ≤ k) (hNr : 2 * r < N)
+    (hk : 2r ≤ k) (hNr : 2r < N)
     (V : ℕ → α) (hV : ∀ j < tw.mdeg_card N k n, R (V j))
     (hDF : tw.deep_forms W w0 w1 wadd wmul r0 r1 radd rmul N k n ι isEven r τ V)
     (hV0 : ∃ j < tw.mdeg_card N k n, V j ≠ r0) :
@@ -7793,7 +7793,7 @@ prop_structure TwistingData (N : ℕ) (W : ω → Prop) (w0 w1 : ω) (wadd : ω 
     intro f1 f2 hf1 hf2 heq; rw [hemb_def] at heq
     exact cfrac.of_dom_inj Dm (mpoly.zero r0) (mpoly.one r0 r1 (k * N)) (mpoly.add radd) (mpoly.neg rneg) (mpoly.mul r0 radd rmul (k * N)) hD_poly f1 f2 (by rw [hDm_def]; exact hf1) (by rw [hDm_def]; exact hf2) heq
   set m_rem := k - 2 * r with hmrem_def
-  have hk_eq : k = 2 * r + m_rem := by omega
+  have hk_eq : k = 2r + m_rem := by omega
   set I_card := r * (m_rem + 1) with hIc_def
   set κ : ℕ → ℕ := fun v => (p ^ o0) ^ (tw.deep_indicator N isEven r v * (if 2 * r ≤ v / N then 2 * r else 1)) with hκ_def
   have hκ_pos : ∀ v < k * N, 1 ≤ κ v
@@ -7916,23 +7916,23 @@ prop_structure TwistingData (N : ℕ) (W : ω → Prop) (w0 w1 : ω) (wadd : ω 
             · rw [sum_below_zero, sum_below_zero, zero_mul.nat]
             · intro t iht; rw [sum_below_succ, sum_below_succ, iht]; ring
           rw [hfac N _, tw.sum_deep_indicator N k r b hN1 isEven hT.isEven_mod hT.isEven_succ]
-      rw [hblk k, hk_eq, sum_below.split.nat (fun b => (N / 2) * (if 2 * r ≤ b then 2 * r else 1)) (2 * r) m_rem]
-      have hs1 : (∑ b < 2 * r, (N / 2) * (if 2 * r ≤ b then 2 * r else 1)) = (2 * r) * (N / 2)
-        have hcon : (∑ b < 2 * r, (N / 2) * (if 2 * r ≤ b then 2 * r else 1)) = ∑ b < 2 * r, (N / 2)
+      rw [hblk k, hk_eq, sum_below.split.nat (fun b => (N / 2) * (if 2 * r ≤ b then 2 * r else 1)) (2r) m_rem]
+      have hs1 : (∑ b < 2r, (N / 2) * (if 2 * r ≤ b then 2 * r else 1)) = (2r) * (N / 2)
+        have hcon : (∑ b < 2r, (N / 2) * (if 2 * r ≤ b then 2 * r else 1)) = ∑ b < 2r, (N / 2)
           apply sum_congr.nat; intro b hb; rw [if_neg (by omega), mul_one.nat]
         rw [hcon]; apply nat.induct (fun L => (∑ b < L, (N / 2)) = L * (N / 2))
         · rw [sum_below_zero, zero_mul.nat]
         · intro t iht; rw [sum_below_succ, iht]; ring
-      have hs2 : (∑ b < m_rem, (N / 2) * (if 2 * r ≤ 2 * r + b then 2 * r else 1)) = m_rem * ((N / 2) * (2 * r))
-        have hcon : (∑ b < m_rem, (N / 2) * (if 2 * r ≤ 2 * r + b then 2 * r else 1)) = ∑ b < m_rem, ((N / 2) * (2 * r))
+      have hs2 : (∑ b < m_rem, (N / 2) * (if 2 * r ≤ 2r + b then 2 * r else 1)) = m_rem * ((N / 2) * (2r))
+        have hcon : (∑ b < m_rem, (N / 2) * (if 2 * r ≤ 2r + b then 2 * r else 1)) = ∑ b < m_rem, ((N / 2) * (2r))
           apply sum_congr.nat; intro b _; rw [if_pos (by omega)]
-        rw [hcon]; apply nat.induct (fun L => (∑ b < L, ((N / 2) * (2 * r))) = L * ((N / 2) * (2 * r)))
+        rw [hcon]; apply nat.induct (fun L => (∑ b < L, ((N / 2) * (2r))) = L * ((N / 2) * (2r)))
         · rw [sum_below_zero, zero_mul.nat]
         · intro t iht; rw [sum_below_succ, iht]; ring
       rw [hs1, hs2, hIc_def]
       have hNeven := tw.even_N N isEven hT.isEven_mod hT.isEven_succ
       have hN2 : 2 * (N / 2) = N := by have hdm := div_add_mod.nat N 2; omega
-      have hcalc : (2 * r) * (N / 2) + m_rem * ((N / 2) * (2 * r)) = (2 * (N / 2)) * (r * (m_rem + 1)) := by ring
+      have hcalc : (2r) * (N / 2) + m_rem * ((N / 2) * (2r)) = (2 * (N / 2)) * (r * (m_rem + 1)) := by ring
       rw [hcalc, hN2]
     rw [hexp_eq]; omega
   -- Variable power interpolation `hz_pow`: for each `v < k * N`, `z_pts idx v ^ (κ v)` is interpolated by cost `< 1`!
@@ -10512,13 +10512,13 @@ prop_structure RealFiltration (R : α → Prop) (r0 r1 : α) (radd : α → α �
     have h5_nat : 5 ≤ P ^ (tw.zmod_sub N s i)
       have h1 := tw.nat_pow_mono P (by omega) 1 (tw.zmod_sub N s i) hge1
       rw [pow_one.nat] at h1; omega
-    have hq_nat : 5 * P ^ (tw.zmod_sub N s i) ≤ q
+    have hq_nat : 5P ^ (tw.zmod_sub N s i) ≤ q
       rw [hq_eq, hP_def]; exact tw.five_mul_P_pow_le_q N p o0 (tw.zmod_sub N s i) hT.five_le_P hsp.1
     constructor
     · have h5c : ((5 : ℕ) : ℝ) = (5 : ℝ) := by have e : (5 : ℕ) = 1 + 1 + 1 + 1 + 1 := rfl; rw [e, cast_add.real, cast_add.real, cast_add.real, cast_add.real, cast_one.real]; linarith
       rw [← h5c]; exact (cast_le.real 5 (P ^ (tw.zmod_sub N s i))).mpr h5_nat
     · have h5c : ((5 : ℕ) : ℝ) = (5 : ℝ) := by have e : (5 : ℕ) = 1 + 1 + 1 + 1 + 1 := rfl; rw [e, cast_add.real, cast_add.real, cast_add.real, cast_add.real, cast_one.real]; linarith
-      rw [← h5c, ← cast_mul.real]; exact (cast_le.real (5 * P ^ (tw.zmod_sub N s i)) q).mpr hq_nat
+      rw [← h5c, ← cast_mul.real]; exact (cast_le.real (5P ^ (tw.zmod_sub N s i)) q).mpr hq_nat
   -- =========================================================================
   -- CALL 1 (`RootLemma.lean:117-118`): `G_neg` applied to `f` (`h id id`)!
   -- =========================================================================

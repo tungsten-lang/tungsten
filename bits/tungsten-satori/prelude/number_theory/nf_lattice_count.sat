@@ -96,7 +96,7 @@ import analysis.family_sum_defs
 
 + ccm_norm.nat_cast (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
     (h : ccm_lattice E r J phi g b) (N : ℕ) :
-    ccm_norm r J phi (complex.of_real (N : ℝ)) = (N : ℝ) ^ (2 * g)
+    ccm_norm r J phi (complex.of_real (N : ℝ)) = (N : ℝ) ^ (2g)
   rw [h.count]
   apply nflc.norm_const
   intro j hj hJ
@@ -276,7 +276,7 @@ import analysis.family_sum_defs
 
 + ccm_norm.le_size (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
     (h : ccm_lattice E r J phi g b) (x : ℂ) :
-    ccm_norm r J phi x ≤ (ccm_size r J phi x) ^ (2 * g)
+    ccm_norm r J phi x ≤ (ccm_size r J phi x) ^ (2g)
   rw [h.count]; exact nflc.norm_le_size r J phi x
 
 -- ====================================================================================
@@ -350,7 +350,7 @@ import analysis.family_sum_defs
   have hN := ccm_norm.ge_one E r J phi g b h x hx hx0
   have hle := ccm_norm.le_size E r J phi g b h x
   have hg := ccm_lattice.g_pos E r J phi g b h
-  have hp := pow_le_pow_of_le_one.real (ccm_size r J phi x) 1 (2 * g) hS hS1 (by omega)
+  have hp := pow_le_pow_of_le_one.real (ccm_size r J phi x) 1 (2g) hS hS1 (by omega)
   rw [pow_one.real] at hp
   linarith
 
@@ -546,7 +546,7 @@ import analysis.family_sum_defs
 + ccm_lattice.quot_fin (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
     (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) : ccm_quot_fin E
   intro N hN
-  obtain ⟨K, c, hc, hcov⟩ := nflc.quot_fin_rec E h.nf.1 N hN (2 * g) b h.basis_int
+  obtain ⟨K, c, hc, hcov⟩ := nflc.quot_fin_rec E h.nf.1 N hN (2g) b h.basis_int
   refine ⟨K, c, ?_, ?_⟩
   · intro i _; exact hc i
   · intro x hx
@@ -785,12 +785,12 @@ import analysis.family_sum_defs
 -> nflc.cell (S R a : ℝ) : ℕ := nat_floor (S * (a + R))
 
 + nflc.cell_lt (S R a : ℝ) (hS : 0 ≤ S) (ha : |a| ≤ R) :
-    nflc.cell S R a < nat_floor (2 * S * R) + 1
+    nflc.cell S R a < nat_floor (2S * R) + 1
   unfold nflc.cell
   have hb := (abs_le.real a R).mp ha
   have h0 : 0 ≤ S * (a + R) := by nlinarith
-  have h1 : S * (a + R) ≤ 2 * S * R := by nlinarith
-  have hm := nat_floor.mono (S * (a + R)) (2 * S * R) h0 h1
+  have h1 : S * (a + R) ≤ 2S * R := by nlinarith
+  have hm := nat_floor.mono (S * (a + R)) (2S * R) h0 h1
   omega
 
 + nflc.cell_close (S R a a2 : ℝ) (hS : 0 ≤ S) (ha : |a| ≤ R) (ha2 : |a2| ≤ R)
@@ -812,7 +812,7 @@ import analysis.family_sum_defs
 -> nflc.digit (S R : ℝ) (M : ℕ) (z : ℂ) : ℕ :=
   nflc.cell S R (complex.re z) * M + nflc.cell S R (complex.im z)
 
-+ nflc.digit_lt (S R : ℝ) (hS : 0 ≤ S) (M : ℕ) (hM : M = nat_floor (2 * S * R) + 1) (z : ℂ)
++ nflc.digit_lt (S R : ℝ) (hS : 0 ≤ S) (M : ℕ) (hM : M = nat_floor (2S * R) + 1) (z : ℂ)
     (hz : complex.abs z ≤ R) : nflc.digit S R M z < M * M
   unfold nflc.digit
   have h1 := complex.re_abs_le z
@@ -822,7 +822,7 @@ import analysis.family_sum_defs
   rw [← hM] at c1 c2
   exact nflc.pair_lt M (nflc.cell S R (complex.re z)) (nflc.cell S R (complex.im z)) c1 c2
 
-+ nflc.digit_close (S R : ℝ) (hS : 0 ≤ S) (M : ℕ) (hM : M = nat_floor (2 * S * R) + 1) (z w : ℂ)
++ nflc.digit_close (S R : ℝ) (hS : 0 ≤ S) (M : ℕ) (hM : M = nat_floor (2S * R) + 1) (z w : ℂ)
     (hz : complex.abs z ≤ R) (hw : complex.abs w ≤ R)
     (h : nflc.digit S R M z = nflc.digit S R M w) : S * complex.abs (complex.sub z w) ≤ 2
   unfold nflc.digit at h
@@ -847,12 +847,12 @@ import analysis.family_sum_defs
 + ccm_lattice.count (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
     (h : ccm_lattice E r J phi g b) :
     ∃ C : ℝ, 1 ≤ C ∧ ∀ R : ℝ, 1 ≤ R → ∀ (K : ℕ) (x : ℕ → ℂ), ccm_separated E K x →
-      (∀ j < K, ccm_size r J phi (x j) ≤ R) → (K : ℝ) ≤ C * R ^ (2 * g)
+      (∀ j < K, ccm_size r J phi (x j) ≤ R) → (K : ℝ) ≤ C * R ^ (2g)
   have hg := ccm_lattice.g_pos E r J phi g b h
   have hgr : (1 : ℝ) ≤ (g : ℝ)
     have hc := (cast_le.real 1 g).mpr hg
     rw [cast_one.real] at hc; exact hc
-  refine ⟨(8 * (g : ℝ) + 1) ^ (2 * g), one_le_pow.real (8 * (g : ℝ) + 1) (2 * g) (by linarith), ?_⟩
+  refine ⟨(8 * (g : ℝ) + 1) ^ (2g), one_le_pow.real (8 * (g : ℝ) + 1) (2g) (by linarith), ?_⟩
   intro R hR K x hsep hsz
   have hS : (0 : ℝ) ≤ 4 * (g : ℝ) := by linarith
   have hMex : ∃ M : ℕ, M = nat_floor (2 * (4 * (g : ℝ)) * R) + 1 :=
@@ -910,7 +910,7 @@ import analysis.family_sum_defs
   have hmm : (M : ℝ) * (M : ℝ) ≤ ((8 * (g : ℝ) + 1) * R) * ((8 * (g : ℝ) + 1) * R) := by nlinarith
   have hpw := pow_le_pow_left.real ((M : ℝ) * (M : ℝ))
       (((8 * (g : ℝ) + 1) * R) * ((8 * (g : ℝ) + 1) * R)) g (by nlinarith) hmm
-  have e1 : ((8 * (g : ℝ) + 1) * R) ^ (2 * g)
+  have e1 : ((8 * (g : ℝ) + 1) * R) ^ (2g)
       = (((8 * (g : ℝ) + 1) * R) * ((8 * (g : ℝ) + 1) * R)) ^ g := by rw [pow_mul.real, pow_two.real]
   rw [← mul_pow.real, e1]
   linarith
@@ -925,7 +925,7 @@ import analysis.family_sum_defs
   apply (exp_le_exp (e * log t) (e * log u)).mpr
   nlinarith
 
-+ nflc.rpow_mul (u w e : ℝ) (hu : 0 < u) (hw : 0 < w) : rpow (u * w) e = rpow u e * rpow w e
++ nflc.rpow_mul (u w e : ℝ) (hu : 0 < u) (hw : 0 < w) : rpow (uw) e = rpow u e * rpow w e
   unfold rpow
   rw [log_mul u w hu hw, ← exp_add]
   have h : e * (log u + log w) = e * log u + e * log w := by ring
@@ -1119,10 +1119,10 @@ import analysis.family_sum_defs
 -- The members of a separated list that satisfy a predicate and have size at most `R`.
 + nflc.count_pred (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (C0 : ℝ)
     (hC : ∀ R : ℝ, 1 ≤ R → ∀ (K : ℕ) (x : ℕ → ℂ), ccm_separated E K x →
-      (∀ j < K, ccm_size r J phi (x j) ≤ R) → (K : ℝ) ≤ C0 * R ^ (2 * g))
+      (∀ j < K, ccm_size r J phi (x j) ≤ R) → (K : ℝ) ≤ C0 * R ^ (2g))
     (K : ℕ) (x : ℕ → ℂ) (hsep : ccm_separated E K x) (P : ℕ → Prop) (R : ℝ) (hR : 1 ≤ R)
     (hP : ∀ j < K, P j → ccm_size r J phi (x j) ≤ R) :
-    (∑ j < K, if P j then (1 : ℝ) else 0) ≤ C0 * R ^ (2 * g)
+    (∑ j < K, if P j then (1 : ℝ) else 0) ≤ C0 * R ^ (2g)
   obtain ⟨K2, sg, hsum, hmem, hinj⟩ := nflc.sublist P K
   have hex : ∃ y : ℕ → ℂ, ∀ i : ℕ, y i = x (sg i)
     refine ⟨fun i => x (sg i), ?_⟩
@@ -1144,17 +1144,17 @@ import analysis.family_sum_defs
 -- The master estimate: the sum of `size^(-τ)` over distinct integers of size at least `R`.
 + nflc.tail_sum (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ)
     (h : ccm_lattice E r J phi g b) :
-    ∃ C : ℝ, 1 ≤ C ∧ ∀ (tau R : ℝ), (2 * g : ℝ) < tau → 1 ≤ R → ∀ (K : ℕ) (x : ℕ → ℂ),
+    ∃ C : ℝ, 1 ≤ C ∧ ∀ (tau R : ℝ), (2g : ℝ) < tau → 1 ≤ R → ∀ (K : ℕ) (x : ℕ → ℂ),
       (∀ j < K, cnf_int E (x j) ∧ R ≤ ccm_size r J phi (x j)) →
       (∀ i < K, ∀ j < K, i ≠ j → x i ≠ x j) →
       (∑ j < K, rpow (ccm_size r J phi (x j)) (-tau))
-        ≤ C * rpow R ((2 * g : ℝ) - tau) * (1 / (1 - rpow 2 ((2 * g : ℝ) - tau)))
+        ≤ C * rpow R ((2g : ℝ) - tau) * (1 / (1 - rpow 2 ((2g : ℝ) - tau)))
   obtain ⟨C0, hC01, hC0⟩ := ccm_lattice.count E r J phi g b h
   have hE := h.nf.1
-  have h2g : (1 : ℝ) ≤ (2 : ℝ) ^ (2 * g) := one_le_pow.real 2 (2 * g) (by linarith)
-  refine ⟨C0 * (2 : ℝ) ^ (2 * g), by nlinarith, ?_⟩
+  have h2g : (1 : ℝ) ≤ (2 : ℝ) ^ (2g) := one_le_pow.real 2 (2g) (by linarith)
+  refine ⟨C0 * (2 : ℝ) ^ (2g), by nlinarith, ?_⟩
   intro tau R htau hR K x hP hne
-  have hg0 := cast_nonneg.real (2 * g)
+  have hg0 := cast_nonneg.real (2g)
   have hRpos : 0 < R := by linarith
   have hint : ∀ j < K, cnf_int E (x j) := by intro j hj; exact (hP j hj).1
   have hsep := ccm_separated.of_int E hE K x hint hne
@@ -1171,12 +1171,12 @@ import analysis.family_sum_defs
     refine ⟨fun k => rpow R (-tau) * (rpow 2 (-tau)) ^ k, ?_⟩
     intro k; rfl
   obtain ⟨w, hw⟩ := hexw
-  have hexc : ∃ cnt : ℕ → ℝ, ∀ k : ℕ, cnt k = C0 * (R * (2 : ℝ) ^ (k + 1)) ^ (2 * g)
-    refine ⟨fun k => C0 * (R * (2 : ℝ) ^ (k + 1)) ^ (2 * g), ?_⟩
+  have hexc : ∃ cnt : ℕ → ℝ, ∀ k : ℕ, cnt k = C0 * (R * (2 : ℝ) ^ (k + 1)) ^ (2g)
+    refine ⟨fun k => C0 * (R * (2 : ℝ) ^ (k + 1)) ^ (2g), ?_⟩
     intro k; rfl
   obtain ⟨cnt, hcnt⟩ := hexc
-  have hexq : ∃ gq : ℕ → ℝ, ∀ k : ℕ, gq k = ((2 : ℝ) ^ (2 * g) * rpow 2 (-tau)) ^ k
-    refine ⟨fun k => ((2 : ℝ) ^ (2 * g) * rpow 2 (-tau)) ^ k, ?_⟩
+  have hexq : ∃ gq : ℕ → ℝ, ∀ k : ℕ, gq k = ((2 : ℝ) ^ (2g) * rpow 2 (-tau)) ^ k
+    refine ⟨fun k => ((2 : ℝ) ^ (2g) * rpow 2 (-tau)) ^ k, ?_⟩
     intro k; rfl
   obtain ⟨gq, hgq⟩ := hexq
   have hexp : ∃ wc : ℕ → ℝ, ∀ k : ℕ, wc k = w k * cnt k
@@ -1224,32 +1224,32 @@ import analysis.family_sum_defs
     intro k hk
     rw [hwc k]
   have hterm : ∀ k < L, wc k
-      = (C0 * (2 : ℝ) ^ (2 * g) * (R ^ (2 * g) * rpow R (-tau))) * gq k
+      = (C0 * (2 : ℝ) ^ (2g) * (R ^ (2g) * rpow R (-tau))) * gq k
     intro k hk
-    rw [hwc k, hw k, hcnt k, hgq k, nflc.pow_shell R k (2 * g), mul_pow.real]; ring
-  have hsc := sum_below.scale.real wc gq (C0 * (2 : ℝ) ^ (2 * g) * (R ^ (2 * g) * rpow R (-tau))) L hterm
-  have hq_eq : (2 : ℝ) ^ (2 * g) * rpow 2 (-tau) = rpow 2 ((2 * g : ℝ) - tau)
-    rw [nflc.rpow_nat 2 (by linarith) (2 * g), ← rpow.add]
-    have e : (2 * g : ℝ) + (-tau) = (2 * g : ℝ) - tau := by ring
+    rw [hwc k, hw k, hcnt k, hgq k, nflc.pow_shell R k (2g), mul_pow.real]; ring
+  have hsc := sum_below.scale.real wc gq (C0 * (2 : ℝ) ^ (2g) * (R ^ (2g) * rpow R (-tau))) L hterm
+  have hq_eq : (2 : ℝ) ^ (2g) * rpow 2 (-tau) = rpow 2 ((2g : ℝ) - tau)
+    rw [nflc.rpow_nat 2 (by linarith) (2g), ← rpow.add]
+    have e : (2g : ℝ) + (-tau) = (2g : ℝ) - tau := by ring
     rw [e]
-  have hR_eq : R ^ (2 * g) * rpow R (-tau) = rpow R ((2 * g : ℝ) - tau)
-    rw [nflc.rpow_nat R hRpos (2 * g), ← rpow.add]
-    have e : (2 * g : ℝ) + (-tau) = (2 * g : ℝ) - tau := by ring
+  have hR_eq : R ^ (2g) * rpow R (-tau) = rpow R ((2g : ℝ) - tau)
+    rw [nflc.rpow_nat R hRpos (2g), ← rpow.add]
+    have e : (2g : ℝ) + (-tau) = (2g : ℝ) - tau := by ring
     rw [e]
-  have hq1 : rpow 2 ((2 * g : ℝ) - tau) < 1 := nflc.rpow_lt_one ((2 * g : ℝ) - tau) (by linarith)
-  have hq0 := rpow.pos 2 ((2 * g : ℝ) - tau)
-  have hgeo := geom_sum_le_inv (rpow 2 ((2 * g : ℝ) - tau)) (by linarith) hq1 L
-  have hcg3 : (∑ k < L, gq k) = ∑ k < L, (rpow 2 ((2 * g : ℝ) - tau)) ^ k
+  have hq1 : rpow 2 ((2g : ℝ) - tau) < 1 := nflc.rpow_lt_one ((2g : ℝ) - tau) (by linarith)
+  have hq0 := rpow.pos 2 ((2g : ℝ) - tau)
+  have hgeo := geom_sum_le_inv (rpow 2 ((2g : ℝ) - tau)) (by linarith) hq1 L
+  have hcg3 : (∑ k < L, gq k) = ∑ k < L, (rpow 2 ((2g : ℝ) - tau)) ^ k
     apply sum_below.congr
     intro k hk
     rw [hgq k, hq_eq]
   rw [hR_eq, hcg3] at hsc
-  have hRq := rpow.pos R ((2 * g : ℝ) - tau)
-  have hA : 0 ≤ C0 * (2 : ℝ) ^ (2 * g) * rpow R ((2 * g : ℝ) - tau)
-    have hc2 : 0 ≤ C0 * (2 : ℝ) ^ (2 * g) := by nlinarith
+  have hRq := rpow.pos R ((2g : ℝ) - tau)
+  have hA : 0 ≤ C0 * (2 : ℝ) ^ (2g) * rpow R ((2g : ℝ) - tau)
+    have hc2 : 0 ≤ C0 * (2 : ℝ) ^ (2g) := by nlinarith
     nlinarith
-  have hfin := mul_le_mul_of_nonneg_left.real (∑ k < L, (rpow 2 ((2 * g : ℝ) - tau)) ^ k)
-      (1 / (1 - rpow 2 ((2 * g : ℝ) - tau))) (C0 * (2 : ℝ) ^ (2 * g) * rpow R ((2 * g : ℝ) - tau)) hgeo hA
+  have hfin := mul_le_mul_of_nonneg_left.real (∑ k < L, (rpow 2 ((2g : ℝ) - tau)) ^ k)
+      (1 / (1 - rpow 2 ((2g : ℝ) - tau))) (C0 * (2 : ℝ) ^ (2g) * rpow R ((2g : ℝ) - tau)) hgeo hA
   rw [hcg]
   linarith
 
@@ -1267,11 +1267,11 @@ import analysis.family_sum_defs
 
 -- The sums of `size^(-τ)` over the nonzero integers of `E` are bounded for `τ > 2g`.
 + ccm_lattice.size_summable (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
-    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (tau : ℝ) (htau : (2 * g : ℝ) < tau) :
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (tau : ℝ) (htau : (2g : ℝ) < tau) :
     ∃ B : ℝ, cfam_abs (fun x : ℂ => cnf_int E x ∧ x ≠ complex.zero)
       (fun x => complex.of_real (rpow (ccm_size r J phi x) (-tau))) B
   obtain ⟨C, hC1, hC⟩ := nflc.tail_sum E r J phi g b h
-  refine ⟨C * rpow 1 ((2 * g : ℝ) - tau) * (1 / (1 - rpow 2 ((2 * g : ℝ) - tau))), ?_⟩
+  refine ⟨C * rpow 1 ((2g : ℝ) - tau) * (1 / (1 - rpow 2 ((2g : ℝ) - tau))), ?_⟩
   apply nflc.fam_abs_of_real (fun x : ℂ => cnf_int E x ∧ x ≠ complex.zero)
       (fun x => rpow (ccm_size r J phi x) (-tau))
   · intro z hz
@@ -1287,12 +1287,12 @@ import analysis.family_sum_defs
 
 -- The tail of the sum over the integers of size at least `R`.
 + ccm_lattice.size_tail (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
-    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (tau : ℝ) (htau : (2 * g : ℝ) < tau) :
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (tau : ℝ) (htau : (2g : ℝ) < tau) :
     ∃ C : ℝ, ∀ R : ℝ, 1 ≤ R → cfam_abs (fun x : ℂ => cnf_int E x ∧ R ≤ ccm_size r J phi x)
       (fun x => complex.of_real (rpow (ccm_size r J phi x) (-tau)))
-      (C * rpow R ((2 * g : ℝ) - tau))
+      (C * rpow R ((2g : ℝ) - tau))
   obtain ⟨C, hC1, hC⟩ := nflc.tail_sum E r J phi g b h
-  refine ⟨C * (1 / (1 - rpow 2 ((2 * g : ℝ) - tau))), ?_⟩
+  refine ⟨C * (1 / (1 - rpow 2 ((2g : ℝ) - tau))), ?_⟩
   intro R hR
   apply nflc.fam_abs_of_real (fun x : ℂ => cnf_int E x ∧ R ≤ ccm_size r J phi x)
       (fun x => rpow (ccm_size r J phi x) (-tau))
@@ -1305,8 +1305,8 @@ import analysis.family_sum_defs
       intro j hj
       exact hl.1 j hj
     have hb := hC tau R htau hR K x hP hl.2
-    have e : C * (1 / (1 - rpow 2 ((2 * g : ℝ) - tau))) * rpow R ((2 * g : ℝ) - tau)
-        = C * rpow R ((2 * g : ℝ) - tau) * (1 / (1 - rpow 2 ((2 * g : ℝ) - tau))) := by ring
+    have e : C * (1 / (1 - rpow 2 ((2g : ℝ) - tau))) * rpow R ((2g : ℝ) - tau)
+        = C * rpow R ((2g : ℝ) - tau) * (1 / (1 - rpow 2 ((2g : ℝ) - tau))) := by ring
     rw [e]; exact hb
 
 -- The bound `1/(1 - 2^(-c(s-1))) ≤ (1+c)/(c(s-1))` for `1 < s ≤ 2`.
@@ -1337,34 +1337,34 @@ import analysis.family_sum_defs
 + ccm_lattice.size_zeta (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
     (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) :
     ∃ C : ℝ, ∀ s : ℝ, 1 < s → s ≤ 2 → cfam_abs (fun x : ℂ => cnf_int E x ∧ x ≠ complex.zero)
-      (fun x => complex.of_real (rpow (ccm_size r J phi x) (-((2 * g : ℝ) * s)))) (C / (s - 1))
+      (fun x => complex.of_real (rpow (ccm_size r J phi x) (-((2g : ℝ) * s)))) (C / (s - 1))
   obtain ⟨C1, hC11, hC1⟩ := nflc.tail_sum E r J phi g b h
   have hg := ccm_lattice.g_pos E r J phi g b h
-  have hn : (0 : ℝ) < (2 * g : ℝ) := (cast_pos.real (2 * g)).mpr (by omega)
+  have hn : (0 : ℝ) < (2g : ℝ) := (cast_pos.real (2g)).mpr (by omega)
   have hl := log_pos 2 (by linarith)
-  have hc : 0 < (2 * g : ℝ) * log 2 := by nlinarith
-  refine ⟨C1 * ((1 + (2 * g : ℝ) * log 2) / ((2 * g : ℝ) * log 2)), ?_⟩
+  have hc : 0 < (2g : ℝ) * log 2 := by nlinarith
+  refine ⟨C1 * ((1 + (2g : ℝ) * log 2) / ((2g : ℝ) * log 2)), ?_⟩
   intro s hs1 hs2
-  have htau : (2 * g : ℝ) < (2 * g : ℝ) * s := by nlinarith
+  have htau : (2g : ℝ) < (2g : ℝ) * s := by nlinarith
   apply nflc.fam_abs_of_real (fun x : ℂ => cnf_int E x ∧ x ≠ complex.zero)
-      (fun x => rpow (ccm_size r J phi x) (-((2 * g : ℝ) * s)))
+      (fun x => rpow (ccm_size r J phi x) (-((2g : ℝ) * s)))
   · intro z hz
-    have hp := rpow.pos (ccm_size r J phi z) (-((2 * g : ℝ) * s))
-    show 0 ≤ rpow (ccm_size r J phi z) (-((2 * g : ℝ) * s))
+    have hp := rpow.pos (ccm_size r J phi z) (-((2g : ℝ) * s))
+    show 0 ≤ rpow (ccm_size r J phi z) (-((2g : ℝ) * s))
     linarith
   · intro K x hl2
     have hP : ∀ j < K, cnf_int E (x j) ∧ 1 ≤ ccm_size r J phi (x j)
       intro j hj
       have hp : cnf_int E (x j) ∧ x j ≠ complex.zero := hl2.1 j hj
       exact ⟨hp.1, ccm_size.ge_one E r J phi g b h (x j) hp.1 hp.2⟩
-    have hb := hC1 ((2 * g : ℝ) * s) 1 htau (by linarith) K x hP hl2.2
+    have hb := hC1 ((2g : ℝ) * s) 1 htau (by linarith) K x hP hl2.2
     rw [nflc.rpow_one_base] at hb
-    obtain ⟨hq1, hkey⟩ := nflc.geom_pole (2 * g : ℝ) s hn hs1 hs2
-    have e : C1 * ((1 + (2 * g : ℝ) * log 2) / ((2 * g : ℝ) * log 2)) / (s - 1)
-        = C1 * ((1 + (2 * g : ℝ) * log 2) / ((2 * g : ℝ) * log 2 * (s - 1))) := by field_simp
+    obtain ⟨hq1, hkey⟩ := nflc.geom_pole (2g : ℝ) s hn hs1 hs2
+    have e : C1 * ((1 + (2g : ℝ) * log 2) / ((2g : ℝ) * log 2)) / (s - 1)
+        = C1 * ((1 + (2g : ℝ) * log 2) / ((2g : ℝ) * log 2 * (s - 1))) := by field_simp
     rw [e]
-    have hm := mul_le_mul_of_nonneg_left.real (1 / (1 - rpow 2 ((2 * g : ℝ) - (2 * g : ℝ) * s)))
-        ((1 + (2 * g : ℝ) * log 2) / ((2 * g : ℝ) * log 2 * (s - 1))) C1 hkey (by linarith)
+    have hm := mul_le_mul_of_nonneg_left.real (1 / (1 - rpow 2 ((2g : ℝ) - (2g : ℝ) * s)))
+        ((1 + (2g : ℝ) * log 2) / ((2g : ℝ) * log 2 * (s - 1))) C1 hkey (by linarith)
     linarith
 
 -- `t^(-τ)·(1 + log t) ≤ (1 + 1/η)·t^(-(τ-η))` for `t ≥ 1`.
@@ -1385,18 +1385,18 @@ import analysis.family_sum_defs
 
 -- The sums of `size^(-τ)·(1 + log size)` over the nonzero integers are bounded for `τ > 2g`.
 + ccm_lattice.size_log_summable (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ)
-    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (tau : ℝ) (htau : (2 * g : ℝ) < tau) :
+    (b : ℕ → ℂ) (h : ccm_lattice E r J phi g b) (tau : ℝ) (htau : (2g : ℝ) < tau) :
     ∃ B : ℝ, cfam_abs (fun x : ℂ => cnf_int E x ∧ x ≠ complex.zero)
       (fun x => complex.of_real
         (rpow (ccm_size r J phi x) (-tau) * (1 + log (ccm_size r J phi x)))) B
   obtain ⟨C, hC1, hC⟩ := nflc.tail_sum E r J phi g b h
-  have hexe : ∃ eta : ℝ, eta = (tau - (2 * g : ℝ)) / 2 := ⟨(tau - (2 * g : ℝ)) / 2, by rfl⟩
+  have hexe : ∃ eta : ℝ, eta = (tau - (2g : ℝ)) / 2 := ⟨(tau - (2g : ℝ)) / 2, by rfl⟩
   obtain ⟨eta, heta_def⟩ := hexe
   have heta : 0 < eta := by linarith
-  have htau2 : (2 * g : ℝ) < tau - eta := by linarith
+  have htau2 : (2g : ℝ) < tau - eta := by linarith
   have hinv : 0 < 1 / eta := one_div_pos.real eta heta
-  refine ⟨(1 + 1 / eta) * (C * rpow 1 ((2 * g : ℝ) - (tau - eta))
-      * (1 / (1 - rpow 2 ((2 * g : ℝ) - (tau - eta))))), ?_⟩
+  refine ⟨(1 + 1 / eta) * (C * rpow 1 ((2g : ℝ) - (tau - eta))
+      * (1 / (1 - rpow 2 ((2g : ℝ) - (tau - eta))))), ?_⟩
   apply nflc.fam_abs_of_real (fun x : ℂ => cnf_int E x ∧ x ≠ complex.zero)
       (fun x => rpow (ccm_size r J phi x) (-tau) * (1 + log (ccm_size r J phi x)))
   · intro z hz
@@ -1432,7 +1432,7 @@ import analysis.family_sum_defs
     rw [sum_const_mul.real (1 + 1 / eta) f2 K, ← hcg] at hsl
     have hm := mul_le_mul_of_nonneg_left.real
         (∑ j < K, rpow (ccm_size r J phi (x j)) (-(tau - eta)))
-        (C * rpow 1 ((2 * g : ℝ) - (tau - eta)) * (1 / (1 - rpow 2 ((2 * g : ℝ) - (tau - eta)))))
+        (C * rpow 1 ((2g : ℝ) - (tau - eta)) * (1 / (1 - rpow 2 ((2g : ℝ) - (tau - eta)))))
         (1 + 1 / eta) hb (by linarith)
     linarith
 

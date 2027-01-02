@@ -17,15 +17,15 @@ import cm.relative_matrix_packing
   linarith [low y hy]
 
 + packing.scale_decay (N : ℕ) (D r u B : ℝ) (d : 1≤D) (low : 1≤r) (nn : 0≤u)
-    (dec : u*(r/2)^(10*N)≤B) :
-    u≤(B*2^(10*N)*D^(8*N))*(1/(D*r))^(8*N)
-  have a : u*r^(10*N)≤B*2^(10*N)
+    (dec : u*(r/2)^(10N)≤B) :
+    u≤(B*2^(10N)*D^(8N))*(1/(D*r))^(8N)
+  have a : u*r^(10N)≤B*2^(10N)
     rw [div_pow.real,←mul_div_assoc.real] at dec
-    exact (div_le_iff.real _ _ _ (pow_pos.real 2 (10*N) (by linarith))).mp dec
-  have g := mul_le_mul_of_nonneg_left.real _ _ _ (pow_le_pow_right.real r (8*N) (10*N) low (by omega)) nn
+    exact (div_le_iff.real _ _ _ (pow_pos.real 2 (10N) (by linarith))).mp dec
+  have g := mul_le_mul_of_nonneg_left.real _ _ _ (pow_le_pow_right.real r (8N) (10N) low (by omega)) nn
   have p : 0<D*r := mul_pos.real _ _ (by linarith) (by linarith)
   rw [div_pow.real,one_pow.real,←mul_div_assoc.real,mul_one.real]
-  apply (le_div_iff.real _ _ _ (pow_pos.real (D*r) (8*N) p)).mpr
+  apply (le_div_iff.real _ _ _ (pow_pos.real (D*r) (8N) p)).mpr
   rw [mul_pow.real]
-  have h : u*r^(8*N)≤B*2^(10*N) := by linarith
-  linarith [mul_le_mul_of_nonneg_right.real _ _ _ h (pow_nonneg.real D (8*N) (by linarith))]
+  have h : u*r^(8N)≤B*2^(10N) := by linarith
+  linarith [mul_le_mul_of_nonneg_right.real _ _ _ h (pow_nonneg.real D (8N) (by linarith))]

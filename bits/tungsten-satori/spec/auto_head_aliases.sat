@@ -5,7 +5,7 @@ import euclidean
 -> norm_again (n : ℕ) (f : ℕ → ℝ) : ℝ := norm n f
 -> norm_third (n : ℕ) (f : ℕ → ℝ) : ℝ := norm_again n f
 -> weighted_norm (n : ℕ) (w f : ℕ → ℝ) : ℝ := sqrt (sum_below n (fun i => w i*(f i*f i)))
--> plane_norm (a b : ℝ) : ℝ := sqrt (a^2+b^2)
+-> plane_norm (a b : ℝ) : ℝ := sqrt (a²+b²)
 -> norm_total (a b c d : ℝ) : ℝ := plane_norm a b + plane_norm c d
 -> identity (x : α) : α := x
 
@@ -19,10 +19,10 @@ import euclidean
 + chain_triangle (n : ℕ) (f g : ℕ → ℝ) : norm_third n (fun i => f i+g i) ≤ norm_third n f + norm_third n g
   auto
 
-+ left_alias (a b c d : ℝ) : plane_norm (a+c) (b+d) ≤ sqrt (a^2+b^2) + sqrt (c^2+d^2)
++ left_alias (a b c d : ℝ) : plane_norm (a+c) (b+d) ≤ sqrt (a²+b²) + sqrt (c²+d²)
   auto
 
-+ right_alias (a b c d : ℝ) : sqrt ((a+c)^2+(b+d)^2) ≤ norm_total a b c d
++ right_alias (a b c d : ℝ) : sqrt ((a+c)²+(b+d)²) ≤ norm_total a b c d
   auto
 
 + both_aliases (a b c d : ℝ) : plane_norm (a+c) (b+d) ≤ norm_total a b c d

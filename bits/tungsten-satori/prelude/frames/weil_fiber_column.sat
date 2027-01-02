@@ -7,7 +7,7 @@ import frames.weil_fiber_reconstruction
     let move := V.refined_left B A in let dual := V.refined_left B (fun k i j => A k j i) in let g := J.weil_push move beta f in let F := V.refined_tensor T d N m g in let k := V.pair_frequency B d N X in
     V.at_split d N piG → E piG → (∀ i<V.count, ∀ j<V.count, cnf_same E (V.place i) (V.place j) → i=j) → (∀ i<m, cm_finite_phase.represented E (fun w => x w i)) →
     T.coordinates=m → (∀ b<T.terms, ∀ i<m, cm_finite_phase.family E (fun w => T.center b w i)) →
-    (∀ b<T.terms, ∀ w : ℂ → ℝ, cfin_place w → V.split_pairs d N w → ∀ i<m, T.center b w i=complex.zero) → 0<I → (I:ℝ)=(complex.abs beta)^2 →
+    (∀ b<T.terms, ∀ w : ℂ → ℝ, cfin_place w → V.split_pairs d N w → ∀ i<m, T.center b w i=complex.zero) → 0<I → (I:ℝ)=(complex.abs beta)² →
     ∀ h<J.dim, dual h=k → let ch := V.fiber_character B X in let y := cm_adelic.flatten r (V.conjugate_fiber B d N k h X) in
     complex.mul beta (V.selected_value T B d N f X)=complex.mul (cmat.nat_entry I) (complex.mul (complex.mul (ch k) (complex.conj (ch h))) (F.act d N (cm_adelic.vacuum d N m) y))
   intro split ep distinct fx dim centers off posI norm h hh align

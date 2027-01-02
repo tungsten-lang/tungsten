@@ -73,7 +73,7 @@ import number_theory.hecke_exists
 -- The same for a product over `a < N` whose factor at 0 is 1, pairing `a` with `N − a`.
 + cmhc.cprod_fold_shift (N : ℕ) (hN : 1 ≤ N) (f : ℕ → ℂ) (h0 : f 0 = complex.one)
     (hpair : ∀ a : ℕ, 1 ≤ a → a < N → a ≠ N - a → complex.mul (f a) (f (N - a)) = complex.one)
-    (hmid : ∀ a : ℕ, 2 * a = N → f a = complex.one) : cprod_c N f = complex.one
+    (hmid : ∀ a : ℕ, 2a = N → f a = complex.one) : cprod_c N f = complex.one
   have hN' : N = (N - 1) + 1 := by omega
   have e1 : cprod_c N f = cprod_c ((N - 1) + 1) f
     rw [← hN']
@@ -143,7 +143,7 @@ import number_theory.hecke_exists
   rw [← hm1, hm2]; exact hw_eq
 
 -- For even `N ≥ 3` the residue `N/2` is not a unit.
-+ cmhc.half_not_unit (N m : ℕ) (hN : 3 ≤ N) (hm : 2 * m = N) : ¬ zmod.is_unit N m
++ cmhc.half_not_unit (N m : ℕ) (hN : 3 ≤ N) (hm : 2m = N) : ¬ zmod.is_unit N m
   intro h
   obtain ⟨w, _, hw⟩ := h
   have h2w : (2 * (m * w)) % N = 2 % N
@@ -396,7 +396,7 @@ import number_theory.hecke_exists
     exact cmhc.global_units d N1 hprime hd4 hN1 hnd hd5 h6N1 hN3 M m piG hom hdvd e he nexp
         u hu hglob Mw w hlist.1
   exact checke_u1.exists (cm_field d N1) (2 * euler_totient N1) hnf
-      (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG
+      (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG
       N1 (zmod.is_unit N1) (cm_gal_aut d N1) hcm e (cm_is_chosen d N1 piG) hCs hCf
       (fun v x => cpow_nat (cm_omega d N1 M m piG v x) nexp) hpc hps hpt hint
 
@@ -419,18 +419,18 @@ import number_theory.hecke_exists
     unfold cm_data.b1; exact ht1
   have hb2 : cm_data.b2 N0 s logX logB logX1 = cm_N1 N0 s * t2
     unfold cm_data.b2; exact ht2
-  refine ⟨-((a * (jj * (2 * r ^ 8) + r ^ 8) : ℕ) : ℤ),
+  refine ⟨-((a * (jj * (2r⁸) + r⁸) : ℕ) : ℤ),
       fun v => -((a * (if thick v then t1 else t2) : ℕ) : ℤ), ?_⟩
   intro v
   show -((a * cm_data.w N0 s logX logB logX1 r thick jj v : ℕ) : ℤ)
-      = -((a * (jj * (2 * r ^ 8) + r ^ 8) : ℕ) : ℤ) + (cm_N1 N0 s : ℤ) * (-((a * (if thick v then t1 else t2) : ℕ) : ℤ))
+      = -((a * (jj * (2r⁸) + r⁸) : ℕ) : ℤ) + (cm_N1 N0 s : ℤ) * (-((a * (if thick v then t1 else t2) : ℕ) : ℤ))
   have hnat : a * cm_data.w N0 s logX logB logX1 r thick jj v
-      = a * (jj * (2 * r ^ 8) + r ^ 8) + cm_N1 N0 s * (a * (if thick v then t1 else t2))
+      = a * (jj * (2r⁸) + r⁸) + cm_N1 N0 s * (a * (if thick v then t1 else t2))
     unfold cm_data.w
     by_cases ht : thick v
     · rw [if_pos ht, if_pos ht, hb1]; ring
     · rw [if_neg ht, if_neg ht, hb2]; ring
-  rw [hnat, cast_add.int (a * (jj * (2 * r ^ 8) + r ^ 8)) (cm_N1 N0 s * (a * (if thick v then t1 else t2))),
+  rw [hnat, cast_add.int (a * (jj * (2r⁸) + r⁸)) (cm_N1 N0 s * (a * (if thick v then t1 else t2))),
     cast_mul.int (cm_N1 N0 s) (a * (if thick v then t1 else t2))]
   ring
 

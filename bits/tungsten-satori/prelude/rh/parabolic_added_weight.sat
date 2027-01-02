@@ -19,7 +19,7 @@ import rh.parabolic_orbit_triple
 + yx.add (P : UnitPencil α δ) (m : ℕ) (h : tx.problem P m) (z : yx.empty P)
     (i : ℕ) (x : α) (F : δ → ℝ) (g w : δ) (a : hn.gradient P.B P.X F g)
     (b : hn.gradient P.B P.X (fun r => F r+P.X.contact i x r) w) :
-    (P.B.len w)^2≤(P.B.len g)^2+2*P.X.contact i x g+(P.U.len x)^2
+    (P.B.len w)^2≤(P.B.len g)²+2*P.X.contact i x g+(P.U.len x)²
   have l := h.2.1.1.1.2.2.1 w g
   rw [h.2.1.1.1.1 w g] at l
   linarith [b.2.1,a.2.2 w b.1,yx.change P m h z i x g w,sq_nonneg.real (P.B.dist w g-P.U.len x)]

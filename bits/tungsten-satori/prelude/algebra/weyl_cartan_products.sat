@@ -1335,7 +1335,7 @@ private + wcp_prod_below_pow (m k : ℕ) (f : ℕ → ℝ) :
     (∏ i < m, (f i) ^ k) = (∏ i < m, f i) ^ k
   induction k with q ihq
   · rw [pow_zero.real]
-    have h1 : (∏ i < m, (f i) ^ 0) = ∏ _ < m, (1 : ℝ) := by
+    have h1 : (∏ i < m, (f i)⁰) = ∏ _ < m, (1 : ℝ) := by
       apply wcp_prod_below_congr; intro i _; exact pow_zero.real (f i)
     rw [h1, wcp_prod_below_const, one_pow.real]
   · rw [succ_eq_add_one.nat, pow_succ.real]
@@ -6653,10 +6653,10 @@ private + wcp_pairing_conj_symm (n : ℕ) (G : ℕ → ℕ → ℂ) (hG : cmat.i
     have h1 := wcp_re_le_sqrt_norm_sq (cmat.pairing D G u v)
     have h2 := sqrt_le_sqrt (complex.norm_sq (cmat.pairing D G u v)) (nu * nv) (complex.norm_sq_nonneg _) hcs
     rw [sqrt_mul nu nv hnu_nn hnv_nn] at h2; linarith
-  have hsq_le : nuv ≤ (sqrt nu + sqrt nv) ^ 2 := by
+  have hsq_le : nuv ≤ (sqrt nu + sqrt nv)² := by
     have hsu := (sqrt_spec nu hnu_nn).2
     have hsv := (sqrt_spec nv hnv_nn).2
-    have h1 : (sqrt nu + sqrt nv) ^ 2 = sqrt nu * sqrt nu + 2 * (sqrt nu * sqrt nv) + sqrt nv * sqrt nv := by ring
+    have h1 : (sqrt nu + sqrt nv)² = sqrt nu * sqrt nu + 2 * (sqrt nu * sqrt nv) + sqrt nv * sqrt nv := by ring
     rw [h1, hsu, hsv, hre_exp]; linarith
   exact (sqrt_le_iff nuv (sqrt nu + sqrt nv) hnuv_nn (by have h1 := sqrt_nonneg nu; have h2 := sqrt_nonneg nv; linarith)).mpr hsq_le
 

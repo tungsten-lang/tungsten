@@ -2,7 +2,7 @@ import dyadic.circular_gain
 
 -- One additional full support makes every toll strictly larger.
 -- Removing it leaves ties, which no number of rim copies can break.
--> dcsg.a (t : ℕ) : ℕ → Prop := dj.ends (2*t) (2*t+1)
+-> dcsg.a (t : ℕ) : ℕ → Prop := dj.ends (2t) (2t+1)
 -> dcsg.b (t : ℕ) : ℕ → Prop := if t = 2 then (fun x => x < 4) else dj.ends t (t+2)
 -> dcsg.c (t : ℕ) : ℕ := 1
 

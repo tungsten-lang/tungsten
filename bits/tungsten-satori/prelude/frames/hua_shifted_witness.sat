@@ -20,7 +20,7 @@ import cm.bessel_orbit_moment
     apply cmat.mul_congr_right; intro r hr; exact back r hr j hj
   unfold bframe.orbit bframe.matrix; rw [chsp.trunc.ext n _ _ eq]
 
-+ hua.witness.move (n a b k d : ℕ) (size : n=a+(2*k+2)) (room : b+k<n) (le : d≤k+1)
++ hua.witness.move (n a b k d : ℕ) (size : n=a+(2k+2)) (room : b+k<n) (le : d≤k+1)
     (N R : ℝ) (s : ℕ → ℝ) (A Y Z W L : ℕ → ℕ → ℂ)
     (u : cmat.is_unitary n (bframe.metric a k N) Y)
     (mem : bframe.member a k N A) (fix : cuwa.fixes_frame n b k A)

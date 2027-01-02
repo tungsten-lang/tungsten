@@ -11,7 +11,7 @@ import realx
 
 + clm.rescale (a b c t : ℝ) (i : 0 < a) (j : 0 < b) (k : 0 < c) (p : 0 < t) :
     3*log t ≤ log a + log b + log c ↔
-    ∀ u v w : ℝ, u+v+w = 0 → 3*t ≤ a*exp u+b*exp v+c*exp w
+    ∀ u v w : ℝ, u+v+w = 0 → 3t ≤ a*exp u+b*exp v+c*exp w
   constructor
   · intro h u v w e
     have r := mul_le_mul_of_nonneg_left.real _ _ t h (by linarith)
@@ -25,7 +25,7 @@ import realx
     linarith
   · intro h
     let m := (log a+log b+log c)/3
-    have e : 3*m = log a+log b+log c := by linarith
+    have e : 3m = log a+log b+log c := by linarith
     have r := h (m-log a) (m-log b) (m-log c) (by linarith)
     have f : ∀ x : ℝ, 0 < x → x*exp (m-log x) = exp m
       intro x hx

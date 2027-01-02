@@ -58,10 +58,10 @@ import cm.split_frequency_selector
 #axioms nfmk.inflated_coordinate
 
 + cpadic_place.square_residue_prime_ball (p a : ℕ) (w : ℂ → ℝ) (ok : cpadic_place p w) (x : ℂ)
-    (close : w (complex.sub x (cmat.nat_entry a))≤(1/(p : ℝ))^2) : w x≤1/(p : ℝ) ↔ a%p=0
+    (close : w (complex.sub x (cmat.nat_entry a))≤(1/(p : ℝ))²) : w x≤1/(p : ℝ) ↔ a%p=0
   set q := 1/(p : ℝ) with hq; have wp := cm_prime_ideal.val_p_eq p w ok; rw [←hq] at wp
   have small := nfres.val_l_lt_one p w ok; have nn := cpadic_place.nonneg p w ok (cmat.nat_entry p); change w (complex.of_real (p : ℝ))≥0 at nn; rw [wp] at small nn
-  have q2 : q^2≤q := by have h := mul_le_mul_of_nonneg_left.real q 1 q (by linarith) nn; nlinarith
+  have q2 : q²≤q := by have h := mul_le_mul_of_nonneg_left.real q 1 q (by linarith) nn; nlinarith
   have diff : w (complex.sub x (cmat.nat_entry a))≤q := by linarith
   constructor
   · intro le; have val := nfres.sub_le p w ok x (complex.sub x (cmat.nat_entry a)) q le diff

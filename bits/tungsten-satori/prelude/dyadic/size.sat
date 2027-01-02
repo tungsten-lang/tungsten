@@ -13,7 +13,7 @@ import list_sum
 
 + dr.fit_one (d : ℕ) : dr.fit d 0 ((db.identity 1).get d)
   refine ⟨⟨by decide,by decide,?_⟩,0,by decide,0,by decide,fun _ => 0,?_,?_⟩
-  · intro s hs; change 1 ≤ (2 : ℕ)^0; decide
+  · intro s hs; change 1 ≤ (2 : ℕ)⁰; decide
   · intro s hs; change 0 < 1; decide
   · intro v hv; change dr.hit 0 1; decide
 
@@ -62,7 +62,7 @@ import list_sum
       exact dr.hit_mono a (a+k+M.rows+M.cols) (db.entry d M i j q) h (by omega)
   · unfold db.checked; rw [if_neg good]; exact ⟨0,dr.fit_one d⟩
 
-+ dr.join_lt (i j a b : ℕ) (hi : i < a) (hj : j < b) : b*i+j < a*b
++ dr.join_lt (i j a b : ℕ) (hi : i < a) (hj : j < b) : bi+j < a*b
   have p := mul_le_mul_left.nat b (i+1) a (by omega)
   rw [left_distrib.nat,mul_one.nat,mul_comm.nat b a] at p; omega
 

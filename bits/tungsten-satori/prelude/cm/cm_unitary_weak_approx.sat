@@ -169,7 +169,7 @@ prop_structure cuwa.cover (E : ℂ → Prop) (p M : ℕ) (w : ℕ → ℂ → �
 + cuwa.places_above (d N p : ℕ) (ok : ctp.field_ok d N) (hp : is_prime_nat p) :
     ∃ (M : ℕ) (w : ℕ → ℂ → ℝ), cuwa.cover (cm_field d N) p M w
   have nf := cm_field.cnf d N ok.prime ok.d4 ok.N1_pos ok.not_dvd
-  obtain ⟨M, l, w, places, cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) (cm_field.norm_data d N ok.prime ok.d4 ok.N1_pos ok.not_dvd) p
+  obtain ⟨M, l, w, places, cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) (cm_field.norm_data d N ok.prime ok.d4 ok.N1_pos ok.not_dvd) p
   obtain ⟨v0, hv0⟩ := cpadic_place.exists p hp
   set w' := fun j => if cpadic_place p (w j) then w j else v0 with hw'
   have at_j : ∀ j : ℕ, cpadic_place p (w j) → w' j = w j := by intro j hj; rw [hw']; simp only [if_pos hj]
@@ -603,28 +603,28 @@ prop_structure cuwa.cover (E : ℂ → Prop) (p M : ℕ) (w : ℕ → ℂ → �
     (bX : ∀ i<n, ∀ j<n, w (cuwa.madd cmat.id (cmat.scalar_multiple c h) i j) ≤ R)
     (bD : ∀ i<n, ∀ j<n, w (D i j) ≤ R) (bDi : ∀ i<n, ∀ j<n, w (Dinv i j) ≤ R)
     (near : ∀ i<n, ∀ j<n, w (complex.sub (u i j) (cuwa.cayley n (cmat.scalar_multiple c h) i j)) ≤ s)
-    (small : R * (R * (R * (s * (2 * R) * 1) * R)) * R < 1) :
+    (small : R * (R * (R * (s * (2R) * 1) * R)) * R < 1) :
     cmat.det n (cuwa.madd cmat.id u) ≠ complex.zero ∧
     cmat.is_val_gl w n (cmat.mul n (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n u)) g) ∧
     cmat.is_val_gl w n (cmat.mul n (cmat.mul n D (cmat.mul n (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n u)) g)) Dinv)
   have hv := cpadic_place.ultrametric p w pw
   have R0 : 0 ≤ R := by linarith
   -- the chain of bounds
-  have b1n : 0 ≤ s * (2 * R) := by nlinarith
-  have m1 := cuwa.le_mulR R (s * (2 * R) * 1) hR (by linarith)
-  have m2 := cuwa.le_mulR R (R * (s * (2 * R) * 1)) hR (by nlinarith)
-  have m3n : 0 ≤ R * (s * (2 * R) * 1) * R := by nlinarith
-  have m3 := cuwa.le_mulR R (R * (s * (2 * R) * 1) * R) hR m3n
-  have m4n : 0 ≤ R * (R * (s * (2 * R) * 1) * R) := by nlinarith
-  have m4 := cuwa.le_mulR R (R * (R * (s * (2 * R) * 1) * R)) hR m4n
-  have m5n : 0 ≤ R * (R * (R * (s * (2 * R) * 1) * R)) := by nlinarith
-  have m5 := cuwa.le_mulR R (R * (R * (R * (s * (2 * R) * 1) * R))) hR m5n
-  have small5 : R * (R * (s * (2 * R) * 1) * R) < 1 := by linarith [m4.1, m5.2]
-  have small1 : s * (2 * R) < 1 := by linarith [m1.1, m2.2, m3.1, m4.1, m5.2]
+  have b1n : 0 ≤ s * (2R) := by nlinarith
+  have m1 := cuwa.le_mulR R (s * (2R) * 1) hR (by linarith)
+  have m2 := cuwa.le_mulR R (R * (s * (2R) * 1)) hR (by nlinarith)
+  have m3n : 0 ≤ R * (s * (2R) * 1) * R := by nlinarith
+  have m3 := cuwa.le_mulR R (R * (s * (2R) * 1) * R) hR m3n
+  have m4n : 0 ≤ R * (R * (s * (2R) * 1) * R) := by nlinarith
+  have m4 := cuwa.le_mulR R (R * (R * (s * (2R) * 1) * R)) hR m4n
+  have m5n : 0 ≤ R * (R * (R * (s * (2R) * 1) * R)) := by nlinarith
+  have m5 := cuwa.le_mulR R (R * (R * (R * (s * (2R) * 1) * R))) hR m5n
+  have small5 : R * (R * (s * (2R) * 1) * R) < 1 := by linarith [m4.1, m5.2]
+  have small1 : s * (2R) < 1 := by linarith [m1.1, m2.2, m3.1, m4.1, m5.2]
   -- W = ½(1 + X) and Δ = (u - Y) W
   have hhalf := cuwa.half_le p w pw
   have hhalf0 := cpadic_place.nonneg p w pw (complex.of_real (1/2))
-  have bW : ∀ k<n, ∀ j<n, w (cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id (cmat.scalar_multiple c h)) k j) ≤ 2 * R
+  have bW : ∀ k<n, ∀ j<n, w (cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id (cmat.scalar_multiple c h)) k j) ≤ 2R
     intro k kk j jj
     have e : cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id (cmat.scalar_multiple c h)) k j = complex.mul (complex.of_real (1/2)) (cuwa.madd cmat.id (cmat.scalar_multiple c h) k j) := by rfl
     rw [e, cpadic_place.mul p w pw]
@@ -633,7 +633,7 @@ prop_structure cuwa.cover (E : ℂ → Prop) (p M : ℕ) (w : ℕ → ℂ → �
     nlinarith
   have bnear : ∀ i<n, ∀ k<n, w (cuwa.msub u (cuwa.cayley n (cmat.scalar_multiple c h)) i k) ≤ s
     intro i ii k kk; exact near i ii k kk
-  have bDl := cmat.ult_mul_le w hv n n n (cuwa.msub u (cuwa.cayley n (cmat.scalar_multiple c h))) (cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id (cmat.scalar_multiple c h))) s (2 * R) hs (by linarith) bnear bW
+  have bDl := cmat.ult_mul_le w hv n n n (cuwa.msub u (cuwa.cayley n (cmat.scalar_multiple c h))) (cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id (cmat.scalar_multiple c h))) s (2R) hs (by linarith) bnear bW
   have sm : ∀ i<n, ∀ j<n, w (cmat.mul n (cuwa.msub u (cuwa.cayley n (cmat.scalar_multiple c h))) (cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id (cmat.scalar_multiple c h))) i j) < 1
     intro i ii j jj; have b := bDl i ii j jj; linarith
   have hGL := cuwa.gl_of_small p w pw n _ sm
@@ -644,10 +644,10 @@ prop_structure cuwa.cover (E : ℂ → Prop) (p M : ℕ) (w : ℕ → ℂ → �
   set Dl := cmat.mul n (cuwa.msub u (cuwa.cayley n (cmat.scalar_multiple c h))) (cmat.scalar_multiple (complex.of_real (1/2)) (cuwa.madd cmat.id (cmat.scalar_multiple c h))) with hDl
   set T := cmat.mul n (cmat.mul n (cuwa.madd cmat.id (cmat.scalar_multiple c h)) (cmat.mul n Dl K)) g with hT
   set Err := cmat.scalar_multiple (complex.neg (complex.conj c)) T with hErr
-  have bQ := cmat.ult_mul_le w hv n n n Dl K (s * (2 * R)) 1 b1n (by linarith) bDl Kint
-  have bP := cmat.ult_mul_le w hv n n n (cuwa.madd cmat.id (cmat.scalar_multiple c h)) (cmat.mul n Dl K) R (s * (2 * R) * 1) R0 (by linarith) bX bQ
-  have bT := cmat.ult_mul_le w hv n n n (cmat.mul n (cuwa.madd cmat.id (cmat.scalar_multiple c h)) (cmat.mul n Dl K)) g (R * (s * (2 * R) * 1)) R (by nlinarith) R0 bP bg
-  have bErr : ∀ i<n, ∀ j<n, w (Err i j) ≤ R * (R * (s * (2 * R) * 1) * R)
+  have bQ := cmat.ult_mul_le w hv n n n Dl K (s * (2R)) 1 b1n (by linarith) bDl Kint
+  have bP := cmat.ult_mul_le w hv n n n (cuwa.madd cmat.id (cmat.scalar_multiple c h)) (cmat.mul n Dl K) R (s * (2R) * 1) R0 (by linarith) bX bQ
+  have bT := cmat.ult_mul_le w hv n n n (cmat.mul n (cuwa.madd cmat.id (cmat.scalar_multiple c h)) (cmat.mul n Dl K)) g (R * (s * (2R) * 1)) R (by nlinarith) R0 bP bg
+  have bErr : ∀ i<n, ∀ j<n, w (Err i j) ≤ R * (R * (s * (2R) * 1) * R)
     intro i ii j jj
     have e : Err i j = complex.mul (complex.neg (complex.conj c)) (T i j) := by rw [hErr]; rfl
     rw [e, cpadic_place.mul p w pw, cpadic_place.neg_val p w pw]
@@ -664,8 +664,8 @@ prop_structure cuwa.cover (E : ℂ → Prop) (p M : ℕ) (w : ℕ → ℂ → �
   have gl1 := cuwa.gl_of_small p w pw n Err (by intro i ii j jj; have b := bErr i ii j jj; linarith)
   have gl1' := cmat.is_val_gl_congr w n _ _ (cmat.eq_on_symm n _ _ eqErr) gl1
   -- conjugation by D
-  have bDE := cmat.ult_mul_le w hv n n n D Err R (R * (R * (s * (2 * R) * 1) * R)) R0 m4n bD bErr
-  have bDED := cmat.ult_mul_le w hv n n n (cmat.mul n D Err) Dinv (R * (R * (R * (s * (2 * R) * 1) * R))) R m5n R0 bDE bDi
+  have bDE := cmat.ult_mul_le w hv n n n D Err R (R * (R * (s * (2R) * 1) * R)) R0 m4n bD bErr
+  have bDED := cmat.ult_mul_le w hv n n n (cmat.mul n D Err) Dinv (R * (R * (R * (s * (2R) * 1) * R))) R m5n R0 bDE bDi
   have gl2 := cuwa.gl_of_small p w pw n (cmat.mul n (cmat.mul n D Err) Dinv) (by intro i ii j jj; have b := bDED i ii j jj; linarith)
   have eqD : cmat.eq_on n (cuwa.madd cmat.id (cmat.mul n (cmat.mul n D Err) Dinv)) (cmat.mul n (cmat.mul n D (cmat.mul n (cmat.scalar_multiple (complex.conj c) (cuwa.cayley n u)) g)) Dinv)
     intro i ii j jj
@@ -898,13 +898,13 @@ prop_structure cuwa.cover (E : ℂ → Prop) (p M : ℕ) (w : ℕ → ℂ → �
   -- the precision
   have hp2 : 2 ≤ p := hp.1
   have pR : (2 : ℝ) ≤ (p : ℝ) := by have h2 := (cast_le.real 2 p).mpr hp2; simp at h2; linarith
-  have q1 := cuwa.le_mulR R (2 * (2 * R) * 1) hR (by linarith)
-  have q2 := cuwa.le_mulR R (R * (2 * (2 * R) * 1)) hR (by nlinarith)
-  have q3 := cuwa.le_mulR R (R * (2 * (2 * R) * 1) * R) hR (by nlinarith)
-  have q4 := cuwa.le_mulR R (R * (R * (2 * (2 * R) * 1) * R)) hR (by nlinarith)
-  have q5 := cuwa.le_mulR R (R * (R * (R * (2 * (2 * R) * 1) * R))) hR (by nlinarith)
-  have cst1' : 1 ≤ R * (R * (R * (2 * (2 * R) * 1) * R)) * R := by linarith [q1.1, q2.2, q3.1, q4.1, q5.2]
-  set cst := R * (R * (R * (2 * (2 * R) * 1) * R)) * R with hcst
+  have q1 := cuwa.le_mulR R (2 * (2R) * 1) hR (by linarith)
+  have q2 := cuwa.le_mulR R (R * (2 * (2R) * 1)) hR (by nlinarith)
+  have q3 := cuwa.le_mulR R (R * (2 * (2R) * 1) * R) hR (by nlinarith)
+  have q4 := cuwa.le_mulR R (R * (R * (2 * (2R) * 1) * R)) hR (by nlinarith)
+  have q5 := cuwa.le_mulR R (R * (R * (R * (2 * (2R) * 1) * R))) hR (by nlinarith)
+  have cst1' : 1 ≤ R * (R * (R * (2 * (2R) * 1) * R)) * R := by linarith [q1.1, q2.2, q3.1, q4.1, q5.2]
+  set cst := R * (R * (R * (2 * (2R) * 1) * R)) * R with hcst
   have cst1 : 1 ≤ cst := cst1'
   have ip0 : 0 < 1 / (p : ℝ) := one_div_pos.real (p : ℝ) (by linarith)
   have ip1 : 1 / (p : ℝ) < 1
@@ -914,8 +914,8 @@ prop_structure cuwa.cover (E : ℂ → Prop) (p M : ℕ) (w : ℕ → ℂ → �
   obtain ⟨k, hk⟩ := nfapx.pow_small (1 / (p : ℝ)) (1 / cst) (by linarith) ip1 (one_div_pos.real cst (by linarith))
   have ht := hk k (by omega)
   have t0 : 0 ≤ (1 / (p : ℝ)) ^ k := pow_nonneg.real (1 / (p : ℝ)) k (by linarith)
-  have tsmall : R * (R * (R * (2 * (1 / (p : ℝ)) ^ k * (2 * R) * 1) * R)) * R < 1
-    have e : R * (R * (R * (2 * (1 / (p : ℝ)) ^ k * (2 * R) * 1) * R)) * R = (1 / (p : ℝ)) ^ k * cst := by rw [hcst]; ring
+  have tsmall : R * (R * (R * (2 * (1 / (p : ℝ)) ^ k * (2R) * 1) * R)) * R < 1
+    have e : R * (R * (R * (2 * (1 / (p : ℝ)) ^ k * (2R) * 1) * R)) * R = (1 / (p : ℝ)) ^ k * cst := by rw [hcst]; ring
     have r1 : (1 / cst) * cst = 1 := by field_simp
     rw [e]; nlinarith
   -- the approximating matrix and its skew-Hermitian part
@@ -929,7 +929,7 @@ prop_structure cuwa.cover (E : ℂ → Prop) (p M : ℕ) (w : ℕ → ℂ → �
     rw [e, e2, complex.conj_mul, complex.conj_of_real, complex.conj_sub, complex.conj_conj]; ring
   have halfE : cm_field d N (complex.of_real (1/2))
     have h1 := csubfield.half_power_mem (cm_field d N) hE 1
-    have e : ((1/2 : ℝ))^1 = 1/2 := by norm_num
+    have e : ((1/2 : ℝ))¹ = 1/2 := by norm_num
     rw [e] at h1; exact h1
   have uE : ∀ i<n, ∀ j<n, cm_field d N (cuwa.skew_part B i j)
     intro i ii j jj; unfold cuwa.skew_part

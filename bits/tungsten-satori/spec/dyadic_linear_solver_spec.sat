@@ -32,18 +32,18 @@ import sum_support
   rw [if_pos y]
 
 + tlin.negative (K : ℕ) (h : 0 < K) (P : ℕ → ℝ) (p : dli.pick K P) :
-    ∃ i < 10*K+1, P i < 0
+    ∃ i < 10K+1, P i < 0
   by_contra bad
-  have a : ∀ i < 10*K+1, 0 ≤ P i
+  have a : ∀ i < 10K+1, 0 ≤ P i
     intro i hi; by_contra g; exact bad ⟨i,hi,by linarith⟩
   have z := p 0 (by omega)
-  have y := p (5*K) (by omega)
-  have w : db.bit (0 = 5*K) = 0 := by unfold db.bit; rw [if_neg (by omega)]
-  have o : db.bit (5*K = 5*K) = 1 := by unfold db.bit; trivial
+  have y := p (5K) (by omega)
+  have w : db.bit (0 = 5K) = 0 := by unfold db.bit; rw [if_neg (by omega)]
+  have o : db.bit (5K = 5K) = 1 := by unfold db.bit; trivial
   rw [w] at z; rw [o] at y
   simp only [mul_zero.nat,pow_zero.real,mul_one.real] at z
   have t := (sum_below.eq_zero_iff.real P _ a).mp z
-  have j : (∑ i < 10*K+1, P i*2^(i*(5*K))) = 0
+  have j : (∑ i < 10K+1, P i*2^(i*(5K))) = 0
     apply sum_below.eq_zero.real; intro i hi; rw [t i hi,zero_mul.real]
   linarith
 

@@ -31,7 +31,7 @@ import finite.crossed_energy
     (u : ∀ j < d, smq.inner k D (T (n+j)) = c)
     (i j : ℕ) (hi : i < k) (hj : j < k) :
     (∑ t < n, (smq.inner k D (T t)-c)*T t i j) =
-      48*D i j+(24*smq.tr k D-168*c)*fp.unit i j
+      48*D i j+(24*smq.tr k D-168c)*fp.unit i j
   have a := fsv.resolve k (n+d) T 48 168 h D s i j hi hj
   have b := h.2.2.2.2.1 i hi j hj
   rw [sum_below.split.real] at a b

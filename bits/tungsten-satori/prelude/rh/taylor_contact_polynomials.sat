@@ -5,13 +5,13 @@ import rh.taylor_moving_polynomials
 + ad.realize (D : ρ → FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (P : UnitPencil α δ) (A : CommRing σ)
     (T : OrbitTriple α) (v : α) (a d : ℝ) (p u n q k : ℕ) (l r : σ)
     (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (x : ℕ → α) (H G : α → α)
-    (space : tx.space P.U) (dist : yx.distinct T) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (space : tx.space P.U) (dist : yx.distinct T) (opp : (P.U.len (P.U.join T.down T.up))²≤0)
     (ha : 0<a) (hd : 0<d) (tr : tz.truncated A p k) (part : sz.partition A l r)
     (act : tz.action P.U A p (sz.mask A p a l r) F L)
     (prof : pz.profile P.U T v p u n a P.N d F (pz.system A p (sz.mask A p a l r)) H G)
     (fam : ad.atlas D Y P A T v d p u n q l r F L x (sz.generator A p u n (sz.piece u n l r)) (tz.dual A p u n k (sz.piece u n l r))) :
     ∃ Q : ℕ → RatioSite (FlagSite σ τ η δ) α σ, ac.tz_family ac.ab_table (ad.install D Y P p) A T v d p u n q k l r L Q x ∧
-    ∃ label : ℕ → σ, ∃ N : ℕ, ∀ i<q^2, ∃ S : OrbitTriple α, ∃ s, x i=L s v ∧ S.lo=P.node i ∧
+    ∃ label : ℕ → σ, ∃ N : ℕ, ∀ i<q², ∃ S : OrbitTriple α, ∃ s, x i=L s v ∧ S.lo=P.node i ∧
       yx.distinct S ∧ pz.move P.U T S (L s) ∧ ∀ t, N<t →
         ac.ab_observed (fun M : FlagSite σ τ η δ => M) (ad.install D Y P p) T (Q t) p t (L (label t) (P.U.scale d v)) ∧
         ∃ Z, ac.ab_observed (fun M : FlagSite σ τ η δ => M) (ad.install D Y P p) S Z p t (L (label t) (P.U.scale d v)) ∧

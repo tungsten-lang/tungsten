@@ -16,7 +16,7 @@ import frame_dimension_range
     unfold sqf.sum; apply sum_below.eq_zero.real; intro t ht; rw [Z_def]; ring
   unfold sqf.value; rw [f,g,g]; unfold sfm.kernel; simp
 
-+ sqf.realize (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1))
++ sqf.realize (k n : ℕ) (a : 1 < k) (y : 2n = k*(k+1))
     (c x : ℝ) (l : 0 < x) (s : c = (n:ℝ)+(k:ℝ)+1) (p : sqf.exists_at k) :
     sqf.feasible k n c x
   obtain ⟨m,A,B,d,e,t,f,g,h⟩ := p
@@ -25,9 +25,9 @@ import frame_dimension_range
   have w := sqf.any_ratio k n a y A B d e f g h
   have b : 0 < c := by linarith [cast_nonneg.real k,cast_nonneg.real n]
   have v := mul_pos.real c d b f
-  let r := (2*x)/(c*d)
+  let r := (2x)/(c*d)
   have z : 0 < r := by rw [r_def]; exact div_pos.real _ _ (by linarith) v
-  have j : r*(c*d) = 2*x := by rw [r_def,mul_div_cancel.real _ _ (by linarith)]
+  have j : r*(c*d) = 2x := by rw [r_def,mul_div_cancel.real _ _ (by linarith)]
   have q := sqf.rescale k n A B d e r h (by linarith)
   have o : r*d = ((k:ℝ)+1)*(r*e) := by rw [w]; ring
   rw [o] at q
@@ -35,7 +35,7 @@ import frame_dimension_range
   apply (sqf.criterion k n a y _ _ c x l).mpr
   exact ⟨s,r*e,mul_pos.real _ _ z g,by rw [←o]; linarith,q⟩
 
-+ sqf.parameters (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1)) (c x : ℝ) :
++ sqf.parameters (k n : ℕ) (a : 1 < k) (y : 2n = k*(k+1)) (c x : ℝ) :
     sqf.feasible k n c x ↔ x = 0 ∨ (x < 0 ∧ k = 2 ∧ c = 2) ∨
       (0 < x ∧ c = (n:ℝ)+(k:ℝ)+1 ∧ sqf.exists_at k)
   constructor
@@ -65,7 +65,7 @@ import frame_dimension_range
         exact ⟨by rfl,by rfl,by rfl,z⟩
       · exact sqf.realize k n a y c x t.1 t.2.1 t.2.2
 
-+ sqf.range (k n : ℕ) (a : 1 < k) (b : k < 47) (y : 2*n = k*(k+1)) (c x : ℝ) :
++ sqf.range (k n : ℕ) (a : 1 < k) (b : k < 47) (y : 2n = k*(k+1)) (c x : ℝ) :
     sqf.feasible k n c x ↔ x = 0 ∨ (x < 0 ∧ k = 2 ∧ c = 2) ∨
       (0 < x ∧ c = (n:ℝ)+(k:ℝ)+1 ∧ (k = 2 ∨ k = 3 ∨ k = 7 ∨ k = 23))
   rw [sqf.parameters k n a y c x,sqf.small k a b]

@@ -32,12 +32,12 @@ import rh.busemann_four_points
   rw [m.2.2.1 y x];linarith
 
 + bp.defect (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (f : bp.four D p) (a b : α)
-    (full : (bp.len D a)^2+(bp.len D b)^2≤2*D.pair p b a) : bp.same D p a b
+    (full : (bp.len D a)²+(bp.len D b)²≤2*D.pair p b a) : bp.same D p a b
   have h : ∀ x y, D.pair p b x-D.pair p b y-(D.pair p a x-D.pair p a y)≤D.space.dist x y*0
     intro x y;apply quadscale.le _ _ _ (m.1 x y) (by linarith)
     intro t ht;linarith [bp.scaled D p m f a b x y t ht]
   intro y;linarith [h y D.zero,h D.zero y,bp.pair_zero D p m f a,bp.pair_zero D p m f b]
 
 + bp.mutual (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (f : bp.four D p) (a b : α)
-    (ab : (bp.len D a)^2≤D.pair p b a) (ba : (bp.len D b)^2≤D.pair p a b) : bp.same D p a b
+    (ab : (bp.len D a)²≤D.pair p b a) (ba : (bp.len D b)²≤D.pair p a b) : bp.same D p a b
   apply bp.defect D p m f;linarith [bp.young D p m f b a]

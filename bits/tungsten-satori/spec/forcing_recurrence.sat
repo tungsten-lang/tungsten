@@ -29,7 +29,7 @@ import recurrence
   exact recurrence.geometric_forcing_eq.real (mixed.real 2 0 (-3) 7) 2 0 (-3) (by intro i; rfl) n
 + real_negative_sum (n : ℕ) : (1 - (-2)) * sum_powers.real (-2) n = 1 - (-2) ^ n
   exact recurrence.geometric_sum.real (sum_powers.real (-2)) (-2) (by rfl) (by intro i; rfl) n
-+ real_empty_sum (r : ℝ) : (1 - r) * sum_powers.real r 0 = 1 - r ^ 0
++ real_empty_sum (r : ℝ) : (1 - r) * sum_powers.real r 0 = 1 - r⁰
   exact recurrence.geometric_sum.real (sum_powers.real r) r (by rfl) (by intro i; rfl) 0
 
 -> driven.rat (r c A : ℚ) : ℕ → ℚ
@@ -61,7 +61,7 @@ import recurrence
   exact recurrence.geometric_forcing_eq.rat (mixed.rat 2 0 (-3) 7) 2 0 (-3) (by intro i; rfl) n
 + rat_negative_sum (n : ℕ) : (1 - (-2)) * sum_powers.rat (-2) n = 1 - (-2) ^ n
   exact recurrence.geometric_sum.rat (sum_powers.rat (-2)) (-2) (by rfl) (by intro i; rfl) n
-+ rat_empty_sum (r : ℚ) : (1 - r) * sum_powers.rat r 0 = 1 - r ^ 0
++ rat_empty_sum (r : ℚ) : (1 - r) * sum_powers.rat r 0 = 1 - r⁰
   exact recurrence.geometric_sum.rat (sum_powers.rat r) r (by rfl) (by intro i; rfl) 0
 
 -> driven.int (r c A : ℤ) : ℕ → ℤ
@@ -93,7 +93,7 @@ import recurrence
   exact recurrence.geometric_forcing_eq.int (mixed.int 2 0 (-3) 7) 2 0 (-3) (by intro i; rfl) n
 + int_negative_sum (n : ℕ) : (1 - (-2)) * sum_powers.int (-2) n = 1 - (-2) ^ n
   exact recurrence.geometric_sum.int (sum_powers.int (-2)) (-2) (by rfl) (by intro i; rfl) n
-+ int_empty_sum (r : ℤ) : (1 - r) * sum_powers.int r 0 = 1 - r ^ 0
++ int_empty_sum (r : ℤ) : (1 - r) * sum_powers.int r 0 = 1 - r⁰
   exact recurrence.geometric_sum.int (sum_powers.int r) r (by rfl) (by intro i; rfl) 0
 
 -> driven.nat (r c A : ℕ) : ℕ → ℕ
@@ -105,10 +105,10 @@ import recurrence
 + nat_zero_later (n : ℕ) : driven.nat 0 3 7 (n + 1 + 1) = 0
   rw [recurrence.geometric_linear_succ.nat (driven.nat 0 3 7) 0 3 (by intro i; rfl) (n + 1), pow_succ.nat]
   ring
-+ nat_unit_rate (n : ℕ) : 1 * driven.nat 1 3 7 n = (1 * 7 + 3 * n) * 1 ^ n
++ nat_unit_rate (n : ℕ) : 1 * driven.nat 1 3 7 n = (1 * 7 + 3n) * 1 ^ n
   exact recurrence.geometric_linear.nat (driven.nat 1 3 7) 1 3 (by intro i; rfl) n
 
-+ nat_nonzero_initial (n : ℕ) : 3 * driven.nat 3 2 5 n = (3 * 5 + 2 * n) * 3 ^ n
++ nat_nonzero_initial (n : ℕ) : 3 * driven.nat 3 2 5 n = (3 * 5 + 2n) * 3 ^ n
   exact recurrence.geometric_linear.nat (driven.nat 3 2 5) 3 2 (by intro i; rfl) n
 
 -> kmuls : ℕ → ℕ

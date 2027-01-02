@@ -67,7 +67,7 @@ import cm.finite_energy_shell
   set g := cm_trace.norm_grade d N a with hg
   have eq : cm_trace.relative d N (complex.mul a (complex.conj a))=complex.of_real (2*(g:ℝ)) := by rw [hg]; unfold cm_trace.norm_grade; exact choice.spec _ (cm_trace.even_norm d N field four a integer)
   rw [unit,tr] at eq; have real := complex.of_real_inj _ _ eq
-  apply (cast_inj.real (2*g) f).mp; rw [cast_mul.real]; norm_num; linarith
+  apply (cast_inj.real (2g) f).mp; rw [cast_mul.real]; norm_num; linarith
 
 + cm_trace.phase_matrix_grade (d N n r : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (pn : 0<n) (code : ℕ) :
     let W := cm_trace.phase_matrix N n r code in (∀ i<n, ∀ j<r, cm_int d N (W i j)) ∧ 2*cm_trace.matrix_grade d N n r W=euler_totient N*r

@@ -3,7 +3,7 @@ import frames.frame_transfer_vectors
 import frames.frame_tail_determinant
 import number_theory.hecke_lvalues
 
-+ cuwa.common_flag.transfer (n b k d : ℕ) (len : n=b+(2*k+1))
++ cuwa.common_flag.transfer (n b k d : ℕ) (len : n=b+(2k+1))
     (H L A : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (sig : cuwa.flag_signature n b k H)
     (u : cmat.is_unitary n H A) (id : cmat.eq_on (k+1) (cuwa.frame_slice b L) cmat.id)
     (z : ℂ) (unit : complex.abs z=1) (j : ℕ) (hj : j<k+1) (lo : d≤j)
@@ -29,7 +29,7 @@ import number_theory.hecke_lvalues
   have e : cmat.id (b+j) (b+j)=complex.one := by unfold cmat.id; rfl
   rw [read j hj,image (b+j) (by omega) (by omega),e,complex.mul_one,unit]
 
-+ cuwa.frame_transfer.minor (n b k d : ℕ) (len : n=b+(2*k+1)) (le : d≤k+1)
++ cuwa.frame_transfer.minor (n b k d : ℕ) (len : n=b+(2k+1)) (le : d≤k+1)
     (H L A : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (sig : cuwa.flag_signature n b k H)
     (u : cmat.is_unitary n H A) (id : cmat.eq_on (k+1) (cuwa.frame_slice b L) cmat.id)
     (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)

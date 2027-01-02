@@ -4,7 +4,7 @@ import frames.haar_reference_calibration
 + uhaar.uniform (n : ℕ) (H : Mat n n) (f : Mat n n → ℂ) (c : uhaar.cont n H f) (R : ℝ)
     (supp : ∀ X, cmat.is_unitary n H X → f X≠complex.zero → cmat.double_ball n R X) :
     packing.uniform_test (cmat.is_unitary n H) (uhaar.mesh n) f
-  obtain ⟨m,a⟩ := uhaar.cofinal n (2*R)
+  obtain ⟨m,a⟩ := uhaar.cofinal n (2R)
   have h : ∀ t, ∀ X Y, cmat.double_ball n R X → uhaar.mesh n t X Y → cmat.double_ball n (uhaar.radius n m) Y
     intro t X Y x e
     have le : 1/((t:ℝ)+1)≤1

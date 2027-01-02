@@ -4,7 +4,7 @@ import dyadic.capacity
 
 + dx.separate (x : ℝ) (a : seg.error 2 0 x) (b : seg.error 2 1 x) : False
   obtain ⟨i,u⟩ := a; obtain ⟨j,v⟩ := b
-  have p : (2:ℝ)^2 = 4 := by decide
+  have p : (2:ℝ)² = 4 := by decide
   rw [p,abs_le.real] at u v
   by_cases h : j ≤ i
   · have e := (int_cast_le.real j i).mpr h; linarith

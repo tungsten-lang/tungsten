@@ -22,8 +22,8 @@ import rh.section_jet_gains
   obtain ⟨b,j⟩ := cz.ceilings _ _ v
   rw [←e] at start
   have l := cz.local_degree r x R F b a start j w
-  have h := cz.raise r x F b start (2*R) j
+  have h := cz.raise r x F b start (2R) j
   rw [f,sum_sub.real,sum_const.real,cast_mul.real] at h
   have two : ((2:ℕ):ℝ)=2 := by norm_num
-  have c : (R:ℝ)*r-a=((2:ℕ):ℝ)*(R:ℝ)*r-(∑ j<2*R, b j) := by rw [two];linarith
+  have c : (R:ℝ)*r-a=((2:ℕ):ℝ)*(R:ℝ)*r-(∑ j<2R, b j) := by rw [two];linarith
   rw [c];exact h

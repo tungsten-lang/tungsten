@@ -13,8 +13,8 @@ import frames.graded_dilated_transition
 
 + cuwa.string_update.level (E : ℂ → Prop) (n b k r g D : ℕ) (H L : Mat n n) (z : ℕ → ℂ)
     (f : csubfield E) (star : ∀ x, E x → E (complex.conj x))
-    (dual : cuwa.duality n (2*k) (cuwa.string_grade b k) H L) (block : cuwa.tail_block n b L)
-    (a : ∀ j, cuwa.multiple E (g*D^2) (z j))
+    (dual : cuwa.duality n (2k) (cuwa.string_grade b k) H L) (block : cuwa.tail_block n b L)
+    (a : ∀ j, cuwa.multiple E (g*D²) (z j))
     (s : ℕ) (len : n=b+s)
     (clear : ∀ p, ∀ w, cpadic_place p w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den D) L))
     (J T : (ℂ → ℝ) → Mat n n)

@@ -16,8 +16,8 @@ import rh.affine_observer_support
     (G : τ → σ → Prop) (r : (σ → Prop) → ℝ) (V : δ → α)
     (s : ℕ → ℕ) (X : ℕ → α) (c : ℝ) (A : ℕ → τ) (w : δ) : Prop :=
   U.X.finite w ∧ cz.samples S C G c A (V w) ∧
-  c^2*(U.U.len (V w))^2=cz.energy (cz.mass S) (S.rank S.top) (cz.profile S C r c (V w)) S.N ∧
-  c^2*(U.B.len w)^2=cz.read S A (cz.pair S A) ∧
+  c^2*(U.U.len (V w))²=cz.energy (cz.mass S) (S.rank S.top) (cz.profile S C r c (V w)) S.N ∧
+  c^2*(U.B.len w)²=cz.read S A (cz.pair S A) ∧
   c^2*cz.contacts U S.n s X w=cz.read S A (cz.contact S) ∧
   c^2*U.X.deg w≤cz.read S A S.quot
 

@@ -4,28 +4,28 @@ import cm.graded_residual_cancel
 import cm.graded_gauge_bounds
 
 + cuwa.divided_cancel (x y z a v w s h d k c : ℝ)
-    (pk : 0<k) (pc : 0≤c) (nn : 0≤z) (low : a^2≤x)
-    (total : (x*y*z)*(v*w*s)^2≤d^2) (res : k^2≤c*y) (top : c*d^2≤h) :
-    (a*s)^2*(k^2*z)*(v*w)^2≤h
-  have sq : 0<k^2 := by rw [pow_two.real]; exact mul_pos.real k k pk pk
+    (pk : 0<k) (pc : 0≤c) (nn : 0≤z) (low : a²≤x)
+    (total : (x*y*z)*(vw*s)²≤d²) (res : k²≤c*y) (top : c*d²≤h) :
+    (a*s)^2*(k²*z)*(vw)²≤h
+  have sq : 0<k² := by rw [pow_two.real]; exact mul_pos.real k k pk pk
   have py : 0<y
     by_contra bad
     have ne : 0≤0-y := by linarith
     have h0 := mul_nonneg.real _ _ pc ne; linarith
-  have nnk : 0≤k^2 := by linarith
-  have all := mul_le_mul_of_nonneg_left.real _ _ (k^2) total nnk
-  have u := mul_le_mul_of_nonneg_right.real _ _ (d^2) res (by nlinarith)
+  have nnk : 0≤k² := by linarith
+  have all := mul_le_mul_of_nonneg_left.real _ _ (k²) total nnk
+  have u := mul_le_mul_of_nonneg_right.real _ _ (d²) res (by nlinarith)
   have v0 := mul_le_mul_of_nonneg_right.real _ _ y top (by linarith)
-  apply cuwa.residual_cancel x y (k^2*z) a v w s h (k*d) py (mul_nonneg.real _ _ nnk nn) low
+  apply cuwa.residual_cancel x y (k²*z) a v w s h (k*d) py (mul_nonneg.real _ _ nnk nn) low
   · rw [mul_pow.real]; linarith
   rw [mul_pow.real]; linarith
 
 + cuwa.divided_pair (k i j u v x y : ℝ) (pu : 0<u) (pv : 0<v)
-    (nx : 0≤k^2*x) (ny : 0≤k^2*y)
-    (left : i^2*(k^2*x)≤u^2) (right : j^2*(k^2*y)≤v^2) (mixed : 1≤x*y) :
-    k^2*(i*j)≤u*v
-  have low : (k^2)^2≤(1:ℝ)^2*((k^2*x)*(k^2*y))
-    have h := mul_le_mul_of_nonneg_left.real _ _ ((k^2)^2) mixed (by nlinarith)
+    (nx : 0≤k²*x) (ny : 0≤k²*y)
+    (left : i²*(k²*x)≤u²) (right : j²*(k²*y)≤v²) (mixed : 1≤x*y) :
+    k^2*(ij)≤u*v
+  have low : (k²)²≤(1:ℝ)²*((k²*x)*(k²*y))
+    have h := mul_le_mul_of_nonneg_left.real _ _ ((k²)²) mixed (by nlinarith)
     simp only [pow_two.real] at h ⊢; linarith
-  have h := cuwa.gauge_pair (k^2) 1 i j u v _ _ pu pv nx ny (by linarith) left right low
+  have h := cuwa.gauge_pair (k²) 1 i j u v _ _ pu pv nx ny (by linarith) left right low
   rw [one_mul.real] at h; exact h

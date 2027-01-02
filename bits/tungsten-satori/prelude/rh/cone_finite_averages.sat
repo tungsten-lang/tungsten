@@ -16,7 +16,7 @@ import rh.cone_finite_descent
     mul_le_mul_of_nonneg_left.real _ _ (1-t) a (by linarith),mul_le_mul_of_nonneg_left.real _ _ t q ht]
 
 + rc.no_drop (K : ResidueCone β) (k : rc.metric K) (c : rc.cone K) (X : ℕ → β)
-    (M d : ℝ) (bound : ∀ i, (K.len (X i))^2≤M)
+    (M d : ℝ) (bound : ∀ i, (K.len (X i))²≤M)
     (gap : ∀ n z, rc.envelope K X n z → 2*K.inner z (X (n+1))≤2*(K.len z)^2-d) : d≤0
   by_contra bad
   have h : 0<d := by linarith
@@ -26,7 +26,7 @@ import rh.cone_finite_descent
   have u : t*(M+d)=d/2 := by rw [et];field_simp <;> linarith
   have l : t≤1 := by nlinarith
   have non : 0≤t := by linarith
-  have seq : ∀ n : ℕ, ∃ z, rc.envelope K X n z ∧ (K.len z)^2≤M-(n:ℝ)*(t*d/2)
+  have seq : ∀ n : ℕ, ∃ z, rc.envelope K X n z ∧ (K.len z)²≤M-(n:ℝ)*(t*d/2)
     intro n;induction n with i ih
     · refine ⟨X 0,?_,?_⟩
       · intro b r v;exact v 0 (by omega)

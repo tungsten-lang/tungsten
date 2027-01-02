@@ -4,27 +4,27 @@ import frames.bessel_field_variation
 
 + bframe.window.loss_budget (N q : ℕ) (b V m : ℝ)
     (n : 1≤N) (big : 16≤b) (count : q≤N)
-    (v : 0≤V) (bound : V≤sqrt m) (p : 0≤m) (dim : m≤b^(2*q)) :
-    32*(V*(V*(2*16^(8*N)*1)))*(b^3)^(20*N)≤b^(1000*N)
-  have a : V*V≤b^(2*q) := by nlinarith [sq_sqrt m p]
-  have t := pow_le_pow_left.real 16 b (8*N) (by linarith) big
-  have u := mul_le_mul.real _ _ _ _ a t (pow_nonneg.real 16 (8*N) (by linarith)) (pow_nonneg.real _ _ (by linarith))
-  have c : 64≤b^2 := by nlinarith
-  have w := mul_le_mul.real _ _ _ _ u c (by linarith) (mul_nonneg.real _ _ (pow_nonneg.real b (2*q) (by linarith)) (pow_nonneg.real b (8*N) (by linarith)))
-  have y := mul_le_mul_of_nonneg_right.real _ _ _ w (pow_nonneg.real b (3*(20*N)) (by linarith))
-  have h := pow_le_pow_right.real b (2*q+8*N+2+3*(20*N)) (1000*N) (by linarith) (by omega)
-  rw [pow_add.real b (2*q+8*N+2) (3*(20*N)),pow_add.real b (2*q+8*N) 2,pow_add.real b (2*q) (8*N)] at h
+    (v : 0≤V) (bound : V≤sqrt m) (p : 0≤m) (dim : m≤b^(2q)) :
+    32*(V*(V*(2*16^(8N)*1)))*(b³)^(20N)≤b^(1000N)
+  have a : V*V≤b^(2q) := by nlinarith [sq_sqrt m p]
+  have t := pow_le_pow_left.real 16 b (8N) (by linarith) big
+  have u := mul_le_mul.real _ _ _ _ a t (pow_nonneg.real 16 (8N) (by linarith)) (pow_nonneg.real _ _ (by linarith))
+  have c : 64≤b² := by nlinarith
+  have w := mul_le_mul.real _ _ _ _ u c (by linarith) (mul_nonneg.real _ _ (pow_nonneg.real b (2q) (by linarith)) (pow_nonneg.real b (8N) (by linarith)))
+  have y := mul_le_mul_of_nonneg_right.real _ _ _ w (pow_nonneg.real b (3*(20N)) (by linarith))
+  have h := pow_le_pow_right.real b (2q+8N+2+3*(20N)) (1000N) (by linarith) (by omega)
+  rw [pow_add.real b (2q+8N+2) (3*(20N)),pow_add.real b (2q+8N) 2,pow_add.real b (2q) (8N)] at h
   rw [←pow_mul.real];linarith
 
 + bframe.window.retain (N q : ℕ) (b V m X Y : ℝ)
     (n : 1≤N) (big : 16≤b) (count : q≤N)
-    (v : 0≤V) (bound : V≤sqrt m) (p : 0≤m) (dim : m≤b^(2*q))
-    (loss : (Y-X)*b^(1000*N)≤V*(V*(2*16^(8*N)*1))) (start : 1/(b^3)^(20*N)≤16*Y) :
-    1/(b^3)^(20*N)≤32*X
+    (v : 0≤V) (bound : V≤sqrt m) (p : 0≤m) (dim : m≤b^(2q))
+    (loss : (Y-X)*b^(1000N)≤V*(V*(2*16^(8N)*1))) (start : 1/(b³)^(20N)≤16Y) :
+    1/(b³)^(20N)≤32X
   have h := bframe.window.loss_budget N q b V m n big count v bound p dim
-  have a := pow_pos.real (b^3) (20*N) (by nlinarith [pow_pos.real b 3 (by linarith)])
-  have d := pow_pos.real b (1000*N) (by linarith)
+  have a := pow_pos.real (b³) (20N) (by nlinarith [pow_pos.real b 3 (by linarith)])
+  have d := pow_pos.real b (1000N) (by linarith)
   have w := mul_le_mul_of_nonneg_right.real _ _ _ loss (le_of_lt.real _ _ a)
-  have l : 32*(Y-X)*(b^3)^(20*N)≤1 := by nlinarith
-  have t : 32*(Y-X)≤1/(b^3)^(20*N) := (le_div_iff.real _ _ _ a).mpr l
+  have l : 32*(Y-X)*(b³)^(20N)≤1 := by nlinarith
+  have t : 32*(Y-X)≤1/(b³)^(20N) := (le_div_iff.real _ _ _ a).mpr l
   linarith

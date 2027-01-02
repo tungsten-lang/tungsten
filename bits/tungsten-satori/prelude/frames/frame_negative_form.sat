@@ -28,7 +28,7 @@ import analysis.zeta_euler_poussin
 
 + cuwa.hua_dominates.det (b d : ℕ) (S M G : ℕ → ℕ → ℂ)
     (h : cuwa.hua_dominates b d S M G) :
-    cmat.hua_det b d G≤(2:ℝ)^d*((complex.abs (cmat.det d S))^2*complex.abs (cmat.det d M))
+    cmat.hua_det b d G≤(2:ℝ)^d*((complex.abs (cmat.det d S))²*complex.abs (cmat.det d M))
   unfold cuwa.hua_dominates at h
   have e := cmat.ostrowski_taussky d (cmat.hua_gram b G) (cuwa.negative_form d S M) (cmat.hua_gram.psd b d G) h
   rw [cuwa.negative_form.det] at e

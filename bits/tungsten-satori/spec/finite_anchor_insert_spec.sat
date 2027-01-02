@@ -7,5 +7,5 @@ import finite.anchor_insert
 
 + cmt.first_line (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1113 A A 48 1) (p : fcm.pins 47 1113 A)
     (q : fcm.room 47 15) :
-    ∃ v, finite_l2.dot 47 v v = 7 ∧ ∀ i < 1113, (finite_l2.dot 47 (A i) v)^2 = 1
+    ∃ v, finite_l2.dot 47 v v = 7 ∧ ∀ i < 1113, (finite_l2.dot 47 (A i) v)² = 1
   exact fcm.insert 47 1113 14 (by decide) (by decide) q 7 A (by decide) (by decide) h p

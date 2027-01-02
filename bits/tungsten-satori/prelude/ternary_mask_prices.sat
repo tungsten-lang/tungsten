@@ -5,7 +5,7 @@ import weighted_log_majorant
 
 -> trw.dual (q : ℕ) (U V L : ℝ) : Prop :=
   ∃ X Y T : ℕ, 0 < X ∧ 0 < Y ∧ 0 < T ∧ X+Y = T*(q+2) ∧
-    (2*U-V)*log (q:ℝ)+L*log (T:ℝ) ≤ L*log (X:ℝ) ∧
+    (2U-V)*log (q:ℝ)+L*log (T:ℝ) ≤ L*log (X:ℝ) ∧
     V*log (q:ℝ)+L*log (T:ℝ) ≤ L*log (Y:ℝ)
 
 + trw.log_capacity (k X Y n b : ℕ) (p : 0 < k) (i : 0 < X) (j : 0 < Y)

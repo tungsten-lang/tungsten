@@ -26,8 +26,8 @@ import six_stream
 + cw6.support (q : ℕ) (p : 0 < q) (n : ℕ) : ∀ u v w x y z,
     cw6.sees q cw6.A n u x → cw6.sees q cw6.B n v y → cw6.sees q cw6.C n w z →
     dlx.prod (cw6.block q) n x y z ≠ 0 →
-    2*n ≤ cw6.sum cw6.A n u + cw6.sum cw6.B n v + cw6.sum cw6.C n w ∧
-    (cw6.sum cw6.A n u + cw6.sum cw6.B n v + cw6.sum cw6.C n w = 2*n →
+    2n ≤ cw6.sum cw6.A n u + cw6.sum cw6.B n v + cw6.sum cw6.C n w ∧
+    (cw6.sum cw6.A n u + cw6.sum cw6.B n v + cw6.sum cw6.C n w = 2n →
       ∃ t < 7^n, hist.size 7 5 n t = 0 ∧ cw6.mix n u v w t)
   induction n with u v w x y z i j k e n ih u v w x y z i j k e
   · exact ⟨by simp [cw6.sum],by intro t; exact ⟨0,by decide,rfl,by trivial,by trivial,by trivial⟩⟩

@@ -3,11 +3,11 @@
 import mixed_frame_exchange
 import symmetric_frame_ratio
 
-+ mxf.sign (a b u v g h t : ℝ) (p : a^2 = b^2) (q : u^2 = v^2)
++ mxf.sign (a b u v g h t : ℝ) (p : a² = b²) (q : u² = v²)
     (l : 0 < g) (r : 0 < h) (s : g*v = t*a) (w : h*u = t*b) :
     a*u = b*v
-  have x : g*(b*v) = h*(a*u) := by linear_combination b*s-a*w
-  have z : (a*u-b*v)*(a*u+b*v) = 0 := by linear_combination (u^2)*p+(b^2)*q
+  have x : g*(b*v) = h*(au) := by linear_combination b*s-a*w
+  have z : (a*u-b*v)*(a*u+b*v) = 0 := by linear_combination (u²)*p+(b²)*q
   obtain e | e := (mul_eq_zero.real _ _).mp z
   · linarith
   · have b1 : (g+h)*(a*u) = 0 := by linear_combination g*e-x
@@ -22,9 +22,9 @@ import symmetric_frame_ratio
   unfold finite_l2.dot; unfold mxf.correct; rw [←sum_const_mul.real]
   apply sum_below.congr; intro l hl; unfold finite_l2.dot; ring
 
-+ sqf.signs (k n : ℕ) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ sqf.signs (k n : ℕ) (y : 2n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (d e c : ℝ) (pd : 0 < d) (pe : 0 < e) (pc : 0 < c)
-    (p : sqf.frame k n A B d e) (r : c*e = d+(n:ℝ)*e) :
+    (p : sqf.frame k n A B d e) (r : ce = d+(n:ℝ)*e) :
     sqf.sym k n (mxf.correct k A B) B
   have a := mul_pos.real _ _ pc pd
   have m := mul_pos.real _ _ pc pe

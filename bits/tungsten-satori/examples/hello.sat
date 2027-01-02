@@ -13,4 +13,4 @@ theorem small : ∀ n < 10, n * n < 100 := by decide
 
 example : (3 : ℤ) - 5 < 0 := by decide
 
-theorem sq (a b : ℤ) : (a + b) * (a + b) = a * a + 2 * a * b + b * b := by ring
+theorem sq (a b : ℤ) : (a + b) * (a + b) = a * a + 2a * b + b * b := by ring

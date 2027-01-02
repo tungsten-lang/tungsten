@@ -135,7 +135,7 @@ import shell_thirteen
 
 -- (A) Global Semistability + Coordinate-Change Minimality of Frey's Curve (0 axioms):
 + flt_route.frey_semistable_and_minimal (p : ℕ) (hp : 5 ≤ p) (a b c u v scale c4' disc' : ℤ)
-    (hsum : a ^ p + b ^ p + c ^ p = 0) (hA : a ^ p = 4 * u + 1) (hC : c ^ p = 16 * v)
+    (hsum : a ^ p + b ^ p + c ^ p = 0) (hA : a ^ p = 4u + 1) (hC : c ^ p = 16v)
     (hcab : nat.coprime_primes (nat_of_int (|a|)) (nat_of_int (|b|)))
     (hcac : nat.coprime_primes (nat_of_int (|a|)) (nat_of_int (|c|)))
     (hcbc : nat.coprime_primes (nat_of_int (|b|)) (nat_of_int (|c|)))
@@ -149,10 +149,10 @@ import shell_thirteen
 
 -- (B) Zero-Mazur Irreducibility in ALL of Case I, 3 nmid abc, & Primorial Obstruction (0 axioms):
 + flt_route.zero_mazur_case1_and_primorial (p ell : ℕ) (hp : is_prime_nat p) (hp5 : 5 ≤ p) (hk : 1 ≤ ell) :
-    (¬ (p ∣ 3) ∧ ¬ (p ∣ (2 * p * ell - 8))) ∧
-    (∀ f_mod_p : ℕ → ℕ, 4 * p ≤ 1 + (∑ x < p, ∑ y < p, if (y * y) % p = (f_mod_p x) % p then (1 : ℕ) else 0) → False) ∧
-    (∀ f_mod_3 : ℕ → ℕ, 4 * p ≤ 1 + (∑ x < 3, ∑ y < 3, if (y * y) % 3 = (f_mod_3 x) % 3 then (1 : ℕ) else 0) → False) ∧
-    (∀ f_mod_ell : ℕ → ℕ, is_prime_nat ell → 4 * p ≤ 1 + (∑ x < ell, ∑ y < ell, if (y * y) % ell = (f_mod_ell x) % ell then (1 : ℕ) else 0) → 2 * p ≤ ell)
+    (¬ (p ∣ 3) ∧ ¬ (p ∣ (2p * ell - 8))) ∧
+    (∀ f_mod_p : ℕ → ℕ, 4p ≤ 1 + (∑ x < p, ∑ y < p, if (y * y) % p = (f_mod_p x) % p then (1 : ℕ) else 0) → False) ∧
+    (∀ f_mod_3 : ℕ → ℕ, 4p ≤ 1 + (∑ x < 3, ∑ y < 3, if (y * y) % 3 = (f_mod_3 x) % 3 then (1 : ℕ) else 0) → False) ∧
+    (∀ f_mod_ell : ℕ → ℕ, is_prime_nat ell → 4p ≤ 1 + (∑ x < ell, ∑ y < ell, if (y * y) % ell = (f_mod_ell x) % ell then (1 : ℕ) else 0) → 2p ≤ ell)
   constructor
   · exact frey.no_rational_p_torsion_at_2 p ell hp hp5 hk
   · constructor
@@ -186,9 +186,9 @@ import shell_thirteen
 -- (E) Automatic Hellegouarch-Frey Normalization, Hexagonal A_2-Shell Resolvent Bridge,
 --     & Kubert X_1(14)(Q) All-Cusps Classification (0 axioms):
 + flt_route.frey_hexagonal_shell_resolvent (A B C u v : ℤ)
-    (hsum : A + B + C = 0) (hA : A = 4 * u + 1) (hC : C = 16 * v) :
+    (hsum : A + B + C = 0) (hA : A = 4u + 1) (hC : C = 16v) :
     eis.norm (eis.shell_proj A B C) = 3 * wc.c4 (frey.curve u v A) ∧
-    2304 * wc.disc (frey.curve u v A) = (A ^ 3 + B ^ 3 + C ^ 3) ^ 2
+    2304 * wc.disc (frey.curve u v A) = (A³ + B³ + C³)²
   exact frey.shell_A2_invariants_bridge A B C u v hsum hA hC
 
 + flt_route.primitive_frey_auto_semistable (p : ℕ) (hp : is_prime_nat p) (hp5 : 5 ≤ p)
@@ -197,7 +197,7 @@ import shell_thirteen
     (hcxz : nat.coprime_primes (nat_of_int (|x|)) (nat_of_int (|z|)))
     (hcyz : nat.coprime_primes (nat_of_int (|y|)) (nat_of_int (|z|))) :
     ∃ a b c u v : ℤ,
-      a ^ p + b ^ p + c ^ p = 0 ∧ a ^ p = 4 * u + 1 ∧ c ^ p = 16 * v ∧ v % 2 = 0 ∧
+      a ^ p + b ^ p + c ^ p = 0 ∧ a ^ p = 4u + 1 ∧ c ^ p = 16v ∧ v % 2 = 0 ∧
       nat.coprime_primes (nat_of_int (|a|)) (nat_of_int (|b|)) ∧
       nat.coprime_primes (nat_of_int (|a|)) (nat_of_int (|c|)) ∧
       nat.coprime_primes (nat_of_int (|b|)) (nat_of_int (|c|)) ∧
@@ -206,15 +206,15 @@ import shell_thirteen
 
 + flt_route.x1_14_all_cusps (nx ny : ℤ) (dx dy : ℕ)
     (hdx : 0 < dx) (hdy : 0 < dy) (hcop : nat.coprime_primes (nat_of_int (|nx|)) dx)
-    (hcurve : (dx : ℤ) ^ 3 * ny ^ 2 + (dx : ℤ) ^ 2 * nx * ny * (dy : ℤ) + (dx : ℤ) ^ 3 * ny * (dy : ℤ) =
-              (dy : ℤ) ^ 2 * (nx ^ 3 - nx * (dx : ℤ) ^ 2)) :
+    (hcurve : (dx : ℤ)³ * ny ^ 2 + (dx : ℤ)² * nx * ny * (dy : ℤ) + (dx : ℤ)³ * ny * (dy : ℤ) =
+              (dy : ℤ) ^ 2 * (nx ^ 3 - nx * (dx : ℤ)²)) :
     dx = 1 ∧ (nx = -1 ∨ nx = 0 ∨ nx = 1)
   exact kubert.x1_14_affine_points_all_cusps nx ny dx dy hdx hdy hcop hcurve
 
 -- (F) Single-Shell p = 7 Gram-Eigenvalue Mordell Curve, Coupled Deg-11 S_11, Genus-1 Wall & Deficit Law (0 axioms):
 + flt_route.gram_mordell_p7 (R L : ℤ) :
-    28 * (shell7.gram_f4 R L) ^ 3 - (shell7.gram_p6 R L) ^ 2 = 27 * (shell7.Q7 R L) ^ 2 ∧
-    (112 * shell7.gram_f4 R L) ^ 3 - (224 * shell7.gram_p6 R L) ^ 2 = 1728 * (784 * (shell7.Q7 R L) ^ 2)
+    28 * (shell7.gram_f4 R L)³ - (shell7.gram_p6 R L)² = 27 * (shell7.Q7 R L)² ∧
+    (112 * shell7.gram_f4 R L) ^ 3 - (224 * shell7.gram_p6 R L)² = 1728 * (784 * (shell7.Q7 R L)²)
   exact shell7.gram_eigenvalue_mordell_identity R L
 
 + flt_route.gram_coprime_away_7 (ell : ℕ) (hell : is_prime_nat ell) (hne7 : ell ≠ 7)
@@ -238,7 +238,7 @@ import shell_thirteen
     (x * y * z) ^ a * (x ^ (a * a - a + 1) + y ^ (a * a - a + 1) + z ^ (a * a - a + 1))
   exact shell13.cyclic_shell_identity a ha x y z
 
-+ flt_route.flt13_to_Q13 (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) (heq : x ^ 13 + y ^ 13 = z ^ 13) :
++ flt_route.flt13_to_Q13 (x y z : ℕ) (hx : 0 < x) (hy : 0 < y) (heq : x¹³ + y¹³ = z¹³) :
     ∃ p_s q_s Y : ℤ,
       p_s ≠ 0 ∧ 0 < q_s ∧
       nat.coprime_primes (nat_of_int (|p_s|)) (nat_of_int q_s) ∧
@@ -263,7 +263,7 @@ import shell_thirteen
   exact shell13.gram_curve_p7_semistable_away_14 ell hell hne2 hne7 R L hcop hc4 hdisc
 
 + flt_route.frey_split_char_mod_ell (ell : ℕ) (hell : is_prime_nat ell) (hell3 : 3 ≤ ell)
-    (A B C u v : ℤ) (hsum : A + B + C = 0) (hA : A = 4 * u + 1) (hC : C = 16 * v) :
+    (A B C u v : ℤ) (hsum : A + B + C = 0) (hA : A = 4u + 1) (hC : C = 16v) :
     (int_dvd ell C → int_dvd ell (-wc.c6 (frey.curve u v A) - A * wc.c4 (frey.curve u v A))) ∧
     (int_dvd ell A → int_dvd ell (-wc.c6 (frey.curve u v A) - B * wc.c4 (frey.curve u v A))) ∧
     (int_dvd ell B → int_dvd ell (-wc.c6 (frey.curve u v A) + A * wc.c4 (frey.curve u v A)))
@@ -271,7 +271,7 @@ import shell_thirteen
 
 + flt_route.split_at_2_forces_mod8_pm1 (p : ℕ) (hp : is_prime_nat p) (hp5 : 5 ≤ p)
     (a b c u v : ℤ) (hsum : a ^ p + b ^ p + c ^ p = 0)
-    (hA : a ^ p = 4 * u + 1) (hC : c ^ p = 16 * v) (hu_ev : u % 2 = 0) :
+    (hA : a ^ p = 4u + 1) (hC : c ^ p = 16v) (hu_ev : u % 2 = 0) :
     (a % 8 = 1) ∧ (b % 8 = 7)
   exact shell13.split_at_2_forces_odd_pm1_mod8 p hp hp5 a b c u v hsum hA hC hu_ev
 
@@ -366,7 +366,7 @@ axiom frey_reducible_injects_4p_at_good_odd_prime
     (hred : ¬ frey_mod_p_irreducible p a b z0)
     (hell : is_prime_nat ell) (hell3 : 3 ≤ ell)
     (hgood : ¬ (ell ∣ a) ∧ ¬ (ell ∣ b) ∧ ¬ (ell ∣ z0)) :
-    ∃ f_mod_ell : ℕ → ℕ, 4 * p ≤ 1 + (∑ x < ell, ∑ y < ell, if (y * y) % ell = (f_mod_ell x) % ell then (1 : ℕ) else 0)
+    ∃ f_mod_ell : ℕ → ℕ, 4p ≤ 1 + (∑ x < ell, ∑ y < ell, if (y * y) % ell = (f_mod_ell x) % ell then (1 : ℕ) else 0)
 
 -- Immediate kernel corollary (ZERO Mazur!): in Case I (p nmid a*b*z0), bar_rho_{E,p} is IRREDUCIBLE!
 + flt_route.case1_forces_irreducible (p a b z0 : ℕ) (hp : is_prime_nat p) (hp5 : 5 ≤ p)
@@ -395,7 +395,7 @@ axiom frey_reducible_injects_4p_at_good_odd_prime
     (ha : 0 < a) (hb : 0 < b) (hz0 : 0 < z0) (hcop : nat.coprime_primes a b)
     (heq : a ^ p + b ^ p = z0 ^ p)
     (hred : ¬ frey_mod_p_irreducible p a b z0)
-    (hell : is_prime_nat ell) (hell3 : 3 ≤ ell) (hlt : ell < 2 * p) :
+    (hell : is_prime_nat ell) (hell3 : 3 ≤ ell) (hlt : ell < 2p) :
     ell ∣ a ∨ ell ∣ b ∨ ell ∣ z0
   by_contra hnone
   have hna : ¬ (ell ∣ a) := by intro h; apply hnone; left; exact h
@@ -503,19 +503,19 @@ axiom khare_tate_level2_quaternionic_bridge
 --       and `kubert.x1_14_affine_points_all_cusps` refutes it unconditionally in our HOL kernel!
 axiom kubert_universal_curve_y1_14
     (a b z0 : ℕ) (ha : 0 < a) (hb : 0 < b) (hz0 : 0 < z0) (hcop : nat.coprime_primes a b)
-    (heq : a ^ 7 + b ^ 7 = z0 ^ 7)
+    (heq : a⁷ + b⁷ = z0⁷)
     (hred : ¬ frey_mod_p_irreducible 7 a b z0) :
     ∃ nx ny : ℤ, ∃ dx dy : ℕ, 0 < dx ∧ 0 < dy ∧
       nat.coprime_primes (nat_of_int (|nx|)) dx ∧
-      (dx : ℤ) ^ 3 * ny ^ 2 + (dx : ℤ) ^ 2 * nx * ny * (dy : ℤ) + (dx : ℤ) ^ 3 * ny * (dy : ℤ) =
-        (dy : ℤ) ^ 2 * (nx ^ 3 - nx * (dx : ℤ) ^ 2) ∧
+      (dx : ℤ) ^ 3 * ny ^ 2 + (dx : ℤ)² * nx * ny * (dy : ℤ) + (dx : ℤ)³ * ny * (dy : ℤ) =
+        (dy : ℤ) ^ 2 * (nx ^ 3 - nx * (dx : ℤ)²) ∧
       ¬ (dx = 1 ∧ (nx = -1 ∨ nx = 0 ∨ nx = 1))
 
 -- Optional companion (modular-route irreducibility at p = 7 via Kubert X_1(14)(Q), NOT used by
 -- `flt_route.exp_seven` or `flt_route.all_exponents`, which now close p = 7 with ZERO custom axioms!):
 + flt_route.p7_forces_irreducible (a b z0 : ℕ)
     (ha : 0 < a) (hb : 0 < b) (hz0 : 0 < z0) (hcop : nat.coprime_primes a b)
-    (heq : a ^ 7 + b ^ 7 = z0 ^ 7) :
+    (heq : a⁷ + b⁷ = z0⁷) :
     frey_mod_p_irreducible 7 a b z0
   by_contra hred
   obtain ⟨nx, ny, dx, dy, hdx, hdy, hcop_x, hcurve, hnon_cusp⟩ :=
@@ -584,7 +584,7 @@ axiom mazur_level2_torsion_ge_11
     (heq : a ^ p + b ^ p = z0 ^ p)
     (hp2_dvd : (p * p) ∣ a ∨ (p * p) ∣ b ∨ (p * p) ∣ z0)
     (h3_dvd : 3 ∣ a ∨ 3 ∣ b ∨ 3 ∣ z0)
-    (hprim : ∀ ell : ℕ, is_prime_nat ell → 3 ≤ ell → ell < 2 * p → ell ∣ a ∨ ell ∣ b ∨ ell ∣ z0) :
+    (hprim : ∀ ell : ℕ, is_prime_nat ell → 3 ≤ ell → ell < 2p → ell ∣ a ∨ ell ∣ b ∨ ell ∣ z0) :
     frey_mod_p_irreducible p a b z0
 
 -- THEOREM 3C (ALL-EXPONENT FLT FOR ALL n >= 3 — ONLY 3 QUARANTINED AXIOMS, MAZUR PUSHED TO p >= 11!):
@@ -601,7 +601,7 @@ axiom mazur_level2_torsion_ge_11
     have hirr : frey_mod_p_irreducible p a b z0
       by_cases h : frey_mod_p_irreducible p a b z0
       · exact h
-      · have hprim : ∀ ell : ℕ, is_prime_nat ell → 3 ≤ ell → ell < 2 * p → ell ∣ a ∨ ell ∣ b ∨ ell ∣ z0
+      · have hprim : ∀ ell : ℕ, is_prime_nat ell → 3 ≤ ell → ell < 2p → ell ∣ a ∨ ell ∣ b ∨ ell ∣ z0
           intro ell hell hell3 hlt
           exact flt_route.reducible_forces_primorial_dvd p a b z0 ell hp hp5 ha hb hz0 hcop habz h hell hell3 hlt
         have hp_dvd : p ∣ a ∨ p ∣ b ∨ p ∣ z0 := hprim p hp (by omega) (by omega)
@@ -625,7 +625,7 @@ axiom mazur_primorial_torsion_ge_41
     (p a b z0 : ℕ) (hp : is_prime_nat p) (hp41 : 41 ≤ p)
     (ha : 0 < a) (hb : 0 < b) (hz0 : 0 < z0) (hcop : nat.coprime_primes a b)
     (heq : a ^ p + b ^ p = z0 ^ p)
-    (hprim : ∀ ell : ℕ, is_prime_nat ell → 3 ≤ ell → ell < 2 * p → ell ∣ a ∨ ell ∣ b ∨ ell ∣ z0) :
+    (hprim : ∀ ell : ℕ, is_prime_nat ell → 3 ≤ ell → ell < 2p → ell ∣ a ∨ ell ∣ b ∨ ell ∣ z0) :
     frey_mod_p_irreducible p a b z0
 
 + nat.not_prime_38_39_40 (p : ℕ) (hp : is_prime_nat p) (hgt : 37 < p) : 41 ≤ p
@@ -652,7 +652,7 @@ axiom mazur_primorial_torsion_ge_41
       have hirr : frey_mod_p_irreducible p a b z0
         by_cases h : frey_mod_p_irreducible p a b z0
         · exact h
-        · have hprim : ∀ ell : ℕ, is_prime_nat ell → 3 ≤ ell → ell < 2 * p → ell ∣ a ∨ ell ∣ b ∨ ell ∣ z0
+        · have hprim : ∀ ell : ℕ, is_prime_nat ell → 3 ≤ ell → ell < 2p → ell ∣ a ∨ ell ∣ b ∨ ell ∣ z0
             intro ell hell hell3 hlt
             exact flt_route.reducible_forces_primorial_dvd p a b z0 ell hp hp5 ha hb hz0 hcop habz h hell hell3 hlt
           exact mazur_primorial_torsion_ge_41 p a b z0 hp hp41 ha hb hz0 hcop habz hprim

@@ -3,7 +3,7 @@
 import simple.pairing_rational
 import finite.pairing_transfer
 
-+ spn.unique (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
++ spn.unique (k r : ℕ) (l : 3 < k) (y : 2r = k*(k+1))
     (A B C D : ℕ → ℕ → ℝ) (p : spn.frame k r A B)
     (q : ∀ i < r, ∀ j < r, i ≠ j → finite_l2.dot k (A i) (B j) = finite_l2.dot k (C i) (D j)) :
     ∀ i < r, finite_l2.dot k (A i) (B i) = finite_l2.dot k (C i) (D i)
@@ -16,7 +16,7 @@ import finite.pairing_transfer
   · intro j hj; have d := hj.2.1; exact q i hi j hj.1 (by omega)
   · intro t ht; exact q _ (g t ht).1 i hi (g t ht).2
 
-+ spn.entries (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
++ spn.entries (k r : ℕ) (l : 3 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) :
     ∀ i < r, ∀ j < r, fsl.rational (finite_l2.dot k (A i) (B j))
   intro i hi j hj; by_cases a : i = j
@@ -26,7 +26,7 @@ import finite.pairing_transfer
 -> spn.rat (k r : ℕ) (A : ℕ → ℕ → ℝ) : Prop :=
   ∀ i < r, ∀ j < k, fsl.rational (A i j)
 
-+ spn.rationalize (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
++ spn.rationalize (k r : ℕ) (l : 3 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) :
     ∃ C D, spn.rat k r C ∧ spn.rat k r D ∧ spn.frame k r C D ∧
       ∀ i < r, ∀ j < r, finite_l2.dot k (C i) (D j) = finite_l2.dot k (A i) (B j)

@@ -25,12 +25,12 @@ import cm.bessel_string_scales
   rw [←e,int_cast_sub.real]; apply complex.ext <;> simp <;> ring
 
 -> bframe.chain (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (p : ℂ) (U : ℕ → ℕ → ℂ) : Prop :=
-  ∃ q, ∀ r<2*k+2, ∀ i<k+1, complex.mul (complex.of_real (w r : ℝ)) (U r i)=
+  ∃ q, ∀ r<2k+2, ∀ i<k+1, complex.mul (complex.of_real (w r : ℝ)) (U r i)=
     complex.add (complex.mul (complex.of_real (a : ℝ)) (U r i)) (complex.mul (if i=0 then q else p) (U r (i+1)))
 
 + bframe.chain.of_columns (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ) (c : ℕ → ℝ)
     (pos : 0<N) (nz : p≠complex.zero)
-    (u : ∀ r<2*k+2, ∀ i<k+2, U r i=complex.mul (bframe.scale k N p i) (bframe.columns (fun j => w j-a) c r i)) :
+    (u : ∀ r<2k+2, ∀ i<k+2, U r i=complex.mul (bframe.scale k N p i) (bframe.columns (fun j => w j-a) c r i)) :
     bframe.chain k w a p U
   have d := bframe.scale.nonzero k N p pos nz 1 (by omega)
   refine ⟨complex.mul (complex.of_real (c 0)) (complex.inv (bframe.scale k N p 1)),?_⟩

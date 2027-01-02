@@ -3,20 +3,20 @@ import frames.frame_negative_form
 import real_bounds
 
 + cuwa.hua_price (z s m K D c : ℝ) (nz : 0≤z) (ns : 0≤s) (nm : 0≤m)
-    (nd : 0<D) (nc : 0≤c) (bound : s*z≤K) (comp : D≤c*(s^2*m)) :
-    z^2≤(c*K^2/D)*m
-  have via : z^2*D≤c*K^2*m
-    have p := mul_le_mul_of_nonneg_left.real _ _ (z^2) comp (sq_nonneg.real z)
+    (nd : 0<D) (nc : 0≤c) (bound : s*z≤K) (comp : D≤c*(s²*m)) :
+    z^2≤(c*K²/D)*m
+  have via : z²*D≤c*K²*m
+    have p := mul_le_mul_of_nonneg_left.real _ _ (z²) comp (sq_nonneg.real z)
     have q := pow_le_pow_left.real _ _ 2 (mul_nonneg.real _ _ ns nz) bound
-    have e : z^2*(c*(s^2*m))=c*m*(s*z)^2 := by ring
+    have e : z²*(c*(s²*m))=c*m*(s*z)² := by ring
     rw [e] at p
     have r := mul_le_mul_of_nonneg_left.real _ _ (c*m) q (mul_nonneg.real _ _ nc nm)
     nlinarith
-  have e : c*K^2/D*m=c*K^2*m/D := by rw [div_def.real (c*K^2) D,div_def.real (c*K^2*m) D]; ring
+  have e : c*K²/D*m=c*K²*m/D := by rw [div_def.real (c*K²) D,div_def.real (c*K²*m) D]; ring
   rw [e]; exact (le_div_iff.real _ _ _ nd).mpr via
 
 -> cuwa.hua_price_at (b d : ℕ) (K : ℝ) (G : ℕ → ℕ → ℂ) : ℝ :=
-  (2:ℝ)^d*K^2/cmat.hua_det b d G
+  (2:ℝ)^d*K²/cmat.hua_det b d G
 
 + cuwa.hua_dominates.price (b d : ℕ) (S M G Z : ℕ → ℕ → ℂ) (K : ℝ)
     (h : cuwa.hua_dominates b d S M G)

@@ -8,7 +8,7 @@ import dyadic.price_hull
   ∀ x y z, dwg.hull cs L x y z → (a:ℝ)*x+(b:ℝ)*y+(c:ℝ)*z ≤ h
 
 + dwg.cheapest (a b c : ℕ) (x y z u : ℝ) (i : x ≤ u) (j : y ≤ u) (k : z ≤ u) :
-    (a:ℝ)*x+(b:ℝ)*y+(c:ℝ)*z ≤ ((a+b+c:ℕ):ℝ)*u-((dwg.least a b c):ℝ)*(3*u-(x+y+z))
+    (a:ℝ)*x+(b:ℝ)*y+(c:ℝ)*z ≤ ((a+b+c:ℕ):ℝ)*u-((dwg.least a b c):ℝ)*(3u-(x+y+z))
   let m := dwg.least a b c
   have l : m ≤ a ∧ m ≤ b ∧ m ≤ c
     rw [m_def]; unfold dwg.least; rw [←le_min_iff.nat,←le_min_iff.nat]; omega
@@ -19,9 +19,9 @@ import dyadic.price_hull
 
 + dwg.attain (cs : list dwg.Cap) (a b c : ℕ) (L h : ℝ) (j : dwg.limits cs a b c L h)
     (u w : ℝ) (v : u ≤ L) (i : 0 ≤ w) (l : w ≤ u)
-    (r : ∀ t ∈ cs, dwg.bound t (3*u-w) u L) :
+    (r : ∀ t ∈ cs, dwg.bound t (3u-w) u L) :
     ((a+b+c:ℕ):ℝ)*u-((dwg.least a b c):ℝ)*w ≤ h
-  have p : ∀ x y z : ℝ, 0 ≤ x → x ≤ u → 0 ≤ y → y ≤ u → 0 ≤ z → z ≤ u → x+y+z = 3*u-w →
+  have p : ∀ x y z : ℝ, 0 ≤ x → x ≤ u → 0 ≤ y → y ≤ u → 0 ≤ z → z ≤ u → x+y+z = 3u-w →
       (a:ℝ)*x+(b:ℝ)*y+(c:ℝ)*z ≤ h
     intro x y z f g k m n q e; apply j x y z
     refine ⟨u,v,f,g,k,m,n,q,?_⟩; rw [e]; exact r
@@ -55,6 +55,6 @@ import dyadic.price_hull
         linarith [f 0 (by decide) pos,mul_le_mul_of_nonneg_left.real _ _ _ y (cast_nonneg.real (a+b+c)),mul_nonneg.real _ _ (cast_nonneg.real (dwg.least a b c)) p]
   · intro t x y z v; obtain ⟨u,j,f,g,k,m,n,q,r⟩ := v
     apply le_trans.real _ _ _ (dwg.cheapest a b c x y z u g m q)
-    apply t (3*u-(x+y+z)) u (by linarith)
-    rw [dwg.region]; have e : 3*u-(3*u-(x+y+z)) = x+y+z := by ring
+    apply t (3u-(x+y+z)) u (by linarith)
+    rw [dwg.region]; have e : 3u-(3u-(x+y+z)) = x+y+z := by ring
     rw [e]; exact ⟨j,r⟩

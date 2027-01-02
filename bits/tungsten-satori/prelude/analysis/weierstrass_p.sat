@@ -122,8 +122,8 @@ import analysis.liouville_periodic
 
 -- The decay of a term: `|(z - w)^(-2) - w^(-2)| ≤ 10 R |w|^(-3)` for `|z| ≤ R`, `2 R ≤ |w|`.
 + wp.term_bound (z w : ℂ) (R : ℝ) (hz : complex.abs z ≤ R) (hw0 : w ≠ complex.zero)
-    (hR : 2 * R ≤ complex.abs w) :
-    complex.abs (cwp_term z w) ≤ 10 * R * (1 / complex.abs w ^ 3)
+    (hR : 2R ≤ complex.abs w) :
+    complex.abs (cwp_term z w) ≤ 10R * (1 / complex.abs w ^ 3)
   have ht := wp.abs_pos w hw0
   have hz0 := complex.abs_nonneg z
   have h1 := complex.abs_sub_abs_le w z
@@ -144,7 +144,7 @@ import analysis.liouville_periodic
   have hq : complex.abs w * complex.abs w / 4 ≤ complex.abs (complex.sub z w) ^ 2
     have hsq := pow_le_pow_left.real (complex.abs w / 2) (complex.abs (complex.sub z w)) 2
         (by linarith) hs
-    have e : (complex.abs w / 2) ^ 2 = complex.abs w * complex.abs w / 4 := by ring
+    have e : (complex.abs w / 2)² = complex.abs w * complex.abs w / 4 := by ring
     linarith
   have hB : 1 / complex.abs (complex.sub z w) ^ 2 ≤ 4 * (1 / complex.abs w ^ 2)
     have hpos : 0 < complex.abs w * complex.abs w / 4 := by nlinarith
@@ -172,7 +172,7 @@ import analysis.liouville_periodic
   have htne : complex.abs w ≠ 0
     intro h0; linarith
   have e : R * (5 / 2 * complex.abs w) * (4 * (1 / complex.abs w ^ 2) * (1 / complex.abs w ^ 2))
-      = 10 * R * (1 / complex.abs w ^ 3)
+      = 10R * (1 / complex.abs w ^ 3)
     field_simp; ring
   linarith
 
@@ -184,22 +184,22 @@ import analysis.liouville_periodic
 -- is finite.
 + wp.abs_of_far (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (P : ℂ → Prop)
     (hP : ∀ a, P a → clattice w1 w2 a) (f : ℂ → ℂ) (R B : ℝ)
-    (hfar : cfam_abs (fun w => P w ∧ 2 * R ≤ complex.abs w) f B) :
+    (hfar : cfam_abs (fun w => P w ∧ 2R ≤ complex.abs w) f B) :
     ∃ B' : ℝ, cfam_abs P f B'
-  have hQ : ∀ a, (P a ∧ complex.abs a < 2 * R) → clattice w1 w2 a ∧ complex.abs a < 2 * R
+  have hQ : ∀ a, (P a ∧ complex.abs a < 2R) → clattice w1 w2 a ∧ complex.abs a < 2R
     intro a ha; exact ⟨hP a ha.1, ha.2⟩
-  obtain ⟨K, x, hx, hall⟩ := clattice.bounded_finite w1 w2 hw (2 * R)
-      (fun w => P w ∧ complex.abs w < 2 * R) hQ
-  have hnear := cfam_abs.finite (fun w => P w ∧ complex.abs w < 2 * R) f K x hx hall
-  have hd : ∀ a, ¬ ((P a ∧ complex.abs a < 2 * R) ∧ (P a ∧ 2 * R ≤ complex.abs a))
+  obtain ⟨K, x, hx, hall⟩ := clattice.bounded_finite w1 w2 hw (2R)
+      (fun w => P w ∧ complex.abs w < 2R) hQ
+  have hnear := cfam_abs.finite (fun w => P w ∧ complex.abs w < 2R) f K x hx hall
+  have hd : ∀ a, ¬ ((P a ∧ complex.abs a < 2R) ∧ (P a ∧ 2R ≤ complex.abs a))
     intro a ha
     have a1 := ha.1.2
     have a2 := ha.2.2
     linarith
-  have hU := cfam_abs.union (fun w => P w ∧ complex.abs w < 2 * R)
-      (fun w => P w ∧ 2 * R ≤ complex.abs w) f (∑ j < K, complex.abs (f (x j))) B hd hnear hfar
+  have hU := cfam_abs.union (fun w => P w ∧ complex.abs w < 2R)
+      (fun w => P w ∧ 2R ≤ complex.abs w) f (∑ j < K, complex.abs (f (x j))) B hd hnear hfar
   refine ⟨(∑ j < K, complex.abs (f (x j))) + B, ?_⟩
-  apply cfam_abs.congr (fun a => (P a ∧ complex.abs a < 2 * R) ∨ (P a ∧ 2 * R ≤ complex.abs a))
+  apply cfam_abs.congr (fun a => (P a ∧ complex.abs a < 2R) ∨ (P a ∧ 2R ≤ complex.abs a))
       P f f ((∑ j < K, complex.abs (f (x j))) + B)
   · intro a; constructor
     · intro h
@@ -207,7 +207,7 @@ import analysis.liouville_periodic
       · exact h1.1
       · exact h1.1
     · intro h
-      by_cases hc : complex.abs a < 2 * R
+      by_cases hc : complex.abs a < 2R
       · left; exact ⟨h, hc⟩
       · right; refine ⟨h, ?_⟩; linarith
   · intro a ha; rfl
@@ -233,7 +233,7 @@ import analysis.liouville_periodic
 
 -- For `R > 0` the far lattice points are nonzero.
 + wp.far_star (w1 w2 : ℂ) (R : ℝ) (hR : 0 < R) (a : ℂ)
-    (ha : clattice w1 w2 a ∧ 2 * R ≤ complex.abs a) : clattice_star w1 w2 a
+    (ha : clattice w1 w2 a ∧ 2R ≤ complex.abs a) : clattice_star w1 w2 a
   refine ⟨ha.1, ?_⟩
   intro h0
   have h1 := ha.2
@@ -266,7 +266,7 @@ import analysis.liouville_periodic
       (by intro a ha; exact ha.1) hB⟩
 
 -- On the far part, `|z - w| ≥ R > 0`.
-+ wp.far_sub (z w : ℂ) (R : ℝ) (hR : 0 < R) (hz : complex.abs z ≤ R) (hw : 2 * R ≤ complex.abs w) :
++ wp.far_sub (z w : ℂ) (R : ℝ) (hR : 0 < R) (hz : complex.abs z ≤ R) (hw : 2R ≤ complex.abs w) :
     R ≤ complex.abs (complex.sub z w)
   have h1 := complex.abs_sub_abs_le w z
   rw [complex.abs_sub_comm w z] at h1
@@ -280,11 +280,11 @@ import analysis.liouville_periodic
   have h2 := cfam_abs.dominated (fun w => clattice w1 w2 w ∧ 2 * (complex.abs z + 1) ≤ complex.abs w)
       (fun w => complex.inv (cpow_nat (complex.sub z w) 3))
       (fun w => 1 / complex.abs (complex.sub z w) ^ 3)
-      (2 ^ 3 * (16 * (1 / clattice_c w1 w2 ^ 3))) h1
+      (2³ * (16 * (1 / clattice_c w1 w2 ^ 3))) h1
       (by intro a ha; rw [lsum.abs_inv_pow (complex.sub z a) 3 (wp.ne_of_abs_pos (complex.sub z a) (by linarith [wp.far_sub z a (complex.abs z + 1) hR (by linarith) ha.2]))]; linarith)
   exact wp.abs_of_far w1 w2 hw (clattice w1 w2) (by intro a ha; exact ha)
       (fun w => complex.inv (cpow_nat (complex.sub z w) 3)) (complex.abs z + 1)
-      (2 ^ 3 * (16 * (1 / clattice_c w1 w2 ^ 3))) h2
+      (2³ * (16 * (1 / clattice_c w1 w2 ^ 3))) h2
 
 + wp.cwp_choice (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (z : ℂ) :
     cwp_is w1 w2 z (choice (cwp_is w1 w2 z))
@@ -891,7 +891,7 @@ import analysis.liouville_periodic
     linarith
   refine ⟨⟨hr, ⟨B, ?_, hbound⟩, ?_⟩, hcsum⟩
   · have h0 := hbound 0
-    have h1 := mul_nonneg.real (complex.abs (wp.coef P a 0)) (r ^ 0)
+    have h1 := mul_nonneg.real (complex.abs (wp.coef P a 0)) (r⁰)
         (complex.abs_nonneg (wp.coef P a 0)) (pow_nonneg.real r 0 (by linarith))
     linarith
   · intro z hz
@@ -974,11 +974,11 @@ import analysis.liouville_periodic
   · rw [h0, wp.ca_zero, complex.abs_zero]
     rw [h0] at a3
     have a2 := cast_nonneg.real (0 + 1)
-    have a4 := mul_nonneg.real (((0 + 1 : ℕ) : ℝ)) ((r / d) ^ 0) a2 a3
+    have a4 := mul_nonneg.real (((0 + 1 : ℕ) : ℝ)) ((r / d)⁰) a2 a3
     have a5 : 0 ≤ d * (1 / complex.abs (complex.sub x z0) ^ 3) := by nlinarith
     have a6 := mul_nonneg.real (d * (1 / complex.abs (complex.sub x z0) ^ 3))
-        (((0 + 1 : ℕ) : ℝ) * (r / d) ^ 0) a5 a4
-    have e : (0 : ℝ) * r ^ 0 = 0 := by ring
+        (((0 + 1 : ℕ) : ℝ) * (r / d)⁰) a5 a4
+    have e : (0 : ℝ) * r⁰ = 0 := by ring
     linarith
   · have hex : ∃ m : ℕ, n = m + 1 := ⟨n - 1, by omega⟩
     obtain ⟨m, hm⟩ := hex
@@ -1032,10 +1032,10 @@ import analysis.liouville_periodic
   have h1 := clattice.sum_shift_all w1 w2 hw 3 (by omega) (complex.abs z0 + 1) hR z0 (by linarith)
   have h2 := cfam_abs.const_mul (fun w => clattice w1 w2 w ∧ 2 * (complex.abs z0 + 1) ≤ complex.abs w)
       (fun w => complex.of_real (1 / complex.abs (complex.sub z0 w) ^ 3))
-      (2 ^ 3 * (16 * (1 / clattice_c w1 w2 ^ 3))) (complex.of_real d) h1
+      (2³ * (16 * (1 / clattice_c w1 w2 ^ 3))) (complex.of_real d) h1
   have h3 : cfam_abs (fun w => clattice w1 w2 w ∧ 2 * (complex.abs z0 + 1) ≤ complex.abs w)
       (fun x => complex.of_real (d * (1 / complex.abs (complex.sub x z0) ^ 3)))
-      (complex.abs (complex.of_real d) * (2 ^ 3 * (16 * (1 / clattice_c w1 w2 ^ 3))))
+      (complex.abs (complex.of_real d) * (2³ * (16 * (1 / clattice_c w1 w2 ^ 3))))
     apply cfam_abs.congr (fun w => clattice w1 w2 w ∧ 2 * (complex.abs z0 + 1) ≤ complex.abs w)
         (fun w => clattice w1 w2 w ∧ 2 * (complex.abs z0 + 1) ≤ complex.abs w)
         (fun w => complex.mul (complex.of_real d) (complex.of_real (1 / complex.abs (complex.sub z0 w) ^ 3)))
@@ -1048,10 +1048,10 @@ import analysis.liouville_periodic
   have h4 := cfam_abs.subset (fun w => clattice w1 w2 w ∧ 2 * (complex.abs z0 + 1) ≤ complex.abs w)
       (fun w => P w ∧ 2 * (complex.abs z0 + 1) ≤ complex.abs w)
       (fun x => complex.of_real (d * (1 / complex.abs (complex.sub x z0) ^ 3)))
-      (complex.abs (complex.of_real d) * (2 ^ 3 * (16 * (1 / clattice_c w1 w2 ^ 3))))
+      (complex.abs (complex.of_real d) * (2³ * (16 * (1 / clattice_c w1 w2 ^ 3))))
       (by intro a ha; exact ⟨hP a ha.1, ha.2⟩) h3
   exact wp.abs_of_far w1 w2 hw P hP (fun x => complex.of_real (d * (1 / complex.abs (complex.sub x z0) ^ 3)))
-      (complex.abs z0 + 1) (complex.abs (complex.of_real d) * (2 ^ 3 * (16 * (1 / clattice_c w1 w2 ^ 3)))) h4
+      (complex.abs z0 + 1) (complex.abs (complex.of_real d) * (2³ * (16 * (1 / clattice_c w1 w2 ^ 3)))) h4
 
 -- The main expansion: if every point of `P ⊆ Λ` is at distance `≥ d > 0` from `z0`, then
 -- `F(z) = ∑_{x ∈ P} [(z - x)^(-2) - (z0 - x)^(-2)]` is a power series around `z0` of radius

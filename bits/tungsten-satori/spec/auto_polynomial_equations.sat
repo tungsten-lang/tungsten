@@ -1,16 +1,16 @@
 + reciprocal (e x y : ℝ) (h : x*y=1) : e*x*y-x*y=e-1 := by auto
 + two_relations (a b x y e : ℚ) (h : a*b=1) (k : x*y=1) : a*e*b-x*e*y=0 := by auto
-+ scaled_square (r s : ℝ) (hs : s*s=3) : (r*s/2)^2=3*r^2/4 := by auto
-+ fourth_power (r s : ℝ) (hs : s*s=3) : (r*s)^4=9*r^4 := by auto
-+ signed_product (u v x : ℤ) (h : u*v=4) : -x*u*v = -4*x := by auto
-+ natural_product (u v x : ℕ) (h : u*v=4) : x*u*v=4*x := by auto
-+ product_of_sums (x y z : ℤ) (h : x+y=z) : (x+y)^2*z=z^3 := by auto
-+ overlapping (q s t u : ℝ) (balance : t^2=q*s^2) (slope : q*s*u = -2*t) : q^2*s^2*u^2=4*q*s^2 := by auto
-+ unit_circle (r x y : ℚ) (unit : x*x+y*y=1) : (r-x)^2+y^2=(1-r*x)^2+(r*y)^2 := by auto
-+ proportional (x y t : ℚ) (h : 3*x=2*y) : x*t=2*y*t/3 := by auto
++ scaled_square (r s : ℝ) (hs : s*s=3) : (r*s/2)²=3r²/4 := by auto
++ fourth_power (r s : ℝ) (hs : s*s=3) : (r*s)⁴=9r⁴ := by auto
++ signed_product (u v x : ℤ) (h : u*v=4) : -x*u*v = -4x := by auto
++ natural_product (u v x : ℕ) (h : u*v=4) : x*u*v=4x := by auto
++ product_of_sums (x y z : ℤ) (h : x+y=z) : (x+y)²z=z³ := by auto
++ overlapping (q s t u : ℝ) (balance : t²=q*s²) (slope : q*s*u = -2t) : q²*s²*u²=4q*s² := by auto
++ unit_circle (r x y : ℚ) (unit : x*x+y*y=1) : (r-x)²+y²=(1-r*x)²+(ry)² := by auto
++ proportional (x y t : ℚ) (h : 3x=2y) : xt=2y*t/3 := by auto
 axiom supplied_product (x y : ℝ) : x*y=5
 axiom other_square (t : ℝ) : t*t=7
-+ named (x y z : ℝ) : z*x*y=5*z := by auto [supplied_product x y, other_square z]
++ named (x y z : ℝ) : z*x*y=5z := by auto [supplied_product x y, other_square z]
 + two_point (a b c d : ℚ) (sum : a+b=c+d) (squares : a*a+b*b=c*c+d*d) : (a-c)*(a-d)=0 := by auto
 + weighted_product (a b c d z : ℝ) (squares : a*a+b*b=c*c+d*d) (sum : a+b=c+d) : z*a*b=z*c*d := by auto
 + natural_moments (a b c d : ℕ) (sum : a+b=c+d) (squares : a*a+b*b=c*c+d*d) : a*b=c*d := by auto
@@ -19,18 +19,18 @@ axiom other_square (t : ℝ) : t*t=7
 axiom second_moment (a b c d : ℝ) : a*a+b*b=c*c+d*d
 + marked_moments (a b c d z : ℝ) (sum : a+b=c+d) : a*b=c*d := by auto [other_square z, second_moment a b c d]
 + reciprocal_pair (m y b : ℝ) (unit : m*y=1) (balance : b*(m+1)=m) :
-    b*(1+y)=1 ∧ (m-1)*y=(1-y^2)*b := by auto
-+ higher_multiplier (x y : ℚ) (hx : x^3=y) (hy : x*y=1) : x+y^7=2*y^3 := by auto
-+ coupled_power (x y : ℝ) (hx : x^2=y) (hy : x*y=1) : (x+y)^5=11*(x+y)+10 := by auto
-+ four_powers (x y z w : ℚ) (a : x^2=y) (b : y^2=z) (c : z^2=w) (d : x*y=1) : x+w^8 = 2*w^2 := by auto
+    b*(1+y)=1 ∧ (m-1)*y=(1-y²)*b := by auto
++ higher_multiplier (x y : ℚ) (hx : x³=y) (hy : x*y=1) : x+y⁷=2y³ := by auto
++ coupled_power (x y : ℝ) (hx : x²=y) (hy : x*y=1) : (x+y)⁵=11*(x+y)+10 := by auto
++ four_powers (x y z w : ℚ) (a : x²=y) (b : y²=z) (c : z²=w) (d : x*y=1) : x+w⁸ = 2w² := by auto
 + nonsingular (a b c d x y : ℝ) (det : a*d-b*c ≠ 0)
-    (l : a*x+b*y=0) (m : c*x+d*y=0) : x=0 := by auto
+    (l : a*x+b*y=0) (m : c*x+dy=0) : x=0 := by auto
 + same_image (a b c d x y u v : ℚ) (det : a*d-b*c ≠ 0)
-    (l : a*x+b*y=a*u+b*v) (m : c*x+d*y=c*u+d*v) : x=u := by auto
-+ trace_zero (a b c d u v w : ℚ) (det : u*w ≠ v*v)
-    (l : u*a+v*c=0) (m : u*b+v*d+v*a+w*c=0) (r : v*b+w*d=0) : d = -a := by auto
+    (l : a*x+b*y=au+b*v) (m : c*x+dy=c*u+d*v) : x=u := by auto
++ trace_zero (a b c d u v w : ℚ) (det : uw ≠ v*v)
+    (l : ua+v*c=0) (m : u*b+v*d+v*a+w*c=0) (r : v*b+wd=0) : d = -a := by auto
 + square_pivot (a b x y : ℚ) (nz : a+b ≠ 0)
-    (h : a*a*x+2*b*a*x+b*b*x=(a+b)^2*y) : x=y := by auto
+    (h : a*a*x+2b*a*x+b*b*x=(a+b)²y) : x=y := by auto
 + two_pivots (a b c x y : ℝ) (n : a+b ≠ 0) (m : a-c ≠ 0)
     (h : a*a*x+a*b*x-c*a*x-b*c*x=(a+b)*(a-c)*y) : x=y := by auto
 
@@ -45,9 +45,9 @@ axiom second_moment (a b c d : ℝ) : a*a+b*b=c*c+d*d
 
 + isolated_mass (a b c d e x y z t r u v w s j : ℚ)
     (ac : a ≠ c) (ad : a ≠ d) (ab : a ≠ b) (ae : a ≠ e)
-    (second : a^2*x+b^2*y+c^2*z+d^2*t+e^2*r=a^2*u+b^2*v+c^2*w+d^2*s+e^2*j)
-    (fourth : a^4*x+b^4*y+c^4*z+d^4*t+e^4*r=a^4*u+b^4*v+c^4*w+d^4*s+e^4*j)
+    (second : a²*x+b²*y+c²*z+d²*t+e²*r=a²*u+b²*v+c²*w+d²*s+e²*j)
+    (fourth : a⁴*x+b⁴*y+c⁴*z+d⁴*t+e⁴*r=a⁴*u+b⁴*v+c⁴*w+d⁴*s+e⁴*j)
     (mass : x+y+z+t+r=u+v+w+s+j)
-    (first : a*x+b*y+c*z+d*t+e*r=a*u+b*v+c*w+d*s+e*j)
-    (third : a^3*x+b^3*y+c^3*z+d^3*t+e^3*r=a^3*u+b^3*v+c^3*w+d^3*s+e^3*j) : x=u
+    (first : a*x+b*y+c*z+d*t+er=au+b*v+c*w+ds+e*j)
+    (third : a³*x+b³*y+c³*z+d³*t+e³*r=a³*u+b³*v+c³*w+d³*s+e³*j) : x=u
   auto

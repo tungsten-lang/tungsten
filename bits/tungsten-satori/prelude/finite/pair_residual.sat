@@ -6,7 +6,7 @@ import finite.pair_contraction
   (smq.tr k P)^2-smq.inner k P P
 
 -> stq.area (k : ℕ) (u v : ℕ → ℝ) : ℝ :=
-  finite_l2.dot k u u*finite_l2.dot k v v-(finite_l2.dot k u v)^2
+  finite_l2.dot k u u*finite_l2.dot k v v-(finite_l2.dot k u v)²
 
 + stq.gap_congr (k : ℕ) (P Q : ℕ → ℕ → ℝ) (b : ∀ i < k, ∀ j < k, P i j = Q i j) :
     stq.gap k P = stq.gap k Q
@@ -15,7 +15,7 @@ import finite.pair_contraction
   rw [stq.gap,x,smq.replace k P P Q b,smq.swap k P Q,smq.replace k Q P Q b]
 
 + stq.area_formula (k : ℕ) (u v : ℕ → ℝ) (a b : ℝ) :
-    stq.gap k (stq.mix a b (smq.dyad u) (smq.dyad v)) = 2*a*b*stq.area k u v
+    stq.gap k (stq.mix a b (smq.dyad u) (smq.dyad v)) = 2a*b*stq.area k u v
   rw [stq.gap,stq.trace,stq.dyad,stq.dyad,stq.bilinear,smq.dyad_inner,smq.dyad_inner,smq.dyad_inner,stq.area]; ring
 
 + stq.shear (k : ℕ) (u v : ℕ → ℝ) : stq.area k u (fun i => u i-v i) = stq.area k u v

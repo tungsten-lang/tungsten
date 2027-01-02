@@ -1,6 +1,6 @@
 import graph47.unlabelled
 
-+ tgr.mixed : spn.sample 47 1128 2 (fun i => 1127*i) (fun i => if i = 0 then 7 else -7) ↔
++ tgr.mixed : spn.sample 47 1128 2 (fun i => 1127i) (fun i => if i = 0 then 7 else -7) ↔
     ∃ B, g47.valid B
   rw [spn.sample_incidence 2 _ _ (by decide)]
   constructor

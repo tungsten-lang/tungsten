@@ -425,15 +425,15 @@ import analysis.fundamental_theorem_algebra
 -- with 2d < ρ, has a fixed point within 2d of z0.
 + opm.fixed_point (T : ℂ → ℂ) (z0 : ℂ) (rho d : ℝ)
     (hT : ∀ z w : ℂ, complex.abs (complex.sub z z0) < rho → complex.abs (complex.sub w z0) < rho → complex.abs (complex.sub (T z) (T w)) ≤ (1 / 2) * complex.abs (complex.sub z w))
-    (hd : complex.abs (complex.sub (T z0) z0) ≤ d) (h2d : 2 * d < rho) :
-    ∃ z : ℂ, complex.abs (complex.sub z z0) ≤ 2 * d ∧ T z = z
+    (hd : complex.abs (complex.sub (T z0) z0) ≤ d) (h2d : 2d < rho) :
+    ∃ z : ℂ, complex.abs (complex.sub z z0) ≤ 2d ∧ T z = z
   have hd0 : 0 ≤ d := by linarith [complex.abs_nonneg (complex.sub (T z0) z0)]
-  have hrec : ∀ n : ℕ, complex.abs (complex.sub (function.iterate T n z0) z0) ≤ 2 * d ∧ complex.abs (complex.sub (function.iterate T (n + 1) z0) (function.iterate T n z0)) ≤ d * (1 / 2) ^ n ∧ complex.abs (complex.sub (function.iterate T (n + 1) z0) z0) + 2 * d * (1 / 2) ^ (n + 1) ≤ 2 * d
+  have hrec : ∀ n : ℕ, complex.abs (complex.sub (function.iterate T n z0) z0) ≤ 2d ∧ complex.abs (complex.sub (function.iterate T (n + 1) z0) (function.iterate T n z0)) ≤ d * (1 / 2) ^ n ∧ complex.abs (complex.sub (function.iterate T (n + 1) z0) z0) + 2d * (1 / 2) ^ (n + 1) ≤ 2d
     intro n
     induction n with m ih
     · have e0 : function.iterate T 0 z0 = z0 := by rfl
       have e1 : function.iterate T (0 + 1) z0 = T z0 := by rfl
-      have p0 : (1 / 2 : ℝ) ^ 0 = 1 := pow_zero.real (1 / 2)
+      have p0 : (1 / 2 : ℝ)⁰ = 1 := pow_zero.real (1 / 2)
       have p1 : (1 / 2 : ℝ) ^ (0 + 1) = 1 / 2
         rw [pow_succ.real, pow_zero.real]
         ring
@@ -448,8 +448,8 @@ import analysis.fundamental_theorem_algebra
       have e1 : function.iterate T (m + 1 + 1) z0 = T (function.iterate T (m + 1) z0) := by rfl
       have e2 : function.iterate T (m + 1) z0 = T (function.iterate T m z0) := by rfl
       have hp1 : 0 ≤ (1 / 2 : ℝ) ^ (m + 1) := pow_nonneg.real (1 / 2) (by linarith) (m + 1)
-      have hq1 : 0 ≤ 2 * d * (1 / 2 : ℝ) ^ (m + 1) := mul_nonneg.real (2 * d) ((1 / 2 : ℝ) ^ (m + 1)) (by linarith) hp1
-      have hA : complex.abs (complex.sub (function.iterate T (m + 1) z0) z0) ≤ 2 * d := by linarith
+      have hq1 : 0 ≤ 2d * (1 / 2 : ℝ) ^ (m + 1) := mul_nonneg.real (2d) ((1 / 2 : ℝ) ^ (m + 1)) (by linarith) hp1
+      have hA : complex.abs (complex.sub (function.iterate T (m + 1) z0) z0) ≤ 2d := by linarith
       have hin1 : complex.abs (complex.sub (function.iterate T (m + 1) z0) z0) < rho := by linarith
       have hin0 : complex.abs (complex.sub (function.iterate T m z0) z0) < rho := by linarith
       have hc := hT (function.iterate T (m + 1) z0) (function.iterate T m z0) hin1 hin0
@@ -491,7 +491,7 @@ import analysis.fundamental_theorem_algebra
       exact htel N
     rw [hfe]
     exact h1
-  have hzb : complex.abs (complex.sub (complex.add z0 S) z0) ≤ 2 * d := opm.lim_dist_le (fun N => function.iterate T N z0) (complex.add z0 S) z0 (2 * d) hlim (by intro n; exact (hrec n).1)
+  have hzb : complex.abs (complex.sub (complex.add z0 S) z0) ≤ 2d := opm.lim_dist_le (fun N => function.iterate T N z0) (complex.add z0 S) z0 (2d) hlim (by intro n; exact (hrec n).1)
   have hzin : complex.abs (complex.sub (complex.add z0 S) z0) < rho := by linarith
   have hTlim : ctends_to (fun N => T (function.iterate T N z0)) (T (complex.add z0 S))
     intro e he

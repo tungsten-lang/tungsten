@@ -30,7 +30,7 @@ import dyadic.old_batches
 + batch_test.short (d : ℕ) (T : db.Old) :
     ¬db.oldBelow d (db.old.mul (db.old_wires 3 5) T) (db.old.mul (db.old_wires 95 0) T)
   rw [db.old_wires_catalyst d T 3 5 95 0 (by decide) (by decide)]
-  intro p; have no : ¬(3*2^5 ≤ (95:ℕ)*2^0) := by decide
+  intro p; have no : ¬(3*2⁵ ≤ (95:ℕ)*2⁰) := by decide
   exact no p.1
 
 + batch_test.slack (d : ℕ) :

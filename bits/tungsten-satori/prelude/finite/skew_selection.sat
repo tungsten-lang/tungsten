@@ -11,7 +11,7 @@ import finite.skew_budget
     (o : ∀ i < n, ∀ j < n, ∀ w, finite_l2.dot d w (L i (A i)) = finite_l2.dot d w (L j (A j)))
     (u : ∀ w, finite_l2.dot d w w = 1 → ∃ i < n, fhn.active d w (L i))
     (a c : ℝ) (N : ℕ → ℕ → ℕ → ℝ) (h : fva.profile k n d (fun i => fbt.rows k M (A i)) a c N)
-    (pa : 0 < a) (b : (d:ℝ)*((d:ℝ)-1) < 8*a) :
+    (pa : 0 < a) (b : (d:ℝ)*((d:ℝ)-1) < 8a) :
     ∃ i < n, fvc.signs d n A (fbt.B k M) (A i)
   obtain ⟨j,m,v,z,size,q,room,extra⟩ := fja.budget d a c l pa b h.2.2.1
   have y : ∀ i < n, fcm.range d (j+1) (L i) := by rw [e]; exact h.2.1 (j+1) v z

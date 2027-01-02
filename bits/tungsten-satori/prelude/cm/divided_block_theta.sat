@@ -383,23 +383,23 @@ structure DividedBlock :=
 
 + DividedBlock.det_abs_factor (B : DividedBlock) (a f : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (place : ℕ → ℂ → ℝ)
     (u v : ℝ) (bound : ∀ j<B.columns, B.marked j<B.small) (inj : ∀ b<B.columns, ∀ c<B.columns, B.marked b=B.marked c → b=c)
-    (chosen : ∀ i<2*f, cm_split.divided_support piG (place i))
+    (chosen : ∀ i<2f, cm_split.divided_support piG (place i))
     (values : ∀ i<f, place i (complex.conj piG) = u ∧ place (f+i) (complex.conj piG) = v) :
-    cm_split.det_abs (B.lattice a piG s) (2*f) place = cm_split.det_abs (cm_split.stack_lattice a B.large piG s) (2*f) place *
+    cm_split.det_abs (B.lattice a piG s) (2f) place = cm_split.det_abs (cm_split.stack_lattice a B.large piG s) (2f) place *
       ((u^(B.small-B.columns))^f * (v^(B.small-B.columns))^f)
   set k := B.small-B.columns with hk
   set g := fun i => place i (complex.conj piG)^k with hg
   set h := fun i => place i ((cm_split.stack_lattice a B.large piG s).det_on (place i)) with hh
-  have each : ∀ i<2*f, place i ((B.lattice a piG s).det_on (place i))=h i * g i
+  have each : ∀ i<2f, place i ((B.lattice a piG s).det_on (place i))=h i * g i
     intro i hi; obtain ⟨p,hp,_,_,_⟩ := chosen i hi
     rw [DividedBlock.det_factor B a piG s (place i) (chosen i hi) bound inj,cpadic_place.mul p (place i) hp,is_mult_seminorm.cpow_nat (place i) (cpadic_place.ultrametric p (place i) hp).1 (complex.conj piG) (B.small-B.columns),hh,hg,hk]
-  have prod : real_prod (2*f) g = (u^k)^f * (v^k)^f
-    have twice : 2*f=f+f := by omega
+  have prod : real_prod (2f) g = (u^k)^f * (v^k)^f
+    have twice : 2f=f+f := by omega
     rw [twice,real_prod.split_at f f g]
     have lo : ∀ i<f, g i=u^k := by intro i hi; rw [hg,(values i hi).1]
     have high : ∀ i<f, g (f+i)=v^k := by intro i hi; rw [hg,(values i hi).2]
     rw [real_prod.congr f g (fun _ => u^k) lo,real_prod.congr f (fun i => g (f+i)) (fun _ => v^k) high,real_prod.const_eq_pow,real_prod.const_eq_pow]
-  unfold cm_split.det_abs; rw [real_prod.congr (2*f) _ (fun i => h i * g i) each,real_prod.mul (2*f) h g,prod,hh]
+  unfold cm_split.det_abs; rw [real_prod.congr (2f) _ (fun i => h i * g i) each,real_prod.mul (2f) h g,prod,hh]
 
 -- The raw affine congruence and its normalization by marked rows. Both use
 -- the same matrix of the actual block, before choosing residue-ring labels.
@@ -430,11 +430,11 @@ structure DividedBlock :=
 
 + DividedBlock.principal_rows (B : DividedBlock) (a : ℕ) (piG : ℂ) (s : (ℂ → ℝ) → ℕ → ℕ → ℂ) (w : ℂ → ℝ)
     (chosen : cm_split.divided_support piG w) (X Y : ℕ → ℕ → ℂ)
-    (raw : B.affine (complex.conj piG) w ((w (complex.conj piG))^2) ((B.lattice a piG s).scaled_inverse w) X Y)
+    (raw : B.affine (complex.conj piG) w ((w (complex.conj piG))²) ((B.lattice a piG s).scaled_inverse w) X Y)
     (bound : ∀ b<B.columns, B.marked b<B.small) (inj : ∀ b<B.columns, ∀ c<B.columns, B.marked b=B.marked c → b=c) :
     B.marked_rows w (w (complex.conj piG)) Y
   intro b hb j hj
-  have val := DividedBlock.small_equation B a piG s w ((w (complex.conj piG))^2) X Y (B.marked b) j chosen raw (bound b hb) hj
+  have val := DividedBlock.small_equation B a piG s w ((w (complex.conj piG))²) X Y (B.marked b) j chosen raw (bound b hb) hj
   have hit : cmat.marked B.columns B.marked (B.marked b) := ⟨b,hb,rfl⟩
   unfold cmat.split_weight at val; rw [if_pos hit,cmat.inclusion_marked B.columns B.marked b j hb hj inj] at val
   have scalar : complex.sub (complex.mul (complex.conj piG) (Y (B.marked b) j)) (complex.mul (complex.conj piG) (cmat.id b j)) =

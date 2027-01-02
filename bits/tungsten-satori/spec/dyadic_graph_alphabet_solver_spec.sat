@@ -52,7 +52,7 @@ import dyadic.alphabet_extensions
 
 -> tal.want (i j : ℕ) : ℕ := if j < 3 then 4 else if i = 3 then 5 else 0
 -> tal.offer (i j : ℕ) : ℕ := if i < 3 ∧ 3 ≤ j then (if i = 2 ∧ j = 4 then 6 else 5) else 0
--> tal.sites (i : ℕ) : ℕ := 10-2*i
+-> tal.sites (i : ℕ) : ℕ := 10-2i
 
 + tal.gain : db.graph_sum_decide tal.want tal.offer = dnet_unknown ∧
     db.graph_peak tal.want tal.offer = 3 ∧ db.graph_margin tal.want tal.offer = 2 ∧

@@ -5,39 +5,39 @@ import cm.target_stabilizer_pull
 import frames.gram_section_input_bound
 import frames.gram_section_cell_price
 
--> sgrid.radius (h : ℕ) (M : ℕ → ℝ) (t : ℕ) : ℝ := (M t)^(45*h^2)
+-> sgrid.radius (h : ℕ) (M : ℕ → ℝ) (t : ℕ) : ℝ := (M t)^(45h²)
 
 + sgrid.radius.loss (f h : ℕ) (M : ℕ → ℝ) :
-    (real_prod f (sgrid.radius h M))^(2000*h^2)*(real_prod f M)^(10000*h^4)=(real_prod f M)^(100000*h^4)
-  have eq : sgrid.radius h M=(fun t => (M t)^(45*h^2)) := by funext t;rfl
+    (real_prod f (sgrid.radius h M))^(2000h²)*(real_prod f M)^(10000h⁴)=(real_prod f M)^(100000h⁴)
+  have eq : sgrid.radius h M=(fun t => (M t)^(45h²)) := by funext t;rfl
   rw [eq,real_prod.powers,←pow_mul.real,←pow_add.real]
-  have len : 45*h^2*(2000*h^2)+10000*h^4=100000*h^4 := by ring
+  have len : 45h²*(2000h²)+10000h⁴=100000h⁴ := by ring
   rw [len]
 
-+ sgrid.radius.room (m e : ℕ) (big : 10000≤m) (small : e+102≤10000*m) :
-    1≤45*(m/2)^2 ∧ e+102≤45*(m/2)^2*20
++ sgrid.radius.room (m e : ℕ) (big : 10000≤m) (small : e+102≤10000m) :
+    1≤45*(m/2)² ∧ e+102≤45*(m/2)²*20
   have p := mul_le_mul_right.nat (m/2) 5000 (m/2) (by omega)
-  have sq : (m/2)^2=m/2*(m/2) := by ring
+  have sq : (m/2)²=m/2*(m/2) := by ring
   rw [sq];constructor <;> omega
 
 + sgrid.radius.ge (m : ℕ) (big : 10000≤m) (M : ℕ → ℝ) (i : ℕ) (p : 2≤M i) :
     M i≤sgrid.radius (m/2) M i
   have a := (sgrid.radius.room m 0 big (by omega)).1
-  have q := pow_le_pow_right.real (M i) 1 (45*(m/2)^2) (by linarith) a
+  have q := pow_le_pow_right.real (M i) 1 (45*(m/2)²) (by linarith) a
   rw [pow_one.real] at q;unfold sgrid.radius;exact q
 
 + sgrid.radius.swept (N n m e : ℕ) (M : ℕ → ℝ) (Ω : ℕ → (ℕ → ℕ → ℂ) → Prop)
-    (big : 10000≤m) (small : e+102≤10000*m)
+    (big : 10000≤m) (small : e+102≤10000m)
     (high : ∀ t<euler_totient N, 2≤M t)
     (size : ∀ t<euler_totient N, ∀ X, Ω t X → cmat.double_ball n ((M t)^e) X)
-    (x : ℕ → ℕ → ℕ → ℂ) (live : fgl.arch.swept_density N n (fun t => (M t)^100) Ω x≠0)
+    (x : ℕ → ℕ → ℕ → ℂ) (live : fgl.arch.swept_density N n (fun t => (M t)¹⁰⁰) Ω x≠0)
     (i : ℕ) (hi : i<euler_totient N) :
-    cmat.double_ball n ((sgrid.radius (m/2) M i)^20) (x i)
-  have nz : cmat.swept_cutoff n (Ω i) ((M i)^100) (x i)≠0
+    cmat.double_ball n ((sgrid.radius (m/2) M i)²⁰) (x i)
+  have nz : cmat.swept_cutoff n (Ω i) ((M i)¹⁰⁰) (x i)≠0
     intro z;apply live;unfold fgl.arch.swept_density
-    exact clic.real_prod_zero (euler_totient N) (fun t => cmat.swept_cutoff n (Ω t) ((M t)^100) (x t)) i hi z
-  have hit := cmat.swept_cutoff.support n (Ω i) ((M i)^100) (x i) nz
-  obtain ⟨nx,a,c⟩ := cmat.swept_ball.bound n ((M i)^100+2) ((M i)^e) (Ω i) (size i hi) (x i) hit
+    exact clic.real_prod_zero (euler_totient N) (fun t => cmat.swept_cutoff n (Ω t) ((M t)¹⁰⁰) (x t)) i hi z
+  have hit := cmat.swept_cutoff.support n (Ω i) ((M i)¹⁰⁰) (x i) nz
+  obtain ⟨nx,a,c⟩ := cmat.swept_ball.bound n ((M i)¹⁰⁰+2) ((M i)^e) (Ω i) (size i hi) (x i) hit
   have bound := cmat.swept_cutoff.radius (M i) e (high i hi)
   have lim := pow_le_pow_right.real (M i) (e+102) _ (by linarith [high i hi]) (sgrid.radius.room m e big small).2
   have pos := pow_nonneg.real (M i) (e+102) (by linarith [high i hi])
@@ -46,10 +46,10 @@ import frames.gram_section_cell_price
 
 -- The coordinate factors multiplying φ in SobolevCell.lean.
 -> sgrid.weight (n : ℕ) (P : ℝ) (Y : ℕ → ℕ → ℂ) (a b c d : ℕ) : ℂ :=
-  complex.mul (complex.of_real (1/P^40)) (complex.mul (cmat.inv n Y a d) (Y c b))
+  complex.mul (complex.of_real (1/P⁴⁰)) (complex.mul (cmat.inv n Y a d) (Y c b))
 
 + sgrid.weight.abs (n : ℕ) (P : ℝ) (Y : ℕ → ℕ → ℂ) (a b c d : ℕ)
-    (p : 0<P) (ball : cmat.double_ball n (P^20) Y) (ha : a<n) (hb : b<n) (hc : c<n) (hd : d<n) :
+    (p : 0<P) (ball : cmat.double_ball n (P²⁰) Y) (ha : a<n) (hb : b<n) (hc : c<n) (hd : d<n) :
     complex.abs (sgrid.weight n P Y a b c d)≤1
   have x := le_trans.real _ _ _ (cmat.radius.ge_entry n (cmat.inv n Y) a ha d hd) ball.2.2
   have y := le_trans.real _ _ _ (cmat.radius.ge_entry n Y c hc b hb) ball.2.1
@@ -67,12 +67,12 @@ import frames.gram_section_cell_price
   complex.mul (φ j) (cprod_c r (fun i => sgrid.weight n (P (τ i)) (Y j (τ i)) (a i) (b i) (c i) (d i)))
 
 + sgrid.twist.energy (N n m e r s : ℕ) (M : ℕ → ℝ) (Ω : ℕ → (ℕ → ℕ → ℂ) → Prop)
-    (big : 10000≤m) (small : e+102≤10000*m)
+    (big : 10000≤m) (small : e+102≤10000m)
     (high : ∀ t<euler_totient N, 2≤M t)
     (size : ∀ t<euler_totient N, ∀ X, Ω t X → cmat.double_ball n ((M t)^e) X)
     (τ a b c d : ℕ → ℕ) (word : ∀ i<r, τ i<euler_totient N ∧ a i<n ∧ b i<n ∧ c i<n ∧ d i<n)
     (φ : ℕ → ℂ) (Y : ℕ → ℕ → ℕ → ℕ → ℂ) (w : ℕ → ℝ) (nw : ∀ j<s, 0≤w j)
-    (hit : ∀ j<s, w j≠0 → fgl.arch.swept_density N n (fun t => (M t)^100) Ω (Y j)≠0) :
+    (hit : ∀ j<s, w j≠0 → fgl.arch.swept_density N n (fun t => (M t)¹⁰⁰) Ω (Y j)≠0) :
     (∑ j<s, w j*complex.norm_sq (sgrid.twist n r (sgrid.radius (m/2) M) τ a b c d φ Y j))≤
       ∑ j<s, w j*complex.norm_sq (φ j)
   apply sum_le.real;intro j hj
@@ -90,13 +90,13 @@ import frames.gram_section_cell_price
   linarith [mul_le_mul_of_nonneg_left.real _ _ _ bound (complex.abs_nonneg (φ j))]
 
 + sgrid.allowance.radius (f h : ℕ) (P : ℕ → ℝ) (C U M : ℝ) (nm : 0≤M) (pos : 0<real_prod f P) :
-    sgrid.allowance C (U*(real_prod f P)^(100000*h^4)) M ((real_prod f (sgrid.radius h P))^(2000*h^2))=
-      C*(U*(real_prod f P)^(10000*h^4))/(8*(M+1))
-  have eq : real_prod f (sgrid.radius h P)=(real_prod f P)^(45*h^2)
-    have e : sgrid.radius h P=(fun t => (P t)^(45*h^2)) := by funext t;rfl
+    sgrid.allowance C (U*(real_prod f P)^(100000h⁴)) M ((real_prod f (sgrid.radius h P))^(2000h²))=
+      C*(U*(real_prod f P)^(10000h⁴))/(8*(M+1))
+  have eq : real_prod f (sgrid.radius h P)=(real_prod f P)^(45h²)
+    have e : sgrid.radius h P=(fun t => (P t)^(45h²)) := by funext t;rfl
     rw [e,real_prod.powers]
-  have p := pow_pos.real (real_prod f P) (45*h^2) pos
+  have p := pow_pos.real (real_prod f P) (45h²) pos
   rw [←eq] at p
-  have z := pow_pos.real _ (2000*h^2) p
+  have z := pow_pos.real _ (2000h²) p
   unfold sgrid.allowance;rw [←sgrid.radius.loss f h P]
   field_simp <;> nlinarith

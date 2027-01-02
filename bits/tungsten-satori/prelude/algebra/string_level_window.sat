@@ -9,7 +9,7 @@ import algebra.string_valuations
 + stringval.transfer (s i : ℕ) (hi : i<s) (d : ℤ) :
     stringval.early (s+1) (s-i) d=stringval.late s i d
   unfold stringval.early stringval.late
-  by_cases h : 2*i<s
+  by_cases h : 2i<s
   · rw [if_neg (by omega),if_pos h]
   · rw [if_pos (by omega),if_neg h]
 
@@ -18,7 +18,7 @@ import algebra.string_valuations
   unfold stringval.late stringval.early
   by_cases e : i=s-1-i
   · rw [if_pos (by omega),if_pos e,if_pos (by omega)]; omega
-  rw [if_neg e]; by_cases h : 2*i<s
+  rw [if_neg e]; by_cases h : 2i<s
   · rw [if_neg (by omega),if_pos h]; omega
   · rw [if_pos (by omega),if_neg h]; omega
 

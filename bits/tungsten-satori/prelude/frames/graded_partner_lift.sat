@@ -5,7 +5,7 @@ import frames.graded_partner_image
 import frames.graded_value_index_columns
 
 + cuwa.partner_kernel.lift (E : ℂ → Prop) (f : csubfield E) (n b k g h t : ℕ) (pos : 1≤g)
-    (len : n=b+(2*k+1)) (H A Z U B C : ℕ → ℕ → ℂ)
+    (len : n=b+(2k+1)) (H A Z U B C : ℕ → ℕ → ℂ)
     (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H)
     (a : fgl.isometry E n H A) (z : fgl.isometry E n H Z) (nz : cmat.det (b+1) U≠complex.zero)
     (graph : cuwa.link E n b k A=cuwa.rotate b (cuwa.matrix_graph E (b+1) U))

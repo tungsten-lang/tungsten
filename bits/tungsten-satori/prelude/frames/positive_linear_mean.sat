@@ -16,7 +16,7 @@ import complex_analysis
     rw [hr]; field_simp [nz]
   set u := fun _ : ℕ => complex.of_real r with hu
   have norm : ∀ z : ℂ, complex.abs (complex.sub (complex.of_real r) z)*complex.abs (complex.sub (complex.of_real r) z)=
-      r*r-2*r*complex.re z+complex.norm_sq z
+      r*r-2r*complex.re z+complex.norm_sq z
     intro z; rw [complex.abs_sq]; unfold complex.norm_sq; simp; ring
   have scale : complex.abs (complex.mk B r)*complex.abs (complex.mk B r)=B*B+r*r := by rw [complex.abs_sq]; rfl
   have bd : ∀ t, complex.abs (ltest.sub u x complex.one t)≤complex.abs (complex.mk B r)

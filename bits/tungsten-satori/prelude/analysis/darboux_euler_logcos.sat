@@ -62,7 +62,7 @@ import trig_calculus
     have hq_id : (y - x) / y - (1 / x) * (y - x) = -((y - x) * (y - x)) / (x * y) := by field_simp
     have hq_hi : (y - x) / x - (1 / x) * (y - x) = 0 := by field_simp
     have hsq_le : (y - x) * (y - x) ≤ |y - x| * (e * (x * x) / 2)
-      have hs : (y - x) * (y - x) = |y - x| * |y - x| := by have hsq := sq_abs.real (y - x); have h1 : (y - x) ^ 2 = (y - x) * (y - x) := (by ring); have h2 : |y - x| ^ 2 = |y - x| * |y - x| := (by ring); linarith
+      have hs : (y - x) * (y - x) = |y - x| * |y - x| := by have hsq := sq_abs.real (y - x); have h1 : (y - x)² = (y - x) * (y - x) := (by ring); have h2 : |y - x| ^ 2 = |y - x| * |y - x| := (by ring); linarith
       rw [hs]; exact mul_le_mul_of_nonneg_left.real (|y - x|) (e * (x * x) / 2) (|y - x|) (by linarith) (abs_nonneg.real (y - x))
     have hxy_ge : x * (x / 2) < x * y := mul_lt_mul_of_pos_left.real (x / 2) y x hy_gt hx
     have hbound : ((y - x) * (y - x)) / (x * y) ≤ e * |y - x|
@@ -78,7 +78,7 @@ import trig_calculus
     x / 4 ≤ sin x ∧ (pi / 2 - x) / 4 ≤ cos x ∧
     (0 < x → 0 < sin x) ∧ (x < pi / 2 → 0 < cos x) ∧
     sin (pi / 2 - x) = cos x ∧ cos (pi / 2 - x) = sin x ∧
-    sin (pi - x) = sin x ∧ sin (2 * x) = 2 * sin x * cos x
+    sin (pi - x) = sin x ∧ sin (2x) = 2 * sin x * cos x
   have hpi_lo := pi_bounds.1; have hpi_hi := pi_bounds.2
   have hsin_lb : ∀ t : ℝ, 0 ≤ t → t ≤ pi / 2 → t / 4 ≤ sin t
     intro t ht0 ht1
@@ -104,8 +104,8 @@ import trig_calculus
   have hs_pi : sin (pi - x) = sin x
     have h := sin_add pi (-x); have hsub : pi + -x = pi - x := by ring
     rw [hsub, sin_pi, cos_pi, sin_neg] at h; linarith
-  have hs_2x : sin (2 * x) = 2 * sin x * cos x
-    have h2 : 2 * x = x + x := by ring
+  have hs_2x : sin (2x) = 2 * sin x * cos x
+    have h2 : 2x = x + x := by ring
     rw [h2, sin_add x x]; ring
   have h1 := hsin_lb x hx0 hx1
   have h2 := hsin_lb (pi / 2 - x) (by linarith) (by linarith)
@@ -229,9 +229,9 @@ import trig_calculus
         rw [log_mul (sqrt d2) (sqrt d2) hsd_pos hsd_pos] at h1
         rw [log_div 1 (sqrt d2) (by decide) hsd_pos, log_one]; linarith
       rw [hl_sq] at hl_sub
-      have hm := mul_le_mul_of_nonneg_left.real (-(1 / 2) * log d2) (1 / sqrt d2 - 1) (2 * d2) hl_sub (by linarith)
-      have hq : (2 * d2) * (1 / sqrt d2) = 2 * sqrt d2 := by have hi := mul_inv_cancel.real (sqrt d2) (by linarith); linear_combination -(2 * (1 / sqrt d2)) * hsd_sq + (2 * sqrt d2) * hi
-      have h2l : (2 * d2) * (-(1 / 2) * log d2) = -d2 * log d2 := by ring
+      have hm := mul_le_mul_of_nonneg_left.real (-(1 / 2) * log d2) (1 / sqrt d2 - 1) (2d2) hl_sub (by linarith)
+      have hq : (2d2) * (1 / sqrt d2) = 2 * sqrt d2 := by have hi := mul_inv_cancel.real (sqrt d2) (by linarith); linear_combination -(2 * (1 / sqrt d2)) * hsd_sq + (2 * sqrt d2) * hi
+      have h2l : (2d2) * (-(1 / 2) * log d2) = -d2 * log d2 := by ring
       linarith
     exact ⟨hI_nn, by linarith [mul_nonneg.real d1 (1 + log 4) (by linarith) (by linarith)]⟩
   constructor; exact htail
@@ -278,7 +278,7 @@ import trig_calculus
   -- Step B: Euler's doubling identity on [d, pi/2 - d] for 0 < d <= 1/4:
   --   2 * int_d^{pi/2 - d} log(cos th) dth = -(pi/2 - 2*d) * log 2 + int_{2*d}^{pi/2} log(sin u) du!
   have heuler : ∀ d : ℝ, 0 < d → d ≤ 1 / 4 →
-      2 * rint (fun th => log (cos th)) d (pi / 2 - d) = -(pi / 2 - 2 * d) * log 2 + J (2 * d)
+      2 * rint (fun th => log (cos th)) d (pi / 2 - d) = -(pi / 2 - 2d) * log 2 + J (2d)
     intro d hd hd4
     have hcos_eq_sin : rint (fun th => log (cos th)) d (pi / 2 - d) = rint (fun th => log (sin th)) d (pi / 2 - d)
       set Iv := rint (fun th => log (cos th)) d (pi / 2 - d) with hIv
@@ -288,24 +288,24 @@ import trig_calculus
       have hs2 := darboux.subst_neg (fun y => log (cos (y + pi / 2))) d (pi / 2 - d) Iv (by have ha2 : -(pi / 2 - d) = d - pi / 2 := (by ring); rw [ha2]; exact hs1)
       have hcg := darboux.congr _ (fun x => log (sin x)) d (pi / 2 - d) Iv hs2 (by intro x hx1 hx2; have ha3 : -x + pi / 2 = pi / 2 - x := (by ring); rw [ha3, (sernau.sin_cos_quarter_bounds x (by linarith) (by linarith)).2.2.2.2.2.1])
       exact (rint.eq_of_has_integral _ d (pi / 2 - d) Iv hcg).symm
-    have hsin_eq_J2d : darboux.has_integral (fun u => log (sin u)) (2 * d) (pi / 2) (J (2 * d))
-      have h1 : darboux.has_integral (fun th => log (cos th)) 0 (pi / 2 - 2 * d) (J (2 * d)) := by rw [hJ_def]; exact hJ_int 0 (pi / 2 - 2 * d) (by decide) (by linarith) (by linarith)
-      have hs1 := darboux.subst_shift (fun th => log (cos th)) (pi / 2) (-(pi / 2)) (-2 * d) (J (2 * d)) (by have ha1 : -(pi / 2) + pi / 2 = 0 := (by ring); have hb1 : -2 * d + pi / 2 = pi / 2 - 2 * d := (by ring); rw [ha1, hb1]; exact h1)
-      have hs2 := darboux.subst_neg (fun y => log (cos (y + pi / 2))) (2 * d) (pi / 2) (J (2 * d)) (by have h : -(2 * d) = -2 * d := (by ring); rw [h]; exact hs1)
-      exact darboux.congr _ (fun u => log (sin u)) (2 * d) (pi / 2) (J (2 * d)) hs2 (by intro x hx1 hx2; have ha3 : -x + pi / 2 = pi / 2 - x := (by ring); rw [ha3, (sernau.sin_cos_quarter_bounds x (by linarith) (by linarith)).2.2.2.2.2.1])
-    have hsin_hi : darboux.has_integral (fun u => log (sin u)) (pi / 2) (pi - 2 * d) (J (2 * d))
-      have hs1 := darboux.subst_shift (fun u => log (sin u)) pi (2 * d - pi) (-(pi / 2)) (J (2 * d)) (by have ha1 : 2 * d - pi + pi = 2 * d := by ring; have hb1 : -(pi / 2) + pi = pi / 2 := by ring; rw [ha1, hb1]; exact hsin_eq_J2d)
-      have hs2 := darboux.subst_neg (fun y => log (sin (y + pi))) (pi / 2) (pi - 2 * d) (J (2 * d)) (by have ha2 : -(pi - 2 * d) = 2 * d - pi := by ring; rw [ha2]; exact hs1)
-      exact darboux.congr _ (fun u => log (sin u)) (pi / 2) (pi - 2 * d) (J (2 * d)) hs2 (by intro x hx1 hx2; have ha3 : -x + pi = pi - x := by ring; rw [ha3]; have hp := (sernau.sin_cos_quarter_bounds (pi - x) (by linarith) (by linarith)).2.2.2.2.2.2.1; have hpp : pi - (pi - x) = x := by ring; rw [hpp] at hp; exact (by rw [hp]))
-    have hsin_full := darboux.adjacent (fun u => log (sin u)) (2 * d) (pi / 2) (pi - 2 * d) (J (2 * d)) (J (2 * d)) hsin_eq_J2d hsin_hi
-    have hsub2 := darboux.subst_mul_pos (fun u => log (sin u)) 2 d (pi / 2 - d) (J (2 * d) + J (2 * d)) (by decide) (by have ha : 2 * d = 2 * d := rfl; have hb : 2 * (pi / 2 - d) = pi - 2 * d := by ring; rw [hb]; exact hsin_full)
-    have hhalf := darboux.scale (fun x => 2 * log (sin (2 * x))) d (pi / 2 - d) (J (2 * d) + J (2 * d)) (1 / 2) hsub2
-    have hlog_sin2 : darboux.has_integral (fun th => log (sin (2 * th))) d (pi / 2 - d) (J (2 * d))
-      have hv : (1 / 2) * (J (2 * d) + J (2 * d)) = J (2 * d) := by ring
+    have hsin_eq_J2d : darboux.has_integral (fun u => log (sin u)) (2d) (pi / 2) (J (2d))
+      have h1 : darboux.has_integral (fun th => log (cos th)) 0 (pi / 2 - 2d) (J (2d)) := by rw [hJ_def]; exact hJ_int 0 (pi / 2 - 2d) (by decide) (by linarith) (by linarith)
+      have hs1 := darboux.subst_shift (fun th => log (cos th)) (pi / 2) (-(pi / 2)) (-2d) (J (2d)) (by have ha1 : -(pi / 2) + pi / 2 = 0 := (by ring); have hb1 : -2d + pi / 2 = pi / 2 - 2d := (by ring); rw [ha1, hb1]; exact h1)
+      have hs2 := darboux.subst_neg (fun y => log (cos (y + pi / 2))) (2d) (pi / 2) (J (2d)) (by have h : -(2d) = -2d := (by ring); rw [h]; exact hs1)
+      exact darboux.congr _ (fun u => log (sin u)) (2d) (pi / 2) (J (2d)) hs2 (by intro x hx1 hx2; have ha3 : -x + pi / 2 = pi / 2 - x := (by ring); rw [ha3, (sernau.sin_cos_quarter_bounds x (by linarith) (by linarith)).2.2.2.2.2.1])
+    have hsin_hi : darboux.has_integral (fun u => log (sin u)) (pi / 2) (pi - 2d) (J (2d))
+      have hs1 := darboux.subst_shift (fun u => log (sin u)) pi (2d - pi) (-(pi / 2)) (J (2d)) (by have ha1 : 2d - pi + pi = 2d := by ring; have hb1 : -(pi / 2) + pi = pi / 2 := by ring; rw [ha1, hb1]; exact hsin_eq_J2d)
+      have hs2 := darboux.subst_neg (fun y => log (sin (y + pi))) (pi / 2) (pi - 2d) (J (2d)) (by have ha2 : -(pi - 2d) = 2d - pi := by ring; rw [ha2]; exact hs1)
+      exact darboux.congr _ (fun u => log (sin u)) (pi / 2) (pi - 2d) (J (2d)) hs2 (by intro x hx1 hx2; have ha3 : -x + pi = pi - x := by ring; rw [ha3]; have hp := (sernau.sin_cos_quarter_bounds (pi - x) (by linarith) (by linarith)).2.2.2.2.2.2.1; have hpp : pi - (pi - x) = x := by ring; rw [hpp] at hp; exact (by rw [hp]))
+    have hsin_full := darboux.adjacent (fun u => log (sin u)) (2d) (pi / 2) (pi - 2d) (J (2d)) (J (2d)) hsin_eq_J2d hsin_hi
+    have hsub2 := darboux.subst_mul_pos (fun u => log (sin u)) 2 d (pi / 2 - d) (J (2d) + J (2d)) (by decide) (by have ha : 2d = 2d := rfl; have hb : 2 * (pi / 2 - d) = pi - 2d := by ring; rw [hb]; exact hsin_full)
+    have hhalf := darboux.scale (fun x => 2 * log (sin (2x))) d (pi / 2 - d) (J (2d) + J (2d)) (1 / 2) hsub2
+    have hlog_sin2 : darboux.has_integral (fun th => log (sin (2 * th))) d (pi / 2 - d) (J (2d))
+      have hv : (1 / 2) * (J (2d) + J (2d)) = J (2d) := by ring
       rw [hv] at hhalf
-      exact darboux.congr _ (fun th => log (sin (2 * th))) d (pi / 2 - d) (J (2 * d)) hhalf (by intro x _ _; ring)
+      exact darboux.congr _ (fun th => log (sin (2 * th))) d (pi / 2 - d) (J (2d)) hhalf (by intro x _ _; ring)
     have hconst := darboux.const d (pi / 2 - d) (-log 2) (by linarith)
-    have hrhs_int := darboux.add (fun _ => -log 2) (fun th => log (sin (2 * th))) d (pi / 2 - d) (-log 2 * (pi / 2 - d - d)) (J (2 * d)) hconst hlog_sin2
+    have hrhs_int := darboux.add (fun _ => -log 2) (fun th => log (sin (2 * th))) d (pi / 2 - d) (-log 2 * (pi / 2 - d - d)) (J (2d)) hconst hlog_sin2
     have h1_int := hJ_int d (pi / 2 - d) (by linarith) (by linarith) (by linarith)
     obtain ⟨Is, hIs⟩ := darboux.continuous (fun th => log (sin th)) d (pi / 2 - d) (by linarith) (hcont_lsin d (pi / 2 - d) hd (by linarith))
     have hIs_eq : Is = rint (fun th => log (cos th)) d (pi / 2 - d) := by rw [hcos_eq_sin, rint.eq_of_has_integral _ _ _ Is hIs]
@@ -332,7 +332,7 @@ import trig_calculus
     have h2K_pos : 0 < ((2 * (K + 2) : ℕ) : ℝ) := (cast_pos.real (2 * (K + 2))).mpr (by omega)
     have hK2_pos : 0 < ((K + 2 : ℕ) : ℝ) := (cast_pos.real (K + 2)).mpr (by omega)
     have hd_pos : 0 < d := by rw [hd_def]; exact one_div_pos.real _ h2K_pos
-    have h2d_eq : 2 * d = 1 / ((K + 2 : ℕ) : ℝ) := by rw [hd_def, cast_mul.real 2 (K + 2)]; simp; field_simp
+    have h2d_eq : 2d = 1 / ((K + 2 : ℕ) : ℝ) := by rw [hd_def, cast_mul.real 2 (K + 2)]; simp; field_simp
     have hd_le4 : d ≤ 1 / 4 := by rw [hd_def]; exact sernau.one_div_le_one_div_pos 4 ((2 * (K + 2) : ℕ) : ℝ) (by decide) h2K_pos (by rw [cast_mul.real 2 (K + 2)]; simp; linarith)
     have heu := heuler d hd_pos hd_le4
     rw [h2d_eq] at heu
@@ -346,8 +346,8 @@ import trig_calculus
       have hr : log 2 * (d - 0) = d * log 2 := by ring
       rw [hr] at habs; exact habs
     have hN1_a := hN1 K (by omega)
-    have hN1_b := hN1 (2 * K + 2) (by omega)
-    have h2K_idx : (2 * K + 2) + 2 = 2 * (K + 2) := by omega
+    have hN1_b := hN1 (2K + 2) (by omega)
+    have h2K_idx : (2K + 2) + 2 = 2 * (K + 2) := by omega
     rw [h2K_idx, ← hd_def] at hN1_b
     have hd_lt : d * (2 * log 2) < gap / 8
       have hgt : (2 * (log 2 + 1)) / (gap / 8) < ((K + 2 : ℕ) : ℝ) := by have hc : (N2 : ℝ) < ((K + 2 : ℕ) : ℝ) := (cast_lt.real N2 (K + 2)).mpr (by omega); linarith [le_max_right.real 4 ((2 * (log 2 + 1)) / (gap / 8))]
@@ -357,15 +357,15 @@ import trig_calculus
       rw [hd_def]
       have hq : 1 / ((2 * (K + 2) : ℕ) : ℝ) * (2 * log 2) = (2 * log 2) / ((2 * (K + 2) : ℕ) : ℝ) := by field_simp
       linarith
-    have hdiff_id : L - (-(pi / 2) * log 2) = 2 * (L - J d) + (J (1 / ((K + 2 : ℕ) : ℝ)) - L) + 2 * rint (fun th => log (cos th)) 0 d + 2 * d * log 2
+    have hdiff_id : L - (-(pi / 2) * log 2) = 2 * (L - J d) + (J (1 / ((K + 2 : ℕ) : ℝ)) - L) + 2 * rint (fun th => log (cos th)) 0 d + 2d * log 2
       have hJd : J d = rint (fun th => log (cos th)) 0 (pi / 2 - d) := by rw [hJ_def]
-      have hJ2d : J (2 * d) = J (1 / ((K + 2 : ℕ) : ℝ)) := by rw [h2d_eq]
+      have hJ2d : J (2d) = J (1 / ((K + 2 : ℕ) : ℝ)) := by rw [h2d_eq]
       rw [← h2d_eq] at heu; linarith
-    have htri : |L - (-(pi / 2) * log 2)| ≤ 2 * |J d - L| + |J (1 / ((K + 2 : ℕ) : ℝ)) - L| + 2 * |rint (fun th => log (cos th)) 0 d| + 2 * d * log 2
+    have htri : |L - (-(pi / 2) * log 2)| ≤ 2 * |J d - L| + |J (1 / ((K + 2 : ℕ) : ℝ)) - L| + 2 * |rint (fun th => log (cos th)) 0 d| + 2d * log 2
       have h1 := le_abs_self.real (J d - L); have h2 := neg_le_abs.real (J d - L)
       have h3 := le_abs_self.real (J (1 / ((K + 2 : ℕ) : ℝ)) - L); have h4 := neg_le_abs.real (J (1 / ((K + 2 : ℕ) : ℝ)) - L)
       have h5 := le_abs_self.real (rint (fun th => log (cos th)) 0 d); have h6 := neg_le_abs.real (rint (fun th => log (cos th)) 0 d)
-      exact abs_le_of.real (L - -(pi / 2) * log 2) (2 * |J d - L| + |J (1 / ((K + 2 : ℕ) : ℝ)) - L| + 2 * |rint (fun th => log (cos th)) 0 d| + 2 * d * log 2) (by linarith [mul_nonneg.real (2 * d) (log 2) (by linarith) (log_nonneg 2 (by decide))]) (by linarith [mul_nonneg.real (2 * d) (log 2) (by linarith) (log_nonneg 2 (by decide))])
+      exact abs_le_of.real (L - -(pi / 2) * log 2) (2 * |J d - L| + |J (1 / ((K + 2 : ℕ) : ℝ)) - L| + 2 * |rint (fun th => log (cos th)) 0 d| + 2d * log 2) (by linarith [mul_nonneg.real (2d) (log 2) (by linarith) (log_nonneg 2 (by decide))]) (by linarith [mul_nonneg.real (2d) (log 2) (by linarith) (log_nonneg 2 (by decide))])
     linarith
   rw [hJ_def] at hJ_lim; rw [← hL_eq]; exact hJ_lim
 

@@ -28,7 +28,7 @@ import rh.mellin_linear_term
   have h := (landau.improper _ d _ B l b f 1 (by linarith) r i z).1
   rw [e] at h ⊢;unfold landau.mellin;exact h
 
-+ pcount.gap.identity (q : ℝ) (Q : ℕ) (K : ℝ) (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (k : 0≤K)
++ pcount.gap.identity (q : ℝ) (Q : ℕ) (K : ℝ) (p : 2≤q) (cut : (2q)²≤(Q:ℝ)) (k : 0≤K)
     (s : ℂ) (hs : 1<complex.re s) :
     landau.mellin (pcount.gap q Q K) s=
       complex.sub (complex.add (complex.mul (complex.inv (complex.sub s complex.one)) (complex.of_real (mellin.main_mass q))) (landau.mellin (pcount.remainder q K) s)) (pcount.transform q Q s)

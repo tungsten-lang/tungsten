@@ -14,9 +14,9 @@ import frame_dimension_range
   have t := sqf.diagonal_rank 2 3 A B 1 (by decide) h
   omega
 
-+ frn.range (k n : ℕ) (a : 2 < k) (y : 2*n = k*(k+1))
++ frn.range (k n : ℕ) (a : 2 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (d e : ℝ) (v : d ≠ 0) (h : sqf.frame k n A B d e) :
-    d = ((k:ℝ)+1)*e ∧ (k = 3 ∨ ∃ u : ℕ, k+2 = (2*u+1)^2)
+    d = ((k:ℝ)+1)*e ∧ (k = 3 ∨ ∃ u : ℕ, k+2 = (2u+1)²)
   obtain ⟨l,g⟩ := sqf.separated k n a y A B d e v h
   refine ⟨sqf.any_ratio k n (by omega) y A B d e l g h,?_⟩
   by_cases b : k = 3

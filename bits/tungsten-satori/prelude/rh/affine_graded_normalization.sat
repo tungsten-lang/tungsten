@@ -19,7 +19,7 @@ import rh.affine_graded_products
   refine ⟨y,?_⟩;rw [succ_eq_add_one.nat,hz.next,t,q]
 
 + rz.normalize (M : JetGeometry σ η) (b : ez.scalars M) (q r : ℕ) (f : ℕ → σ) (i : ℕ) :
-    rz.weight M.A 1 (i*q) ((r-i)*q) (rz.coeff M.A q r f i)=f i
+    rz.weight M.A 1 (iq) ((r-i)*q) (rz.coeff M.A q r f i)=f i
   unfold rz.coeff;apply choice.spec (fun v => rz.weight M.A 1 (i*q) ((r-i)*q) v=f i)
   obtain ⟨z,t⟩ := rz.divisible M b 2 (by omega) ((r-i)*q) (f i)
   obtain ⟨y,u⟩ := rz.divisible M b 0 (by omega) (i*q) z

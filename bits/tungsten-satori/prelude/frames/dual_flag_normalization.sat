@@ -47,9 +47,9 @@ import cm.triangular_dual_columns
 + cuwa.dual_matrix.gram (n b h : ℕ) (room : b+h≤n) (H A U : ℕ → ℕ → ℂ)
     (a : cmat.is_unitary n H A) (u : cmat.is_unitary n H U)
     (M : ℝ) (big : (h:ℝ)≤M) (bound : cmat.entry_bound n n H M)
-    (small : cmat.entry_bound h h (cmat.inv h (cuwa.frame_product n b H A)) (M^2)) :
+    (small : cmat.entry_bound h h (cmat.inv h (cuwa.frame_product n b H A)) (M²)) :
     let V := cmat.mul n U (cuwa.dual_matrix n b h H A) in
-    cmat.entry_bound h h (cmat.cross_gram n H (cuwa.flag_cols b V) (cuwa.flag_cols b V)) (M^7)
+    cmat.entry_bound h h (cmat.cross_gram n H (cuwa.flag_cols b V) (cuwa.flag_cols b V)) (M⁷)
   have e : cmat.entry_bound h h (cmat.cross_gram n H (cuwa.flag_cols b A) (cuwa.flag_cols b A)) M
     intro i hi j hj;rw [cuwa.flag_cols.gram]
     unfold cmat.cross_gram cmat.frame_dual

@@ -7,14 +7,14 @@ prop_structure cuwa.flag_signature (n b k : ℕ) (H : ℕ → ℕ → ℂ) :=
   head : ∀ i<b, ∀ j<n, H i j=cmat.id i j
   center : ∃ N : ℝ, 0<N ∧ ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j)
 
-+ cuwa.flag_signature.early (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
++ cuwa.flag_signature.early (n b k : ℕ) (len : n=b+(2k+1)) (H : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (v : ℕ → ℂ) (late : ∀ i, b+k<i → i<n → v i=complex.zero)
     (t : ℕ) (lo : b≤t) (up : t<b+k) :
     cmat.apply n H v t=complex.zero
   apply (cuwa.paired_flag.read n b k len H sig.paired t lo (by omega) v).mpr
   exact late _ (by omega) (by omega)
 
-+ cuwa.flag_signature.value (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
++ cuwa.flag_signature.value (n b k : ℕ) (len : n=b+(2k+1)) (H : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (v : ℕ → ℂ) (supp : cuwa.flag_span n b (k+1) v)
     (N : ℝ) (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j)) :
     cmat.pairing n H v v=complex.neg (complex.of_real (N*complex.norm_sq (v (b+k))))
@@ -36,7 +36,7 @@ prop_structure cuwa.flag_signature (n b k : ℕ) (H : ℕ → ℕ → ℂ) :=
     intro x; rw [complex.of_real_mul,←complex.conj_mul_self_eq]; ring
   rw [e,cuwa.row_apply n H (b+k) (b+k) (by omega) _ row v,norm_value]
 
-+ cuwa.flag_signature.nonpositive (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
++ cuwa.flag_signature.nonpositive (n b k : ℕ) (len : n=b+(2k+1)) (H : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (v : ℕ → ℂ) (supp : cuwa.flag_span n b (k+1) v) :
     complex.re (cmat.pairing n H v v)≤0
   obtain ⟨N,pos,row⟩ := sig.center
@@ -44,7 +44,7 @@ prop_structure cuwa.flag_signature (n b k : ℕ) (H : ℕ → ℕ → ℂ) :=
   have nn : 0≤N*complex.norm_sq (v (b+k)) := by apply mul_nonneg.real; linarith; exact complex.norm_sq_nonneg _
   simp; linarith
 
-+ cuwa.flag_signature.head_norm (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
++ cuwa.flag_signature.head_norm (n b k : ℕ) (len : n=b+(2k+1)) (H : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H) (x : ℕ → ℂ) (late : ∀ i, b+k≤i → i<n → x i=complex.zero) :
     cmat.pairing n H x x=cdot b x x
   unfold cmat.pairing cdot
@@ -61,7 +61,7 @@ prop_structure cuwa.flag_signature (n b k : ℕ) (H : ℕ → ℕ → ℂ) :=
   have cz : complex.conj complex.zero=complex.zero := by ring
   rw [late i (by omega) hi,cz,complex.zero_mul]
 
-+ cuwa.flag_signature.restrict (n b k d : ℕ) (len : n=b+(2*k+1)) (dim : d≤k+1)
++ cuwa.flag_signature.restrict (n b k d : ℕ) (len : n=b+(2k+1)) (dim : d≤k+1)
     (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (u : cmat.is_unitary n H A)
     (y : ℕ → ℂ) (supp : cuwa.flag_span n b d y) (late : ∀ i, b+k≤i → i<n → cmat.apply n A y i=complex.zero) :
     cuwa.flag_span n b k (cmat.apply n A y)

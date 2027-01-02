@@ -14,7 +14,7 @@ import frames.graded_frame_top_rows
   rw [cmat.row_residual.solution d Z (cuwa.top_rows b A) i j _ sol,cuwa.flag_span.read n b d room A v supp]
   unfold cmat.apply cuwa.top_rows cuwa.flag_cols; trivial
 
-+ cuwa.fixes_frame.residual (n b k d : ℕ) (len : n=b+(2*k+1)) (pos : 1≤d) (le : d≤k+1)
++ cuwa.fixes_frame.residual (n b k d : ℕ) (len : n=b+(2k+1)) (pos : 1≤d) (le : d≤k+1)
     (H A Z U : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H)
     (z : ℂ) (tail : ∀ r, b+d≤r → r≤b+k → cuwa.common_flag n b A z r)
     (same : cmat.eq_on (k+1) (cuwa.frame_product n b H A) Z) (fix : cuwa.fixes_frame n b k U) :

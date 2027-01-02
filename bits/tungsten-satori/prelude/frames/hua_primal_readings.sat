@@ -6,10 +6,10 @@ import frames.graded_box_overlap
 + cuwa.column_radius.room (B : ℝ) (m : ℕ) (big : 2≤B) (large : 202≤m) :
     (cuwa.column_radius B m+1)^2≤cuwa.product_radius B m
   have w := mul_le_mul_left.nat m _ _ large
-  have e : (2*m^2+100*m+1)*2≤5*m^2 := by nlinarith
+  have e : (2m²+100m+1)*2≤5m² := by nlinarith
   have lo : 1≤cuwa.column_radius B m
     unfold cuwa.column_radius; apply one_le_pow.real; linarith
-  have t : cuwa.column_radius B m+1≤B^(2*m^2+100*m+1)
+  have t : cuwa.column_radius B m+1≤B^(2m²+100m+1)
     rw [pow_succ.real]; unfold cuwa.column_radius at lo ⊢; nlinarith
   have h := pow_le_pow_right.real B _ _ (by linarith) e
   unfold cuwa.product_radius
@@ -20,7 +20,7 @@ import frames.graded_box_overlap
   hua.top_test b k L ∧
     ∀ A Z, cmat.det n Z≠complex.zero → cmat.eq_on n (cmat.mul n A Z) V →
       cuwa.boxed_columns n b (k+1) (R+1) (cmat.mul n W (cmat.inv n Z)) →
-      ∀ r<k, ∀ j<k+1, complex.abs (cmat.mul n L A r (b+j))≤(R+1)^2
+      ∀ r<k, ∀ j<k+1, complex.abs (cmat.mul n L A r (b+j))≤(R+1)²
 
 + hua.primal_test.exists (n b k : ℕ) (room : b+k<n) (R : ℝ) (nn : 0≤R) (W Y : ℕ → ℕ → ℂ)
     (reg : cmat.det n W≠complex.zero) (y : cmat.det n Y≠complex.zero)
@@ -31,7 +31,7 @@ import frames.graded_box_overlap
     intro r hr
     have z := rows r (by omega); rw [hK]
     unfold cmat.column_ball cmat.col cuwa.dual_rows
-    apply le_trans.real _ (R^2) _
+    apply le_trans.real _ (R²) _
     · exact z
     nlinarith
   set X := cmat.mul n W (cmat.inv n Y) with hX

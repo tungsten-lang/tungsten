@@ -32,19 +32,19 @@ structure WeierstrassCurve :=
 
 @[simp] + wc.cubic_discriminant (u v w : ℤ) :
     wc.disc (wc.cubic u v w) =
-    16 * (u^2*v^2 - 4*v^3 - 4*u^3*w - 27*w^2 + 18*u*v*w)
+    16 * (u²*v² - 4v³ - 4u³*w - 27w² + 18u*v*w)
   unfold wc.disc wc.b2 wc.b4 wc.b6 wc.b8 wc.cubic
   simp
   ring
 
 @[simp] + wc.cubic_c4 (u v w : ℤ) :
-    wc.c4 (wc.cubic u v w) = 16*(u^2-3*v)
+    wc.c4 (wc.cubic u v w) = 16*(u^2-3v)
   unfold wc.c4 wc.b2 wc.b4 wc.cubic
   simp
   ring
 
 @[simp] + wc.cubic_c6 (u v w : ℤ) :
-    wc.c6 (wc.cubic u v w) = 32*(-2*u^3+9*u*v-27*w)
+    wc.c6 (wc.cubic u v w) = 32*(-2u³+9u*v-27w)
   unfold wc.c6 wc.b2 wc.b4 wc.b6 wc.cubic
   simp
   ring

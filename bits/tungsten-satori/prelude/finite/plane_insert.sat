@@ -6,8 +6,8 @@ import finite.plane_factor
 + fpl.restore (k n d : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (a c : ℝ)
     (h : smq.data k (n+d) T (a^2-1) c) (t : ∀ i < n+d, smq.tr k (T i) = a)
     (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i))
-    (r : flr.detect k n A) (o : 0 < n) (u : 6 < d) (p : 0 < a) (y : a^2-1 ≠ 0) (l : ((d:ℝ)-3)*((d:ℝ)-1) < 3*a^2) :
-    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+    (r : flr.detect k n A) (o : 0 < n) (u : 6 < d) (p : 0 < a) (y : a^2-1 ≠ 0) (l : ((d:ℝ)-3)*((d:ℝ)-1) < 3a²) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)² = 1
   have g := h.2.2.2.2.2
   let M := fbt.tail n T
   have v : ∀ i < d, smq.sym (M i)
@@ -34,8 +34,8 @@ import finite.plane_factor
   obtain ⟨u,v⟩ := b
   exact ⟨by omega,by omega⟩
 
-+ fpl.cast (k d : ℕ) (b : fpl.room k d) (a : ℝ) (z : a^2 = (k:ℝ)+2) (l : 6 < d) :
-    ((d:ℝ)-3)*((d:ℝ)-1) < 3*a^2
++ fpl.cast (k d : ℕ) (b : fpl.room k d) (a : ℝ) (z : a² = (k:ℝ)+2) (l : 6 < d) :
+    ((d:ℝ)-3)*((d:ℝ)-1) < 3a²
   have t := (cast_lt.real _ _).mpr b.2
   have c : ((2:ℕ):ℝ) = 2 := by decide
   have C : ((3:ℕ):ℝ) = 3 := by decide
@@ -51,9 +51,9 @@ import finite.plane_factor
   rw [z]; exact t
 
 + fpl.insert (k n l : ℕ) (u : 9 ≤ k) (y : 2*(n+(l+1)) = k*(k+1)) (b : fpl.room k (l+1))
-    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2)
     (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
-    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)² = 1
   by_cases j : l+1 ≤ 6
   · have c : fhn.room k (l+1)
       have m : (l+1-2)*(l+1-1) ≤ 4*5

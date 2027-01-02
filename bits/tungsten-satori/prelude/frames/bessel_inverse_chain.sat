@@ -18,19 +18,19 @@ import algebra.valuation_torsion
 
 + bframe.basis.backward (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
     (h : bframe.basis k w a N p U) (x : ℕ → ℝ)
-    (inv : ∀ r<2*k+2, ((w r-a : ℤ) : ℝ)*x r=1) (nz : p≠complex.zero) :
+    (inv : ∀ r<2k+2, ((w r-a : ℤ) : ℝ)*x r=1) (nz : p≠complex.zero) :
     ∃ q : ℕ → ℂ, (∀ i<k+1, q i≠complex.zero) ∧
       (∀ i<k+1, 1≤i → q i=p) ∧
-      ∀ i<k+1, ∀ r<2*k+2, U r i=complex.mul (q i) (complex.mul (complex.of_real (x r)) (U r (i+1)))
+      ∀ i<k+1, ∀ r<2k+2, U r i=complex.mul (q i) (complex.mul (complex.of_real (x r)) (U r (i+1)))
   obtain ⟨q,c⟩ := h.chain
-  have s : ∀ i<k+1, ∀ r<2*k+2, U r i=complex.mul (if i=0 then q else p) (complex.mul (complex.of_real (x r)) (U r (i+1)))
+  have s : ∀ i<k+1, ∀ r<2k+2, U r i=complex.mul (if i=0 then q else p) (complex.mul (complex.of_real (x r)) (U r (i+1)))
     intro i hi r hr;exact bframe.backward_step _ _ _ (inv r hr) _ _ _ (c r hr i hi)
   have ne : q≠complex.zero
     intro z
-    have eq : ∀ r<2*k+2, U r 0=complex.mul complex.zero (U r 0)
+    have eq : ∀ r<2k+2, U r 0=complex.mul complex.zero (U r 0)
       intro r hr;have v := s 0 (by omega) r hr
       rw [if_pos (by rfl),z,complex.zero_mul] at v;rw [v];ring
-    have u := cmat.cross_gram.columns (2*k+2) bframe.sign U U U U 0 0 0 0 complex.zero complex.zero eq eq
+    have u := cmat.cross_gram.columns (2k+2) bframe.sign U U U U 0 0 0 0 complex.zero complex.zero eq eq
     have g := h.gram 0 (by omega) 0 (by omega)
     unfold bframe.inner bframe.form at g
     rw [u,complex.mul_zero,complex.zero_mul] at g
@@ -42,8 +42,8 @@ import algebra.valuation_torsion
   intro i hi lo;rw [if_neg (by omega)]
 + bframe.basis.back_power (k : ℕ) (w : ℕ → ℤ) (a : ℤ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
     (h : bframe.basis k w a N p U) (x : ℕ → ℝ)
-    (inv : ∀ r<2*k+2, ((w r-a : ℤ) : ℝ)*x r=1) (nz : p≠complex.zero)
-    (s : ℕ) : s≤k+1 → ∃ z : ℂ, ∀ r<2*k+2,
+    (inv : ∀ r<2k+2, ((w r-a : ℤ) : ℝ)*x r=1) (nz : p≠complex.zero)
+    (s : ℕ) : s≤k+1 → ∃ z : ℂ, ∀ r<2k+2,
       complex.mul (complex.of_real ((x r)^s)) (U r (k+1))=complex.mul z (U r (k+1-s))
   obtain ⟨q,ne,c,e⟩ := bframe.basis.backward k w a N p U h x inv nz
   induction s with hs s ih hs

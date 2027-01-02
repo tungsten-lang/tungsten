@@ -2,7 +2,7 @@
 -- The result expresses the full pairing through a symmetric matrix.
 import simple.weighted_direction
 
-+ fwg.symmetry (k n : ℕ) (s : 3 < k) (y : 2*n = k*(k+1))
++ fwg.symmetry (k n : ℕ) (s : 3 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (z : ℕ → ℝ) (c x : ℝ)
     (g : fwg.data k n A B z 1 c) (a : 0 < c) (b : 0 < x)
     (h : fwg.law k n (fwg.rows A z) B (fwg.rows B z) c x) (i j : ℕ) (hi : i < n) (hj : j < n) :

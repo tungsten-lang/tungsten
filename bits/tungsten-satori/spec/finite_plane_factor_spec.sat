@@ -53,7 +53,7 @@ import finite.plane_dimension
 
 + pxt.factor : ∃ w v, finite_l2.dot 8 w (fbt.B 6 pxt.M (fp.unit 0) (fp.unit 0)) = 1 ∧
     (∀ y z, finite_l2.dot 8 w (fbt.B 6 pxt.M y z) = finite_l2.dot 6 y v*finite_l2.dot 6 z v) ∧
-    ∀ i < 6, (finite_l2.dot 6 (fp.unit i) v)^2 = 1
+    ∀ i < 6, (finite_l2.dot 6 (fp.unit i) v)² = 1
   have d : flr.detect 6 6 fp.unit
     intro x h i hi; have t := h i hi; rw [finite_l2.dot_comm,fp.read 6 i _ hi] at t; exact t
   exact fpl.factor 6 8 6 pxt.M pxt.sym pxt.flat fp.unit d pxt.diagonal (by decide) (by decide) (by intro i hi; exact (pxt.two i hi).1) pxt.full

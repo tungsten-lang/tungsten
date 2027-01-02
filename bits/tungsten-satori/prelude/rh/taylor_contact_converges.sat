@@ -8,11 +8,11 @@ import rh.taylor_contact_exchange
     (Y : ℕ → WeightedSteps τ) (y : δ) (w : jz.valid P E Y) (a : Z.rep Y y) :
     ∃ t, jz.tends Z.F p (ad.reading E Y f) t
   have g := h.1.1
-  have pos : ∀ k, 0<(jz.scale p k)^2 := by intro k;nlinarith [jz.positive p hp k]
+  have pos : ∀ k, 0<(jz.scale p k)² := by intro k;nlinarith [jz.positive p hp k]
   by_cases q : 0<E.rank E.top
   · have ultra := mz.ultra P E r b p hp q Z U h
     set t := B^2*E.rank E.top+(U.B.inner y y+1) with et
-    set x := (fun k => ad.reading E Y f k/(jz.scale p k)^2) with ex
+    set x := (fun k => ad.reading E Y f k/(jz.scale p k)²) with ex
     have bounded : lz.bounds Z.F x
       refine ⟨-t,t,?_⟩
       have nom : jz.tends Z.F p (fun k => jz.self E (Y k)) (U.B.inner y y) := h.2.2.2 Y Y y y w w a a
@@ -28,7 +28,7 @@ import rh.taylor_contact_exchange
     refine ⟨lz.lim Z.F x,?_⟩;intro e pe
     apply g.2.1 _ _ (l e pe);intro k z
     have lo : lz.lim Z.F x-e≤x k := by linarith [z.1]
-    have eq : (jz.scale p k)^2*x k=ad.reading E Y f k
+    have eq : (jz.scale p k)²*x k=ad.reading E Y f k
       rw [ex];have u := pos k;field_simp <;> ring
     rw [←eq];constructor <;> nlinarith [pos k,z.2]
   refine ⟨0,?_⟩;intro e pe;apply g.2.1 _ _ (h.1.2 d);intro k hk
@@ -45,22 +45,22 @@ import rh.taylor_contact_exchange
   have l0 : jz.tends Z.F p (fun k => jz.self E (Y k)) (U.B.inner y y) := h.2.2.2 Y Y y y w w u u
   have r0 : jz.tends Z.F p (fun k => jz.self E (V k)) (U.B.inner y y) := h.2.2.2 V V y y v v z z
   have cross := h.2.2.2 V Y y y v w z u
-  apply tx.erase a t (B^2*E.rank E.top)
+  apply tx.erase a t (B²*E.rank E.top)
   intro e he
-  have hi : e*(a-t)≤e^2*B^2*E.rank E.top
-    apply tx.erase _ _ (2*e+4);intro c hc
+  have hi : e*(a-t)≤e²*B²*E.rank E.top
+    apply tx.erase _ _ (2e+4);intro c hc
     have both := tx.both _ g _ _ (l c hc) (r c hc)
     have pair := tx.both _ g _ _ (l0 c hc) (r0 c hc)
     obtain ⟨k,hk,⟨la,rt⟩,⟨lc,rc⟩,x⟩ := g.2.2.2 _ (tx.both _ g _ _ (h.1.2 d)
       (tx.both _ g _ _ both (tx.both _ g _ _ pair (cross c hc))))
     have eval := ad.estimate P E b m _ _ (w k) (v k) _ _ (bound k hk) e he
-    have low : (jz.scale p k)^2*(a-t-2*c)≤jz.eval E (Y k) (f k)-jz.eval E (V k) (f k)
+    have low : (jz.scale p k)²*(a-t-2c)≤jz.eval E (Y k) (f k)-jz.eval E (V k) (f k)
       unfold ad.reading at la rt;linarith [la.1,rt.2]
-    have test : e*((jz.scale p k)^2*(a-t-2*c))≤e*(jz.eval E (Y k) (f k)-jz.eval E (V k) (f k)) := by nlinarith
+    have test : e*((jz.scale p k)²*(a-t-2c))≤e*(jz.eval E (Y k) (f k)-jz.eval E (V k) (f k)) := by nlinarith
     apply cz.cancel _ _ (jz.scale p k) (jz.positive p hp k)
     linarith [lc.2,rc.2,x.1]
   by_contra bad
-  have q : 0<e*(a-(t+B^2*E.rank E.top*e)) := mul_pos.real _ _ he (by linarith)
+  have q : 0<e*(a-(t+B²*E.rank E.top*e)) := mul_pos.real _ _ he (by linarith)
   linarith
 
 -> ad.contact (P : JetGeometry σ η) (E : SectionFamily τ η) (Z : StepLimit τ δ)

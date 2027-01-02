@@ -3,7 +3,7 @@ import cm.definite_principal_stabilizer
 import cm.cm_source_residue_blocks
 
 + cnf.eq_of_disk_congruence (E : ℂ → Prop) (degree : ℕ) (nf : cnf E degree)
-    (B : ℝ) (q : ℕ) (deep : 2*B<(q:ℝ)) (x y : ℂ)
+    (B : ℝ) (q : ℕ) (deep : 2B<(q:ℝ)) (x y : ℂ)
     (bx : ∀ s : ℂ → ℂ, cfield_aut s → complex.abs (s x)≤B)
     (by0 : ∀ s : ℂ → ℂ, cfield_aut s → complex.abs (s y)≤B)
     (same : ccm_cong E (ccm_box.den q) x y) : x=y
@@ -26,7 +26,7 @@ import cm.cm_source_residue_blocks
     (small : ∀ a, P a → ∀ i<n, ∀ j<n, ∀ s, cfield_aut s → complex.abs (s (A a i j))≤B)
     (inj : ∀ a b, P a → P b → cmat.eq_on n (A a) (A b) → a=b) :
     ∃ (K : ℕ) (c : α → ℕ), (∀ a, P a → c a<K) ∧ ∀ a b, P a → P b → c a=c b → a=b
-  obtain ⟨q,deep⟩ := exists_nat_gt.real (2*B)
+  obtain ⟨q,deep⟩ := exists_nat_gt.real (2B)
   have hq : 1≤q
     by_contra no; have e : q=0 := by omega
     rw [e,cast_zero.real] at deep; linarith

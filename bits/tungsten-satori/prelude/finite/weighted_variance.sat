@@ -11,7 +11,7 @@ import finite.weighted_gram
     (z : ∀ i < n, smq.inner d (N i) (W i) = 0)
     (g : ∀ i < n, smq.inner d G (N i) = u)
     (l : ∀ i < n, ∀ j < n, b ≤ smq.inner d (N i) (N j)) (s t : ℝ) :
-    s*s*smq.inner d G G+2*s*t*u+t*t*b ≤ s*s*a*a*B+t*t*c
+    s*s*smq.inner d G G+2s*t*u+t*t*b ≤ s*s*a*a*B+t*t*c
   let V := fun i => stq.mix (s*a) t (W i) (N i)
   have upper := fva.upper d n w p (m*a) e V (s*s*a*a*B+t*t*c)
     (by intro i hi; rw [V_def,stq.bilinear,y i hi,f i hi,smq.swap d (W i) (N i),z i hi]; linarith)
@@ -28,6 +28,6 @@ import finite.weighted_gram
     stq.bilinear,smq.swap d _ D,stq.linear,smq.swap d D G,test] at upper
   have aux := mul_le_mul_of_nonneg_left.real _ _ (t*t) lower (by nlinarith)
   by_contra bad
-  have v : s*s*a*a*B+t*t*c < s*s*smq.inner d G G+2*s*t*u+t*t*b := by linarith
+  have v : s*s*a*a*B+t*t*c < s*s*smq.inner d G G+2s*t*u+t*t*b := by linarith
   have j := mul_lt_mul_of_pos_left.real _ _ _ v (mul_pos.real _ _ pos pos)
   linarith

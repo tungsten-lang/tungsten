@@ -1,1 +1,1 @@
--> seven (a b c d e f g : ℚ) : ℚ := a*g - b*f + c*e - d^2
+-> seven (a b c d e f g : ℚ) : ℚ := a*g - b*f + c*e - d²

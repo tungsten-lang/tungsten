@@ -20,7 +20,7 @@ import rh.gaussian_residue_entropy
 -- FixedPrime/PairingPeriodic.lean, mul_lebesgueWeight_le_pairing_info.
 -> gi.info_test (D : GaussianDigits α) (Q : ℕ) : Prop :=
   ∀ V g r t n τ, 0<g → 0<n → n≤r → τ<2 → Q≤t → gi.uniform V (Q^r) g →
-    ∀ s : ℝ, 0<s → 10*s≤(t:ℝ) →
+    ∀ s : ℝ, 0<s → 10s≤(t:ℝ) →
       ((r:ℝ)-(n:ℝ))*((g:ℝ)*ladder.length 5 s n)≤
         D.pair Q (gi.direction D g (Q^r) r t V) (D.point V g s n τ)
 
@@ -36,7 +36,7 @@ import rh.gaussian_residue_entropy
     (V : FiniteDraw (ℕ → GaussInt)) (g Q r t n m σ : ℕ) (x : ℝ) (o : α)
     (law : gi.pairing D Q) (test : gi.info_test D Q) (h : gi.uniform V (Q^r) g)
     (pg : 0<g) (pn : 0<n) (pm : 0<m) (s : σ<2) (deep : 8*(n+m)≤r)
-    (qt : Q≤t) (far : 10≤x) (wide : 10*x≤(t:ℝ)) (acute : 0≤D.inner o (D.info V g (Q^r))) :
+    (qt : Q≤t) (far : 10≤x) (wide : 10x≤(t:ℝ)) (acute : 0≤D.inner o (D.info V g (Q^r))) :
     (g:ℝ)*ladder.rebate 5 x r n m≤
       D.pair Q (gi.direction D g (Q^r) r t V) (D.point V g 1 n σ)+
       D.pair Q (gi.direction D g (Q^r) r t V) (D.point V g x m 0)+

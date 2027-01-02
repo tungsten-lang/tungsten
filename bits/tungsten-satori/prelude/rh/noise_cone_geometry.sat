@@ -4,10 +4,10 @@
 import rh.period_inner_addition
 
 -> nf.space (H : ResidueCone γ) : Prop :=
-  rc.metric H ∧ rc.cone H ∧ ∀ x y, (H.dist x y)^2≤0 → x=y
+  rc.metric H ∧ rc.cone H ∧ ∀ x y, (H.dist x y)²≤0 → x=y
 
 -> nf.short (H : ResidueCone γ) (P : γ → γ) : Prop :=
-  ∀ x y, (H.dist (P x) (P y))^2≤(H.dist x y)^2
+  ∀ x y, (H.dist (P x) (P y))²≤(H.dist x y)²
 
 + nf.flip (H : ResidueCone γ) (h : nf.space H) (x y : γ) : H.join x y=H.join y x
   obtain ⟨k,c,sep⟩ := h
@@ -23,16 +23,16 @@ import rh.period_inner_addition
   rw [k.2.2.1,k.2.2.1,c.2.1,c.2.1]
   linarith [c.2.2 n y n,c.2.2 n y x,rc.diag H k c n,k.1 y n,k.1 y x]
 
-+ nf.origin (H : ResidueCone γ) (h : nf.space H) (z x : γ) (hz : (H.len z)^2≤0) :
-    H.inner z x=0 ∧ (H.dist x z)^2=(H.len x)^2
++ nf.origin (H : ResidueCone γ) (h : nf.space H) (z x : γ) (hz : (H.len z)²≤0) :
+    H.inner z x=0 ∧ (H.dist x z)²=(H.len x)²
   obtain ⟨k,c,sep⟩ := h
-  have w : (H.len z)^2=0 := by nlinarith
+  have w : (H.len z)²=0 := by nlinarith
   have a : z=H.scale 0 z
     apply sep;rw [k.2.2.1,rc.norm_scaled H k c z 0 (by linarith),k.2.1 0 (by linarith),w];linarith
   have b : H.inner x z=0 := by rw [a,k.2.1 0 (by linarith)];ring
   rw [k.1 z x,k.2.2.1,w,b];exact ⟨rfl,by ring⟩
 
 + nf.near (H : ResidueCone γ) (h : nf.space H) (n x : γ) :
-    (H.dist (H.join n x) n)^2≤(H.len x)^2
+    (H.dist (H.join n x) n)^2≤(H.len x)²
   obtain ⟨k,c,sep⟩ := h
   rw [k.2.2.1,c.2.1];linarith [c.2.2 n x n,k.1 n x,rc.diag H k c n]

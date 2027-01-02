@@ -31,10 +31,10 @@ import finite.transversal
       refine ⟨n+i,by omega,?_⟩; have p : n+i-n=i := by omega; rw [if_neg (by omega),p,e]
 
 + transversal.reflect (N c k l : ℕ) (h r e f : ℕ → ℕ)
-    (rev : ∀ i<N, r i<N ∧ r (r i)=i ∧ h i+h (r i)=2*c)
+    (rev : ∀ i<N, r i<N ∧ r (r i)=i ∧ h i+h (r i)=2c)
     (lo : transversal (fun i => i<N ∧ c<h i) (fun i j => i=j) k e)
     (mid : transversal (fun i => i<N ∧ h i=c) (fun i j => i=j) l f) :
-    2*k+l=N
+    2k+l=N
   have hi : transversal (fun i => i<N ∧ h i<c) (fun i j => i=j) k (fun t => r (e t))
     refine ⟨?_,?_,?_⟩
     · intro i a; obtain ⟨b,d⟩ := lo.1 i a

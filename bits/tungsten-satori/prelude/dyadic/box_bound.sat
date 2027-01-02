@@ -10,7 +10,7 @@ import dyadic.spoke_comparison
 
 + sbox.bound (n m : ℕ) (hn : 2 ≤ n) (P : ℕ → Prop) (all : ∀ i < n, P i)
     (w : ℕ → ℝ) (p : sbox.weights n w) (M : da.Form) (r : ℝ)
-    (q : sbox.cost n w M r) (cmp : da.Order n (dj.diag m P) M) : (m:ℝ) ≤ 4*r
+    (q : sbox.cost n w M r) (cmp : da.Order n (dj.diag m P) M) : (m:ℝ) ≤ 4r
   obtain ⟨h,N,run⟩ := cmp 1 (by decide) (2+n*m) (by omega)
   obtain ⟨k,hk,pk,t⟩ := sw.growth m h N
   obtain ⟨l,pay,a⟩ := run k hk
@@ -27,7 +27,7 @@ import dyadic.spoke_comparison
 
 + db.box_bound (d m : ℕ) (pm : 0 < m) (w : ℕ → ℝ) (p : sbox.weights (d+2) w) (Y : db.Old) (r : ℝ)
     (q : sbox.cost (d+2) w (dp.form d Y) r)
-    (cmp : db.oldBelow d (db.alphabet m (fun _ => True)) Y) : (m:ℝ) ≤ 4*r
+    (cmp : db.oldBelow d (db.alphabet m (fun _ => True)) Y) : (m:ℝ) ≤ 4r
   have a := da.change (d+2) _ _ _ _ (da.symm _ _ (dal.rep d m (fun _ => True) pm))
     (da.refl (dp.form d Y)) (dp.finite d (db.alphabet m (fun _ => True))) (dp.finite d Y) ((dm.old_iff d _ _).mp cmp)
   exact sbox.bound (d+2) m (by omega) (dal.visible d (fun _ => True)) (by intro i hi; exact ⟨hi,by trivial⟩) w p _ _ q a

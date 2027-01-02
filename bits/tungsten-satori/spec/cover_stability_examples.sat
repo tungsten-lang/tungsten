@@ -7,7 +7,7 @@ import cover_stability
   exact stable.holes (a+b+c+d) loss p q span (by linarith)
 
 + stable.antipode (H deficit d : ℝ)
-    (upper : 2*d ≤ H) (lower : 2*(H-deficit-d) ≤ H) :
+    (upper : 2d ≤ H) (lower : 2*(H-deficit-d) ≤ H) :
     -deficit/2 ≤ d-(H-deficit)/2
   linarith [stable.phase H deficit (H-deficit-d) lower]
 

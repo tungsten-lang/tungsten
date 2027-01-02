@@ -4,14 +4,14 @@
 import rh.affine_step_inner_product
 
 + jz.odd (x y : ℝ) (n : ℕ) :
-    (∑ i<n, (2*(x-(i:ℝ))-1)*y)=(x^2-(x-(n:ℝ))^2)*y
+    (∑ i<n, (2*(x-(i:ℝ))-1)*y)=(x^2-(x-(n:ℝ))²)*y
   induction n with n ih
   · rw [sum_below_zero];ring
   rw [succ_eq_add_one.nat,sum_below_succ,ih,cast_add.real,cast_one.real];ring
 
 + jz.moment (R r : ℝ) (f g : ℕ → ℝ) (n q : ℕ)
     (h : ∀ j<n, ∀ i<q, g (j*q+i)=f j) :
-    cz.energy ((q:ℝ)*R) r g (n*q)=(q:ℝ)^2*cz.energy R r f n
+    cz.energy ((q:ℝ)*R) r g (n*q)=(q:ℝ)²*cz.energy R r f n
   have t : ∀ j<n, (∑ i<q, (2*((q:ℝ)*R-((j*q+i:ℕ):ℝ))-1)*g (j*q+i))=
       (q:ℝ)^2*((2*(R-(j:ℝ))-1)*f j)
     intro j d
@@ -24,7 +24,7 @@ import rh.affine_step_inner_product
 
 + jz.energy (S T : SectionRanks τ) (h : cz.system S) (q : ℕ) (f : τ → τ)
     (u : cz.cover S T q f) :
-    cz.read T T.span (cz.pair T T.span)=(q:ℝ)^2*cz.read S S.span (cz.pair S S.span)
+    cz.read T T.span (cz.pair T T.span)=(q:ℝ)²*cz.read S S.span (cz.pair S S.span)
   rw [cz.diagonal T u.1 T.span (cz.optimal T u.1).1,cz.diagonal S h S.span (cz.optimal S h).1]
   have t := cz.natural S T h q f u
   obtain ⟨a,n,m,b,d,r,l⟩ := u

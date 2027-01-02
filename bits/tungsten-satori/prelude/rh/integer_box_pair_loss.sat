@@ -9,18 +9,18 @@ import rh.integer_scalar_box_rate
     ux.independent E H (ux.size (p^(r+1))) (ux.size (p^r)) (L.value X b) (L.value (bx.bottom W) c) (T s)
 
 -> ux.good (H : ResidueCone γ) (M : ℝ) (T : GaussInt → γ) (k : ℕ) : Prop :=
-  ∀ s, M^2*(M^2-(H.len (T s))^2)≤(ux.error k)^2
+  ∀ s, M²*(M^2-(H.len (T s))²)≤(ux.error k)²
 
 + ux.large (M L R e : ℝ) (pe : 0<e) :
-    ∃ K : ℕ, ∀ k : ℕ, K<k → M≤(k:ℝ) ∧ 2*L+2*R≤(k:ℝ) ∧ ux.error k≤e
+    ∃ K : ℕ, ∀ k : ℕ, K<k → M≤(k:ℝ) ∧ 2L+2R≤(k:ℝ) ∧ ux.error k≤e
   obtain ⟨a,p⟩ := exists_nat_gt.real M
-  obtain ⟨b,q⟩ := exists_nat_gt.real (2*L+2*R)
+  obtain ⟨b,q⟩ := exists_nat_gt.real (2L+2R)
   obtain ⟨c,r⟩ := exists_nat_gt.real (1/e)
   use a+b+c;intro k l
   refine ⟨by linarith [(cast_le.real a k).mpr (by omega)],by linarith [(cast_le.real b k).mpr (by omega)],?_⟩
   have w := pow_le_pow_right.nat k 1 6 (by omega) (by omega);rw [pow_one.nat] at w
-  have u := (cast_le.real k (k^6)).mpr w;rw [cast_pow.real] at u
-  have y := (div_le_iff.real 1 ((k:ℝ)^6) e pe).mp (by linarith [(cast_le.real c k).mpr (by omega)])
+  have u := (cast_le.real k (k⁶)).mpr w;rw [cast_pow.real] at u
+  have y := (div_le_iff.real 1 ((k:ℝ)⁶) e pe).mp (by linarith [(cast_le.real c k).mpr (by omega)])
   nlinarith [(ux.budget k (by omega)).2.2.1,pow_pos.real (k:ℝ) 6 ((cast_pos.real _).mpr (by omega))]
 
 + ux.pair (E : ι → DigitProbe κ μ ν) (H : ResidueCone γ) (h : tx.space H) (L : IntegerLimit γ)

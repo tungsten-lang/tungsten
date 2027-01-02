@@ -32,7 +32,7 @@ import six_schedule
     obtain i | i | i | i | i | i := cw6.cases (w%7) (mod_lt.nat w 7 (by decide)) u <;> simp [sel.hit,i] <;> ring
 
 + cw6.degrees (n a b c d e f w : ℕ) (h : cw6.layer n a b c d e f w) :
-    cw6.sum cw6.A n w = b+c+2*d ∧ cw6.sum cw6.B n w = a+c+2*e ∧ cw6.sum cw6.C n w = a+b+2*f
+    cw6.sum cw6.A n w = b+c+2d ∧ cw6.sum cw6.B n w = a+c+2e ∧ cw6.sum cw6.C n w = a+b+2f
   obtain ⟨i,j,k,l,m,p,u⟩ := h
   refine ⟨?_,?_,?_⟩
   · rw [cw6.marginal cw6.A (fun t => t) n w u]; simp [cw6.A,i,j,k,l,m,p] <;> ring

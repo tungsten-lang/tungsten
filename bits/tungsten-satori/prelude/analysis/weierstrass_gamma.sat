@@ -98,13 +98,13 @@ import analysis.zeta_continuation
   intro e he
   set M := complex.abs A + complex.abs B + 1 with hM
   have hM_pos : 0 < M := by rw [hM]; linarith [complex.abs_nonneg A, complex.abs_nonneg B]
-  obtain ⟨N1, hN1⟩ := ha (min 1 (e / (2 * M))) (lt_min.real 1 (e / (2 * M)) 0 (by decide) (div_pos.real e (2 * M) he (by linarith)))
-  obtain ⟨N2, hN2⟩ := hb (e / (2 * M)) (div_pos.real e (2 * M) he (by linarith))
+  obtain ⟨N1, hN1⟩ := ha (min 1 (e / (2M))) (lt_min.real 1 (e / (2M)) 0 (by decide) (div_pos.real e (2M) he (by linarith)))
+  obtain ⟨N2, hN2⟩ := hb (e / (2M)) (div_pos.real e (2M) he (by linarith))
   use N1 + N2; intro n hn
   have h1 := hN1 n (by omega)
   have h2 := hN2 n (by omega)
-  have h1a : complex.abs (complex.sub (a n) A) < 1 := by linarith [min_le_left.real 1 (e / (2 * M))]
-  have h1b : complex.abs (complex.sub (a n) A) < e / (2 * M) := by linarith [min_le_right.real 1 (e / (2 * M))]
+  have h1a : complex.abs (complex.sub (a n) A) < 1 := by linarith [min_le_left.real 1 (e / (2M))]
+  have h1b : complex.abs (complex.sub (a n) A) < e / (2M) := by linarith [min_le_right.real 1 (e / (2M))]
   have han_le : complex.abs (a n) ≤ complex.abs A + 1
     have htri := complex.abs_add_le (complex.sub (a n) A) A
     have heq : complex.add (complex.sub (a n) A) A = a n
@@ -116,9 +116,9 @@ import analysis.zeta_continuation
   rw [complex.abs_mul, complex.abs_mul] at htri
   have hm1 := mul_le_mul_of_nonneg_right.real (complex.abs (a n)) M (complex.abs (complex.sub (b n) B)) (by rw [hM]; linarith [complex.abs_nonneg B]) (complex.abs_nonneg (complex.sub (b n) B))
   have hm2 := mul_le_mul_of_nonneg_left.real (complex.abs B) M (complex.abs (complex.sub (a n) A)) (by rw [hM]; linarith [complex.abs_nonneg A]) (complex.abs_nonneg (complex.sub (a n) A))
-  have hlt1 := mul_lt_mul_of_pos_left.real (complex.abs (complex.sub (b n) B)) (e / (2 * M)) M h2 hM_pos
-  have hlt2 := mul_lt_mul_of_pos_right.real (complex.abs (complex.sub (a n) A)) (e / (2 * M)) M h1b hM_pos
-  have hMe : M * (e / (2 * M)) = e / 2 := by field_simp
+  have hlt1 := mul_lt_mul_of_pos_left.real (complex.abs (complex.sub (b n) B)) (e / (2M)) M h2 hM_pos
+  have hlt2 := mul_lt_mul_of_pos_right.real (complex.abs (complex.sub (a n) A)) (e / (2M)) M h1b hM_pos
+  have hMe : M * (e / (2M)) = e / 2 := by field_simp
   linarith
 
 + ctends_to.inv (a : ℕ → ℂ) (A : ℂ) (ha : ctends_to a A) (hA : A ≠ complex.zero) :
@@ -359,8 +359,8 @@ import analysis.zeta_continuation
         rw [h1, sum_below_succ, sum_below_succ, ihi]; ring
     have hnn_pre : 0 ≤ ∑ j < K0, complex.abs (u j) := sum_nonneg.real (fun j => complex.abs (u j)) K0 (by intro j _; exact complex.abs_nonneg (u j))
     linarith [hsum_le_S (K0 + m)]
-  set delta := complex.abs (cprod K0 f) * exp (-2 * S) with hdel
-  have hdel_pos : 0 < delta := by rw [hdel]; exact mul_pos.real (complex.abs (cprod K0 f)) (exp (-2 * S)) hK0_pos (exp_pos (-2 * S))
+  set delta := complex.abs (cprod K0 f) * exp (-2S) with hdel
+  have hdel_pos : 0 < delta := by rw [hdel]; exact mul_pos.real (complex.abs (cprod K0 f)) (exp (-2S)) hK0_pos (exp_pos (-2S))
   have hlim_shift : ctends_to (fun m => cprod (K0 + m) f) P
     unfold ctends_to at hlim_P ⊢; intro e he
     obtain ⟨N0, hN0⟩ := hlim_P e he
@@ -369,18 +369,18 @@ import analysis.zeta_continuation
     apply ctends_to.ne_zero_of_abs_ge (fun m => cprod (K0 + m) f) P delta hdel_pos hlim_shift
     intro m
     have hlb := htail_lb m
-    have hexp_le : exp (2 * (∑ j < m, complex.abs (u (K0 + j)))) ≤ exp (2 * S) :=
-      (exp_le_exp (2 * (∑ j < m, complex.abs (u (K0 + j)))) (2 * S)).mpr (by linarith [hshift_le_S m])
-    have hbd1 : complex.abs (cprod K0 f) ≤ complex.abs (cprod (K0 + m) f) * exp (2 * S)
-      have h := mul_le_mul_of_nonneg_left.real (exp (2 * (∑ j < m, complex.abs (u (K0 + j))))) (exp (2 * S)) (complex.abs (cprod (K0 + m) f)) hexp_le (complex.abs_nonneg (cprod (K0 + m) f))
+    have hexp_le : exp (2 * (∑ j < m, complex.abs (u (K0 + j)))) ≤ exp (2S) :=
+      (exp_le_exp (2 * (∑ j < m, complex.abs (u (K0 + j)))) (2S)).mpr (by linarith [hshift_le_S m])
+    have hbd1 : complex.abs (cprod K0 f) ≤ complex.abs (cprod (K0 + m) f) * exp (2S)
+      have h := mul_le_mul_of_nonneg_left.real (exp (2 * (∑ j < m, complex.abs (u (K0 + j))))) (exp (2S)) (complex.abs (cprod (K0 + m) f)) hexp_le (complex.abs_nonneg (cprod (K0 + m) f))
       linarith
-    have hmul := mul_le_mul_of_nonneg_right.real (complex.abs (cprod K0 f)) (complex.abs (cprod (K0 + m) f) * exp (2 * S)) (exp (-2 * S)) hbd1 (by linarith [exp_pos (-2 * S)])
-    have hcancel : exp (2 * S) * exp (-2 * S) = 1
+    have hmul := mul_le_mul_of_nonneg_right.real (complex.abs (cprod K0 f)) (complex.abs (cprod (K0 + m) f) * exp (2S)) (exp (-2S)) hbd1 (by linarith [exp_pos (-2S)])
+    have hcancel : exp (2S) * exp (-2S) = 1
       rw [← exp_add]
-      have h0 : 2 * S + -2 * S = 0 := by ring
+      have h0 : 2S + -2S = 0 := by ring
       rw [h0, exp_zero]
     rw [hdel]
-    have hr : complex.abs (cprod (K0 + m) f) * exp (2 * S) * exp (-2 * S) = complex.abs (cprod (K0 + m) f) * (exp (2 * S) * exp (-2 * S)) := by ring
+    have hr : complex.abs (cprod (K0 + m) f) * exp (2S) * exp (-2S) = complex.abs (cprod (K0 + m) f) * (exp (2S) * exp (-2S)) := by ring
     rw [hr, hcancel] at hmul
     linarith
   exact ⟨P, hP_res.2, hlim_P⟩

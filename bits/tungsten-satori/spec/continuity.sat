@@ -1,6 +1,6 @@
 import polyline_continuity
 
-+ polynomial (x : ℝ) : continuous_at (fun y => y*y+3*y-1) x := by auto
++ polynomial (x : ℝ) : continuous_at (fun y => y*y+3y-1) x := by auto
 + clipped (a b x : ℝ) : continuous_at (fun y => min b (max a y)) x := by auto
 + power (n : ℕ) (x : ℝ) : continuous_at (fun y => (y+1)^n) x := by auto
 + aggregate (f : ℕ → ℝ → ℝ) (n : ℕ) (x : ℝ) (h : ∀ i < n, continuous_at (f i) x) :

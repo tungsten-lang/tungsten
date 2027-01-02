@@ -17,18 +17,18 @@ import cm.triangular_dual_columns
   rw [e,←complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul]
 
 + cmat.lower.step (B C r : ℝ) (b : 2≤B) (c : 1≤C) (le : r≤B) :
-    B*(1+r*(B*C))≤C*B^4
+    B*(1+r*(B*C))≤C*B⁴
   have u := mul_le_mul_of_nonneg_right.real r B (B*C) le (by nlinarith)
-  have t : 1+r*(B*C)≤2*B^2*C := by nlinarith [mul_le_mul_of_nonneg_left.real 1 C (B^2) c (by nlinarith)]
+  have t : 1+r*(B*C)≤2B²*C := by nlinarith [mul_le_mul_of_nonneg_left.real 1 C (B²) c (by nlinarith)]
   have q := mul_le_mul_of_nonneg_left.real _ _ B t (by linarith)
-  have p := mul_le_mul_of_nonneg_right.real _ _ (B^3*C) b (by nlinarith [mul_nonneg.real (B^3) C (pow_nonneg.real B 3 (by linarith)) (by linarith)])
+  have p := mul_le_mul_of_nonneg_right.real _ _ (B³*C) b (by nlinarith [mul_nonneg.real (B³) C (pow_nonneg.real B 3 (by linarith)) (by linarith)])
   linarith
 
 + cmat.lower.row_bound (n : ℕ) (A V : Mat n n) (tri : cmat.is_lower_tri n A)
     (eq : cmat.eq_on n (cmat.mul n A V) cmat.id) (i j : ℕ) (hi : i<n) (hj : j<n) (nz : A i i≠complex.zero)
     (B C : ℝ) (b : 2≤B) (c : 1≤C) (big : (n : ℝ)≤B)
     (a : cmat.entry_bound n n A B) (l : complex.abs (complex.inv (A i i))≤B) (x : ∀ k<i, complex.abs (V k j)≤C) :
-    complex.abs (V i j)≤C*B^4
+    complex.abs (V i j)≤C*B⁴
   have le : (i : ℝ)≤B := by have u := (cast_le.real i n).mpr (by omega); linarith
   have h := cmat.entry_bound.row i A V i j B C (by intro k hk; exact a i hi k (by omega)) x
   have k := complex.abs_add_le (cmat.id i j) (complex.neg (cmat.mul i A V i j))

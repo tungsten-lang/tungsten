@@ -18,17 +18,17 @@ import dyadic.wire_slice
     exact p
 
 + dw.four (d k w : ℕ) (pk : 0 < k) :
-    ¬db.closed_order d (db.repeat (dw.cell w) (4*k)) (db.repeat db.unit (k*2^w))
+    ¬db.closed_order d (db.repeat (dw.cell w) (4k)) (db.repeat db.unit (k*2^w))
   intro p
   have pl := mul_pos.nat _ _ pk (two_pow_pos.nat w)
-  obtain ⟨h,N,f⟩ := p 1 (by decide) (4*k*2^w+2) (by omega)
-  obtain ⟨n,hn,pn,g⟩ := dx.growth (h+4*k*2^w+(h+4*k*2^w)+2) N
+  obtain ⟨h,N,f⟩ := p 1 (by decide) (4k*2^w+2) (by omega)
+  obtain ⟨n,hn,pn,g⟩ := dx.growth (h+4k*2^w+(h+4k*2^w)+2) N
   obtain ⟨m,pm,pay,D,A,B,t,u,v⟩ := f n hn
   rw [one_mul.real,exp_nat_mul,exp_log 2 (by decide)] at pay
   have cap := (dq.cast m n).mpr pay
   rw [db.len_repeat] at v
-  have a := dw.price d (4*k) w (k*2^w) h n m (by omega) pl pn D A B u v
-  have b := mul_le_mul_left.nat ((h+4*k*2^w+(h+4*k*2^w)+2)*n) _ _ (mul_le_mul_right.nat ((k*2^w)^n) _ _ cap)
+  have a := dw.price d (4k) w (k*2^w) h n m (by omega) pl pn D A B u v
+  have b := mul_le_mul_left.nat ((h+4k*2^w+(h+4k*2^w)+2)*n) _ _ (mul_le_mul_right.nat ((k*2^w)^n) _ _ cap)
   have c := dx.large (k*2^w) _ n pl g
   rw [←mul_assoc.nat 4 k (2^w)] at c
   omega

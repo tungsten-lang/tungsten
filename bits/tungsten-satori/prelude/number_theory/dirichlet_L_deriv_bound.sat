@@ -91,7 +91,7 @@ import number_theory.dirichlet_nonvanishing
     (heq_nt : ∀ xi z, dchar.valid xi → ¬ dchar.is_trivial xi → reg_fn xi z = L_fn xi z)
     (heq_triv : ∀ xi z, dchar.valid xi → 0 < complex.re z → z ≠ complex.one → dchar.is_trivial xi → reg_fn xi z = complex.mul (complex.sub z complex.one) (L_fn xi z))
     (h341_fn : ∀ xi sig, dchar.valid xi → 1 < sig → 1 ≤ complex.abs (L_fn (dchar.change_level dchar.trivial_one xi.level) (complex.of_real sig)) ^ 3 * complex.abs (L_fn xi (complex.of_real sig)) ^ 4 * complex.abs (L_fn (sernau.dchar_sq xi) (complex.of_real sig)))
-    (hnorm_ex : ∀ r0 : ℝ, 0 < r0 → r0 < 1 / 9 → ∃ C : ℝ, 0 ≤ C ∧ ∀ (q : ℕ) (xi : DChar) (z : ℂ), 1 ≤ q → dchar.valid xi → xi.level = q → ¬ dchar.is_trivial xi → complex.abs (complex.sub z complex.one) ≤ r0 → complex.abs (L_fn xi z) ≤ C * rpow (q : ℝ) (2 * r0))
+    (hnorm_ex : ∀ r0 : ℝ, 0 < r0 → r0 < 1 / 9 → ∃ C : ℝ, 0 ≤ C ∧ ∀ (q : ℕ) (xi : DChar) (z : ℂ), 1 ≤ q → dchar.valid xi → xi.level = q → ¬ dchar.is_trivial xi → complex.abs (complex.sub z complex.one) ≤ r0 → complex.abs (L_fn xi z) ≤ C * rpow (q : ℝ) (2r0))
     (M A : ℕ) (hM4 : 4 ≤ M) (hdvd4 : 4 ∣ M)
     (horth : ∀ q' : ℕ, 1 ≤ q' → ∃ chars : ℕ → DChar, sernau.dchar_orthog_spec q' chars) :
     ∃ eta0 : ℝ, 0 < eta0 ∧ ∀ eta : ℝ, 0 < eta → eta ≤ eta0 →
@@ -103,7 +103,7 @@ import number_theory.dirichlet_nonvanishing
   set r := 1 / (20 * (A : ℝ) + 19) with hr_def
   have hden_pos : 0 < 20 * (A : ℝ) + 19 := by linarith [cast_nonneg.real A]
   have hr_pos : 0 < r := by rw [hr_def]; exact one_div_pos.real (20 * (A : ℝ) + 19) hden_pos
-  have h2r_lt : 2 * r < 1 / 9
+  have h2r_lt : 2r < 1 / 9
     rw [hr_def, div_def.real 1 (20 * (A : ℝ) + 19)]
     have hc := mul_inv_cancel.real (20 * (A : ℝ) + 19) (by linarith)
     have hlt : 18 < 20 * (A : ℝ) + 19 := by linarith [cast_nonneg.real A]
@@ -115,19 +115,19 @@ import number_theory.dirichlet_nonvanishing
     have hlt : 20 * (A : ℝ) < 20 * (A : ℝ) + 19 := by linarith
     have hm := mul_lt_mul_of_pos_right.real (20 * (A : ℝ)) (20 * (A : ℝ) + 19) (1 / (20 * (A : ℝ) + 19)) hlt (by rw [← hr_def]; exact hr_pos)
     linarith
-  obtain ⟨K0, hK0_nn, hK0_bd⟩ := hnorm_ex (2 * r) (by linarith) h2r_lt
+  obtain ⟨K0, hK0_nn, hK0_bd⟩ := hnorm_ex (2r) (by linarith) h2r_lt
   set K := K0 + 1 with hK_def
   have hK_ge1 : 1 ≤ K := by rw [hK_def]; linarith
-  have hM2_eq : M ^ 2 = M * M := by have h2 : (2 : ℕ) = (0 + 1) + 1 := rfl; rw [h2, pow_succ.nat, pow_succ.nat, pow_zero.nat]; ring
-  have hM2_ge16 : 16 ≤ M ^ 2 := by rw [hM2_eq]; nlinarith
-  obtain ⟨chars_M2, horth_M2⟩ := horth (M ^ 2) (by omega)
-  have horth_M2' : (∀ j < euler_totient (M ^ 2), dchar.valid (chars_M2 j) ∧ (chars_M2 j).level = M ^ 2) ∧
+  have hM2_eq : M² = M * M := by have h2 : (2 : ℕ) = (0 + 1) + 1 := rfl; rw [h2, pow_succ.nat, pow_succ.nat, pow_zero.nat]; ring
+  have hM2_ge16 : 16 ≤ M² := by rw [hM2_eq]; nlinarith
+  obtain ⟨chars_M2, horth_M2⟩ := horth (M²) (by omega)
+  have horth_M2' : (∀ j < euler_totient (M²), dchar.valid (chars_M2 j) ∧ (chars_M2 j).level = M²) ∧
       dchar.is_trivial (chars_M2 0) ∧
-      (∀ j < euler_totient (M ^ 2), j ≠ 0 → ¬ dchar.is_trivial (chars_M2 j)) ∧
-      (∀ chi : DChar, dchar.valid chi → chi.level = M ^ 2 → ∃ j < euler_totient (M ^ 2), ∀ n : ℕ, (chars_M2 j).val n = chi.val n) ∧
-      (∀ a n : ℕ, zmod.is_unit (M ^ 2) a → csum (euler_totient (M ^ 2)) (fun j => complex.mul (complex.conj ((chars_M2 j).val a)) ((chars_M2 j).val n)) = if n % (M ^ 2) = a % (M ^ 2) then complex.of_real (euler_totient (M ^ 2) : ℝ) else complex.zero) := horth_M2
-  set phi_M2 := euler_totient (M ^ 2) with hphi_def
-  have hphi_ge1 : 1 ≤ phi_M2 := by rw [hphi_def]; exact (sernau.euler_totient_bounds (M ^ 2) (by omega)).1
+      (∀ j < euler_totient (M²), j ≠ 0 → ¬ dchar.is_trivial (chars_M2 j)) ∧
+      (∀ chi : DChar, dchar.valid chi → chi.level = M² → ∃ j < euler_totient (M²), ∀ n : ℕ, (chars_M2 j).val n = chi.val n) ∧
+      (∀ a n : ℕ, zmod.is_unit (M²) a → csum (euler_totient (M²)) (fun j => complex.mul (complex.conj ((chars_M2 j).val a)) ((chars_M2 j).val n)) = if n % (M²) = a % (M²) then complex.of_real (euler_totient (M²) : ℝ) else complex.zero) := horth_M2
+  set phi_M2 := euler_totient (M²) with hphi_def
+  have hphi_ge1 : 1 ≤ phi_M2 := by rw [hphi_def]; exact (sernau.euler_totient_bounds (M²) (by omega)).1
   -- Construct uniform radius eta0 > 0 over all j < phi_M2 AND small enough for the 3-4-1 contradiction!
   have hex_j : ∀ j : ℕ, j < phi_M2 →
       ∃ dj : ℝ, 0 < dj ∧ dj ≤ r ∧ ∀ eta : ℝ, 0 < eta → eta ≤ dj →
@@ -234,8 +234,8 @@ import number_theory.dirichlet_nonvanishing
       apply dchar.ext g (chars_M2 j)
       · rw [hglvl, (horth_M2'.1 j hj_lt).2]
       · intro n; exact (hj_val n).symm
-    have hMk_ge_M2 : M ^ 2 ≤ M ^ k
-      exact le_of_dvd.nat (M ^ k) (M ^ 2) (pow_pos.nat M k (by omega)) (pow_dvd_pow_of_le M 2 k (by omega) hk2)
+    have hMk_ge_M2 : M² ≤ M ^ k
+      exact le_of_dvd.nat (M ^ k) (M²) (pow_pos.nat M k (by omega)) (pow_dvd_pow_of_le M 2 k (by omega) hk2)
     have hsame_p : ∀ p : ℕ, prime p → (p ∣ chi.level ↔ p ∣ g.level)
       intro p hp; rw [hlvl, hglvl]
       constructor
@@ -243,8 +243,8 @@ import number_theory.dirichlet_nonvanishing
         have hpM : p ∣ M := sernau.prime_dvd_pow_of_pos p M hp k (by omega) hpk
         rw [hM2_eq]; exact dvd.mul_right_nat p M M (by linarith [hp.1]) hpM
       · intro hp2
-        obtain ⟨u, hu⟩ := (dvd.iff_exists p (M ^ 2) (by linarith [hp.1])).mp hp2
-        obtain ⟨v, hv⟩ := (dvd.iff_exists (M ^ 2) (M ^ k) (by omega)).mp (pow_dvd_pow_of_le M 2 k (by omega) hk2)
+        obtain ⟨u, hu⟩ := (dvd.iff_exists p (M²) (by linarith [hp.1])).mp hp2
+        obtain ⟨v, hv⟩ := (dvd.iff_exists (M²) (M ^ k) (by omega)).mp (pow_dvd_pow_of_le M 2 k (by omega) hk2)
         exact (dvd.iff_exists p (M ^ k) (by linarith [hp.1])).mpr ⟨u * v, by rw [hv, hu]; ring⟩
     have hre_pos_eq : ∀ w : ℂ, 0 < complex.re w → reg_fn chi w = reg_fn (chars_M2 j) w
       intro w hw; rw [← hg_eq]; exact reg_eq_re_pos_of_induced_same_primes_abstract L_fn reg_fn hana heq_ds heq_nt heq_triv chi g hval hvg hind_cg hsame_p w hw
@@ -264,28 +264,28 @@ import number_theory.dirichlet_nonvanishing
     have hQ_ge1 : 1 ≤ Q := by rw [hQ_def]; have hp := pow_pos.nat M k (by omega); omega
     -- Cauchy derivative bound on |z - 1| <= eta using circle of radius r around z!
     have hcderiv_bd : ∀ z : ℂ, complex.abs (complex.sub z complex.one) ≤ eta →
-        complex.abs (cderiv_at (reg_fn chi) z) ≤ (K * rpow (Q : ℝ) (4 * r)) / r
+        complex.abs (cderiv_at (reg_fn chi) z) ≤ (K * rpow (Q : ℝ) (4r)) / r
       intro z hz_eta
       have hf_ana : ∀ w : ℂ, complex.abs (complex.sub w z) ≤ r → is_canalytic_at (reg_fn chi) w
         intro w hw_r
-        have hw1 : complex.abs (complex.sub w complex.one) ≤ 2 * r
+        have hw1 : complex.abs (complex.sub w complex.one) ≤ 2r
           have ht := complex.abs_sub_triangle w z complex.one
           linarith
         have hre_w : 0 < complex.re w
           have h1 := complex.re_abs_le (complex.sub w complex.one); simp at h1
           linarith [neg_le_abs.real (complex.re w - 1)]
         exact hana chi w hval hre_w
-      have hM_nn : 0 ≤ K * rpow (Q : ℝ) (4 * r) := mul_nonneg.real K _ (by linarith) (by linarith [rpow.pos (Q : ℝ) (4 * r)])
-      apply canalytic.norm_cderiv_le_of_sphere_le (reg_fn chi) z r (K * rpow (Q : ℝ) (4 * r)) hr_pos hM_nn hf_ana
+      have hM_nn : 0 ≤ K * rpow (Q : ℝ) (4r) := mul_nonneg.real K _ (by linarith) (by linarith [rpow.pos (Q : ℝ) (4r)])
+      apply canalytic.norm_cderiv_le_of_sphere_le (reg_fn chi) z r (K * rpow (Q : ℝ) (4r)) hr_pos hM_nn hf_ana
       intro w hdist_r
-      have hw1 : complex.abs (complex.sub w complex.one) ≤ 2 * r
+      have hw1 : complex.abs (complex.sub w complex.one) ≤ 2r
         have ht := complex.abs_sub_triangle w z complex.one
         linarith
       rw [heq_nt chi hval hnt w]
       have hbd0 := hK0_bd Q chi w hQ_ge1 hval hlvl hnt hw1
-      have h2_2r : 2 * (2 * r) = 4 * r := by ring
+      have h2_2r : 2 * (2r) = 4r := by ring
       rw [h2_2r] at hbd0
-      rw [hK_def]; linarith [rpow.pos (Q : ℝ) (4 * r)]
+      rw [hK_def]; linarith [rpow.pos (Q : ℝ) (4r)]
     -- Segment Lipschitz bound from s to s1 := of_real (1 + eta):
     set s1 := complex.of_real (1 + eta) with hs1_def
     have hs1_sub : complex.sub s1 complex.one = complex.of_real eta
@@ -306,8 +306,8 @@ import number_theory.dirichlet_nonvanishing
       rw [complex.abs_smul, complex.abs_smul, abs_of_nonneg.real (1 - t) (by linarith), abs_of_nonneg.real t ht0, hs1_dist] at htri
       have hm := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub s complex.one)) eta (1 - t) hs_ball (by linarith)
       linarith
-    set M_d := (K * rpow (Q : ℝ) (4 * r)) / r with hMd_def
-    have hMd_nn : 0 ≤ M_d := by rw [hMd_def]; exact div_nonneg.real (K * rpow (Q : ℝ) (4 * r)) r (mul_nonneg.real K (rpow (Q : ℝ) (4 * r)) (by linarith) (by linarith [rpow.pos (Q : ℝ) (4 * r)])) (by linarith)
+    set M_d := (K * rpow (Q : ℝ) (4r)) / r with hMd_def
+    have hMd_nn : 0 ≤ M_d := by rw [hMd_def]; exact div_nonneg.real (K * rpow (Q : ℝ) (4r)) r (mul_nonneg.real K (rpow (Q : ℝ) (4r)) (by linarith) (by linarith [rpow.pos (Q : ℝ) (4r)])) (by linarith)
     have hseg_ana : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → is_canalytic_at (reg_fn chi) (complex.add s (complex.smul t (complex.sub s1 s)))
       intro t ht0 ht1
       have hb := hseg_eta t ht0 ht1
@@ -321,23 +321,23 @@ import number_theory.dirichlet_nonvanishing
       have hd_s := hcderiv_bd s hs_ball
       have hm := mul_le_mul_of_nonneg_left.real (complex.abs (cderiv_at (reg_fn chi) s)) M_d eta hd_s (by linarith)
       linarith
-    have hLs1_le : complex.abs (L_fn chi s1) ≤ (3 / r) * K * eta * rpow (Q : ℝ) (4 * r)
+    have hLs1_le : complex.abs (L_fn chi s1) ≤ (3 / r) * K * eta * rpow (Q : ℝ) (4r)
       rw [← heq_nt chi hval hnt s1]
       have ht := complex.abs_sub_abs_le (reg_fn chi s1) (reg_fn chi s)
       have hm := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub s1 s)) (2 * eta) M_d hs1_s_le hMd_nn
       have h3 : complex.abs (reg_fn chi s1) ≤ 3 * eta * M_d := by linarith
-      have he : 3 * eta * M_d = (3 / r) * K * eta * rpow (Q : ℝ) (4 * r)
-        rw [hMd_def, div_def.real (K * rpow (Q : ℝ) (4 * r)) r, div_def.real 3 r]; ring
+      have he : 3 * eta * M_d = (3 / r) * K * eta * rpow (Q : ℝ) (4r)
+        rw [hMd_def, div_def.real (K * rpow (Q : ℝ) (4r)) r, div_def.real 3 r]; ring
       linarith
     -- Also bound |L(s1, chi2)| <= K * rpow Q (4 * r) and eta * |L(s1, chi0)| <= M_f0!
     set chi0 := dchar.change_level dchar.trivial_one Q with hchi0_def
     set chi2 := sernau.dchar_sq chi with hchi2_def
     have hval2 : dchar.valid chi2 := by rw [hchi2_def]; exact sernau.dchar_sq_valid chi hval
     have hlvl2 : chi2.level = Q := by rw [hchi2_def]; unfold sernau.dchar_sq; simp [hlvl]
-    have hL2_s1 : complex.abs (L_fn chi2 s1) ≤ K * rpow (Q : ℝ) (4 * r)
+    have hL2_s1 : complex.abs (L_fn chi2 s1) ≤ K * rpow (Q : ℝ) (4r)
       have hb := hK0_bd Q chi2 s1 hQ_ge1 hval2 hlvl2 hsq (by rw [hs1_dist]; linarith)
-      have h2_2r : 2 * (2 * r) = 4 * r := by ring
-      rw [h2_2r] at hb; rw [hK_def]; linarith [rpow.pos (Q : ℝ) (4 * r)]
+      have h2_2r : 2 * (2r) = 4r := by ring
+      rw [h2_2r] at hb; rw [hK_def]; linarith [rpow.pos (Q : ℝ) (4r)]
     have hdvd1_Q : dchar.trivial_one.level ∣ Q
       have hl1 : dchar.trivial_one.level = 1 := by unfold dchar.trivial_one; simp
       rw [hl1]; exact dvd.one_left Q
@@ -355,7 +355,7 @@ import number_theory.dirichlet_nonvanishing
         constructor
         · exact pow_dvd_pow_of_le M 2 k (by omega) hk2
         · intro a huQ
-          have huM2 : zmod.is_unit (M ^ 2) a := zmod.is_unit_of_dvd (M ^ 2) (M ^ k) a (by omega) (pow_dvd_pow_of_le M 2 k (by omega) hk2) huQ
+          have huM2 : zmod.is_unit (M²) a := zmod.is_unit_of_dvd (M²) (M ^ k) a (by omega) (pow_dvd_pow_of_le M 2 k (by omega) hk2) huQ
           rw [if_pos huQ]; unfold dchar.is_trivial at htr_M2
           rw [htr_M2 a (by rw [h0_sp.2]; exact huM2)]; unfold dchar.trivial_one; simp
       have hsame_p : ∀ p : ℕ, prime p → (p ∣ chi0.level ↔ p ∣ (chars_M2 0).level)
@@ -365,8 +365,8 @@ import number_theory.dirichlet_nonvanishing
           have hpM : p ∣ M := sernau.prime_dvd_pow_of_pos p M hp k (by omega) hpk
           rw [hM2_eq]; exact dvd.mul_right_nat p M M (by linarith [hp.1]) hpM
         · intro hp2
-          obtain ⟨u, hu⟩ := (dvd.iff_exists p (M ^ 2) (by linarith [hp.1])).mp hp2
-          obtain ⟨v, hv⟩ := (dvd.iff_exists (M ^ 2) (M ^ k) (by omega)).mp (pow_dvd_pow_of_le M 2 k (by omega) hk2)
+          obtain ⟨u, hu⟩ := (dvd.iff_exists p (M²) (by linarith [hp.1])).mp hp2
+          obtain ⟨v, hv⟩ := (dvd.iff_exists (M²) (M ^ k) (by omega)).mp (pow_dvd_pow_of_le M 2 k (by omega) hk2)
           exact (dvd.iff_exists p (M ^ k) (by linarith [hp.1])).mpr ⟨u * v, by rw [hv, hu]; ring⟩
       exact reg_eq_re_pos_of_induced_same_primes_abstract L_fn reg_fn hana heq_ds heq_nt heq_triv chi0 (chars_M2 0) hval0 h0_sp.1 hind_0 hsame_p s1 hs1_re
     have heta_L0 : eta * complex.abs (L_fn chi0 s1) ≤ M_f0
@@ -385,41 +385,41 @@ import number_theory.dirichlet_nonvanishing
     have heta3_pos : 0 < eta ^ 3 := pow_pos.real eta heta_pos 3
     have hm_341 := mul_le_mul_of_nonneg_left.real 1 (r341_term (complex.abs (L_fn chi0 s1)) (complex.abs (L_fn chi s1)) (complex.abs (L_fn chi2 s1))) (eta ^ 3) h341 (by linarith)
     rw [r341_term_scale_left] at hm_341
-    have hLs1_re : complex.abs (L_fn chi s1) ≤ ((3 / r) * K) * (eta * rpow (Q : ℝ) (4 * r))
-      have he : (3 / r) * K * eta * rpow (Q : ℝ) (4 * r) = ((3 / r) * K) * (eta * rpow (Q : ℝ) (4 * r)) := by ring
+    have hLs1_re : complex.abs (L_fn chi s1) ≤ ((3 / r) * K) * (eta * rpow (Q : ℝ) (4r))
+      have he : (3 / r) * K * eta * rpow (Q : ℝ) (4r) = ((3 / r) * K) * (eta * rpow (Q : ℝ) (4r)) := by ring
       linarith
-    have hprod_ub := r341_term_mono (eta * complex.abs (L_fn chi0 s1)) (complex.abs (L_fn chi s1)) (complex.abs (L_fn chi2 s1)) (M_f0 * 1) (((3 / r) * K) * (eta * rpow (Q : ℝ) (4 * r))) (K * rpow (Q : ℝ) (4 * r)) (mul_nonneg.real eta (complex.abs (L_fn chi0 s1)) (by linarith) (complex.abs_nonneg _)) (complex.abs_nonneg (L_fn chi s1)) (complex.abs_nonneg (L_fn chi2 s1)) (by linarith) hLs1_re hL2_s1
-    rw [r341_term_mul M_f0 1 ((3 / r) * K) (eta * rpow (Q : ℝ) (4 * r)) K (rpow (Q : ℝ) (4 * r))] at hprod_ub
-    have htail_r341 : r341_term 1 (eta * rpow (Q : ℝ) (4 * r)) (rpow (Q : ℝ) (4 * r)) = eta ^ 4 * rpow (Q : ℝ) (20 * r)
-      have hrpow_20r : rpow (Q : ℝ) (4 * r) ^ 4 * rpow (Q : ℝ) (4 * r) = rpow (Q : ℝ) (20 * r)
+    have hprod_ub := r341_term_mono (eta * complex.abs (L_fn chi0 s1)) (complex.abs (L_fn chi s1)) (complex.abs (L_fn chi2 s1)) (M_f0 * 1) (((3 / r) * K) * (eta * rpow (Q : ℝ) (4r))) (K * rpow (Q : ℝ) (4r)) (mul_nonneg.real eta (complex.abs (L_fn chi0 s1)) (by linarith) (complex.abs_nonneg _)) (complex.abs_nonneg (L_fn chi s1)) (complex.abs_nonneg (L_fn chi2 s1)) (by linarith) hLs1_re hL2_s1
+    rw [r341_term_mul M_f0 1 ((3 / r) * K) (eta * rpow (Q : ℝ) (4r)) K (rpow (Q : ℝ) (4r))] at hprod_ub
+    have htail_r341 : r341_term 1 (eta * rpow (Q : ℝ) (4r)) (rpow (Q : ℝ) (4r)) = eta ^ 4 * rpow (Q : ℝ) (20r)
+      have hrpow_20r : rpow (Q : ℝ) (4r) ^ 4 * rpow (Q : ℝ) (4r) = rpow (Q : ℝ) (20r)
         unfold rpow
-        have h2 : exp (4 * r * log (Q : ℝ)) ^ 2 = exp (8 * r * log (Q : ℝ))
-          have hs : exp (4 * r * log (Q : ℝ)) ^ 2 = exp (4 * r * log (Q : ℝ)) * exp (4 * r * log (Q : ℝ)) := by ring
-          rw [hs, ← exp_add]; have he : 4 * r * log (Q : ℝ) + 4 * r * log (Q : ℝ) = 8 * r * log (Q : ℝ) := by ring
+        have h2 : exp (4r * log (Q : ℝ)) ^ 2 = exp (8r * log (Q : ℝ))
+          have hs : exp (4r * log (Q : ℝ)) ^ 2 = exp (4r * log (Q : ℝ)) * exp (4r * log (Q : ℝ)) := by ring
+          rw [hs, ← exp_add]; have he : 4r * log (Q : ℝ) + 4r * log (Q : ℝ) = 8r * log (Q : ℝ) := by ring
           rw [he]
-        have h4 : exp (4 * r * log (Q : ℝ)) ^ 4 = exp (16 * r * log (Q : ℝ))
-          have hs : exp (4 * r * log (Q : ℝ)) ^ 4 = exp (4 * r * log (Q : ℝ)) ^ 2 * exp (4 * r * log (Q : ℝ)) ^ 2 := by ring
-          rw [hs, h2, ← exp_add]; have he : 8 * r * log (Q : ℝ) + 8 * r * log (Q : ℝ) = 16 * r * log (Q : ℝ) := by ring
+        have h4 : exp (4r * log (Q : ℝ)) ^ 4 = exp (16r * log (Q : ℝ))
+          have hs : exp (4r * log (Q : ℝ)) ^ 4 = exp (4r * log (Q : ℝ)) ^ 2 * exp (4r * log (Q : ℝ)) ^ 2 := by ring
+          rw [hs, h2, ← exp_add]; have he : 8r * log (Q : ℝ) + 8r * log (Q : ℝ) = 16r * log (Q : ℝ) := by ring
           rw [he]
-        rw [h4, ← exp_add]; have he : 16 * r * log (Q : ℝ) + 4 * r * log (Q : ℝ) = 20 * r * log (Q : ℝ) := by ring
+        rw [h4, ← exp_add]; have he : 16r * log (Q : ℝ) + 4r * log (Q : ℝ) = 20r * log (Q : ℝ) := by ring
         rw [he]
       unfold r341_term
-      rw [rmul_pow4 eta (rpow (Q : ℝ) (4 * r)), ← hrpow_20r]; ring
+      rw [rmul_pow4 eta (rpow (Q : ℝ) (4r)), ← hrpow_20r]; ring
     rw [htail_r341] at hprod_ub
-    have heta3_ub : eta ^ 3 ≤ C_big * (eta ^ 4 * rpow (Q : ℝ) (20 * r))
-      have hp_er : 0 ≤ eta ^ 4 * rpow (Q : ℝ) (20 * r) := mul_nonneg.real (eta ^ 4) (rpow (Q : ℝ) (20 * r)) (pow_nonneg.real eta (by linarith) 4) (by linarith [rpow.pos (Q : ℝ) (20 * r)])
-      have h1 : r341_term M_f0 ((3 / r) * K) K * (eta ^ 4 * rpow (Q : ℝ) (20 * r)) ≤ C_big * (eta ^ 4 * rpow (Q : ℝ) (20 * r))
+    have heta3_ub : eta ^ 3 ≤ C_big * (eta ^ 4 * rpow (Q : ℝ) (20r))
+      have hp_er : 0 ≤ eta ^ 4 * rpow (Q : ℝ) (20r) := mul_nonneg.real (eta ^ 4) (rpow (Q : ℝ) (20r)) (pow_nonneg.real eta (by linarith) 4) (by linarith [rpow.pos (Q : ℝ) (20r)])
+      have h1 : r341_term M_f0 ((3 / r) * K) K * (eta ^ 4 * rpow (Q : ℝ) (20r)) ≤ C_big * (eta ^ 4 * rpow (Q : ℝ) (20r))
         rw [hCbig]; linarith
       linarith
     -- Divide by eta^3 > 0: 1 <= C_big * eta * rpow Q (20 * r)!
-    have h1_le_C : 1 ≤ C_big * eta * rpow (Q : ℝ) (20 * r)
-      have hdiff : 0 ≤ eta ^ 3 * (C_big * eta * rpow (Q : ℝ) (20 * r) - 1)
+    have h1_le_C : 1 ≤ C_big * eta * rpow (Q : ℝ) (20r)
+      have hdiff : 0 ≤ eta ^ 3 * (C_big * eta * rpow (Q : ℝ) (20r) - 1)
         have he4 : eta ^ 4 = eta ^ 3 * eta := by ring
         rw [he4] at heta3_ub
         set e3 := eta ^ 3
-        have he : e3 * (C_big * eta * rpow (Q : ℝ) (20 * r) - 1) = C_big * (e3 * eta * rpow (Q : ℝ) (20 * r)) - e3 := by ring
+        have he : e3 * (C_big * eta * rpow (Q : ℝ) (20r) - 1) = C_big * (e3 * eta * rpow (Q : ℝ) (20r)) - e3 := by ring
         linarith
-      have hnn := r_nonneg_of_mul_pos_left (eta ^ 3) (C_big * eta * rpow (Q : ℝ) (20 * r) - 1) heta3_pos hdiff
+      have hnn := r_nonneg_of_mul_pos_left (eta ^ 3) (C_big * eta * rpow (Q : ℝ) (20r) - 1) heta3_pos hdiff
       linarith
     -- Use Q <= 1 / eta^A => log Q <= -A * log eta => eta * rpow Q (20 * r) <= rpow eta (1 - 20 * A * r)!
     have heta_pow_eq : eta ^ A = exp ((A : ℝ) * log eta)
@@ -443,12 +443,12 @@ import number_theory.dirichlet_nonvanishing
     have hlogQ_le : log (Q : ℝ) ≤ -(A : ℝ) * log eta
       have hl := (log_le_log (Q : ℝ) (exp (-(A : ℝ) * log eta)) ((cast_pos.real Q).mpr (by omega)) (exp_pos _)).mpr hMk_le
       rw [log_exp] at hl; exact hl
-    have hrpowQ_le : eta * rpow (Q : ℝ) (20 * r) ≤ rpow eta (1 - 20 * (A : ℝ) * r)
+    have hrpowQ_le : eta * rpow (Q : ℝ) (20r) ≤ rpow eta (1 - 20 * (A : ℝ) * r)
       unfold rpow
-      have h20_le : 20 * r * log (Q : ℝ) ≤ -(20 * (A : ℝ) * r) * log eta
-        have hm := mul_le_mul_of_nonneg_left.real (log (Q : ℝ)) (-(A : ℝ) * log eta) (20 * r) hlogQ_le (by linarith)
+      have h20_le : 20r * log (Q : ℝ) ≤ -(20 * (A : ℝ) * r) * log eta
+        have hm := mul_le_mul_of_nonneg_left.real (log (Q : ℝ)) (-(A : ℝ) * log eta) (20r) hlogQ_le (by linarith)
         linarith
-      have hex := (exp_le_exp (log eta + 20 * r * log (Q : ℝ)) ((1 - 20 * (A : ℝ) * r) * log eta)).mpr (by linarith)
+      have hex := (exp_le_exp (log eta + 20r * log (Q : ℝ)) ((1 - 20 * (A : ℝ) * r) * log eta)).mpr (by linarith)
       rw [exp_add, exp_log eta heta_pos] at hex; exact hex
     -- Show C_big * rpow eta (1 - 20 * A * r) < 1 using eta <= d_pow!
     have hlog_eta : log eta ≤ -((log C_big + 1) / (1 - 20 * (A : ℝ) * r))
@@ -470,7 +470,7 @@ import number_theory.dirichlet_nonvanishing
         rw [hz, exp_zero]
       rw [exp_log C_big (by linarith)] at hc2
       linarith
-    have hmC := mul_le_mul_of_nonneg_left.real (eta * rpow (Q : ℝ) (20 * r)) (rpow eta (1 - 20 * (A : ℝ) * r)) C_big hrpowQ_le (by linarith)
+    have hmC := mul_le_mul_of_nonneg_left.real (eta * rpow (Q : ℝ) (20r)) (rpow eta (1 - 20 * (A : ℝ) * r)) C_big hrpowQ_le (by linarith)
     linarith
 
 

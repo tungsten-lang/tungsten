@@ -32,8 +32,8 @@ import nat
 -- satisfying the Hoffman recurrence. This proves the reduction in the
 -- quotient by X^3-X-1 without assuming an algebraic value for X.
 + hoffman.reduce (a b c d e f p q r s t : ℕ) (h3 : s = p + q) (h4 : t = q + r) :
-    a*(d*p + e*q + f*r) + b*(d*q + e*r + f*s) + c*(d*r + e*s + f*t) =
-    (a*d + b*f + c*e)*p + (a*e + b*d + b*f + c*e + c*f)*q + (a*f + b*e + c*d + c*f)*r
+    a*(d*p + e*q + f*r) + b*(d*q + er + f*s) + c*(d*r + e*s + ft) =
+    (a*d + b*f + ce)*p + (ae + b*d + b*f + ce + c*f)*q + (af + b*e + c*d + c*f)*r
   rw [h3, h4]
   ring
 
@@ -74,7 +74,7 @@ import nat
 -- On an eta-net it suffices to bound the difference by e. Off-net
 -- approximation of EACH measurement must use the same chosen embeddings.
 + transport.net (x y X Y e L eta : ℝ) (hx : |x - X| ≤ L * eta)
-    (hy : |y - Y| ≤ L * eta) (he : |X - Y| ≤ e) : |x - y| ≤ e + 2 * L * eta
+    (hy : |y - Y| ≤ L * eta) (he : |X - Y| ≤ e) : |x - y| ≤ e + 2L * eta
   have a := (abs_le.real (x - X) (L * eta)).mp hx
   have b := (abs_le.real (y - Y) (L * eta)).mp hy
   have c := (abs_le.real (X - Y) e).mp he
@@ -121,7 +121,7 @@ import nat
 -- Only its balanced split recurrence and base value enter the induction.
 + grid.split (B : ℕ → ℕ) (zero : B 0 = 0)
     (split : ∀ x y t : ℕ, x ≤ y + 1 → y ≤ x + 1 →
-      2*t ≤ x+y → x+y ≤ 2*t+1 → B (x+y) = B x + B y + t)
+      2t ≤ x+y → x+y ≤ 2t+1 → B (x+y) = B x + B y + t)
     (a b k : ℕ) (ha : k ≤ a) (hb : k ≤ b) :
     B a + B b + k ≤ B (a+b)
   by_contra bad
@@ -171,10 +171,10 @@ import nat
 -- energy, P and M the positive and negative curvature pairings, N2 the
 -- squared negative-curvature norm and D2 the squared distance to c*u^2.
 + yamabe.stability (c Q G P M N2 D2 err : ℝ)
-    (hc : 0 < c) (hq : Q = 6*G + P - M)
-    (hd : D2 = N2 - 2*c*M + c^2) (ht : Q + c ≤ err) :
-    12*c*G + 2*c*P + D2 + c^2 ≤ N2 + 2*c*err
-  have h : 2*c*(Q+c) ≤ 2*c*err := by nlinarith
+    (hc : 0 < c) (hq : Q = 6G + P - M)
+    (hd : D2 = N2 - 2c*M + c²) (ht : Q + c ≤ err) :
+    12c*G + 2c*P + D2 + c² ≤ N2 + 2c*err
+  have h : 2c*(Q+c) ≤ 2c*err := by nlinarith
   rw [hq] at h
   linarith
 

@@ -44,10 +44,10 @@ import finite.diagonal_energy
 + forr.restrict (m n l r : ℕ) (K : ℕ → ℕ → ℝ) (b : ℝ)
     (p : finite_l2.orthogonal n l K b) (U V : ℕ → ℕ)
     (u : forr.pick m n U) (v : forr.pick r l V) (f : ℕ → ℝ) :
-    (∑ j < r, (finite_l2.dot m f (fun i => K (U i) (V j)))^2) ≤ b*finite_l2.dot m f f
+    (∑ j < r, (finite_l2.dot m f (fun i => K (U i) (V j)))²) ≤ b*finite_l2.dot m f f
   have t := finite_l2.parseval m l (fun i => K (U i)) b f f (forr.rows m n l K b p U u)
   let w := finite_l2.transform m (fun i => K (U i)) f
-  have a := forr.sum r l V v (fun j => (w j)^2) (by intro i hi; nlinarith)
-  have e : (∑ j < l, (w j)^2) = b*finite_l2.dot m f f
+  have a := forr.sum r l V v (fun j => (w j)²) (by intro i hi; nlinarith)
+  have e : (∑ j < l, (w j)²) = b*finite_l2.dot m f f
     rw [←t]; apply sum_below.congr; intro j hj; rw [w_def]; ring
   rw [e,w_def] at a; exact a

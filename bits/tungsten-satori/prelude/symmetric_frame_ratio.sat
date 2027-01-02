@@ -2,15 +2,15 @@
 -- the square of the diagonal to be k+2 times the off-diagonal square.
 import symmetric_frame_trace
 
-+ sqf.eliminate (K N d e R : ℝ) (p : 1 < K) (a : 2*N = K*(K+1))
-    (b : K*(d+N*e) = N*R^2) (q : R^2 = d+e) : R^2 = (K+2)*e
++ sqf.eliminate (K N d e R : ℝ) (p : 1 < K) (a : 2N = K*(K+1))
+    (b : K*(d+N*e) = N*R²) (q : R² = d+e) : R² = (K+2)*e
   have g : K*(K-1)*(R^2-(K+2)*e) = 0
-    linear_combination -(2*b) - (2*K*q) - ((R^2-K*e)*a)
+    linear_combination -(2b) - (2K*q) - ((R^2-K*e)*a)
   have x : 0 < K*(K-1) := mul_pos.real _ _ (by linarith) (by linarith)
   have h := (mul_eq_zero.real _ _).mp g
   obtain t | t := h <;> linarith
 
-+ sqf.ratio (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ sqf.ratio (k n : ℕ) (a : 1 < k) (y : 2n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (d e R : ℝ) (f : 0 < d) (l : 0 < e) (p : sqf.frame k n A B d e)
     (s : sqf.sym k n A B) (r : ∀ t < n, finite_l2.dot k (A t) (B t) = R) :
     R^2 = ((k:ℝ)+2)*e

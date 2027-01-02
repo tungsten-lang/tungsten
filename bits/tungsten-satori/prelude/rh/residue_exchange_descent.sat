@@ -6,13 +6,13 @@ import rh.residue_opposite_bounds
 -- A reference point b need only have the expected squared norm
 -- and sufficient contact with x and y. It need not equal x+y.
 -> rc.balance (D : GaussianDigits α) (x y b : α) (L : ℝ) : Prop :=
-  (bp.len D x)^2+(bp.len D y)^2+2*L≤(bp.len D b)^2 ∧
+  (bp.len D x)^2+(bp.len D y)²+2L≤(bp.len D b)² ∧
   (bp.len D b)^2≤D.inner x b+D.inner y b
 
 + rc.test (D : GaussianDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
     (fr : bp.frame D p) (r : rc.local D p K A) (x y b : α) (L : ℝ) (z : β)
     (h : rc.balance D x y b L) (center : K.inner (A b) z≤0) :
-    2*(K.inner z (A x)+K.inner z (A y))≤2*(K.len z)^2+(rc.pull K A x y-L)
+    2*(K.inner z (A x)+K.inner z (A y))≤2*(K.len z)²+(rc.pull K A x y-L)
   obtain ⟨k,kc,a,red⟩ := r
   have q := rc.young K k kc (K.join (A x) (A y)) (A b) z
   rw [k.2.2.1,kc.2.1,a.1 x,a.1 y,a.1 b] at q
@@ -24,7 +24,7 @@ import rh.residue_opposite_bounds
 + rc.copies (D : GaussianDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
     (fr : bp.frame D p) (r : rc.local D p K A) (x y T : ℕ → α) (L : ℕ → ℝ)
     (bal : ∀ i, rc.balance D (x i) (y i) (T i) (L i))
-    (M : ℝ) (bound : ∀ i, (bp.len D (x i))^2≤M)
+    (M : ℝ) (bound : ∀ i, (bp.len D (x i))²≤M)
     (center : ∀ n z, rc.envelope K (fun i => A (x i)) n z →
       K.inner (A (T (n+1))) z≤0)
     (first : ∀ n, (rc.pull K A (x 0) (y 0)-L 0)≤rc.pull K A (x 0) (y (n+1)) ∧
@@ -32,12 +32,12 @@ import rh.residue_opposite_bounds
     (next : ∀ n i, i≤n → rc.pull K A (x (n+1)) (y (n+1))-L (n+1)≤rc.pull K A (x i) (y (n+1))) :
     rc.pull K A (x 0) (y 0)≤L 0
   have k := r.1;have c := r.2.1
-  have b : ∀ i, (K.len (A (x i)))^2≤M
+  have b : ∀ i, (K.len (A (x i)))²≤M
     intro i;rw [r.2.2.1.1];exact bound i
   set d := (rc.pull K A (x 0) (y 0)-L 0) with ed
-  have all : ∀ t : ℝ, 0≤t → 2*t*d≤2*t^2*(K.len (A (x 0)))^2
+  have all : ∀ t : ℝ, 0≤t → 2t*d≤2t²*(K.len (A (x 0)))²
     intro t ht
-    have l : 2*t*d-2*t^2*(K.len (A (x 0)))^2≤0
+    have l : 2t*d-2t²*(K.len (A (x 0)))²≤0
       apply rc.no_drop K k c (fun i => A (x i)) M _ b
       intro n z hz
       have u := center n (A (x 0)) (by intro b a h;exact h 0 (by omega))

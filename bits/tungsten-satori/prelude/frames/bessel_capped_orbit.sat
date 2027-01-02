@@ -11,12 +11,12 @@ import cm.schur_commutant
 
 + bframe.ambient.capped (n d k b q m : ℕ) (N B : ℝ) (W : Mat n n)
     (K : (ℕ → ℕ → ℂ) → ℂ) (Q : LaplacePair (ℕ → ℕ → ℂ)) (g : bframe.ambient n d k N W K Q)
-    (size : n=d+(2*k+2)) (head : b=d+1) (len : q=k+1)
+    (size : n=d+(2k+2)) (head : b=d+1) (len : q=k+1)
     (big : (n : ℝ)≤B) (base : 1≤B) (large : 2≤m)
-    (test : cuwa.frame_tests n b q W (B^(m^2+27*m)) (B^(m^2+54*m))) (hs : cmat.is_sign_vec n Q.sign)
+    (test : cuwa.frame_tests n b q W (B^(m²+27m)) (B^(m²+54m))) (hs : cmat.is_sign_vec n Q.sign)
     (Z A : Mat n n) (z : cmat.det n Z≠complex.zero) (un : cmat.is_unitary n (bframe.metric d k N) Z)
     (a : bframe.member d k N A) (cap : cuwa.string_cap n b k A (cuwa.cap_radius B m))
-    (cut : cmat.radius n (bframe.orbit n W Z A)≤B^2) :
+    (cut : cmat.radius n (bframe.orbit n W Z A)≤B²) :
     cuwa.sample_box n b q W (cuwa.column_radius B m) Z
   have s : cuwa.string_block n b k A := by rw [size,head];exact a.shape
   have u : cmat.is_indef_unitary n Q.sign (bframe.orbit n W Z A)

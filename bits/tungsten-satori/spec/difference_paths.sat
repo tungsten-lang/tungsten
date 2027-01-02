@@ -7,8 +7,8 @@
 
 -- An equality runs backwards, a scaled row rounds, and the final
 -- exclusion is written in the opposite direction.
-+ rounded_path (a b c d e : ℤ) (h : b = a + 2 ∧ 2*b ≤ 2*c + 1)
-    (p : 3*c ≠ 3*a + 6 ∧ a + 3 ≠ c ∧ c ≠ a + 3)
++ rounded_path (a b c d e : ℤ) (h : b = a + 2 ∧ 2b ≤ 2c + 1)
+    (p : 3c ≠ 3a + 6 ∧ a + 3 ≠ c ∧ c ≠ a + 3)
     (q : c ≤ d ∧ d ≤ e + 5 ∧ e + 5 ≠ c) :
     a ≤ e := by linarith
 

@@ -17,21 +17,21 @@ import frames.graded_product_modulus_scale
   exact mul _ _ (cnf_int.of_nat E F.field (cuwa.product_scale n q g)) (mul _ _ a c)
 
 + cuwa.product_modulus.bound (d N n q g : ℕ) (F : ctp.field_ok d N) (one : 1≤n)
-    (B : ℝ) (big : 1≤B) (a : (q:ℝ)≤B^11) (b : (g:ℝ)≤B^22)
-    (z : ℂ) (mem : cm_field d N z) (sm : cscb.small d N (B^(6*n^3)) z) :
-    cscb.small d N (B^(45*n^4)) (cuwa.product_modulus n q g z)
+    (B : ℝ) (big : 1≤B) (a : (q:ℝ)≤B¹¹) (b : (g:ℝ)≤B²²)
+    (z : ℂ) (mem : cm_field d N z) (sm : cscb.small d N (B^(6n³)) z) :
+    cscb.small d N (B^(45n⁴)) (cuwa.product_modulus n q g z)
   have ub := cuwa.product_scale.bound n q g one B big a b
   have conj := cscb.small_conj d N F _ z mem sm
   intro t ht u
   have aut := (cm_gal_aut.spec d N t F.prime F.d4 F.N1_pos F.not_dvd u).1
   have pos := complex.abs_nonneg (cm_gal_aut d N t z)
   have step := mul_le_mul_of_nonneg_right.real _ _ _ (sm t ht u) (complex.abs_nonneg (cm_gal_aut d N t (complex.conj z)))
-  have step2 := mul_le_mul_of_nonneg_left.real _ _ (B^(6*n^3)) (conj t ht u) (by linarith [sm t ht u])
+  have step2 := mul_le_mul_of_nonneg_left.real _ _ (B^(6n³)) (conj t ht u) (by linarith [sm t ht u])
   have scale := mul_le_mul_of_nonneg_left.real _ _ _ (le_trans.real _ _ _ step step2) (cast_nonneg.real (cuwa.product_scale n q g))
-  have up := mul_le_mul_of_nonneg_right.real _ _ (B^(6*n^3)*B^(6*n^3)) ub (by nlinarith)
-  have e : 33*n^4+(6*n^3+6*n^3)≤45*n^4 := by have h := pow_le_pow_right.nat n 3 4 (by omega) (by omega); omega
+  have up := mul_le_mul_of_nonneg_right.real _ _ (B^(6n³)*B^(6n³)) ub (by nlinarith)
+  have e : 33n⁴+(6n³+6n³)≤45n⁴ := by have h := pow_le_pow_right.nat n 3 4 (by omega) (by omega); omega
   have cost := pow_le_pow_right.real B _ _ big e
-  rw [pow_add.real,pow_add.real B (6*n^3)] at cost
+  rw [pow_add.real,pow_add.real B (6n³)] at cost
   unfold cuwa.product_modulus ccm_box.den
   rw [aut.2.2.1,aut.2.2.1,cfield_aut.of_nat _ aut,complex.abs_mul,complex.abs_mul,complex.abs_of_real,abs_of_nonneg.real _ (cast_nonneg.real (cuwa.product_scale n q g))]
   exact le_trans.real _ _ _ scale (le_trans.real _ _ _ up cost)

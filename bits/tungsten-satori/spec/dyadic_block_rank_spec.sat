@@ -17,7 +17,7 @@ import dyadic.block_check
   decide
 
 + brs.distance : 1/dlx.weight (dlx.radix 2) 0 + 1/dlx.weight (dlx.radix 2) 2 = 10 ∧
-    (dlx.row 2 1 0 - dlx.row 2 1 2)^2 + (dlx.row 2 2 0 - dlx.row 2 2 2)^2 = 10
+    (dlx.row 2 1 0 - dlx.row 2 1 2)^2 + (dlx.row 2 2 0 - dlx.row 2 2 2)² = 10
   decide
 
 + brs.exception : dlx.Valid (dlx.spokes 1) ∧ (dlx.spokes 1).r = 3 ∧

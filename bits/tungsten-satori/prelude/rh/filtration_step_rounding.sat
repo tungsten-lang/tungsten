@@ -19,7 +19,7 @@ import rh.filtration_signed_ceiling
   have q := (az.bounds (c*az.cut c t)).2.2
   nlinarith [az.multiply c (az.cut c t) p]
 
-+ az.rounding (c e : ℝ) (p : 0<c) (a : 1≤c*e) : az.stair (az.cut c) e
++ az.rounding (c e : ℝ) (p : 0<c) (a : 1≤ce) : az.stair (az.cut c) e
   refine ⟨?_,?_,?_⟩
   · intro u v h
     have l := az.monotone (c*u) (c*v) (by nlinarith)

@@ -2,19 +2,19 @@
 import order
 
 + loss.edges (n a p u e : ℝ)
-    (excess : n*a = u+e) (cycle : n*p ≤ e) :
+    (excess : na = u+e) (cycle : np ≤ e) :
     1+n*p-n*a ≤ 1-u
   linarith
 
 + loss.pairs (n a p u e : ℝ)
-    (excess : n*a = u+e) (sparse : n*p = e) :
+    (excess : na = u+e) (sparse : np = e) :
     1+n*p-n*a = 1-u
   linarith
 
 + loss.degree (m e d : ℝ)
-    (present : 1 ≤ m) (ends : 2*e ≤ m*d)
+    (present : 1 ≤ m) (ends : 2e ≤ md)
     (missing : d ≤ m-1) :
-    2*e ≤ m*(m-1)
+    2e ≤ m*(m-1)
   have gain := mul_nonneg.real m (m-1-d) (by linarith) (by linarith)
   have eq : m*(m-1-d) = m*(m-1)-m*d := by ring
   linarith

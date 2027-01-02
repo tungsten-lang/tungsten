@@ -18,7 +18,7 @@ import cm.flag_signature
   have a : cuwa.flag_cols b L i j=cmat.id i j := id i hi j hj
   rw [a]
 
-+ cuwa.frame_product.annihilate (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.frame_product.annihilate (n b k : ℕ) (len : n=b+(2k+1))
     (H A : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H) (sig : cuwa.flag_signature n b k H)
     (u : cmat.is_unitary n H A) (y : ℕ → ℂ) (s : cuwa.flag_span n b (k+1) y)
     (t : cuwa.flag_span n b (k+1) (cmat.apply n A y)) (i : ℕ) (hi : i<k) :

@@ -24,11 +24,11 @@ import rh.affine_negative_constant
     U.B.inner w (U.X.constant x)≤U.U.inner (V w) x
   have k := h.1.1
   have b := h.1.2.1
-  have u : ∀ t : ℝ, 0≤t → t*(2*(U.B.inner w (U.X.constant x)-U.U.inner (V w) x))≤(U.B.len w)^2
+  have u : ∀ t : ℝ, 0≤t → t*(2*(U.B.inner w (U.X.constant x)-U.U.inner (V w) x))≤(U.B.len w)²
     intro t l
     have q := f.2 w (U.X.constant (U.U.scale t x))
     rw [f.1] at q
-    have d : (U.U.dist (V w) (U.U.scale t x))^2≤(U.B.dist w (U.X.constant (U.U.scale t x)))^2
+    have d : (U.U.dist (V w) (U.U.scale t x))²≤(U.B.dist w (U.X.constant (U.U.scale t x)))²
       nlinarith [k.2.2 (V w) (U.U.scale t x)]
     rw [k.1.1.2.2.1,b.1.1.2.2.1,(h.2.1.1 _).1,h.2.1.2 t l,k.1.1.2.1 t l,b.1.1.2.1 t l] at d
     linarith [sq_nonneg.real (U.U.len (V w))]

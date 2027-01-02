@@ -57,7 +57,7 @@ import rh.affine_forced_ultrafilter
     ad.rate (ad.amount H R) (fz.degree H R r)
   set F := dz.dim H.B H.C H.Z with ef
   have div := dz.saturated H R r b.1 b.2.1
-  have s := cz.finite_sum (cz.value F) (fun j => fz.ceiling (cz.value F j)) (2*R)
+  have s := cz.finite_sum (cz.value F) (fun j => fz.ceiling (cz.value F j)) (2R)
     (by intro j hj;rw [ef];exact cz.sup _ _ (ad.growth H R r b j))
   have t := cz.charge_limit _ _ R b.2.2.2
   have q := cz.add _ _ _ _ s t
@@ -69,7 +69,7 @@ import rh.affine_forced_ultrafilter
 
 + ad.delay (H : JetSpaces β) (R : ℕ) (r : ℝ) (b : dz.filtrations H R r)
     (V : ℕ → β) (l : ∀ k, H.B.le (V k) (H.C k)) (k : ℕ) :
-    dz.delay (2*R) k
+    dz.delay (2R) k
       (dz.missing (dz.dim H.B H.C H.Z) (dz.dim H.B V H.Z) k)
       (dz.missing (dz.dim H.B H.C H.O) (dz.dim H.B V H.O) k)
       (dz.dim H.B H.C H.Z 0 k-dz.dim H.B V H.Z 0 k)
@@ -81,7 +81,7 @@ import rh.affine_forced_ultrafilter
   · intro j
     exact ⟨dz.restrict H.B b.1 _ _ _ _ (l k) (v (j+1) k).1,dz.quotient H.B b.1 _ _ _ (l k)⟩
   · intro j
-    have t : 2*R+j+1=2*R+(j+1) := by omega
+    have t : 2R+j+1=2R+(j+1) := by omega
     rw [t];exact dz.restrict H.B b.1 _ _ _ _ (l k) (v (j+1) k).2
   intro j t;rw [b.2.2.2.2.2.1 j k t,b.2.2.2.2.2.1 j k t];ring
 
@@ -138,28 +138,28 @@ import rh.affine_forced_ultrafilter
   have each : ∀ j, 0≤fz.ceiling (cz.value (dz.dim D.B D.C D.Z) j) ∧ fz.ceiling (cz.value (dz.dim D.B D.C D.Z) j)≤E.rank x
     intro j;have g := ad.growth D R _ a j
     exact ⟨by linarith [(test j 0).1,g.2.1 0],g.2.2 _ (by intro k;exact (test j k).2)⟩
-  have hi := sum_below.le_const.real (fun j => fz.ceiling (cz.value (dz.dim D.B D.C D.Z) j)) (E.rank x) (2*R) (by intro j h;exact (each j).2)
-  have lo := sum_nonneg.real (fun j => fz.ceiling (cz.value (dz.dim D.B D.C D.Z) j)) (2*R) (by intro j h;exact (each j).1)
+  have hi := sum_below.le_const.real (fun j => fz.ceiling (cz.value (dz.dim D.B D.C D.Z) j)) (E.rank x) (2R) (by intro j h;exact (each j).2)
+  have lo := sum_nonneg.real (fun j => fz.ceiling (cz.value (dz.dim D.B D.C D.Z) j)) (2R) (by intro j h;exact (each j).1)
   have two : ((2:ℕ):ℝ)=2 := by norm_num
   rw [cast_mul.real,two] at hi;unfold ad.fee fz.degree;rw [←ed];constructor <;> linarith
 
 + ad.gain_pad (R : ℕ) (F G : ℕ → ℕ → ℝ)
     (lo : G 0=F 0) (move : ∀ j, G (j+1)=F j)
-    (end0 : ∀ k, F (2*R+1) (k+1)=F (2*R) k) (k : ℕ) :
+    (end0 : ∀ k, F (2R+1) (k+1)=F (2R) k) (k : ℕ) :
     cz.gain (R+1) G k=cz.gain R F k
   have t : (∑ j<2*(R+1), cz.value G j k)=
-      (F 0 (k+1)-F 0 k)+(∑ j<2*R, cz.value F j k)
+      (F 0 (k+1)-F 0 k)+(∑ j<2R, cz.value F j k)
     have w : ∀ j, cz.value G (1+j) k=cz.value F j k
       intro j;unfold cz.value;rw [add_comm.nat 1 j,move,move]
-    have r : 2*(R+1)=1+(2*R+1) := by omega
-    rw [r,sum_below.split.real _ 1 (2*R+1)]
-    have q : (∑ j<2*R+1, cz.value G (1+j) k)=(∑ j<2*R+1, cz.value F j k)
+    have r : 2*(R+1)=1+(2R+1) := by omega
+    rw [r,sum_below.split.real _ 1 (2R+1)]
+    have q : (∑ j<2R+1, cz.value G (1+j) k)=(∑ j<2R+1, cz.value F j k)
       apply sum_below.congr;intro i hi;exact w i
     have one : (∑ j<1, cz.value G j k)=cz.value G 0 k
       have l : (1:ℕ)=0+1 := by omega
       rw [l,sum_below_succ,sum_below_zero];ring
     rw [q,one,sum_below_succ]
-    have e : cz.value F (2*R) k=0 := by unfold cz.value;rw [end0];ring
+    have e : cz.value F (2R) k=0 := by unfold cz.value;rw [end0];ring
     have f : cz.value G 0 k=F 0 (k+1)-F 0 k := by unfold cz.value;have u : G 1=F 0 := move 0;rw [u,lo]
     rw [e,f];ring
   unfold cz.gain;rw [t,lo,cast_add.real,cast_one.real];ring
@@ -200,7 +200,7 @@ import rh.affine_forced_ultrafilter
     funext k;unfold ad.amount
     rw [←dz.sum _ _ _ hi,←dz.sum _ _ _ lo]
     apply sum_below.congr;intro i hi0
-    exact ad.gain_pad R _ _ t move (by intro j;exact lo.2.2.2.2 (2*R) j (by omega)) i
+    exact ad.gain_pad R _ _ t move (by intro j;exact lo.2.2.2.2 (2R) j (by omega)) i
   have v := ad.degree_rate _ _ _ d;rw [same] at v
   have u := ad.degree_rate _ _ _ a
   exact le_antisymm.real _ _ (ad.order _ _ _ _ v u (by intro i;linarith)) (ad.order _ _ _ _ u v (by intro i;linarith))

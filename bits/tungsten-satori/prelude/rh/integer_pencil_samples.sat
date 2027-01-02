@@ -4,20 +4,20 @@
 import rh.integer_box_entropy
 import rh.integer_pencil_fibres
 
-+ bx.near.tight (V : FiniteDraw ℤ) (q s : ℕ) (v : 0<V.size) (h : 0<q) (b : bx.small V q) (l : s≤q) : rd.tight (bx.line (bx.sample V q) s) q (q^6)
++ bx.near.tight (V : FiniteDraw ℤ) (q s : ℕ) (v : 0<V.size) (h : 0<q) (b : bx.small V q) (l : s≤q) : rd.tight (bx.line (bx.sample V q) s) q (q⁶)
   have a := pow_pos.nat q 6 h
-  exact rd.tight_of_range _ q (q^6) (q^6+3*q^5) (-((q:ℤ)^5)) h a (by omega) (pow_le_pow_right.nat q 6 7 (by omega) (by omega)) (bx.margin.near V q s v h) (bx.range.near V q s h b l) (by linarith)
+  exact rd.tight_of_range _ q (q⁶) (q⁶+3q⁵) (-((q:ℤ)⁵)) h a (by omega) (pow_le_pow_right.nat q 6 7 (by omega) (by omega)) (bx.margin.near V q s v h) (bx.range.near V q s h b l) (by linarith)
 
 + bx.far.tight (V : FiniteDraw ℤ) (q : ℕ) (v : 0<V.size) (h : 0<q) (b : bx.small V q) :
-    rd.tight (bx.line (bx.sample V q) (q^3)) q (q^7)
+    rd.tight (bx.line (bx.sample V q) (q³)) q (q⁷)
   have a := pow_pos.nat q 7 h
-  exact rd.tight_of_range _ q (q^7) (q^7+3*q^6) (-((q:ℤ)^6)) h a (by omega) (by omega) (bx.margin.far V q v h) (bx.range.far V q h b) (by linarith)
+  exact rd.tight_of_range _ q (q⁷) (q⁷+3q⁶) (-((q:ℤ)⁶)) h a (by omega) (by omega) (bx.margin.far V q v h) (bx.range.far V q h b) (by linarith)
 
 + bx.bottom.tight (V : FiniteDraw ℤ) (q : ℕ) (v : 0<V.size) (h : 0<q) (b : bx.small V q) :
-    rd.tight (bx.bottom (bx.sample V q)) q (q^4)
+    rd.tight (bx.bottom (bx.sample V q)) q (q⁴)
   have a := pow_pos.nat q 4 h
-  have z := bx.bottom.flat V (q^6) (q^4) (q^4) 1 v (pow_pos.nat q 6 h) a a (by ring)
-  apply rd.tight_of_range _ q (q^4) (q^4) 0 h a a (pow_le_pow_right.nat q 4 7 (by omega) (by omega)) z
+  have z := bx.bottom.flat V (q⁶) (q⁴) (q⁴) 1 v (pow_pos.nat q 6 h) a a (by ring)
+  apply rd.tight_of_range _ q (q⁴) (q⁴) 0 h a a (pow_le_pow_right.nat q 4 7 (by omega) (by omega)) z
   · intro i hi;have u := (bx.coords V q h b i hi).2
     unfold bx.bottom;simp [cast_pow.int];exact u
   omega

@@ -12,7 +12,7 @@ import cm.graded_chart_flat_columns
   rw [cpadic_place.neg p w pw,cpadic_place.one p w pw]; linarith
 
 + cuwa.chart_lifts.solution (d N n b k h : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
-    (len : n=b+(2*k+1)) (H A U B : ℕ → ℕ → ℂ)
+    (len : n=b+(2k+1)) (H A U B : ℕ → ℕ → ℂ)
     (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
     (nz : cmat.det (b+1) U≠complex.zero) (fr : cmat.coordinate_frame (cm_field d N) b h B)
     (link : ∀ j<h, ∃ y, cuwa.rotate b (cuwa.matrix_graph (cm_field d N) (b+1) U) (cuwa.flat b (cmat.col B j)) (cuwa.flat b y))

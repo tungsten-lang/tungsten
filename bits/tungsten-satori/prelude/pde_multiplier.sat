@@ -129,8 +129,8 @@ import realx
 -- ---------------------------------------------------------------- 3. Schur coercivity margins ----
 
 + pde_multiplier.quad_form_schur_id (T S0 J x y : ℝ) :
-    4 * T * (T * x * x + S0 * y * y + J * x * y) =
-      (2 * T * x + J * y) * (2 * T * x + J * y) + (4 * T * S0 - J * J) * y * y
+    4T * (T * x * x + S0 * y * y + J * x * y) =
+      (2T * x + J * y) * (2T * x + J * y) + (4T * S0 - J * J) * y * y
   ring
 
 + pde_multiplier.quad_form_coercive_margin (T S0 J c x y : ℝ)
@@ -158,7 +158,7 @@ import realx
 
 -- Determinant invariance of a symmetric 2x2 Hessian under linear shear (xi = x, theta = y + q0 x).
 + pde_multiplier.hessian_shear_det_invariant (hxx hxy hyy q0 : ℝ) :
-    (hxx - 2 * q0 * hxy + q0 * q0 * hyy) * hyy - (hxy - q0 * hyy) * (hxy - q0 * hyy) =
+    (hxx - 2q0 * hxy + q0 * q0 * hyy) * hyy - (hxy - q0 * hyy) * (hxy - q0 * hyy) =
       hxx * hyy - hxy * hxy
   ring
 
@@ -171,12 +171,12 @@ import realx
 -- Exact quadratic expansion of det(H + W) - det(H).
 + pde_multiplier.darboux_quadratic_expansion (h11 h12 h22 w11 w12 w22 : ℝ) :
     ((h11 + w11) * (h22 + w22) - (h12 + w12) * (h12 + w12)) - (h11 * h22 - h12 * h12) =
-      h22 * w11 - 2 * h12 * w12 + h11 * w22 + (w11 * w22 - w12 * w12)
+      h22 * w11 - 2h12 * w12 + h11 * w22 + (w11 * w22 - w12 * w12)
   ring
 
 -- Completion of the square for any symmetric 2x2 form (specializes to rank-one factorization at det = 0).
 + pde_multiplier.rank_one_completion (h11 h12 h22 a b : ℝ) :
-    h22 * (h11 * a * a + 2 * h12 * a * b + h22 * b * b) =
+    h22 * (h11 * a * a + 2h12 * a * b + h22 * b * b) =
       (h12 * a + h22 * b) * (h12 * a + h22 * b) + (h11 * h22 - h12 * h12) * a * a
   ring
 
@@ -187,13 +187,13 @@ import realx
 --   w * g * h = w * h^2 + (eps/2) * (-ws) * h^2 + ∂_s((eps/2) * w * h^2).
 + pde_multiplier.causal_resolvent_accretivity_id (w ws h hs eps : ℝ) :
     w * (h + eps * hs) * h =
-      w * h * h + (eps / 2) * (0 - ws) * h * h + (eps / 2) * (ws * h * h + 2 * w * h * hs)
+      w * h * h + (eps / 2) * (0 - ws) * h * h + (eps / 2) * (ws * h * h + 2w * h * hs)
   ring
 
 -- Weighted accretivity / L^2(w) contraction lower bound for any nonincreasing weight (ws <= 0) and eps >= 0.
 + pde_multiplier.causal_resolvent_accretive_lower (w ws h hs eps : ℝ)
     (hws : ws ≤ 0) (heps : 0 ≤ eps) :
-    w * h * h ≤ w * (h + eps * hs) * h - (eps / 2) * (ws * h * h + 2 * w * h * hs)
+    w * h * h ≤ w * (h + eps * hs) * h - (eps / 2) * (ws * h * h + 2w * h * hs)
   have h1 : 0 ≤ (eps / 2) * (0 - ws) := mul_nonneg.real (eps / 2) (0 - ws) (by linarith) (by linarith)
   have h2 : 0 ≤ ((eps / 2) * (0 - ws)) * (h * h) := mul_nonneg.real ((eps / 2) * (0 - ws)) (h * h) h1 (sq_nonneg.real h)
   have id := pde_multiplier.causal_resolvent_accretivity_id w ws h hs eps
@@ -203,12 +203,12 @@ import realx
 -- Exact Fourier-symbol drift identity for the second-order causal resolvent T_eps^2 = (1 + eps ∂_s)^{-2}:
 --   (l + 1/2) - 2 z^2 / (1 + z^2) = (l - 3/2) + 2 / (1 + z^2).
 + pde_multiplier.causal_resolvent2_drift_id (l z : ℝ) :
-    (l + 1 / 2) * (1 + z * z) - 2 * z * z = (l - 3 / 2) * (1 + z * z) + 2
+    (l + 1 / 2) * (1 + z * z) - 2z * z = (l - 3 / 2) * (1 + z * z) + 2
   ring
 
 -- Uniform frequency-independent drift lower bound for T_eps^2 at any induction order l >= l0.
 + pde_multiplier.causal_resolvent2_drift_floor (l l0 z : ℝ) (hl : l0 ≤ l) :
-    (l0 - 3 / 2) * (1 + z * z) + 2 ≤ (l + 1 / 2) * (1 + z * z) - 2 * z * z
+    (l0 - 3 / 2) * (1 + z * z) + 2 ≤ (l + 1 / 2) * (1 + z * z) - 2z * z
   have h1 : 0 ≤ (l - l0) * (z * z) := mul_nonneg.real (l - l0) (z * z) (by linarith) (sq_nonneg.real z)
   have id := pde_multiplier.causal_resolvent2_drift_id l z
   have hdiff : ((l - 3 / 2) * (1 + z * z) + 2) - ((l0 - 3 / 2) * (1 + z * z) + 2) =
@@ -220,24 +220,24 @@ import realx
 -- Denominator-free 2x2 Schur coercivity for a split cross-term J = J1 + J2 against a baseline floor
 -- plus a favorable negative-region margin (H0 / 2) * negA (used for localized tangential multipliers).
 + pde_multiplier.schur_localized_coercive (H0 T S0 J1 J2 c_floor negA : ℝ)
-    (hH0 : 0 ≤ H0) (hc : 0 ≤ c_floor) (hnegA : 0 ≤ negA) (hT : H0 ≤ 4 * T)
+    (hH0 : 0 ≤ H0) (hc : 0 ≤ c_floor) (hnegA : 0 ≤ negA) (hT : H0 ≤ 4T)
     (hS : c_floor + (H0 / 2) * negA ≤ S0)
-    (hJ1 : 2 * J1 * J1 ≤ (c_floor / 2) * H0)
-    (hJ2 : 2 * J2 * J2 ≤ (H0 / 4) * (H0 * negA)) :
-    (c_floor / 2) * (4 * T) + (J1 + J2) * (J1 + J2) ≤ 4 * T * S0
+    (hJ1 : 2J1 * J1 ≤ (c_floor / 2) * H0)
+    (hJ2 : 2J2 * J2 ≤ (H0 / 4) * (H0 * negA)) :
+    (c_floor / 2) * (4T) + (J1 + J2) * (J1 + J2) ≤ 4T * S0
   have hjm : 0 ≤ (J1 - J2) * (J1 - J2) := sq_nonneg.real (J1 - J2)
   have hHnA : 0 ≤ H0 * negA := mul_nonneg.real H0 negA hH0 hnegA
   have hH2nA : 0 ≤ H0 * (H0 * negA) := mul_nonneg.real H0 (H0 * negA) hH0 hHnA
   have hmid : (H0 / 2) * negA = (H0 * negA) / 2 := by ring
-  have hp1 : 0 ≤ (4 * T - H0) * (c_floor / 2 + (H0 / 2) * negA) :=
-    mul_nonneg.real (4 * T - H0) (c_floor / 2 + (H0 / 2) * negA) (by linarith) (by linarith)
-  have hp2 : 0 ≤ (4 * T) * (S0 - c_floor - (H0 / 2) * negA) :=
-    mul_nonneg.real (4 * T) (S0 - c_floor - (H0 / 2) * negA) (by linarith) (by linarith)
-  have id : 4 * T * S0 - ((c_floor / 2) * (4 * T) + (J1 + J2) * (J1 + J2)) =
-      (4 * T) * (S0 - c_floor - (H0 / 2) * negA) +
-      (4 * T - H0) * (c_floor / 2 + (H0 / 2) * negA) +
-      ((c_floor / 2) * H0 - 2 * J1 * J1) +
-      ((H0 / 4) * (H0 * negA) - 2 * J2 * J2) +
+  have hp1 : 0 ≤ (4T - H0) * (c_floor / 2 + (H0 / 2) * negA) :=
+    mul_nonneg.real (4T - H0) (c_floor / 2 + (H0 / 2) * negA) (by linarith) (by linarith)
+  have hp2 : 0 ≤ (4T) * (S0 - c_floor - (H0 / 2) * negA) :=
+    mul_nonneg.real (4T) (S0 - c_floor - (H0 / 2) * negA) (by linarith) (by linarith)
+  have id : 4T * S0 - ((c_floor / 2) * (4T) + (J1 + J2) * (J1 + J2)) =
+      (4T) * (S0 - c_floor - (H0 / 2) * negA) +
+      (4T - H0) * (c_floor / 2 + (H0 / 2) * negA) +
+      ((c_floor / 2) * H0 - 2J1 * J1) +
+      ((H0 / 4) * (H0 * negA) - 2J2 * J2) +
       (H0 * (H0 * negA)) / 4 +
       (J1 - J2) * (J1 - J2) := by ring
   linarith
@@ -255,31 +255,31 @@ import realx
 -- Asymmetric weighted Young inequality: -2 M x y <= P x^2 + Q y^2 whenever M^2 <= P Q (P, Q >= 0).
 + pde_multiplier.asym_young_absorb (M P Q x y : ℝ)
     (hP : 0 ≤ P) (hQ : 0 ≤ Q) (hM : M * M ≤ P * Q) :
-    0 - 2 * M * x * y ≤ P * x * x + Q * y * y
+    0 - 2M * x * y ≤ P * x * x + Q * y * y
   have q := quadratic_form.nonneg.real P M Q x y hP hQ (by linarith)
-  have id : (P * x * x + Q * y * y) - (0 - 2 * M * x * y) = P * x * x + 2 * M * x * y + Q * y * y := by ring
+  have id : (P * x * x + Q * y * y) - (0 - 2M * x * y) = P * x * x + 2M * x * y + Q * y * y := by ring
   linarith
 
 -- ---------------------------------------------------------------- 7. 1D Chaplygin / Darboux p-system algebra ----
 
 -- Characteristic polynomial factorization for the 1D Chaplygin / Darboux p-system at K = -c^2 <= 0.
 + pde_multiplier.chaplygin_psystem_char_factor (h q c lam : ℝ) :
-    h * h * lam * lam + 2 * h * q * lam + (q * q - c * c) =
+    h * h * lam * lam + 2h * q * lam + (q * q - c * c) =
       (h * lam + q - c) * (h * lam + q + c)
   ring
 
 -- Elliptic impossibility: no real characteristic speeds exist when K > 0.
 + pde_multiplier.psystem_elliptic_no_real_char (h q K lam : ℝ) (hK : 0 < K) :
-    0 < h * h * lam * lam + 2 * h * q * lam + (q * q + K)
+    0 < h * h * lam * lam + 2h * q * lam + (q * q + K)
   have hsq : 0 ≤ (h * lam + q) * (h * lam + q) := sq_nonneg.real (h * lam + q)
-  have id : h * h * lam * lam + 2 * h * q * lam + (q * q + K) =
+  have id : h * h * lam * lam + 2h * q * lam + (q * q + K) =
       (h * lam + q) * (h * lam + q) + K := by ring
   linarith
 
 -- Algebraic density recovery (Rp - Rm) * h = 2 c from the exact Chaplygin Riemann invariants Rp, Rm.
 + pde_multiplier.chaplygin_riemann_recovery (h q c Rp Rm : ℝ)
     (hRp : Rp * h = q + c) (hRm : Rm * h = q - c) :
-    (Rp - Rm) * h = 2 * c
+    (Rp - Rm) * h = 2c
   have id : (Rp - Rm) * h = Rp * h - Rm * h := by ring
   linarith
 
@@ -353,12 +353,12 @@ import realx
     (W Pplus sp ws h hs tws eps W_s eta eta_inv : ℝ)
     (hP : Pplus = sp * sp) (hW : 0 ≤ W) (hWs : W_s ≤ 0) (heta : 0 < eta)
     (hinv : eta * eta_inv = 1) (hres : sp * ws = h + eps * hs) (heps : 0 ≤ eps) :
-    W * h * h + (eps / 2) * (W_s * h * h + 2 * W * h * hs) -
+    W * h * h + (eps / 2) * (W_s * h * h + 2W * h * hs) -
       (eta / 2) * W * (sp * ws) * (sp * ws) -
       (eta_inv / 2) * W * (sp * tws - h) * (sp * tws - h) ≤
       W * Pplus * tws * ws
   have h1 : W * Pplus * tws * ws -
-      (W * h * h + (eps / 2) * (W_s * h * h + 2 * W * h * hs) -
+      (W * h * h + (eps / 2) * (W_s * h * h + 2W * h * hs) -
         (eta / 2) * W * (sp * ws) * (sp * ws) -
         (eta_inv / 2) * W * (sp * tws - h) * (sp * tws - h)) =
       (eps / 2) * ((0 - W_s) * (h * h)) +
@@ -426,19 +426,19 @@ import realx
 -- decoupled Riccati focusing identities for z_pm = sqrt(c) w_pm, and wave-energy identity for
 -- any 1D quasilinear wave equation X_uu = d_m(c(X, u)^2 X_m) (P = X_m, V = X_u, D_pm c = c_u + c_X V +/- c c_X P).
 + pde_multiplier.lagrangian_wave_riemann_riccati (P V Pu Vm Vu Pm c cX cu : ℝ)
-    (hP : Pu = Vm) (hV : Vu = c * c * Pm + 2 * c * cX * P * P) :
+    (hP : Pu = Vm) (hV : Vu = c * c * Pm + 2c * cX * P * P) :
     (Vu + c * Vm - c * (Pu + c * Pm) - (cu + cX * V + c * cX * P) * P =
       0 - cX * P * (V - c * P) - cu * P) ∧
     (Vu - c * Vm + c * (Pu - c * Pm) + (cu + cX * V - c * cX * P) * P =
       cX * P * (V + c * P) + cu * P) ∧
     ((cu + cX * V + c * cX * P) * (V - c * P) +
-      2 * c * (0 - cX * P * (V - c * P) - cu * P) =
-      cX * (V - c * P) * (V - c * P) + cu * (V - 3 * c * P)) ∧
+      2c * (0 - cX * P * (V - c * P) - cu * P) =
+      cX * (V - c * P) * (V - c * P) + cu * (V - 3c * P)) ∧
     ((cu + cX * V - c * cX * P) * (V + c * P) +
-      2 * c * (cX * P * (V + c * P) + cu * P) =
-      cX * (V + c * P) * (V + c * P) + cu * (V + 3 * c * P)) ∧
+      2c * (cX * P * (V + c * P) + cu * P) =
+      cX * (V + c * P) * (V + c * P) + cu * (V + 3c * P)) ∧
     (V * Vu + c * c * P * Pu + c * (cu + cX * V) * P * P -
-      (c * c * Pm * V + 2 * c * cX * P * P * V + c * c * P * Vm) =
+      (c * c * Pm * V + 2c * cX * P * P * V + c * c * P * Vm) =
       c * cX * V * P * P + c * cu * P * P)
   rw [hP, hV]
   exact ⟨by ring, by ring, by ring, by ring, by ring⟩
@@ -556,10 +556,10 @@ import realx
 -- proves W g^2 + W (f - g)^2 + d_y(eps W g^2) <= W f^2, giving BOTH ||T_eps f||_W <= ||f||_W and ||(I-T_eps)f||_W <= ||f||_W.
 + pde_multiplier.weighted_T_eps_contraction (W Wy f g gy eps : ℝ)
     (hW : 0 ≤ W) (hWy : Wy ≤ 0) (heps : 0 ≤ eps) (hres : f = g + eps * gy) :
-    W * g * g + W * (f - g) * (f - g) + eps * (Wy * g * g + 2 * W * g * gy) ≤ W * f * f ∧
-    W * g * g + eps * (Wy * g * g + 2 * W * g * gy) ≤ W * f * f ∧
-    W * (f - g) * (f - g) + eps * (Wy * g * g + 2 * W * g * gy) ≤ W * f * f
-  have h1 : W * f * f - (W * g * g + W * (f - g) * (f - g) + eps * (Wy * g * g + 2 * W * g * gy)) =
+    W * g * g + W * (f - g) * (f - g) + eps * (Wy * g * g + 2W * g * gy) ≤ W * f * f ∧
+    W * g * g + eps * (Wy * g * g + 2W * g * gy) ≤ W * f * f ∧
+    W * (f - g) * (f - g) + eps * (Wy * g * g + 2W * g * gy) ≤ W * f * f
+  have h1 : W * f * f - (W * g * g + W * (f - g) * (f - g) + eps * (Wy * g * g + 2W * g * gy)) =
       eps * ((0 - Wy) * (g * g)) := by
     rw [hres]
     ring
@@ -578,9 +578,9 @@ import realx
     (hW : 0 ≤ W) (hWy : Wy ≤ 0) (hphi : 0 ≤ phi) (hh : 0 ≤ h)
     (hLip : phiy ≤ Lphi) (hres : g = psi + h * psiy) :
     W * phi * psi * psi - (h / 2) * Lphi * W * psi * psi ≤
-      W * phi * g * psi - (h / 2) * (Wy * phi * psi * psi + W * phiy * psi * psi + 2 * W * phi * psi * psiy)
+      W * phi * g * psi - (h / 2) * (Wy * phi * psi * psi + W * phiy * psi * psi + 2W * phi * psi * psiy)
   have hid : W * phi * g * psi -
-      (h / 2) * (Wy * phi * psi * psi + W * phiy * psi * psi + 2 * W * phi * psi * psiy) -
+      (h / 2) * (Wy * phi * psi * psi + W * phiy * psi * psi + 2W * phi * psi * psiy) -
       (W * phi * psi * psi - (h / 2) * Lphi * W * psi * psi) =
       (h / 2) * ((0 - Wy) * (phi * (psi * psi))) + (h / 2) * ((Lphi - phiy) * (W * (psi * psi))) := by
     rw [hres]
@@ -610,7 +610,7 @@ import realx
 + pde_multiplier.orig_stage1_schur_and_opt2_margin
     (T S0 J Jbound cdr u v l x2 : ℝ)
     (hT : 0 < T) (hS0 : cdr ≤ S0) (hJ1 : 0 - Jbound ≤ J) (hJ2 : J ≤ Jbound)
-    (hSchur : Jbound * Jbound ≤ 2 * T * cdr)
+    (hSchur : Jbound * Jbound ≤ 2T * cdr)
     (hl : 3 ≤ l) (hx2 : 99 / 100 ≤ x2) :
     (cdr / 2) * v * v ≤ T * u * u + S0 * v * v + J * u * v ∧
     (7 / 100) * (l + 1) < ((l + 2) / 10) * x2 - (l + 3 / 2) * (202 / 10000)
@@ -618,19 +618,19 @@ import realx
     have hp : 0 ≤ (Jbound - J) * (Jbound + J) := mul_nonneg.real (Jbound - J) (Jbound + J) (by linarith) (by linarith)
     have idj : (Jbound - J) * (Jbound + J) = Jbound * Jbound - J * J := by ring
     linarith
-  have hdisc : J * J ≤ 4 * T * (S0 - cdr / 2) := by
-    have h1 : 2 * T * cdr ≤ 4 * T * (S0 - cdr / 2) := by
-      have hp : 0 ≤ 4 * T * (S0 - cdr) := mul_nonneg.real (4 * T) (S0 - cdr) (by linarith) (by linarith)
-      have id1 : 4 * T * (S0 - cdr) = 4 * T * (S0 - cdr / 2) - 2 * T * cdr := by ring
+  have hdisc : J * J ≤ 4T * (S0 - cdr / 2) := by
+    have h1 : 2T * cdr ≤ 4T * (S0 - cdr / 2) := by
+      have hp : 0 ≤ 4T * (S0 - cdr) := mul_nonneg.real (4T) (S0 - cdr) (by linarith) (by linarith)
+      have id1 : 4T * (S0 - cdr) = 4T * (S0 - cdr / 2) - 2T * cdr := by ring
       linarith
     linarith
   have hS0m : 0 ≤ S0 - cdr / 2 := by
     have hnn : 0 ≤ J * J := sq_nonneg.real J
-    have h4 : 0 ≤ 4 * T * (S0 - cdr / 2) := by linarith
+    have h4 : 0 ≤ 4T * (S0 - cdr / 2) := by linarith
     by_contra hneg
-    have hlt : 4 * T * (S0 - cdr / 2) < 0 := by
-      have hp : 0 < (4 * T) * (0 - (S0 - cdr / 2)) := mul_pos.real (4 * T) (0 - (S0 - cdr / 2)) (by linarith) (by linarith)
-      have idn : (4 * T) * (0 - (S0 - cdr / 2)) = 0 - 4 * T * (S0 - cdr / 2) := by ring
+    have hlt : 4T * (S0 - cdr / 2) < 0 := by
+      have hp : 0 < (4T) * (0 - (S0 - cdr / 2)) := mul_pos.real (4T) (0 - (S0 - cdr / 2)) (by linarith) (by linarith)
+      have idn : (4T) * (0 - (S0 - cdr / 2)) = 0 - 4T * (S0 - cdr / 2) := by ring
       linarith
     linarith
   have hq : 0 ≤ T * u * u + (S0 - cdr / 2) * v * v + J * u * v := by
@@ -677,17 +677,17 @@ import realx
       4 * ((u * u * u * u - u * u * u * v) * (u * u * u * u - u * u * u * v)) +
       2 * ((u * u * u * u - u * u * v * v) * (u * u * u * u - u * u * v * v)) +
       1 * ((u * u * u * u - v * v * v * v) * (u * u * u * u - v * v * v * v)) := by ring
-  have h6 : 0 ≤ (u * u * u * v * v * v * v * v - u * u * u * u * v * v * v * v) ^ 2 := sq_nonneg.real (u * u * u * v * v * v * v * v - u * u * u * u * v * v * v * v)
-  have h7 : 0 ≤ (u * u * v * v * v * v * v * v - u * u * u * u * v * v * v * v) ^ 2 := sq_nonneg.real (u * u * v * v * v * v * v * v - u * u * u * u * v * v * v * v)
-  have h8 : 0 ≤ (u * u * u * u * v * v * v * v - v * v * v * v * v * v * v * v) ^ 2 := sq_nonneg.real (u * u * u * u * v * v * v * v - v * v * v * v * v * v * v * v)
-  have h9 : 0 ≤ (u * u * u * u * u * u * u * u - v * v * v * v * v * v * v * v) ^ 2 := sq_nonneg.real (u * u * u * u * u * u * u * u - v * v * v * v * v * v * v * v)
+  have h6 : 0 ≤ (u * u * u * v * v * v * v * v - u * u * u * u * v * v * v * v)² := sq_nonneg.real (u * u * u * v * v * v * v * v - u * u * u * u * v * v * v * v)
+  have h7 : 0 ≤ (u * u * v * v * v * v * v * v - u * u * u * u * v * v * v * v)² := sq_nonneg.real (u * u * v * v * v * v * v * v - u * u * u * u * v * v * v * v)
+  have h8 : 0 ≤ (u * u * u * u * v * v * v * v - v * v * v * v * v * v * v * v)² := sq_nonneg.real (u * u * u * u * v * v * v * v - v * v * v * v * v * v * v * v)
+  have h9 : 0 ≤ (u * u * u * u * u * u * u * u - v * v * v * v * v * v * v * v)² := sq_nonneg.real (u * u * u * u * u * u * u * u - v * v * v * v * v * v * v * v)
   have id716 : 7 * (u * u * u * u * u * u * u * u * u * u * u * u * u * u * u * u) +
       9 * (v * v * v * v * v * v * v * v * v * v * v * v * v * v * v * v) -
       16 * (u * u * u * u * u * u * u * v * v * v * v * v * v * v * v * v) =
-      8 * ((u * u * u * v * v * v * v * v - u * u * u * u * v * v * v * v) ^ 2) +
-      4 * ((u * u * v * v * v * v * v * v - u * u * u * u * v * v * v * v) ^ 2) +
-      2 * ((u * u * u * u * v * v * v * v - v * v * v * v * v * v * v * v) ^ 2) +
-      7 * ((u * u * u * u * u * u * u * u - v * v * v * v * v * v * v * v) ^ 2) := by ring
+      8 * ((u * u * u * v * v * v * v * v - u * u * u * u * v * v * v * v)²) +
+      4 * ((u * u * v * v * v * v * v * v - u * u * u * u * v * v * v * v)²) +
+      2 * ((u * u * u * u * v * v * v * v - v * v * v * v * v * v * v * v)²) +
+      7 * ((u * u * u * u * u * u * u * u - v * v * v * v * v * v * v * v)²) := by ring
   exact ⟨by linarith, by linarith, by linarith⟩
 
 -- ============================================================================
@@ -713,10 +713,10 @@ import realx
 --    DW = q H0 W adds +q H0 W to J, giving Q(X, Y) = (H0/2) X^2 + S0 Y^2 + q H0 X Y < 0
 --    at (X, Y) = (-q, 1) whenever q^2 H0 > 2 S0.
 + pde_multiplier.option2_indefinite_discriminant
-    (H0 q S0 : ℝ) (hdisc : 2 * S0 < q * q * H0) :
+    (H0 q S0 : ℝ) (hdisc : 2S0 < q * q * H0) :
     (H0 / 2) * ((0 - q) * (0 - q)) + S0 * (1 * 1) + q * H0 * (0 - q) * 1 < 0
   have hid : (H0 / 2) * ((0 - q) * (0 - q)) + S0 * (1 * 1) + q * H0 * (0 - q) * 1 =
-      (2 * S0 - q * q * H0) / 2 := by ring
+      (2S0 - q * q * H0) / 2 := by ring
   linarith
 
 -- 3. Universal causal-resolvent Leibniz identity: if (1 + h d_y) V = phi and
@@ -768,9 +768,9 @@ import realx
 + pde_multiplier.monotone_weight_defect_positivity
     (W Wy h g v vy : ℝ)
     (hW : 0 ≤ W) (hWy : Wy ≤ 0) (hh : 0 ≤ h) (hres : g = v + h * vy) :
-    W * (g - v) * (g - v) ≤ W * g * (g - v) - (h / 2) * (Wy * v * v + 2 * W * v * vy) ∧
-    0 ≤ W * g * (g - v) - (h / 2) * (Wy * v * v + 2 * W * v * vy)
-  have hid : W * g * (g - v) - (h / 2) * (Wy * v * v + 2 * W * v * vy) - W * (g - v) * (g - v) =
+    W * (g - v) * (g - v) ≤ W * g * (g - v) - (h / 2) * (Wy * v * v + 2W * v * vy) ∧
+    0 ≤ W * g * (g - v) - (h / 2) * (Wy * v * v + 2W * v * vy)
+  have hid : W * g * (g - v) - (h / 2) * (Wy * v * v + 2W * v * vy) - W * (g - v) * (g - v) =
       (h / 2) * ((0 - Wy) * (v * v)) := by
     rw [hres]
     ring
@@ -831,7 +831,7 @@ import realx
 --    leaving +4 q_y (I - T)(D w) - 2 a_y (I - T) w_y - 4 q_y [T, q] w_y.
 + pde_multiplier.double_resolvent_principal_expansion
     (q qy ay wx wy Twx Twy Tqwy : ℝ) :
-    4 * qy * (wx - Twx) - 2 * (2 * q * qy + ay) * (wy - Twy) =
+    4 * qy * (wx - Twx) - 2 * (2q * qy + ay) * (wy - Twy) =
       4 * qy * ((wx - q * wy) - (Twx - Tqwy)) -
       2 * ay * (wy - Twy) -
       4 * qy * (Tqwy - q * Twy)
@@ -843,10 +843,10 @@ import realx
 + pde_multiplier.anisotropic_mollifier_thresholds (a : ℝ) :
     (a * (1 + a) - 1 = a * a + a - 1 ∧
      a - (1 + a) * (1 - a) = a * a + a - 1) ∧
-    ((a * (2 - a) - 2 * (1 - a) = 0 - a * a + 4 * a - 2) ∧
-     (2 + (a - 2) * (2 - a) = 0 - a * a + 4 * a - 2)) ∧
-    (((1 + a / 2) * (1 + a) - 2 = (a * a + 3 * a - 2) / 2) ∧
-     (a - (1 + a / 2) * (1 - a) = (a * a + 3 * a - 2) / 2))
+    ((a * (2 - a) - 2 * (1 - a) = 0 - a * a + 4a - 2) ∧
+     (2 + (a - 2) * (2 - a) = 0 - a * a + 4a - 2)) ∧
+    (((1 + a / 2) * (1 + a) - 2 = (a * a + 3a - 2) / 2) ∧
+     (a - (1 + a / 2) * (1 - a) = (a * a + 3a - 2) / 2))
   exact ⟨⟨by ring, by ring⟩, ⟨by ring, by ring⟩, ⟨by ring, by ring⟩⟩
 
 -- ============================================================================
@@ -1246,10 +1246,10 @@ import realx
     (heps_MT : eps * MT ≤ (1 / 4) * c0 * lam)
     (hc2_lam : c2 ≤ (1 / 8) * c0 * lam)
     (hJ_ub : |J| ≤ W * (C1 + C2 * eps * H0 * |a|))
-    (hlam_C1 : 2 * C1 * C1 ≤ (1 / 4) * c0 * c2 * lam)
+    (hlam_C1 : 2C1 * C1 ≤ (1 / 4) * c0 * c2 * lam)
     (hbranch :
-      (0 ≤ a ∧ 2 * c2 * W ≤ S0 ∧ 2 * (C2 * eps) * (C2 * eps) * H0 * (a * a) ≤ (1 / 4) * c0 * c2) ∨
-      (a ≤ 0 ∧ W * (2 * c2 + (1 / 4) * c0 * H0 * (0 - a)) ≤ S0 ∧ 16 * (C2 * eps) * (C2 * eps) * Amax ≤ c0 * c0)) :
+      (0 ≤ a ∧ 2c2 * W ≤ S0 ∧ 2 * (C2 * eps) * (C2 * eps) * H0 * (a * a) ≤ (1 / 4) * c0 * c2) ∨
+      (a ≤ 0 ∧ W * (2c2 + (1 / 4) * c0 * H0 * (0 - a)) ≤ S0 ∧ 16 * (C2 * eps) * (C2 * eps) * Amax ≤ c0 * c0)) :
     c2 * W * (X * X + Y * Y) ≤ T * X * X + S0 * Y * Y + J * X * Y
   have hH0_pos : 0 < H0 := by linarith
   have hT_sub : (1 / 8) * c0 * H0 * W ≤ T - c2 * W
@@ -1263,15 +1263,15 @@ import realx
     have h1 : 0 ≤ (1 / 8) * c0 * H0 * W :=
       mul_nonneg.real ((1 / 8) * c0 * H0) W (by nlinarith) hW
     linarith
-  have hJ2 : J * J ≤ (W * W) * (2 * C1 * C1 + 2 * (C2 * eps) * (C2 * eps) * (H0 * H0) * (a * a))
+  have hJ2 : J * J ≤ (W * W) * (2C1 * C1 + 2 * (C2 * eps) * (C2 * eps) * (H0 * H0) * (a * a))
     have hnn1 : 0 ≤ |J| := abs_nonneg.real J
     have hsq1 := mul_self_le_mul_self.real (|J|) (W * (C1 + C2 * eps * H0 * |a|)) hnn1 hJ_ub
     rw [abs_sq.real J] at hsq1
     have hsq2 : (C1 + C2 * eps * H0 * |a|) * (C1 + C2 * eps * H0 * |a|) ≤
-        2 * C1 * C1 + 2 * (C2 * eps) * (C2 * eps) * (H0 * H0) * (a * a)
+        2C1 * C1 + 2 * (C2 * eps) * (C2 * eps) * (H0 * H0) * (a * a)
       have hdiff := sq_nonneg.real (C1 - C2 * eps * H0 * |a|)
       have ha2 : |a| * |a| = a * a := abs_sq.real a
-      have id1 : 2 * C1 * C1 + 2 * (C2 * eps) * (C2 * eps) * (H0 * H0) * (|a| * |a|) -
+      have id1 : 2C1 * C1 + 2 * (C2 * eps) * (C2 * eps) * (H0 * H0) * (|a| * |a|) -
           (C1 + C2 * eps * H0 * |a|) * (C1 + C2 * eps * H0 * |a|) =
           (C1 - C2 * eps * H0 * |a|) * (C1 - C2 * eps * H0 * |a|) := by ring
       rw [ha2] at id1
@@ -1281,14 +1281,14 @@ import realx
     have hrew : (W * (C1 + C2 * eps * H0 * |a|)) * (W * (C1 + C2 * eps * H0 * |a|)) =
         (W * W) * ((C1 + C2 * eps * H0 * |a|) * (C1 + C2 * eps * H0 * |a|)) := by ring
     linarith
-  have hC1_H0 : 2 * C1 * C1 ≤ (1 / 4) * c0 * c2 * H0
+  have hC1_H0 : 2C1 * C1 ≤ (1 / 4) * c0 * c2 * H0
     have h1 : 0 ≤ (1 / 4) * c0 * c2 := by nlinarith
     nlinarith
   obtain ⟨ha_nn, hS0_lb, hc1_bd⟩ | ⟨ha_np, hS0_lb, heps_bd⟩ := hbranch
   · have hS_nn : 0 ≤ S0 - c2 * W
       have h1 : 0 ≤ c2 * W := mul_nonneg.real c2 W (by linarith) hW
       linarith
-    have hdet_core : 2 * C1 * C1 + 2 * (C2 * eps) * (C2 * eps) * (H0 * H0) * (a * a) ≤ (1 / 2) * c0 * H0 * c2
+    have hdet_core : 2C1 * C1 + 2 * (C2 * eps) * (C2 * eps) * (H0 * H0) * (a * a) ≤ (1 / 2) * c0 * H0 * c2
       have h2 := mul_le_mul_of_nonneg_left.real (2 * (C2 * eps) * (C2 * eps) * H0 * (a * a)) ((1 / 4) * c0 * c2) H0 hc1_bd (by linarith)
       have e : H0 * (2 * (C2 * eps) * (C2 * eps) * H0 * (a * a)) = 2 * (C2 * eps) * (C2 * eps) * (H0 * H0) * (a * a) := by ring
       linarith
@@ -1312,7 +1312,7 @@ import realx
     have hna_le : 0 - a ≤ Amax
       have ha_abs := abs_of_nonpos.real a ha_np
       linarith
-    have hdet_core : 2 * C1 * C1 + 2 * (C2 * eps) * (C2 * eps) * (H0 * H0) * (a * a) ≤
+    have hdet_core : 2C1 * C1 + 2 * (C2 * eps) * (C2 * eps) * (H0 * H0) * (a * a) ≤
         (1 / 2) * c0 * H0 * (c2 + (1 / 4) * c0 * H0 * (0 - a))
       have h_aa : 2 * (C2 * eps) * (C2 * eps) * (H0 * H0) * (a * a) ≤ (1 / 8) * (c0 * c0) * (H0 * H0) * (0 - a)
         have hce2 : 0 ≤ (C2 * eps) * (C2 * eps) := sq_nonneg.real (C2 * eps)
@@ -1413,12 +1413,12 @@ import realx
     have hle := le_abs_self.real (0 - dJ * q)
     have hmul := mul_le_mul_of_nonneg_right.real (|dJ|) M (|q|) ha hqnn
     linarith
-  have h3 : M * |q| ≤ 2 * M * |q|
+  have h3 : M * |q| ≤ 2M * |q|
     have hp := mul_nonneg.real M (|q|) hM hqnn
     linarith
   have hid : (H0 / 2 + dT) * ((0 - q) * (0 - q)) + (S0 + dS) * (1 * 1) + (q * H0 + dJ) * (0 - q) * 1 =
-      (2 * S0 - q * q * H0) / 2 + dT * (q * q) + dS + (0 - dJ * q) := by ring
-  have hexp : M * ((1 + |q|) * (1 + |q|)) = M + 2 * M * |q| + M * (|q| * |q|) := by ring
+      (2S0 - q * q * H0) / 2 + dT * (q * q) + dS + (0 - dJ * q) := by ring
+  have hexp : M * ((1 + |q|) * (1 + |q|)) = M + 2M * |q| + M * (|q| * |q|) := by ring
   linarith
 
 -- ============================================================================
@@ -1441,7 +1441,7 @@ import realx
 + pde_multiplier.sublinear_energy_young_closure (theta C E : ℝ)
     (ht0 : 0 < theta) (ht1 : theta < 1) (hC : 0 < C) (hE : 0 < E)
     (hineq : E ≤ C * (1 + exp (theta * log E))) :
-    E ≤ 2 * C + 2 * (1 - theta) * exp ((log C + theta * log (2 * theta)) / (1 - theta))
+    E ≤ 2C + 2 * (1 - theta) * exp ((log C + theta * log (2 * theta)) / (1 - theta))
   have hA_pos : 0 < E / (2 * theta) := div_pos.real E (2 * theta) hE (by linarith)
   have hB_pos : 0 < exp ((log C + theta * log (2 * theta)) / (1 - theta)) := exp_pos _
   have hy := pde_multiplier.real_weighted_young theta (E / (2 * theta))
@@ -1564,36 +1564,36 @@ import realx
 -- verifies q_* = 2p/(p-2) > 4, 1/p + 1/q_* = 1/2, theta(p) = 1 - p/q_* = (4-p)/2 in (0, 1),
 -- strict sublinearity 2*theta(p) < 2, and Morrey exponent 1 - 2/p in (0, 1/2).
 + pde_multiplier.tier1_gn_exponents_closure (p : ℝ) (hp2 : 2 < p) (hp4 : p < 4) :
-    4 < 2 * p / (p - 2) ∧
-    1 / p + 1 / (2 * p / (p - 2)) = 1 / 2 ∧
-    1 - p / (2 * p / (p - 2)) = (4 - p) / 2 ∧
+    4 < 2p / (p - 2) ∧
+    1 / p + 1 / (2p / (p - 2)) = 1 / 2 ∧
+    1 - p / (2p / (p - 2)) = (4 - p) / 2 ∧
     0 < (4 - p) / 2 ∧ (4 - p) / 2 < 1 ∧
     2 * ((4 - p) / 2) < 2 ∧
     0 < 1 - 2 / p ∧ 1 - 2 / p < 1 / 2
   have hp_pos : 0 < p := by linarith
   have hpm2_pos : 0 < p - 2 := by linarith
-  have hq_gt4 : 4 < 2 * p / (p - 2) := (lt_div_iff.real 4 (2 * p) (p - 2) hpm2_pos).mpr (by linarith)
-  have h2p_ne : 2 * p ≠ 0 := by linarith
-  have hinv_q : 1 / (2 * p / (p - 2)) = (p - 2) / (2 * p)
-    have hmul : (2 * p / (p - 2)) * ((p - 2) / (2 * p)) = 1
+  have hq_gt4 : 4 < 2p / (p - 2) := (lt_div_iff.real 4 (2p) (p - 2) hpm2_pos).mpr (by linarith)
+  have h2p_ne : 2p ≠ 0 := by linarith
+  have hinv_q : 1 / (2p / (p - 2)) = (p - 2) / (2p)
+    have hmul : (2p / (p - 2)) * ((p - 2) / (2p)) = 1
       rw [div_mul_div.real]
-      have e : 2 * p * (p - 2) = (p - 2) * (2 * p) := by ring
+      have e : 2p * (p - 2) = (p - 2) * (2p) := by ring
       rw [e]
-      exact div_self.real ((p - 2) * (2 * p)) (mul_ne_zero.real (p - 2) (2 * p) (by linarith) h2p_ne)
+      exact div_self.real ((p - 2) * (2p)) (mul_ne_zero.real (p - 2) (2p) (by linarith) h2p_ne)
     exact (eq_one_div_of_mul_eq_one.real _ _ hmul).symm
-  have hhold : 1 / p + 1 / (2 * p / (p - 2)) = 1 / 2
-    rw [hinv_q, div_def.real 1 p, div_def.real (p - 2) (2 * p)]
+  have hhold : 1 / p + 1 / (2p / (p - 2)) = 1 / 2
+    rw [hinv_q, div_def.real 1 p, div_def.real (p - 2) (2p)]
     have hinv_p := mul_inv_cancel.real p (by linarith)
-    have hinv_2p := mul_inv_cancel.real (2 * p) h2p_ne
-    have hrel : 2 * (1 / (2 * p)) = 1 / p
-      have e : p * (2 * (1 / (2 * p)) - 1 / p) = 0 := by linear_combination hinv_2p - hinv_p
+    have hinv_2p := mul_inv_cancel.real (2p) h2p_ne
+    have hrel : 2 * (1 / (2p)) = 1 / p
+      have e : p * (2 * (1 / (2p)) - 1 / p) = 0 := by linear_combination hinv_2p - hinv_p
       obtain z | z := (mul_eq_zero.real p _).mp e
       · exfalso; linarith
       · linarith
     linear_combination (1 / 2) * hinv_2p - hrel
-  have htheta : 1 - p / (2 * p / (p - 2)) = (4 - p) / 2
-    rw [div_def.real p (2 * p / (p - 2)), hinv_q, div_def.real (p - 2) (2 * p)]
-    have hinv_2p := mul_inv_cancel.real (2 * p) h2p_ne
+  have htheta : 1 - p / (2p / (p - 2)) = (4 - p) / 2
+    rw [div_def.real p (2p / (p - 2)), hinv_q, div_def.real (p - 2) (2p)]
+    have hinv_2p := mul_inv_cancel.real (2p) h2p_ne
     linear_combination (-(p - 2) / 2) * hinv_2p
   have hmor_pos : 0 < 1 - 2 / p
     have hlt : 2 / p < 1 := (div_lt_iff.real 2 1 p hp_pos).mpr (by linarith)
@@ -1793,7 +1793,7 @@ import realx
     (hD_Dsv : D_Dsv = D2sv - r * dyDsv)
     (hD_rvy : D_rvy = (Dsr - r * ry) * vy + r * (Dsvy - r * vyy))
     (hD2v : D2v = D_Dsv - D_rvy) :
-    D2v = D2sv - 2 * r * Dsvy + (r * qsy - Dsr + r * ry) * vy + r * r * vyy
+    D2v = D2sv - 2r * Dsvy + (r * qsy - Dsr + r * ry) * vy + r * r * vyy
   rw [hD2v, hD_Dsv, hD_rvy, hcomm]
   ring
 
@@ -1819,11 +1819,11 @@ import realx
       JF3 E1 E2 E3 E4 E5 E6 E7 E8
       JT2_q_fxy JT2_A2_fyy JT2_Q1_fx JT2_Q2_fy : ℝ)
     (hq_exp : JT2_q_fxy = q * wxy - 2 * qy * (wx - Twx) + (E1 / 2) + (E3 / 2) + (E4 / 2))
-    (hA2_exp : JT2_A2_fyy = (q * q + a) * wyy - 2 * (2 * q * qy + ay) * (wy - Twy) - E2 - E5 - E6)
+    (hA2_exp : JT2_A2_fyy = (q * q + a) * wyy - 2 * (2q * qy + ay) * (wy - Twy) - E2 - E5 - E6)
     (hQ1_exp : JT2_Q1_fx = B * wx - E7)
     (hQ2_exp : JT2_Q2_fy = (Ct - Dq - B * q) * wy - E8)
     (hpde : wxx - 2 * JT2_q_fxy + JT2_A2_fyy + JT2_Q1_fx + JT2_Q2_fy = JF3) :
-    ((wxx - 2 * q * wxy + q * q * wyy - Dq * wy) + a * wyy + B * (wx - q * wy) + Ct * wy) +
+    ((wxx - 2q * wxy + q * q * wyy - Dq * wy) + a * wyy + B * (wx - q * wy) + Ct * wy) +
       4 * qy * ((wx - q * wy) - (Twx - Tqwy)) - 2 * ay * (wy - Twy) - 4 * qy * (Tqwy - q * Twy) =
       JF3 + (E1 + E2 + E3 + E4 + E5 + E6 + E7 + E8)
   have hpr := pde_multiplier.double_resolvent_principal_expansion q qy ay wx wy Twx Twy Tqwy
@@ -1834,46 +1834,46 @@ import realx
 + pde_multiplier.tier3a_threshold_iff (a : ℝ) (ha : 0 < a) :
     0 < a * a + a - 1 ↔ (sqrt 5 - 1) / 2 < a
   have h5 : (0 : ℝ) ≤ 5 := by norm_num
-  have h2a1 : 0 ≤ 2 * a + 1 := by linarith
-  have hsq : sqrt 5 < 2 * a + 1 ↔ 5 < (2 * a + 1) ^ 2 := sqrt_lt_iff 5 (2 * a + 1) h5 h2a1
-  have hid : (2 * a + 1) ^ 2 - 5 = 4 * (a * a + a - 1) := by ring
+  have h2a1 : 0 ≤ 2a + 1 := by linarith
+  have hsq : sqrt 5 < 2a + 1 ↔ 5 < (2a + 1)² := sqrt_lt_iff 5 (2a + 1) h5 h2a1
+  have hid : (2a + 1)² - 5 = 4 * (a * a + a - 1) := by ring
   constructor
   · intro h
-    have hlt : 5 < (2 * a + 1) ^ 2 := by linarith
+    have hlt : 5 < (2a + 1)² := by linarith
     have hs := hsq.mpr hlt
     linarith
   · intro h
-    have hs : sqrt 5 < 2 * a + 1 := by linarith
+    have hs : sqrt 5 < 2a + 1 := by linarith
     have hlt := hsq.mp hs
     linarith
 
 -- Exact Tier 3B threshold equivalence: alpha^2 + 3*alpha - 2 > 0 iff (sqrt 17 - 3)/2 < alpha (for alpha > 0).
 + pde_multiplier.tier3b_threshold_iff (a : ℝ) (ha : 0 < a) :
-    0 < a * a + 3 * a - 2 ↔ (sqrt 17 - 3) / 2 < a
+    0 < a * a + 3a - 2 ↔ (sqrt 17 - 3) / 2 < a
   have h17 : (0 : ℝ) ≤ 17 := by norm_num
-  have h2a3 : 0 ≤ 2 * a + 3 := by linarith
-  have hsq : sqrt 17 < 2 * a + 3 ↔ 17 < (2 * a + 3) ^ 2 := sqrt_lt_iff 17 (2 * a + 3) h17 h2a3
-  have hid : (2 * a + 3) ^ 2 - 17 = 4 * (a * a + 3 * a - 2) := by ring
+  have h2a3 : 0 ≤ 2a + 3 := by linarith
+  have hsq : sqrt 17 < 2a + 3 ↔ 17 < (2a + 3)² := sqrt_lt_iff 17 (2a + 3) h17 h2a3
+  have hid : (2a + 3)² - 17 = 4 * (a * a + 3a - 2) := by ring
   constructor
   · intro h
-    have hlt : 17 < (2 * a + 3) ^ 2 := by linarith
+    have hlt : 17 < (2a + 3)² := by linarith
     have hs := hsq.mpr hlt
     linarith
   · intro h
-    have hs : sqrt 17 < 2 * a + 3 := by linarith
+    have hs : sqrt 17 < 2a + 3 := by linarith
     have hlt := hsq.mp hs
     linarith
 
 -- Exact Tier 3B non-even threshold equivalence: -alpha^2 + 4*alpha - 2 > 0 iff 2 - sqrt 2 < alpha (for 0 < alpha < 1).
 + pde_multiplier.tier3b_noneven_threshold_iff (a : ℝ) (ha0 : 0 < a) (ha1 : a < 1) :
-    0 < 0 - a * a + 4 * a - 2 ↔ 2 - sqrt 2 < a
+    0 < 0 - a * a + 4a - 2 ↔ 2 - sqrt 2 < a
   have h2 : (0 : ℝ) ≤ 2 := by norm_num
   have h2ma : 0 ≤ 2 - a := by linarith
-  have hsq : 2 - a < sqrt 2 ↔ (2 - a) ^ 2 < 2 := lt_sqrt_iff 2 (2 - a) h2 h2ma
-  have hid : 2 - (2 - a) ^ 2 = 0 - a * a + 4 * a - 2 := by ring
+  have hsq : 2 - a < sqrt 2 ↔ (2 - a)² < 2 := lt_sqrt_iff 2 (2 - a) h2 h2ma
+  have hid : 2 - (2 - a)² = 0 - a * a + 4a - 2 := by ring
   constructor
   · intro h
-    have hlt : (2 - a) ^ 2 < 2 := by linarith
+    have hlt : (2 - a)² < 2 := by linarith
     have hs := hsq.mpr hlt
     linarith
   · intro h
@@ -1929,7 +1929,7 @@ import realx
   have hiff := pde_multiplier.tier3b_threshold_iff a ha0
   have h1pa : 0 < 1 + a := by linarith
   have h1ma : 0 < 1 - a := by linarith
-  have hdiv : 2 / (1 + a) < a / (1 - a) ↔ 0 < a * a + 3 * a - 2
+  have hdiv : 2 / (1 + a) < a / (1 - a) ↔ 0 < a * a + 3a - 2
     rw [div_lt_div_iff.real 2 a (1 + a) (1 - a) h1pa h1ma]
     constructor <;> intro h <;> linarith
   constructor
@@ -1949,15 +1949,15 @@ import realx
     1 < 1 + a ∧
     0 < a * (1 + a) - 1 ∧
     0 < (1 + a) + a - 2 ∧
-    0 < (1 + a) * (2 * a - 1) ∧
-    0 < 2 * a - 1 ∧
+    0 < (1 + a) * (2a - 1) ∧
+    0 < 2a - 1 ∧
     0 < a - (1 + a) * (1 - a) ∧
     0 < a * (1 + a) + a - 1
   have hord := pde_multiplier.tier3_threshold_strict_ordering
   have ha_half : 1 / 2 < a := by linarith
   have hpos := (pde_multiplier.tier3a_threshold_iff a (by linarith)).mpr ha0
   have hth := (pde_multiplier.anisotropic_mollifier_thresholds a).1
-  have hp4 := mul_pos.real (1 + a) (2 * a - 1) (by linarith) (by linarith)
+  have hp4 := mul_pos.real (1 + a) (2a - 1) (by linarith) (by linarith)
   exact ⟨by linarith, by linarith, by linarith, hp4, by linarith, by linarith, by linarith⟩
 
 -- Full Tier 3B general-window all-16-commutator exponent closure (Section 5.2-5.3):
@@ -1968,15 +1968,15 @@ import realx
     (hg1 : 2 / (1 + a) < gam) (hg2 : gam < a / (1 - a))
     (hb1 : (1 - a) / a < bet) (hb2 : bet < gam) (hb3 : bet < (gam + a - 1) / (1 - a)) :
     0 < a * bet + a - 1 ∧
-    0 < (1 + 2 * a) * bet + gam + a - 2 ∧
+    0 < (1 + 2a) * bet + gam + a - 2 ∧
     0 < gam * (1 + a) - 2 ∧
     0 < gam * (1 + a) + a - 2 ∧
     0 < gam - (1 - a) * bet + a - 1 ∧
     0 < 2 * gam - (2 - a) * bet + a - 1 ∧
     0 < gam + a - 1 ∧
     0 < a - gam * (1 - a) ∧
-    0 < 2 * a - 1 ∧
-    0 < gam * (2 * a - 1) ∧
+    0 < 2a - 1 ∧
+    0 < gam * (2a - 1) ∧
     0 < (1 + a) * bet + a - 1 ∧
     0 < a * gam + a - 1
   have ha_pos : 0 < a := by linarith
@@ -2000,23 +2000,23 @@ import realx
   have hbet_pos : 0 < bet
     have h := div_pos.real (1 - a) a h1ma ha_pos
     linarith
-  have he_p1b : 0 < (1 + 2 * a) * bet + gam + a - 2
-    have h1 : (1 + 2 * a) * (a * bet) > (1 + 2 * a) * (1 - a)
-      exact mul_lt_mul_of_pos_left.real (1 - a) (a * bet) (1 + 2 * a) (by linarith) (by linarith)
-    have h2 : 0 < a * ((1 + 2 * a) * bet + gam + a - 2)
+  have he_p1b : 0 < (1 + 2a) * bet + gam + a - 2
+    have h1 : (1 + 2a) * (a * bet) > (1 + 2a) * (1 - a)
+      exact mul_lt_mul_of_pos_left.real (1 - a) (a * bet) (1 + 2a) (by linarith) (by linarith)
+    have h2 : 0 < a * ((1 + 2a) * bet + gam + a - 2)
       have hgam_a : a * 1 < a * gam := mul_lt_mul_of_pos_left.real 1 gam a hgam_gt1 ha_pos
       have hsq : 0 < 1 - a * a
         have hlt := mul_lt_mul_of_pos_right.real a 1 a ha1 ha_pos
         linarith
       linarith
     by_contra hle
-    have hbad := mul_nonneg.real a (0 - ((1 + 2 * a) * bet + gam + a - 2)) (by linarith) (by linarith)
+    have hbad := mul_nonneg.real a (0 - ((1 + 2a) * bet + gam + a - 2)) (by linarith) (by linarith)
     linarith
   have he_b7a : 0 < a * gam + a - 1
     have h1 : 0 < (1 + a) * (a * gam + a - 1)
       have hga : a * 2 < a * (gam * (1 + a)) :=
         mul_lt_mul_of_pos_left.real 2 (gam * (1 + a)) a (by linarith) ha_pos
-      have hquad : 0 < a * a + 2 * a - 1
+      have hquad : 0 < a * a + 2a - 1
         have hsq := sq_nonneg.real (a - 1 / 2)
         linarith
       linarith
@@ -2026,7 +2026,7 @@ import realx
   have he_p2d : 0 < 2 * gam - (2 - a) * bet + a - 1
     have h := mul_lt_mul_of_pos_left.real bet gam (2 - a) hb2 (by linarith)
     linarith
-  have he_b1 : 0 < gam * (2 * a - 1) := mul_pos.real gam (2 * a - 1) (by linarith) (by linarith)
+  have he_b1 : 0 < gam * (2a - 1) := mul_pos.real gam (2a - 1) (by linarith) (by linarith)
   exact ⟨he_p1a, he_p1b, he_p2a, by linarith, he_p2c, he_p2d, by linarith, he_p4a, by linarith, he_b1, by linarith, he_b7a⟩
 
 -- Optimal Tier 3B scale-balancing closure (Section 5.3):
@@ -2042,15 +2042,15 @@ import realx
     (1 : ℝ) < 1 + a / 2 ∧
     (1 : ℝ) < ((1 + a / 2) + a - 1) / (1 - a) ∧
     0 < a * 1 + a - 1 ∧
-    0 < (1 + 2 * a) * 1 + (1 + a / 2) + a - 2 ∧
+    0 < (1 + 2a) * 1 + (1 + a / 2) + a - 2 ∧
     0 < (1 + a / 2) * (1 + a) - 2 ∧
     0 < (1 + a / 2) * (1 + a) + a - 2 ∧
     0 < (1 + a / 2) - (1 - a) * 1 + a - 1 ∧
     0 < 2 * (1 + a / 2) - (2 - a) * 1 + a - 1 ∧
     0 < (1 + a / 2) + a - 1 ∧
     0 < a - (1 + a / 2) * (1 - a) ∧
-    0 < 2 * a - 1 ∧
-    0 < (1 + a / 2) * (2 * a - 1) ∧
+    0 < 2a - 1 ∧
+    0 < (1 + a / 2) * (2a - 1) ∧
     0 < (1 + a) * 1 + a - 1 ∧
     0 < a * (1 + a / 2) + a - 1
   have hord := pde_multiplier.tier3_threshold_strict_ordering
@@ -2081,20 +2081,20 @@ import realx
 -- |q - q0| <= 1/(10 L) with L = 100(1 + 1/v_*) and a <= -v_*^2 guarantees d0 = (q - q0)^2 + a < 0.
 + pde_multiplier.pulse_hyperbolic_shear_margin (vstar L dq a : ℝ)
     (hvpos : 0 < vstar) (hL : L = 100 * (1 + 1 / vstar))
-    (hdq : |dq| ≤ 1 / (10 * L)) (ha : a ≤ 0 - vstar * vstar) :
+    (hdq : |dq| ≤ 1 / (10L)) (ha : a ≤ 0 - vstar * vstar) :
     dq * dq + a < 0
   have h1v_pos : 0 < 1 / vstar := one_div_pos.real vstar hvpos
   have hL_gt : 100 / vstar < L
     have e : 100 * (1 / vstar) = 100 / vstar := (div_def.real 100 vstar).symm
     linarith
   have hL_pos : 0 < L := by linarith [div_pos.real 100 vstar (by norm_num) hvpos]
-  have h10L_gt : 1000 / vstar < 10 * L
+  have h10L_gt : 1000 / vstar < 10L
     have e : 10 * (100 / vstar) = 1000 / vstar
       rw [div_def.real 100 vstar, div_def.real 1000 vstar]
       ring
     linarith
-  have hinv_lt : 1 / (10 * L) < vstar / 1000
-    have h1 := one_div_lt_one_div_of_lt.real (1000 / vstar) (10 * L) (div_pos.real 1000 vstar (by norm_num) hvpos) h10L_gt
+  have hinv_lt : 1 / (10L) < vstar / 1000
+    have h1 := one_div_lt_one_div_of_lt.real (1000 / vstar) (10L) (div_pos.real 1000 vstar (by norm_num) hvpos) h10L_gt
     have heq : 1 / (1000 / vstar) = vstar / 1000
       have hmul : (1000 / vstar) * (vstar / 1000) = 1
         rw [div_mul_div.real]

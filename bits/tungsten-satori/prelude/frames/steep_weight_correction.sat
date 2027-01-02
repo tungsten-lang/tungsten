@@ -32,10 +32,10 @@ import cm.discrete_weight_bounds
   rw [int_cast_sub.real,int_cast_zero.real,int_cast_mul.real,e] at lo
   rw [int_cast_sub.real,int_cast_zero.real] at up; constructor <;> linarith
 
-+ bframe.rows.labels (n d W g L : ℕ) (l : ℕ → ℤ) (h : bframe.rows n d W g l) (size : 4*W≤L) :
++ bframe.rows.labels (n d W g L : ℕ) (l : ℕ → ℤ) (h : bframe.rows n d W g l) (size : 4W≤L) :
     dsnear.labels n L l
   obtain ⟨x,y,u,z⟩ := bframe.rows.control n d W g l h
-  have v := (cast_le.int (4*W) L).mpr size
+  have v := (cast_le.int (4W) L).mpr size
   have four : ((4 : ℕ) : ℤ)=4 := by norm_num
   rw [cast_mul.int,four] at v
   constructor

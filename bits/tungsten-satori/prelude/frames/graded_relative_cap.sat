@@ -5,13 +5,13 @@ import frames.graded_string_coordinates
 
 + cuwa.relative_rounding.capped (p N n b k : ℕ) (H L : Mat n n)
     (G : (ℕ → ℕ → ℂ) → Prop) (F B R : ℝ) (X : ℕ → Mat n n)
-    (ok : ctp.field_ok p N) (room : b+k<n) (dual : cuwa.duality n (2*k) (cuwa.string_grade b k) H L)
+    (ok : ctp.field_ok p N) (room : b+k<n) (dual : cuwa.duality n (2k) (cuwa.string_grade b k) H L)
     (l : cmat.entries_in (cm_field p N) n L) (fix : ∀ v<euler_totient N, cmat.eq_on n (ckgp.emb_fam p N L v) L)
     (f : cmat.entry_bound n n H F) (inv : cmat.entry_bound n n L 1)
     (one : 1≤B) (r : 0≤R) (price : cuwa.initial_cost n F B≤R)
     (id : G cmat.id) (mem : ∀ A, G A → cmat.entries_in (cm_field p N) n A)
     (mul : ∀ A B, G A → G B → G (cmat.mul n A B))
-    (round : cuwa.relative_rounding p N n (2*k) (cuwa.string_grade b k) (cuwa.early b k) L G R)
+    (round : cuwa.relative_rounding p N n (2k) (cuwa.string_grade b k) (cuwa.early b k) L G R)
     (x : ∀ v<euler_totient N, cuwa.unipotent n (cuwa.string_grade b k) (X v) ∧ cmat.is_unitary n H (X v))
     (cap : ∀ v<euler_totient N, cuwa.string_cap n b k (X v) B) :
     ∃ Q, G Q ∧ ∀ v<euler_totient N,
@@ -25,7 +25,7 @@ import frames.graded_string_coordinates
     have q := cuwa.string_block.column n b k room (X v) a B one (cap v hv) (j-b) (by omega) i hi
     have eq : b+(j-b)=j := by omega
     rw [eq] at q;exact q
-  obtain ⟨Q,q,U,eq,u,same,bound⟩ := cuwa.relative_rounding.reduce p N n (2*k) (cuwa.string_grade b k) (cuwa.early b k) H L G F B R X ok dual (cuwa.early.initial n b k) l fix f one r price id mem mul round x init
+  obtain ⟨Q,q,U,eq,u,same,bound⟩ := cuwa.relative_rounding.reduce p N n (2k) (cuwa.string_grade b k) (cuwa.early b k) H L G F B R X ok dual (cuwa.early.initial n b k) l fix f one r price id mem mul round x init
   refine ⟨Q,q,?_⟩
   intro v hv;constructor
   · intro j hj i hi
@@ -34,7 +34,7 @@ import frames.graded_string_coordinates
     have y : b+j<n := by omega
     rw [eq v hv (b+i) a (b+j) y,same v hv (b+i) a (b+j) y e];exact cap v hv j hj i hi
   rw [cmat.radius.congr n _ _ (eq v hv)]
-  exact cuwa.parameter.radius n (2*k) (cuwa.string_grade b k) H L (U v) (by omega) dual inv (u v hv).1 (u v hv).2 R r (bound v hv)
+  exact cuwa.parameter.radius n (2k) (cuwa.string_grade b k) H L (U v) (by omega) dual inv (u v hv).1 (u v hv).2 R r (bound v hv)
 
 + cuwa.strip_head.restore (n b k : ℕ) (room : b+k<n) (A Z T : ℕ → ℕ → ℂ)
     (same : cmat.eq_on n T (cmat.mul n A Z))

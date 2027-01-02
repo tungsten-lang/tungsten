@@ -15,7 +15,7 @@ import finite.parity_signs
     (p : fpar.id n (fun i j => ((m i):ℝ)*finite_l2.dot k (X i) (Y j)))
     (q : ∀ i < n, fpar.rem (finite_l2.dot k (X i) c) 0)
     (r : ∀ j < n, fpar.rem (finite_l2.dot k a (Y j)) 0)
-    (t : (finite_l2.dot k a c)^2 = 4)
+    (t : (finite_l2.dot k a c)² = 4)
     (u : fbi.orth k n X d) (v : finite_l2.dot k a d = 0)
     (z : finite_l2.dot k b d ≠ 0) : n+2 ≤ k
   have h : fpar.rem (finite_l2.dot k a c) 0

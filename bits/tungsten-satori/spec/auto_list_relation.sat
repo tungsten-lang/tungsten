@@ -72,13 +72,13 @@
 + real_weighted (xs : list ℝ) (s k : ℝ) : weighted.real k xs s = s+k*subtotal.real xs := by auto
 + real_paired (xs : list ℝ) (s k : ℝ) : accumulate.real xs s = s+subtotal.real xs ∧ weighted.real k xs s = s+k*subtotal.real xs := by auto
 
-+ nat_four_coordinates (xs : list ℕ) (s k : ℕ) : accumulate.nat xs s = s+subtotal.nat xs ∧ s+k*subtotal.nat xs = weighted.nat k xs s ∧ weighted.nat (k+1) xs s = s+(k+1)*subtotal.nat xs ∧ accumulate.nat xs s+weighted.nat k xs s = 2*s+(k+1)*subtotal.nat xs := by auto
++ nat_four_coordinates (xs : list ℕ) (s k : ℕ) : accumulate.nat xs s = s+subtotal.nat xs ∧ s+k*subtotal.nat xs = weighted.nat k xs s ∧ weighted.nat (k+1) xs s = s+(k+1)*subtotal.nat xs ∧ accumulate.nat xs s+weighted.nat k xs s = 2s+(k+1)*subtotal.nat xs := by auto
 
-+ int_four_coordinates (xs : list ℤ) (s k : ℤ) : accumulate.int xs s = s+subtotal.int xs ∧ s+k*subtotal.int xs = weighted.int k xs s ∧ weighted.int (k+1) xs s = s+(k+1)*subtotal.int xs ∧ accumulate.int xs s+weighted.int k xs s = 2*s+(k+1)*subtotal.int xs := by auto
++ int_four_coordinates (xs : list ℤ) (s k : ℤ) : accumulate.int xs s = s+subtotal.int xs ∧ s+k*subtotal.int xs = weighted.int k xs s ∧ weighted.int (k+1) xs s = s+(k+1)*subtotal.int xs ∧ accumulate.int xs s+weighted.int k xs s = 2s+(k+1)*subtotal.int xs := by auto
 
-+ rat_four_coordinates (xs : list ℚ) (s k : ℚ) : accumulate.rat xs s = s+subtotal.rat xs ∧ s+k*subtotal.rat xs = weighted.rat k xs s ∧ weighted.rat (k+1) xs s = s+(k+1)*subtotal.rat xs ∧ accumulate.rat xs s+weighted.rat k xs s = 2*s+(k+1)*subtotal.rat xs := by auto
++ rat_four_coordinates (xs : list ℚ) (s k : ℚ) : accumulate.rat xs s = s+subtotal.rat xs ∧ s+k*subtotal.rat xs = weighted.rat k xs s ∧ weighted.rat (k+1) xs s = s+(k+1)*subtotal.rat xs ∧ accumulate.rat xs s+weighted.rat k xs s = 2s+(k+1)*subtotal.rat xs := by auto
 
-+ real_four_coordinates (xs : list ℝ) (s k : ℝ) : accumulate.real xs s = s+subtotal.real xs ∧ s+k*subtotal.real xs = weighted.real k xs s ∧ weighted.real (k+1) xs s = s+(k+1)*subtotal.real xs ∧ accumulate.real xs s+weighted.real k xs s = 2*s+(k+1)*subtotal.real xs := by auto
++ real_four_coordinates (xs : list ℝ) (s k : ℝ) : accumulate.real xs s = s+subtotal.real xs ∧ s+k*subtotal.real xs = weighted.real k xs s ∧ weighted.real (k+1) xs s = s+(k+1)*subtotal.real xs ∧ accumulate.real xs s+weighted.real k xs s = 2s+(k+1)*subtotal.real xs := by auto
 
 + l_guarded (step : α → β → β) (update : α → γ → γ) (f : β → γ) (p : α → Prop) (h : ∀ x, p x → ∀ s, f (step x s) = update x (f s)) (hp : ∀ x, p x) (xs : list α) (s : β) : f (list.foldl step xs s) = list.foldl update xs (f s) := by auto
 

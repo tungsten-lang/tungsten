@@ -6,7 +6,7 @@ import realx
 + logarithm_strict (x y : ℝ) (hx : 0 < x) (h : x+1 ≤ y) : log x < log y
   auto
 
-+ logarithm_affine (u p : ℝ) (hu : 0 ≤ u) (hp : 1024*u ≤ p) : log (2+1024*u) ≤ log (2+p)
++ logarithm_affine (u p : ℝ) (hu : 0 ≤ u) (hp : 1024u ≤ p) : log (2+1024u) ≤ log (2+p)
   auto
 
 + logarithm_quadratic (x y : ℝ) (hx : 0 ≤ x) (h : x ≤ y) : log (1+x*x) ≤ log (1+y*y)

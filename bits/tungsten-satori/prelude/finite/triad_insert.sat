@@ -15,7 +15,7 @@ import finite.triad_restore
   have t : d*(d-1) ≤ 23*22 := by nlinarith
   exact ⟨by omega,by omega⟩
 
-+ fjr.cast (k d : ℕ) (b : fjr.room k d) (a : ℝ) (z : a^2 = (k:ℝ)+2) (l : 23 < d) :
++ fjr.cast (k d : ℕ) (b : fjr.room k d) (a : ℝ) (z : a² = (k:ℝ)+2) (l : 23 < d) :
     2*((d:ℝ)*((d:ℝ)-1)) ≤ 23*(a^2-1)
   have t := (cast_le.real _ _).mpr b.2
   have c : ((23:ℕ):ℝ) = 23 := by decide
@@ -27,9 +27,9 @@ import finite.triad_restore
   simp only [cast_mul.real,cast_add.real,cast_one.real,c,q,y] at t; linarith
 
 + fjr.insert (k n l : ℕ) (u : 47 ≤ k) (y : 2*(n+(l+1)) = k*(k+1)) (b : fjr.room k (l+1))
-    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2)
     (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
-    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)² = 1
   by_cases j : l+1 ≤ 23
   · exact fjp.insert k n l u y (fjr.small k (l+1) u j) a A p z h
   have f := fqr.span k n (l+1) (by omega) (by have w := b.1; omega) y a A p z h

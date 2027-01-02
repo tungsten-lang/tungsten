@@ -12,14 +12,14 @@ import finite.sum
 
 -> sgrid.jet (N d : ℕ) (F : (ℕ → ℕ) → ℂ) (x : ℕ → ℕ) : ℝ :=
   nat_rec (fun (G : (ℕ → ℕ) → ℂ) => complex.norm_sq (G x))
-    (fun j prev G => prev G+(N:ℝ)^2*prev (sgrid.diff j G)) d F
+    (fun j prev G => prev G+(N:ℝ)²*prev (sgrid.diff j G)) d F
 
 + sgrid.cube.step (N d : ℕ) (f : (ℕ → ℕ) → ℝ) (x : ℕ → ℕ) :
     sgrid.cube N (d+1) f x=∑ i<N, sgrid.cube N d f (sgrid.move x d i)
   unfold sgrid.cube;rw [←succ_eq_add_one.nat,nat_rec_succ]
 
 + sgrid.jet.step (N d : ℕ) (F : (ℕ → ℕ) → ℂ) :
-    sgrid.jet N (d+1) F=(fun x => sgrid.jet N d F x+(N:ℝ)^2*sgrid.jet N d (sgrid.diff d F) x)
+    sgrid.jet N (d+1) F=(fun x => sgrid.jet N d F x+(N:ℝ)²*sgrid.jet N d (sgrid.diff d F) x)
   funext x;unfold sgrid.jet;rw [←succ_eq_add_one.nat,nat_rec_succ]
 
 + sgrid.jet.nn (N d : ℕ) : ∀ F x, 0≤sgrid.jet N d F x

@@ -25,7 +25,7 @@ import finite.frame_fourth
   ∀ i < n, ∀ j < n, finite_l2.dot k (A i) (A j) = gnb.matrix a E i j
 
 + gnb.frame (k n : ℕ) (y : 2*(n+1) = k*(k+1)) (a c d l u : ℝ)
-    (b : 0 < a) (z : a^2 = (k:ℝ)+2) (q : a*c = fpr.value k (n+1))
+    (b : 0 < a) (z : a² = (k:ℝ)+2) (q : a*c = fpr.value k (n+1))
     (p : srg.params n a c d l u) (E : ℕ → ℕ → ℝ) (h : srg.regular n d l u E) :
     ∃ A, gnb.rooted k n a E A
   have m := fpr.restore n a c p.2.1 _ (gnb.block n a c d l u p E h)

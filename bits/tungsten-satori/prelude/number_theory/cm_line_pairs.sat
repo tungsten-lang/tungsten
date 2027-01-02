@@ -50,7 +50,7 @@ import number_theory.cm_pairs_finite
 -> cm_line.hcount (m r : ℕ) : ℕ := 7 * (m / 2) + (r + 1 - m) / 2
 
 -- The power of υ in the pair at `none`: n = j + ⌊(t − 11m − 1)/2⌋ with t = 5r.
--> cm_line.nshift (m r j : ℕ) : ℕ := j + (5 * r - 11 * m - 1) / 2
+-> cm_line.nshift (m r j : ℕ) : ℕ := j + (5r - 11m - 1) / 2
 
 -- The local components of the three characters.
 -> cm_line.nu0 (N0 d : ℕ) (logX logB logX1 : ℝ) (s m r : ℕ) (piG : ℂ) (thick : ℕ → Prop) (j : ℕ) (v : ℂ → ℝ) (u : ℂ) : ℂ :=
@@ -84,7 +84,7 @@ import number_theory.cm_pairs_finite
   if cm_line.sign i = 0 then theta else (fun v u => complex.inv (theta v u))
 
 -> cm_line.lvalprod (E : ℂ → Prop) (S : (ℂ → ℝ) → Prop) (NS : ℕ) (nu : (ℂ → ℝ) → ℂ → ℂ) (e : ℕ) : ℝ :=
-  (NS : ℝ) ^ (e ^ 2) * ∏ z < e, complex.abs (checke_Lval E nu S (z + 1)) ^ 2
+  (NS : ℝ) ^ (e²) * ∏ z < e, complex.abs (checke_Lval E nu S (z + 1)) ^ 2
 
 -> cm_line.hecke_value (N0 d : ℕ) (logX logB logX1 : ℝ) (s m r : ℕ) (piG : ℂ) (thick : ℕ → Prop) (j NC : ℕ) (Q : (ℂ → ℝ) → Prop) (NQ : ℕ) (theta : (ℂ → ℝ) → ℂ → ℂ) : ℝ :=
   ∏ i < 3, cm_line.lvalprod (cm_field d (cm_N1 N0 s)) (fun v => cm_is_chosen d (cm_N1 N0 s) piG v ∨ Q v)
@@ -138,7 +138,7 @@ import number_theory.cm_pairs_finite
 
 + cmlp.ranks (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
     (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) :
-    10000 ≤ m ∧ 101 * m ≤ r + 1 ∧ 6 * r + 2 ≤ r ^ 8 + m
+    10000 ≤ m ∧ 101m ≤ r + 1 ∧ 6r + 2 ≤ r⁸ + m
   have hri := cm_data.rank_ineqs N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
   obtain ⟨hm, hk, hkt, hkm⟩ := hri
   unfold cm_data.k cm_data.t cm_data.h2 at hk hkt hkm
@@ -146,10 +146,10 @@ import number_theory.cm_pairs_finite
 
 + cmlp.w_ge (N0 d : ℕ) (c_P logX logB logX1 : ℝ) (s m r g0 g1 : ℕ) (piG : ℂ) (thick : ℕ → Prop)
     (hD : cm_data N0 d c_P logX logB logX1 s m r g0 g1 piG thick) (j v : ℕ) :
-    r ^ 8 + 2 * j ≤ cm_data.w N0 s logX logB logX1 r thick j v
+    r ^ 8 + 2j ≤ cm_data.w N0 s logX logB logX1 r thick j v
   obtain ⟨hm, hmr, hr8⟩ := cmlp.ranks N0 d c_P logX logB logX1 s m r g0 g1 piG thick hD
-  have h1 : 1 ≤ r ^ 8 := by omega
-  have h2 : 2 * j ≤ j * (2 * r ^ 8) := by nlinarith
+  have h1 : 1 ≤ r⁸ := by omega
+  have h2 : 2j ≤ j * (2r⁸) := by nlinarith
   unfold cm_data.w
   omega
 
@@ -352,8 +352,8 @@ import number_theory.cm_pairs_finite
 
 -- ∏ f² = (∏ f/g)² · ∏ g² when every g is positive.
 + cmlp.prod_sq_ratio (n : ℕ) (f g q : ℕ → ℝ) (h : ∀ k < n, 0 < g k) (hq : ∀ k < n, q k = f k / g k) :
-    ∏ k < n, f k ^ 2 = (∏ k < n, q k) ^ 2 * ∏ k < n, g k ^ 2
-  have hrec : ∀ p : ℕ, p ≤ n → ∏ k < p, f k ^ 2 = (∏ k < p, q k) ^ 2 * ∏ k < p, g k ^ 2
+    ∏ k < n, f k ^ 2 = (∏ k < n, q k)² * ∏ k < n, g k ^ 2
+  have hrec : ∀ p : ℕ, p ≤ n → ∏ k < p, f k ^ 2 = (∏ k < p, q k)² * ∏ k < p, g k ^ 2
     intro p
     induction p with hz k ih hk
     · rw [prod_below_zero, prod_below_zero, prod_below_zero]; ring
@@ -361,7 +361,7 @@ import number_theory.cm_pairs_finite
         hq k (by omega)]
       have hg := h k (by omega)
       have hg0 : g k ≠ 0 := by linarith
-      have e : f k ^ 2 = (f k / g k) ^ 2 * g k ^ 2 := by field_simp
+      have e : f k ^ 2 = (f k / g k)² * g k ^ 2 := by field_simp
       rw [e]; ring
   exact hrec n (by omega)
 
@@ -369,8 +369,8 @@ import number_theory.cm_pairs_finite
 -- `∏ A / ∏ B = c^(∑ e) · (∏ R)²`.
 + cmlp.prod_ratio (n : ℕ) (A B R : ℕ → ℝ) (c : ℝ) (e : ℕ → ℕ)
     (hAB : ∀ i < n, A i = c ^ (e i) * R i ^ 2 * B i) (hB : ∀ i < n, 0 < B i) :
-    (∏ i < n, A i) / (∏ i < n, B i) = c ^ (∑ i < n, e i) * (∏ i < n, R i) ^ 2
-  have hprod : ∀ p : ℕ, p ≤ n → ∏ i < p, A i = c ^ (∑ i < p, e i) * (∏ i < p, R i) ^ 2 * ∏ i < p, B i
+    (∏ i < n, A i) / (∏ i < n, B i) = c ^ (∑ i < n, e i) * (∏ i < n, R i)²
+  have hprod : ∀ p : ℕ, p ≤ n → ∏ i < p, A i = c ^ (∑ i < p, e i) * (∏ i < p, R i)² * ∏ i < p, B i
     intro p
     induction p with hz k ih hk
     · rw [prod_below_zero, prod_below_zero, prod_below_zero, sum_below_zero]; ring
@@ -386,7 +386,7 @@ import number_theory.cm_pairs_finite
   have hP := hpos n (by omega)
   have hP0 : ∏ i < n, B i ≠ 0 := by linarith
   rw [hprod n (by omega)]
-  exact mul_div_cancel_right.real (c ^ (∑ i < n, e i) * (∏ i < n, R i) ^ 2) (∏ i < n, B i) hP0
+  exact mul_div_cancel_right.real (c ^ (∑ i < n, e i) * (∏ i < n, R i)²) (∏ i < n, B i) hP0
 
 -- The trivial twist has trivial components at every sign.
 + cmlp.tw_one (i : ℕ) (v : ℂ → ℝ) (u : ℂ) : cm_line.tw i (fun _ _ => complex.one) v u = complex.one
@@ -435,7 +435,7 @@ import number_theory.cm_pairs_finite
     (hL : ∀ k < z, 0 < complex.abs (checke_Lval E (fun v u => complex.inv (nu v u)) chosen (k + 1))) :
     cm_line.lvalprod E (fun v => chosen v ∨ Q v) (NC * NQ)
         (fun v u => complex.inv (complex.mul (nu v u) (theta v u))) z
-      = (NQ : ℝ) ^ (z ^ 2) * (∏ k < z, checke_ratio E chosen Q nu theta (k + 1)) ^ 2
+      = (NQ : ℝ) ^ (z²) * (∏ k < z, checke_ratio E chosen Q nu theta (k + 1))²
         * cm_line.lvalprod E chosen NC (fun v u => complex.inv (nu v u)) z
   have hq : ∀ k < z, checke_ratio E chosen Q nu theta (k + 1)
       = complex.abs (checke_Lval E (fun v u => complex.inv (complex.mul (nu v u) (theta v u)))
@@ -881,7 +881,7 @@ import number_theory.cm_pairs_finite
     exact (hv.2.2 k).1
   · intro k hk hJ
     have hc := (hv.2.2 k).2
-    have h4 : ((cm_line.c N0 s logX logB logX1 m r thick j i k : ℕ) : ℝ) ≤ ((4 * b : ℕ) : ℝ)
+    have h4 : ((cm_line.c N0 s logX logB logX1 m r thick j i k : ℕ) : ℝ) ≤ ((4b : ℕ) : ℝ)
       rw [cast_mul.real]
       have e4 : ((4 : ℕ) : ℝ) = 4 := by norm_num
       rw [e4]

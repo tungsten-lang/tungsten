@@ -4,17 +4,17 @@
 import dyadic.diagonal_slice
 
 + dx.growth (C N : ℕ) : ∃ n : ℕ, N ≤ n ∧ 2 ≤ n ∧ C*n < 2^n
-  set t := 2*C+N+1 with e
-  have p : 2*C+1 ≤ t := by omega
+  set t := 2C+N+1 with e
+  have p : 2C+1 ≤ t := by omega
   have pos : 0 < t := by omega
-  have a := mul_le_mul_right.nat t (2*C+1) t p
+  have a := mul_le_mul_right.nat t (2C+1) t p
   have b := mul_self_le_mul_self.nat t (2^t) (by omega) (by have l := lt_two_pow.nat t; omega)
   refine ⟨t+t,by omega,by omega,?_⟩
-  have r : (2*C+1)*t = C*(t+t)+t := by ring
+  have r : (2C+1)*t = C*(t+t)+t := by ring
   rw [r] at a; rw [pow_add.nat]; omega
 
 + dx.large (k C n : ℕ) (pk : 0 < k) (growth : C*n < 2^n) :
-    C*n*(2^n*k^n) < (4*k)^n
+    C*n*(2^n*k^n) < (4k)^n
   have pos := mul_pos.nat _ _ (two_pow_pos.nat n) (pow_pos.nat k n pk)
   have w := mul_le_mul_right.nat (2^n*k^n) (C*n+1) (2^n) (by omega)
   rw [right_distrib.nat,one_mul.nat,←mul_assoc.nat (2^n) (2^n) (k^n),←mul_pow.nat 2 2 n] at w
@@ -50,16 +50,16 @@ import dyadic.diagonal_slice
     exact p
 
 + dx.four (d k : ℕ) (pk : 0 < k) :
-    ¬db.closed_order d (db.repeat db.unit (4*k)) (db.repeat db.unit k)
+    ¬db.closed_order d (db.repeat db.unit (4k)) (db.repeat db.unit k)
   intro p
-  obtain ⟨h,N,f⟩ := p 1 (by decide) (4*k+2) (by omega)
-  obtain ⟨n,hn,pn,g⟩ := dx.growth (h+4*k+(h+4*k)+2) N
+  obtain ⟨h,N,f⟩ := p 1 (by decide) (4k+2) (by omega)
+  obtain ⟨n,hn,pn,g⟩ := dx.growth (h+4k+(h+4k)+2) N
   obtain ⟨m,pm,pay,D,A,B,t,u,v⟩ := f n hn
   rw [one_mul.real,exp_nat_mul,exp_log 2 (by decide)] at pay
   have cap := (dq.cast m n).mpr pay
   rw [db.len_repeat] at v
-  have a := dx.price d (4*k) k h n m (by omega) pk pn D A B u v
-  have b := mul_le_mul_left.nat ((h+4*k+(h+4*k)+2)*n) _ _ (mul_le_mul_right.nat (k^n) _ _ cap)
+  have a := dx.price d (4k) k h n m (by omega) pk pn D A B u v
+  have b := mul_le_mul_left.nat ((h+4k+(h+4k)+2)*n) _ _ (mul_le_mul_right.nat (k^n) _ _ cap)
   have c := dx.large k _ n pk g
   omega
 
@@ -70,6 +70,6 @@ import dyadic.diagonal_slice
   rw [db.more_old,db.map_repeat,e] at a; exact a
 
 + db.no_four_old (d k : ℕ) (p : 0 < k) :
-    ¬db.oldBelow d (sc.num db.old (4*k)) (sc.num db.old k)
+    ¬db.oldBelow d (sc.num db.old (4k)) (sc.num db.old k)
   intro bad
-  exact dx.four d k p (dm.align d _ _ _ _ (dx.rep (4*k) (by omega)) (dx.rep k p) bad)
+  exact dx.four d k p (dm.align d _ _ _ _ (dx.rep (4k) (by omega)) (dx.rep k p) bad)

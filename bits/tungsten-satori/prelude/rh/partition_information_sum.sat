@@ -6,8 +6,8 @@ import rh.partition_information_metric
 
 -> ix.dual (Z : IntegerDigits α) (K : ResidueCone β) (A : α → β) (O : β → Prop) : Prop :=
   (∀ n P Q, ix.grid n P Q → K.inner (A (Z.info n P)) (A (Z.info n Q))≤0) ∧
-  (∀ n P, ix.flat n P → ∃ o, O o ∧ (K.len (K.join (A (Z.info n P)) o))^2≤0) ∧
-  ∀ n P, 0<n → ix.rel P → ∀ o, O o → -(K.len (A (Z.info n P)))^2≤K.inner (A (Z.info n P)) o
+  (∀ n P, ix.flat n P → ∃ o, O o ∧ (K.len (K.join (A (Z.info n P)) o))²≤0) ∧
+  ∀ n P, 0<n → ix.rel P → ∀ o, O o → -(K.len (A (Z.info n P)))²≤K.inner (A (Z.info n P)) o
 
 -> ix.frame (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
     (A : α → β) (O : β → Prop) : Prop :=
@@ -16,8 +16,8 @@ import rh.partition_information_metric
 + ix.triangle (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
     (A : α → β) (O : β → Prop) (f : ix.frame D Z p K A O)
     (x y z : α) (off : K.inner (A x) (A y)≤0)
-    (sum : (bp.len D z)^2=(bp.len D x)^2+(bp.len D y)^2)
-    (l : (bp.len D x)^2≤D.inner z x) (r : (bp.len D y)^2≤D.inner z y) :
+    (sum : (bp.len D z)²=(bp.len D x)²+(bp.len D y)²)
+    (l : (bp.len D x)²≤D.inner z x) (r : (bp.len D y)²≤D.inner z y) :
     D.inner x y=0 ∧ z=D.space.join x y ∧ K.inner (A x) (A y)=0 ∧ A z=K.join (A x) (A y)
   obtain ⟨⟨v,m,c,i,b⟩,sep,⟨k,u,map,red⟩,space,_,_⟩ := f
   have eq := bp.red_ge D p _ m b red x y

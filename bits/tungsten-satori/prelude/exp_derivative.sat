@@ -2,7 +2,7 @@
 import realx
 import derivative
 
-+ exp.remainder (h : ℝ) (small : h ≤ 1/2) : 0 ≤ exp h-1-h ∧ exp h-1-h ≤ 2*h^2
++ exp.remainder (h : ℝ) (small : h ≤ 1/2) : 0 ≤ exp h-1-h ∧ exp h-1-h ≤ 2h²
   have nonneg : 0 ≤ exp h-1-h := by linarith [exp_ge_one_add h]
   have reflected := mul_le_mul_of_nonneg_left.real (1+(0-h)) (exp (0-h)) (exp h) (exp_ge_one_add (0-h)) (by linarith [exp_pos h])
   rw [exp_neg_mul] at reflected
@@ -24,13 +24,13 @@ import derivative
       exact (by rw [← exp_add,← add])
     have pos : 0 ≤ exp x := by linarith [exp_pos x]
     have lo := mul_nonneg.real (exp x) (exp (y-x)-1-(y-x)) pos rem.1
-    have hi := mul_le_mul_of_nonneg_left.real (exp (y-x)-1-(y-x)) (2*(y-x)^2) (exp x) rem.2 pos
+    have hi := mul_le_mul_of_nonneg_left.real (exp (y-x)-1-(y-x)) (2*(y-x)²) (exp x) rem.2 pos
     have rate : 2*exp x*|y-x| ≤ e
       have tiny := small (e/(|2*exp x|+1)) rad (by linarith)
       have dist : |y-x| ≤ e/(|2*exp x|+1) := by linarith [min_le_right.real (1/2) (e/(|2*exp x|+1))]
       linarith [mul_le_mul_of_nonneg_left.real (|y-x|) (e/(|2*exp x|+1)) (2*exp x) dist (by linarith)]
     have final := mul_le_mul_of_nonneg_right.real (2*exp x*|y-x|) e (|y-x|) rate (abs_nonneg.real (y-x))
-    have sq : 2*exp x*(|y-x|*|y-x|) = 2*exp x*(y-x)^2 := by linear_combination (2*exp x)*(sq_abs.real (y-x))
+    have sq : 2*exp x*(|y-x|*|y-x|) = 2*exp x*(y-x)² := by linear_combination (2*exp x)*(sq_abs.real (y-x))
     rw [ex,abs_of_nonneg.real (exp x*exp (y-x)-exp x-exp x*(y-x)) (by linarith)]
     linarith
 

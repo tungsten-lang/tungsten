@@ -13,10 +13,10 @@ import cm.finite_tuple_mass
 
 -> cuwa.box_matrix (Y : ℕ → ℕ × (ℕ → ℂ)) (i j : ℕ) : ℂ := (Y j).2 i
 
--> cuwa.box_price (f z : ℕ) : ℝ := ((2:ℝ)^z)^(2*f)
+-> cuwa.box_price (f z : ℕ) : ℝ := ((2:ℝ)^z)^(2f)
 
 + cuwa.box_price.pos (f z : ℕ) : 0<cuwa.box_price f z
-  exact pow_pos.real _ (2*f) (pow_pos.real 2 z (by norm_num))
+  exact pow_pos.real _ (2f) (pow_pos.real 2 z (by norm_num))
 
 -> cuwa.short_frame (d N b m : ℕ) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (S : ℝ)
     (B : ℕ → ℕ → ℂ) (Y : ℕ → ℕ × (ℕ → ℂ)) : Prop :=

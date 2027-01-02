@@ -3,7 +3,7 @@
 import frame_odd_square
 import matching_frame_minimum
 
-+ sqf.apart (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1))
++ sqf.apart (k n : ℕ) (a : 1 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (d e : ℝ) (l : 0 < d) (g : 0 < e)
     (p : sqf.frame k n A B d e) (r : k ≠ 23) :
     mkc.opt < mxp.score (k:ℝ) (mfl.charge k n)
@@ -20,7 +20,7 @@ import matching_frame_minimum
   rw [mfl.exact k n y.symm]
   exact mfl.outer k a w
 
-+ sqf.best (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1))
++ sqf.best (k n : ℕ) (a : 1 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (d e : ℝ) (l : 0 < d) (g : 0 < e)
     (p : sqf.frame k n A B d e) :
     mxp.score 23 322 ≤ mxp.score (k:ℝ) (mfl.charge k n) ∧

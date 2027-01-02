@@ -104,11 +104,11 @@ theorem fszt.cpow_ne_zero (z : ℂ) (hz : z ≠ complex.zero) (n : ℕ) :
     exact ih hm
 
 -- Helper: 2m = m + m
-private theorem fszt_two_mul (m : ℕ) : 2 * m = m + m := by omega
+private theorem fszt_two_mul (m : ℕ) : 2m = m + m := by omega
 
 -- 1.1 Symmetry of fszt.realify_mat:
 theorem fszt.realify_sym (m : ℕ) (M : ℕ → ℕ → ℂ) :
-    mg.is_sym (2 * m) (fszt.realify_mat m M) := by
+    mg.is_sym (2m) (fszt.realify_mat m M) := by
   intro i hi j hj
   unfold fszt.realify_mat fszt.sym_part fszt.asym_part
   by_cases him : i < m
@@ -121,7 +121,7 @@ theorem fszt.realify_sym (m : ℕ) (M : ℕ → ℕ → ℂ) :
 
 -- 1.2 Exact quadratic form identity: [x; y]^T Q(M) [x; y] = z† M z for z = pack_c m v:
 theorem fszt.realify_quad_form (m : ℕ) (M : ℕ → ℕ → ℂ) (v : ℕ → ℝ) :
-    mg.quad_form (2 * m) (fszt.realify_mat m M) (mg.of_real_vec v)
+    mg.quad_form (2m) (fszt.realify_mat m M) (mg.of_real_vec v)
       = fszt.hform m M (fszt.pack_c m v) (fszt.pack_c m v) := by
   rw [fszt_two_mul]
   unfold mg.quad_form mg.bilin_form fszt.hform
@@ -277,7 +277,7 @@ theorem fszt.realify_quad_form (m : ℕ) (M : ℕ → ℕ → ℂ) (v : ℕ → 
 
 -- 1.3 Accretivity of M implies Re(Q(M)) > 0:
 theorem fszt.realify_pd_re (m : ℕ) (M : ℕ → ℕ → ℂ) (hacc : fszt.is_accretive m M) :
-    mg.is_pd_re (2 * m) (fszt.realify_mat m M) := by
+    mg.is_pd_re (2m) (fszt.realify_mat m M) := by
   intro v hv_nz
   rw [fszt.realify_quad_form]
   apply hacc (fszt.pack_c m v)
@@ -513,7 +513,7 @@ theorem fszt.det_cscale (m : ℕ) (c : ℂ) (A : ℕ → ℕ → ℂ) :
 
 -- Determinant of P_m = [[I, I], [-i I, i I]] is (2i)^m:
 theorem fszt.det_pmat (m : ℕ) :
-    cmat.det (2 * m) (fszt.pmat m) = fszt.cpow (complex.mul (complex.of_real 2) complex.I) m := by
+    cmat.det (2m) (fszt.pmat m) = fszt.cpow (complex.mul (complex.of_real 2) complex.I) m := by
   rw [fszt_two_mul]
   -- Add i * (row k) to row (m + k) for k = 0..m-1 to clear the lower-left -i I block:
   let P : ℕ → ℕ → ℕ → ℂ := fun k i j =>
@@ -606,7 +606,7 @@ theorem fszt.det_pmat (m : ℕ) :
 
 -- Determinant of anti-diagonal block matrix [[0, 2 M^T], [2 M, 0]] is (-4)^m * (det M)^2:
 theorem fszt.det_anti_blk (m : ℕ) (M : ℕ → ℕ → ℂ) :
-    cmat.det (2 * m) (fszt.anti_blk m M)
+    cmat.det (2m) (fszt.anti_blk m M)
       = complex.mul (fszt.cpow (complex.neg (complex.of_real 4)) m) (complex.mul (cmat.det m M) (cmat.det m M)) := by
   rw [fszt_two_mul]
   -- Swap row k and row (m + k) for k = 0..m-1:
@@ -703,10 +703,10 @@ theorem fszt.det_anti_blk (m : ℕ) (M : ℕ → ℕ → ℂ) :
 
 -- 1.5 Exact determinant of realification: cmat.det (2*m) (realify_mat m M) = (cmat.det m M)^2!
 theorem fszt.det_realify (m : ℕ) (M : ℕ → ℕ → ℂ) :
-    cmat.det (2 * m) (fszt.realify_mat m M) = complex.mul (cmat.det m M) (cmat.det m M) := by
+    cmat.det (2m) (fszt.realify_mat m M) = complex.mul (cmat.det m M) (cmat.det m M) := by
   -- Show P_m^T * Q(M) * P_m = anti_blk m M on 0..2m-1:
-  have hprod_eq : ∀ i < 2 * m, ∀ j < 2 * m,
-      cmat.mul (2 * m) (cmat.transpose (fszt.pmat m)) (cmat.mul (2 * m) (fszt.realify_mat m M) (fszt.pmat m)) i j
+  have hprod_eq : ∀ i < 2m, ∀ j < 2m,
+      cmat.mul (2m) (cmat.transpose (fszt.pmat m)) (cmat.mul (2m) (fszt.realify_mat m M) (fszt.pmat m)) i j
       = fszt.anti_blk m M i j := by
     intro i hi j hj
     have hI2 : complex.mul complex.I complex.I = complex.neg complex.one := by
@@ -714,7 +714,7 @@ theorem fszt.det_realify (m : ℕ) (M : ℕ → ℕ → ℂ) :
     have h2 : complex.mul (complex.of_real (1 / 2)) (complex.of_real 2) = complex.one := by
       apply complex.ext <;> unfold complex.of_real complex.one <;> simp [complex.mul_re, complex.mul_im] <;> ring
     -- First compute Q(M) * P_m at (k, j) for k < 2m:
-    have hQP : ∀ k < 2 * m, cmat.mul (2 * m) (fszt.realify_mat m M) (fszt.pmat m) k j =
+    have hQP : ∀ k < 2m, cmat.mul (2m) (fszt.realify_mat m M) (fszt.pmat m) k j =
         if j < m then
           complex.sub (fszt.realify_mat m M k j) (complex.mul complex.I (fszt.realify_mat m M k (m + j)))
         else
@@ -774,8 +774,8 @@ theorem fszt.det_realify (m : ℕ) (M : ℕ → ℕ → ℂ) :
           rw [hc, mg.csum_ite_eq m (j - m) hjm_lt _]
         rw [hs1, hs2]
     -- Now multiply on the left by P_m^T at row i:
-    let R := cmat.mul (2 * m) (fszt.realify_mat m M) (fszt.pmat m)
-    have hL : cmat.mul (2 * m) (cmat.transpose (fszt.pmat m)) R i j =
+    let R := cmat.mul (2m) (fszt.realify_mat m M) (fszt.pmat m)
+    have hL : cmat.mul (2m) (cmat.transpose (fszt.pmat m)) R i j =
         if i < m then
           complex.sub (R i j) (complex.mul complex.I (R (m + i) j))
         else
@@ -907,8 +907,8 @@ theorem fszt.det_realify (m : ℕ) (M : ℕ → ℕ → ℂ) :
             = complex.mul (complex.add complex.one (complex.mul complex.I complex.I)) (complex.mul fszt.half (complex.add (M (i - m) (j - m)) (M (j - m) (i - m)))) := by ring
         rw [hr, hI2]; ring
   -- Take det of both sides and cancel (-4)^m ≠ 0:
-  have hdet_eq : cmat.det (2 * m) (cmat.mul (2 * m) (cmat.transpose (fszt.pmat m)) (cmat.mul (2 * m) (fszt.realify_mat m M) (fszt.pmat m)))
-      = cmat.det (2 * m) (fszt.anti_blk m M) := cmat.det_congr (2 * m) _ _ hprod_eq
+  have hdet_eq : cmat.det (2m) (cmat.mul (2m) (cmat.transpose (fszt.pmat m)) (cmat.mul (2m) (fszt.realify_mat m M) (fszt.pmat m)))
+      = cmat.det (2m) (fszt.anti_blk m M) := cmat.det_congr (2m) _ _ hprod_eq
   rw [cmat.det_mul, cmat.det_mul, cmat.det_transpose, fszt.det_pmat, fszt.det_anti_blk] at hdet_eq
   have h2i_sq : complex.mul (fszt.cpow (complex.mul (complex.of_real 2) complex.I) m) (fszt.cpow (complex.mul (complex.of_real 2) complex.I) m)
       = fszt.cpow (complex.neg (complex.of_real 4)) m := by
@@ -916,8 +916,8 @@ theorem fszt.det_realify (m : ℕ) (M : ℕ → ℕ → ℂ) :
     have h1 : complex.mul (complex.mul (complex.of_real 2) complex.I) (complex.mul (complex.of_real 2) complex.I) = complex.neg (complex.of_real 4) := by
       apply complex.ext <;> unfold complex.of_real complex.I complex.neg <;> simp [complex.mul_re, complex.mul_im] <;> ring
     rw [h1]
-  have hrew : complex.mul (fszt.cpow (complex.mul (complex.of_real 2) complex.I) m) (complex.mul (cmat.det (2 * m) (fszt.realify_mat m M)) (fszt.cpow (complex.mul (complex.of_real 2) complex.I) m))
-      = complex.mul (complex.mul (fszt.cpow (complex.mul (complex.of_real 2) complex.I) m) (fszt.cpow (complex.mul (complex.of_real 2) complex.I) m)) (cmat.det (2 * m) (fszt.realify_mat m M)) := by ring
+  have hrew : complex.mul (fszt.cpow (complex.mul (complex.of_real 2) complex.I) m) (complex.mul (cmat.det (2m) (fszt.realify_mat m M)) (fszt.cpow (complex.mul (complex.of_real 2) complex.I) m))
+      = complex.mul (complex.mul (fszt.cpow (complex.mul (complex.of_real 2) complex.I) m) (fszt.cpow (complex.mul (complex.of_real 2) complex.I) m)) (cmat.det (2m) (fszt.realify_mat m M)) := by ring
   rw [hrew, h2i_sq] at hdet_eq
   have hm4_ne : complex.neg (complex.of_real 4) ≠ complex.zero := by
     intro h0
@@ -926,13 +926,13 @@ theorem fszt.det_realify (m : ℕ) (M : ℕ → ℕ → ℂ) :
   have hpow_ne := fszt.cpow_ne_zero (complex.neg (complex.of_real 4)) hm4_ne m
   have hinv := complex.mul_inv_cancel (fszt.cpow (complex.neg (complex.of_real 4)) m) hpow_ne
   have hm : complex.mul (complex.inv (fszt.cpow (complex.neg (complex.of_real 4)) m))
-                        (complex.mul (fszt.cpow (complex.neg (complex.of_real 4)) m) (cmat.det (2 * m) (fszt.realify_mat m M)))
+                        (complex.mul (fszt.cpow (complex.neg (complex.of_real 4)) m) (cmat.det (2m) (fszt.realify_mat m M)))
       = complex.mul (complex.inv (fszt.cpow (complex.neg (complex.of_real 4)) m))
                     (complex.mul (fszt.cpow (complex.neg (complex.of_real 4)) m) (complex.mul (cmat.det m M) (cmat.det m M))) := by rw [hdet_eq]
   have hr1 : complex.mul (complex.inv (fszt.cpow (complex.neg (complex.of_real 4)) m))
-                         (complex.mul (fszt.cpow (complex.neg (complex.of_real 4)) m) (cmat.det (2 * m) (fszt.realify_mat m M)))
+                         (complex.mul (fszt.cpow (complex.neg (complex.of_real 4)) m) (cmat.det (2m) (fszt.realify_mat m M)))
       = complex.mul (complex.mul (fszt.cpow (complex.neg (complex.of_real 4)) m) (complex.inv (fszt.cpow (complex.neg (complex.of_real 4)) m)))
-                    (cmat.det (2 * m) (fszt.realify_mat m M)) := by ring
+                    (cmat.det (2m) (fszt.realify_mat m M)) := by ring
   have hr2 : complex.mul (complex.inv (fszt.cpow (complex.neg (complex.of_real 4)) m))
                          (complex.mul (fszt.cpow (complex.neg (complex.of_real 4)) m) (complex.mul (cmat.det m M) (cmat.det m M)))
       = complex.mul (complex.mul (fszt.cpow (complex.neg (complex.of_real 4)) m) (complex.inv (fszt.cpow (complex.neg (complex.of_real 4)) m)))
@@ -1180,11 +1180,11 @@ theorem fszt.accretive_det_ne_zero (m : ℕ) (M : ℕ → ℕ → ℂ) (hacc : f
   intro h0
   have hdet2 := fszt.det_realify m M
   rw [h0, complex.mul_zero_l] at hdet2
-  exact mg.det_ne_zero (2 * m) (fszt.realify_mat m M) (fszt.realify_sym m M) (fszt.realify_pd_re m M hacc) hdet2
+  exact mg.det_ne_zero (2m) (fszt.realify_mat m M) (fszt.realify_sym m M) (fszt.realify_pd_re m M hacc) hdet2
 
 -- 1.8 SIGN-FREE HOMOTOPY THEOREM: mg.sqrt_det (2 * m) (fszt.realify_mat m M) = cmat.det m M!
 theorem fszt.sqrt_det_realify (m : ℕ) (M : ℕ → ℕ → ℂ) (hacc : fszt.is_accretive m M) :
-    mg.sqrt_det (2 * m) (fszt.realify_mat m M) = cmat.det m M := by
+    mg.sqrt_det (2m) (fszt.realify_mat m M) = cmat.det m M := by
   let U : set ℝ := fun t => 0 ≤ t ∧ t ≤ 1
   let Mt : ℝ → ℕ → ℕ → ℂ := fun t i j =>
     complex.add (complex.mul (complex.of_real (1 - t)) (cmat.id i j)) (complex.mul (complex.of_real t) (M i j))
@@ -1237,17 +1237,17 @@ theorem fszt.sqrt_det_realify (m : ℕ) (M : ℕ → ℕ → ℂ) (hacc : fszt.i
     unfold complex.of_real; simp
     rw [hid_hform]
     nlinarith
-  let Rfn : ℝ → ℂ := fun t => complex.div (mg.sqrt_det (2 * m) (Qt t)) (cmat.det m (Mt t))
+  let Rfn : ℝ → ℂ := fun t => complex.div (mg.sqrt_det (2m) (Qt t)) (cmat.det m (Mt t))
   have hR_sq : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → complex.mul (Rfn t) (Rfn t) = complex.one := by
     intro t ht0 ht1
     have hdet_ne := fszt.accretive_det_ne_zero m (Mt t) (hMt_acc t ht0 ht1)
     have hinv := complex.mul_inv_cancel (cmat.det m (Mt t)) hdet_ne
     rw [Rfn_def, Qt_def]; unfold complex.div
-    have hr : complex.mul (complex.mul (mg.sqrt_det (2 * m) (fszt.realify_mat m (Mt t))) (complex.inv (cmat.det m (Mt t))))
-                          (complex.mul (mg.sqrt_det (2 * m) (fszt.realify_mat m (Mt t))) (complex.inv (cmat.det m (Mt t))))
-        = complex.mul (complex.mul (mg.sqrt_det (2 * m) (fszt.realify_mat m (Mt t))) (mg.sqrt_det (2 * m) (fszt.realify_mat m (Mt t))))
+    have hr : complex.mul (complex.mul (mg.sqrt_det (2m) (fszt.realify_mat m (Mt t))) (complex.inv (cmat.det m (Mt t))))
+                          (complex.mul (mg.sqrt_det (2m) (fszt.realify_mat m (Mt t))) (complex.inv (cmat.det m (Mt t))))
+        = complex.mul (complex.mul (mg.sqrt_det (2m) (fszt.realify_mat m (Mt t))) (mg.sqrt_det (2m) (fszt.realify_mat m (Mt t))))
                       (complex.mul (complex.inv (cmat.det m (Mt t))) (complex.inv (cmat.det m (Mt t)))) := by ring
-    rw [hr, mg.sqrt_det_sq (2 * m) (fszt.realify_mat m (Mt t)) (fszt.realify_sym m (Mt t)) (fszt.realify_pd_re m (Mt t) (hMt_acc t ht0 ht1)), fszt.det_realify]
+    rw [hr, mg.sqrt_det_sq (2m) (fszt.realify_mat m (Mt t)) (fszt.realify_sym m (Mt t)) (fszt.realify_pd_re m (Mt t) (hMt_acc t ht0 ht1)), fszt.det_realify]
     have hr2 : complex.mul (complex.mul (cmat.det m (Mt t)) (cmat.det m (Mt t)))
                            (complex.mul (complex.inv (cmat.det m (Mt t))) (complex.inv (cmat.det m (Mt t))))
         = complex.mul (complex.mul (cmat.det m (Mt t)) (complex.inv (cmat.det m (Mt t))))
@@ -1273,7 +1273,7 @@ theorem fszt.sqrt_det_realify (m : ℕ) (M : ℕ → ℕ → ℂ) (hacc : fszt.i
     have h10 : complex.of_real (1 - 0) = complex.one := by apply complex.ext <;> unfold complex.of_real complex.one <;> simp
     have h00 : complex.of_real 0 = complex.zero := by apply complex.ext <;> unfold complex.of_real complex.zero <;> simp
     rw [h10, h00]; ring
-  have hQ0 : ∀ i < 2 * m, ∀ j < 2 * m, Qt 0 i j = cmat.id i j := by
+  have hQ0 : ∀ i < 2m, ∀ j < 2m, Qt 0 i j = cmat.id i j := by
     intro i hi j hj
     have h12 : complex.mul fszt.half (complex.add complex.one complex.one) = complex.one := by
       unfold fszt.half
@@ -1308,7 +1308,7 @@ theorem fszt.sqrt_det_realify (m : ℕ) (M : ℕ → ℕ → ℂ) (hacc : fszt.i
           have hne2 : j - m ≠ i - m := by omega
           rw [if_neg hij, if_neg hne1, if_neg hne2]; ring
   have hR0 : complex.re (Rfn 0) = 1 := by
-    rw [Rfn_def, mg.sqrt_det_congr (2 * m) (Qt 0) cmat.id hQ0, mg.sqrt_det_id, cmat.det_congr m (Mt 0) cmat.id hM0, cmat.det_id]
+    rw [Rfn_def, mg.sqrt_det_congr (2m) (Qt 0) cmat.id hQ0, mg.sqrt_det_id, cmat.det_congr m (Mt 0) cmat.id hM0, cmat.det_id]
     have h1 : complex.div complex.one complex.one = complex.one := by
       unfold complex.div
       have hinv := complex.mul_inv_cancel complex.one (by intro h0; have hr : complex.re complex.one = complex.re complex.zero := by rw [h0]; unfold complex.one complex.zero at hr; simp at hr; linarith)
@@ -1347,7 +1347,7 @@ theorem fszt.sqrt_det_realify (m : ℕ) (M : ℕ → ℕ → ℂ) (hacc : fszt.i
         have hfe : (fun u => complex.im (complex.mul (complex.of_real (1 - u)) (cmat.id i j)) + complex.im (complex.mul (complex.of_real u) (M i j)))
             = (fun u => complex.im (Mt u i j)) := by funext u; rw [Mt_def, complex.add_im]
         rw [hfe] at h; exact h
-    have hQt_cwa : ∀ i < 2 * m, ∀ j < 2 * m,
+    have hQt_cwa : ∀ i < 2m, ∀ j < 2m,
         continuous_within_at (fun u => complex.re (Qt u i j)) U t ∧
         continuous_within_at (fun u => complex.im (Qt u i j)) U t := by
       intro i hi j hj
@@ -1412,9 +1412,9 @@ theorem fszt.sqrt_det_realify (m : ℕ) (M : ℕ → ℕ → ℂ) (hacc : fszt.i
           have hfe2 : (fun u => complex.im (Qt u i j)) = (fun u => complex.im (fszt.sym_part (Mt u) (i - m) (j - m))) := by
             funext u; rw [Qt_def]; unfold fszt.realify_mat; rw [if_neg him, if_neg hjm]
           rw [hfe1, hfe2]; exact hsym_cwa (i - m) (by omega) (j - m) (by omega)
-    have hQt_sd := mg.sqrt_det_cwa (2 * m) Qt U t htU (fun u hu => by rw [U_def] at hu; rw [Qt_def]; exact ⟨fszt.realify_sym m (Mt u), fszt.realify_pd_re m (Mt u) (hMt_acc u hu.1 hu.2)⟩) hQt_cwa
+    have hQt_sd := mg.sqrt_det_cwa (2m) Qt U t htU (fun u hu => by rw [U_def] at hu; rw [Qt_def]; exact ⟨fszt.realify_sym m (Mt u), fszt.realify_pd_re m (Mt u) (hMt_acc u hu.1 hu.2)⟩) hQt_cwa
     have hMt_det := fszt.det_cwa m Mt U t htU hMt_cwa
-    have hdiv := fszt_cwa_cdiv (fun u => mg.sqrt_det (2 * m) (Qt u)) (fun u => cmat.det m (Mt u)) U t htU (fszt.accretive_det_ne_zero m (Mt t) (hMt_acc t ht0 ht1)) hQt_sd hMt_det
+    have hdiv := fszt_cwa_cdiv (fun u => mg.sqrt_det (2m) (Qt u)) (fun u => cmat.det m (Mt u)) U t htU (fszt.accretive_det_ne_zero m (Mt t) (hMt_acc t ht0 ht1)) hQt_sd hMt_det
     rw [U_def] at hdiv; rw [Rfn_def]; exact hdiv.1
   have hR1_re := mg.sign_const_on_unit_interval (fun u => complex.re (Rfn u)) hR_cont (fun t h1 h2 => (hR_pm t h1 h2).2) hR0
   have hR1_im := (hR_pm 1 (by linarith) (by linarith)).1
@@ -1424,7 +1424,7 @@ theorem fszt.sqrt_det_realify (m : ℕ) (M : ℕ → ℕ → ℂ) (hacc : fszt.i
     have h00 : complex.of_real (1 - 1) = complex.zero := by apply complex.ext <;> unfold complex.of_real complex.zero <;> simp
     have h11 : complex.of_real 1 = complex.one := by apply complex.ext <;> unfold complex.of_real complex.one <;> simp
     rw [h00, h11]; ring
-  have hQ1 : ∀ i < 2 * m, ∀ j < 2 * m, Qt 1 i j = fszt.realify_mat m M i j := by
+  have hQ1 : ∀ i < 2m, ∀ j < 2m, Qt 1 i j = fszt.realify_mat m M i j := by
     intro i hi j hj
     rw [Qt_def]; unfold fszt.realify_mat fszt.sym_part fszt.asym_part
     by_cases him : i < m
@@ -1434,32 +1434,32 @@ theorem fszt.sqrt_det_realify (m : ℕ) (M : ℕ → ℕ → ℂ) (hacc : fszt.i
     · by_cases hjm : j < m
       · rw [if_neg him, if_pos hjm, if_neg him, if_pos hjm, hM1 (i - m) (by omega) j hjm, hM1 j hjm (i - m) (by omega)]
       · rw [if_neg him, if_neg hjm, if_neg him, if_neg hjm, hM1 (i - m) (by omega) (j - m) (by omega), hM1 (j - m) (by omega) (i - m) (by omega)]
-  rw [Rfn_def, mg.sqrt_det_congr (2 * m) (Qt 1) (fszt.realify_mat m M) hQ1, cmat.det_congr m (Mt 1) M hM1] at hR1
+  rw [Rfn_def, mg.sqrt_det_congr (2m) (Qt 1) (fszt.realify_mat m M) hQ1, cmat.det_congr m (Mt 1) M hM1] at hR1
   have hdet_ne := fszt.accretive_det_ne_zero m M hacc
   have hinv := complex.mul_inv_cancel (cmat.det m M) hdet_ne
-  have hm : complex.mul (complex.div (mg.sqrt_det (2 * m) (fszt.realify_mat m M)) (cmat.det m M)) (cmat.det m M)
+  have hm : complex.mul (complex.div (mg.sqrt_det (2m) (fszt.realify_mat m M)) (cmat.det m M)) (cmat.det m M)
       = complex.mul complex.one (cmat.det m M) := by rw [hR1]
   unfold complex.div at hm
-  have hr : complex.mul (complex.mul (mg.sqrt_det (2 * m) (fszt.realify_mat m M)) (complex.inv (cmat.det m M))) (cmat.det m M)
-      = complex.mul (mg.sqrt_det (2 * m) (fszt.realify_mat m M)) (complex.mul (cmat.det m M) (complex.inv (cmat.det m M))) := by ring
+  have hr : complex.mul (complex.mul (mg.sqrt_det (2m) (fszt.realify_mat m M)) (complex.inv (cmat.det m M))) (cmat.det m M)
+      = complex.mul (mg.sqrt_det (2m) (fszt.realify_mat m M)) (complex.mul (cmat.det m M) (complex.inv (cmat.det m M))) := by ring
   rw [hr, hinv, complex.mul_one_r, complex.mul_one_l] at hm
   exact hm
 
 -- 1.9 MAIN THEOREM (EXACT ACCRETIVE ℂ^m GAUSSIAN INTEGRAL — CENTERED & GENERAL!):
 -- Matches Lean's `integral_gauss` in `Lib/Weil/Fock/FockAction.lean` with ZERO sign ambiguity!
 theorem fszt.accretive_gauss_cm_centered (m : ℕ) (M : ℕ → ℕ → ℂ) (hacc : fszt.is_accretive m M) :
-    mg.has_int (2 * m)
+    mg.has_int (2m)
       (fun v => complex.exp (complex.neg (complex.mul (complex.of_real pi) (fszt.hform m M (fszt.pack_c m v) (fszt.pack_c m v)))))
       (complex.inv (cmat.det m M)) := by
-  have h := mg.gauss_nd_centered (2 * m) (fszt.realify_mat m M) (fszt.realify_sym m M) (fszt.realify_pd_re m M hacc)
+  have h := mg.gauss_nd_centered (2m) (fszt.realify_mat m M) (fszt.realify_sym m M) (fszt.realify_pd_re m M hacc)
   rw [fszt.sqrt_det_realify m M hacc] at h
-  apply mg.has_int_congr (2 * m) _ _ _ _ h
+  apply mg.has_int_congr (2m) _ _ _ _ h
   intro v; rw [fszt.realify_quad_form]
 
 -- General shifted accretive ℂ^m Gaussian integral:
 --   ∫_{ℂ^m} exp(-π z† M z + 2π (u^T z + v^T z̄)) dx dy  =  (det M)^{-1} * exp(4π u^T M^{-1} v)
 theorem fszt.accretive_gauss_cm (m : ℕ) (M : ℕ → ℕ → ℂ) (u v : ℕ → ℂ) (hacc : fszt.is_accretive m M) :
-    mg.has_int (2 * m)
+    mg.has_int (2m)
       (fun x => complex.exp (complex.add
         (complex.neg (complex.mul (complex.of_real pi) (fszt.hform m M (fszt.pack_c m x) (fszt.pack_c m x))))
         (complex.mul (complex.of_real (2 * pi))
@@ -1509,7 +1509,7 @@ theorem fszt.accretive_gauss_cm (m : ℕ) (M : ℕ → ℕ → ℂ) (u v : ℕ �
     unfold fszt.half
     apply complex.ext <;> unfold complex.of_real complex.one <;> simp [complex.mul_re, complex.mul_im, complex.add_re, complex.add_im] <;> ring
   -- Verify Q(M) * w = β on 0..2m-1:
-  have hsol : ∀ i < 2 * m, cmat.apply (2 * m) (fszt.realify_mat m M) w i = β i := by
+  have hsol : ∀ i < 2m, cmat.apply (2m) (fszt.realify_mat m M) w i = β i := by
     intro i hi
     unfold cmat.apply
     rw [fszt_two_mul, csum.split_add m m]
@@ -1574,7 +1574,7 @@ theorem fszt.accretive_gauss_cm (m : ℕ) (M : ℕ → ℕ → ℂ) (u v : ℕ �
       have h1 := hMw1 (i - m) him_lt; have h2 := hMtw2 (i - m) him_lt
       unfold cmat.apply at h1 h2; rw [h1, h2]
   -- Compute dot (2*m) β w = 4 * bilin_form m (cmat.inv m M) u v:
-  have hdot_w : mg.dot (2 * m) β w = complex.mul (complex.of_real 4) (mg.bilin_form m (cmat.inv m M) u v) := by
+  have hdot_w : mg.dot (2m) β w = complex.mul (complex.of_real 4) (mg.bilin_form m (cmat.inv m M) u v) := by
     unfold mg.dot
     rw [fszt_two_mul, csum.split_add m m]
     have hs1 : csum m (fun i => complex.mul (β i) (w i)) = csum m (fun i => complex.mul (complex.add (u i) (v i)) (complex.add (w1 i) (w2 i))) := by
@@ -1625,7 +1625,7 @@ theorem fszt.accretive_gauss_cm (m : ℕ) (M : ℕ → ℕ → ℂ) (u v : ℕ �
       apply complex.ext <;> unfold complex.of_real <;> simp [complex.add_re, complex.add_im] <;> ring
     rw [← h4]; ring
   -- Apply mg.gauss_nd_with_sol to (Q(M), β, w):
-  have hbase := mg.gauss_nd_with_sol (2 * m) (fszt.realify_mat m M) β w (fszt.realify_sym m M) (fszt.realify_pd_re m M hacc) hsol
+  have hbase := mg.gauss_nd_with_sol (2m) (fszt.realify_mat m M) β w (fszt.realify_sym m M) (fszt.realify_pd_re m M hacc) hsol
   rw [fszt.sqrt_det_realify m M hacc, hdot_w] at hbase
   have h4pi : complex.mul (complex.of_real pi) (complex.mul (complex.of_real 4) (mg.bilin_form m (cmat.inv m M) u v))
       = complex.mul (complex.of_real (4 * pi)) (mg.bilin_form m (cmat.inv m M) u v) := by
@@ -1635,7 +1635,7 @@ theorem fszt.accretive_gauss_cm (m : ℕ) (M : ℕ → ℕ → ℂ) (u v : ℕ �
         = complex.mul (complex.mul (complex.of_real pi) (complex.of_real 4)) (mg.bilin_form m (cmat.inv m M) u v) := by ring
     rw [hr, h1]
   rw [h4pi] at hbase
-  apply mg.has_int_congr (2 * m) _ _ _ _ hbase
+  apply mg.has_int_congr (2m) _ _ _ _ hbase
   intro x
   rw [fszt.realify_quad_form]
   congr 1; congr 1; congr 1
@@ -1859,10 +1859,10 @@ theorem fszt.det_clear_by_basis_rows (n : ℕ) (A : ℕ → ℕ → ℂ) (P : �
     rw [if_neg h1, if_neg h2]
 
 theorem fszt.det_blk_upper (m : ℕ) (A B D : ℕ → ℕ → ℂ) :
-    cmat.det (2 * m) (fszt.blk4 m A B (fun _ _ => complex.zero) D) =
+    cmat.det (2m) (fszt.blk4 m A B (fun _ _ => complex.zero) D) =
       complex.mul (cmat.det m A) (cmat.det m D) := by
   let Z : ℕ → ℕ → ℂ := fun _ _ => complex.zero
-  let F : (ℕ → ℕ → ℂ) → ℂ := fun X => cmat.det (2 * m) (fszt.blk4 m A B Z X)
+  let F : (ℕ → ℕ → ℂ) → ℂ := fun X => cmat.det (2m) (fszt.blk4 m A B Z X)
   have halt : cmat.is_alt_multilin m F := by
     refine ⟨?_, ?_, ?_⟩
     · intro X Y hXY; rw [F_def]
@@ -1878,8 +1878,8 @@ theorem fszt.det_blk_upper (m : ℕ) (A B D : ℕ → ℕ → ℂ) :
       let M := fszt.blk4 m A B Z X
       let u' : ℕ → ℂ := fun j => if j < m then complex.zero else u (j - m)
       let v' : ℕ → ℂ := fun j => if j < m then complex.zero else v (j - m)
-      have hlin := cmat.det_row_linear (2 * m) M (m + r) a b u' v' (by omega)
-      have hL : ∀ i < 2 * m, ∀ j < 2 * m,
+      have hlin := cmat.det_row_linear (2m) M (m + r) a b u' v' (by omega)
+      have hL : ∀ i < 2m, ∀ j < 2m,
           fszt.blk4 m A B Z (set_row X r (fun j => complex.add (complex.mul a (u j)) (complex.mul b (v j)))) i j =
           set_row M (m + r) (fun j => complex.add (complex.mul a (u' j)) (complex.mul b (v' j))) i j := by
         intro i hi j hj; rw [M_def, u'_def, v'_def]; unfold fszt.blk4 set_row
@@ -1898,7 +1898,7 @@ theorem fszt.det_blk_upper (m : ℕ) (A B D : ℕ → ℕ → ℂ) :
             by_cases hjm : j < m
             · rw [if_pos hjm, if_pos hjm]
             · rw [if_neg hjm, if_neg hjm, if_neg hsub]
-      have hU : ∀ i < 2 * m, ∀ j < 2 * m, fszt.blk4 m A B Z (set_row X r u) i j = set_row M (m + r) u' i j := by
+      have hU : ∀ i < 2m, ∀ j < 2m, fszt.blk4 m A B Z (set_row X r u) i j = set_row M (m + r) u' i j := by
         intro i hi j hj; rw [M_def, u'_def]; unfold fszt.blk4 set_row
         by_cases him : i < m
         · have hne : i ≠ m + r := by omega
@@ -1915,7 +1915,7 @@ theorem fszt.det_blk_upper (m : ℕ) (A B D : ℕ → ℕ → ℂ) :
             by_cases hjm : j < m
             · rw [if_pos hjm, if_pos hjm]
             · rw [if_neg hjm, if_neg hjm, if_neg hsub]
-      have hV : ∀ i < 2 * m, ∀ j < 2 * m, fszt.blk4 m A B Z (set_row X r v) i j = set_row M (m + r) v' i j := by
+      have hV : ∀ i < 2m, ∀ j < 2m, fszt.blk4 m A B Z (set_row X r v) i j = set_row M (m + r) v' i j := by
         intro i hi j hj; rw [M_def, v'_def]; unfold fszt.blk4 set_row
         by_cases him : i < m
         · have hne : i ≠ m + r := by omega
@@ -1932,9 +1932,9 @@ theorem fszt.det_blk_upper (m : ℕ) (A B D : ℕ → ℕ → ℂ) :
             by_cases hjm : j < m
             · rw [if_pos hjm, if_pos hjm]
             · rw [if_neg hjm, if_neg hjm, if_neg hsub]
-      rw [cmat.det_congr (2 * m) _ _ hL, hlin, ← cmat.det_congr (2 * m) _ _ hU, ← cmat.det_congr (2 * m) _ _ hV]
+      rw [cmat.det_congr (2m) _ _ hL, hlin, ← cmat.det_congr (2m) _ _ hU, ← cmat.det_congr (2m) _ _ hV]
     · intro X r s hrs hs heq; rw [F_def]
-      apply cmat.det_eq_rows_zero (2 * m) _ (m + r) (m + s) (by omega) (by omega)
+      apply cmat.det_eq_rows_zero (2m) _ (m + r) (m + s) (by omega) (by omega)
       intro j hj; unfold fszt.blk4
       have hrn : ¬ (m + r < m) := by omega
       have hsn : ¬ (m + s < m) := by omega
@@ -1946,9 +1946,9 @@ theorem fszt.det_blk_upper (m : ℕ) (A B D : ℕ → ℕ → ℂ) :
       · rw [if_neg hjm, if_neg hjm, hsr, hss]; exact heq (j - m) (by omega)
   have huniq := cmat.alt_multilin_unique m F halt D
   rw [F_def] at huniq
-  have hFI : cmat.det (2 * m) (fszt.blk4 m A B Z cmat.id) = cmat.det m A := by
+  have hFI : cmat.det (2m) (fszt.blk4 m A B Z cmat.id) = cmat.det m A := by
     let P : ℕ → Prop := fun i => ¬ (i < m)
-    have hbasis : ∀ s < 2 * m, P s → ∀ j < 2 * m,
+    have hbasis : ∀ s < 2m, P s → ∀ j < 2m,
         fszt.blk4 m A B Z cmat.id s j = if j = s then complex.one else complex.zero := by
       intro s hs hPs j hj; rw [P_def] at hPs; unfold fszt.blk4 cmat.id
       rw [if_neg hPs]
@@ -1961,9 +1961,9 @@ theorem fszt.det_blk_upper (m : ℕ) (A B D : ℕ → ℕ → ℂ) :
           rw [if_pos he, if_pos hjs]
         · have hne : s - m ≠ j - m := by omega
           rw [if_neg hne, if_neg hjs]
-    have hclr := fszt.det_clear_by_basis_rows (2 * m) (fszt.blk4 m A B Z cmat.id) P hbasis
+    have hclr := fszt.det_clear_by_basis_rows (2m) (fszt.blk4 m A B Z cmat.id) P hbasis
     rw [← hclr]
-    have hbd : ∀ i < 2 * m, ∀ j < 2 * m,
+    have hbd : ∀ i < 2m, ∀ j < 2m,
         (if ¬ P i ∧ P j then complex.zero else fszt.blk4 m A B Z cmat.id i j) =
         fszt.blk_diag m A cmat.id i j := by
       intro i hi j hj; rw [P_def]; unfold fszt.blk4 fszt.blk_diag
@@ -1978,17 +1978,17 @@ theorem fszt.det_blk_upper (m : ℕ) (A B D : ℕ → ℕ → ℂ) :
         by_cases hjm : j < m
         · rw [if_pos hjm, if_pos hjm, Z_def]
         · rw [if_neg hjm, if_neg hjm]
-    have hdet_eq : cmat.det (2 * m) (fun i j => if ¬ P i ∧ P j then complex.zero else fszt.blk4 m A B Z cmat.id i j) =
-        cmat.det (2 * m) (fszt.blk_diag m A cmat.id) := by
+    have hdet_eq : cmat.det (2m) (fun i j => if ¬ P i ∧ P j then complex.zero else fszt.blk4 m A B Z cmat.id i j) =
+        cmat.det (2m) (fszt.blk_diag m A cmat.id) := by
       apply cmat.det_congr; exact hbd
     rw [hdet_eq, fszt_two_mul, fszt.det_blk_diag, cmat.det_id]; ring
   rw [← Z_def, huniq, hFI]; ring
 
 theorem fszt.det_blk_lower (m : ℕ) (A C D : ℕ → ℕ → ℂ) :
-    cmat.det (2 * m) (fszt.blk4 m A (fun _ _ => complex.zero) C D) =
+    cmat.det (2m) (fszt.blk4 m A (fun _ _ => complex.zero) C D) =
       complex.mul (cmat.det m A) (cmat.det m D) := by
-  rw [← cmat.det_transpose (2 * m)]
-  have htr : ∀ i < 2 * m, ∀ j < 2 * m,
+  rw [← cmat.det_transpose (2m)]
+  have htr : ∀ i < 2m, ∀ j < 2m,
       cmat.transpose (fszt.blk4 m A (fun _ _ => complex.zero) C D) i j =
       fszt.blk4 m (cmat.transpose A) (cmat.transpose C) (fun _ _ => complex.zero) (cmat.transpose D) i j := by
     intro i hi j hj; unfold cmat.transpose fszt.blk4
@@ -1999,12 +1999,12 @@ theorem fszt.det_blk_lower (m : ℕ) (A C D : ℕ → ℕ → ℂ) :
     · by_cases hjm : j < m
       · rw [if_pos hjm, if_neg him, if_neg him, if_pos hjm]
       · rw [if_neg hjm, if_neg him, if_neg him, if_neg hjm]
-  rw [cmat.det_congr (2 * m) _ _ htr, fszt.det_blk_upper, cmat.det_transpose, cmat.det_transpose]
+  rw [cmat.det_congr (2m) _ _ htr, fszt.det_blk_upper, cmat.det_transpose, cmat.det_transpose]
 
 -- 2.2 Block-matrix algebra for blk4
 private theorem fszt_blk4_mul (m : ℕ) (A1 B1 C1 D1 A2 B2 C2 D2 : ℕ → ℕ → ℂ) (i j : ℕ)
-    (hi : i < 2 * m) (hj : j < 2 * m) :
-    cmat.mul (2 * m) (fszt.blk4 m A1 B1 C1 D1) (fszt.blk4 m A2 B2 C2 D2) i j =
+    (hi : i < 2m) (hj : j < 2m) :
+    cmat.mul (2m) (fszt.blk4 m A1 B1 C1 D1) (fszt.blk4 m A2 B2 C2 D2) i j =
       fszt.blk4 m
         (fun p q => complex.add (cmat.mul m A1 A2 p q) (cmat.mul m B1 C2 p q))
         (fun p q => complex.add (cmat.mul m A1 B2 p q) (cmat.mul m B1 D2 p q))
@@ -2410,17 +2410,17 @@ theorem fszt.det_tmat_u_inv (m : ℕ) (ε : ℕ → ℝ) (g : ℕ → ℕ → �
 
 -- Direct link to cawp.real_mult on W = V ⊕ V⁻ (ε = (+1)^n ⊕ (-1)^n):
 theorem fszt.fock_mult_hyp (n : ℕ) (g : ℕ → ℕ → ℂ) :
-    fszt.fock_mult (2 * n) (fszt.hyp_sign n) g =
+    fszt.fock_mult (2n) (fszt.hyp_sign n) g =
       complex.conj (cmat.det n (fun i j => g (n + i) (n + j))) := by
   unfold fszt.fock_mult
   congr 1
-  have hblk : ∀ i < 2 * n, ∀ j < 2 * n,
-      fszt.tmat (2 * n) (fszt.hyp_sign n) g i j =
+  have hblk : ∀ i < 2n, ∀ j < 2n,
+      fszt.tmat (2n) (fszt.hyp_sign n) g i j =
       fszt.blk4 n cmat.id (fun _ _ => complex.zero)
         (fun p q => g (n + p) q) (fun p q => g (n + p) (n + q)) i j := by
     intro i hi j hj
     unfold fszt.tmat fszt.blk4
-    rw [fszt_mul_neg_l (2 * n) (fszt.hyp_sign n) g i j hi]; unfold fszt.pos_proj cmat.id
+    rw [fszt_mul_neg_l (2n) (fszt.hyp_sign n) g i j hi]; unfold fszt.pos_proj cmat.id
     by_cases hin : i < n
     · have hhyp : fszt.hyp_sign n i = 1 := by unfold fszt.hyp_sign; rw [if_pos hin]
       rw [if_pos hin, if_pos hhyp]
@@ -2442,7 +2442,7 @@ theorem fszt.fock_mult_hyp (n : ℕ) (g : ℕ → ℕ → ℂ) :
         by_cases hij : i = j
         · rw [if_pos hij, if_neg hhyp]; ring
         · rw [if_neg hij, if_neg hhyp]; ring
-  rw [cmat.det_congr (2 * n) _ _ hblk, fszt.det_blk_lower, cmat.det_id]; ring
+  rw [cmat.det_congr (2n) _ _ hblk, fszt.det_blk_lower, cmat.det_id]; ring
 
 -- 2.4 Accretivity of the 2m × 2m cocycle matrix A(g, h)
 private theorem fszt_vec_apply_norm_sq (m : ℕ) (M : ℕ → ℕ → ℂ) (z : ℕ → ℂ) :
@@ -2565,14 +2565,14 @@ private theorem fszt_apply_ne_zero_of_det_ne_zero (m : ℕ) (M : ℕ → ℕ →
 
 theorem fszt.cocycle_mat_accretive (m : ℕ) (ε : ℕ → ℝ) (g h : ℕ → ℕ → ℂ)
     (hε : fszt.is_sign m ε) (hg : fszt.in_u_sign m ε g) (hh : fszt.in_u_sign m ε h) :
-    fszt.is_accretive (2 * m) (fszt.cocycle_mat m ε g h) := by
+    fszt.is_accretive (2m) (fszt.cocycle_mat m ε g h) := by
   intro w hnz
   let z1 : ℕ → ℂ := fun i => w i
   let z2 : ℕ → ℂ := fun i => w (m + i)
   let k := cmat.mul m g h
   have hk_u : fszt.in_u_sign m ε k := by rw [k_def]; exact fszt.u_sign_mul m ε g h hg hh
   -- Split hform (2*m) (cocycle_mat) w w into 4 m×m blocks:
-  have hsplit : fszt.hform (2 * m) (fszt.cocycle_mat m ε g h) w w =
+  have hsplit : fszt.hform (2m) (fszt.cocycle_mat m ε g h) w w =
       complex.add
         (complex.add
           (complex.mul fszt.half (complex.add (fszt.hform m (cmat.mul m (cmat.adj h) h) z1 z1) (fszt.hform m cmat.id z1 z1)))
@@ -2745,7 +2745,7 @@ theorem fszt.cocycle_mat_accretive (m : ℕ) (ε : ℕ → ℝ) (g h : ℕ → �
 --   det(A(g, h)) = fock_mult(g) * fock_mult(h) * conj(fock_mult(g h))!
 theorem fszt.det_cocycle_mat (m : ℕ) (ε : ℕ → ℝ) (g h : ℕ → ℕ → ℂ)
     (hε : fszt.is_sign m ε) (hg : fszt.in_u_sign m ε g) (hh : fszt.in_u_sign m ε h) :
-    cmat.det (2 * m) (fszt.cocycle_mat m ε g h) =
+    cmat.det (2m) (fszt.cocycle_mat m ε g h) =
       complex.mul (fszt.fock_mult m ε g)
         (complex.mul (fszt.fock_mult m ε h) (complex.conj (fszt.fock_mult m ε (cmat.mul m g h)))) := by
   let k := cmat.mul m g h
@@ -2932,8 +2932,8 @@ theorem fszt.det_cocycle_mat (m : ℕ) (ε : ℕ → ℝ) (g h : ℕ → ℕ →
           complex.mul (complex.mul fszt.half (complex.add complex.one complex.one)) (complex.add (Q i j) (cmat.mul m (cmat.adj u) (cmat.mul m P u) i j)) := by ring
       rw [hr, h12]; ring
   -- Now verify entrywise: cocycle_mat m ε g h = (L† * M) * R!
-  have hfact : ∀ i < 2 * m, ∀ j < 2 * m,
-      fszt.cocycle_mat m ε g h i j = cmat.mul (2 * m) (cmat.mul (2 * m) (cmat.adj L) M) R i j := by
+  have hfact : ∀ i < 2m, ∀ j < 2m,
+      fszt.cocycle_mat m ε g h i j = cmat.mul (2m) (cmat.mul (2m) (cmat.adj L) M) R i j := by
     -- Compute L† * M explicitly as a blk4:
     --   (1,1) = Th† P = P
     --   (1,2) = -Th† Q = -h† Q
@@ -3013,16 +3013,16 @@ theorem fszt.det_cocycle_mat (m : ℕ) (ε : ℕ → ℝ) (g h : ℕ → ℕ →
           · rw [if_neg hpq]
         · rw [if_neg hPq]
       rw [hQQ]; ring
-    have hLM : ∀ a < 2 * m, ∀ b < 2 * m,
-        cmat.mul (2 * m) (cmat.adj L) M a b =
+    have hLM : ∀ a < 2m, ∀ b < 2m,
+        cmat.mul (2m) (cmat.adj L) M a b =
         fszt.blk4 m P (fun p q => complex.neg (cmat.mul m (cmat.adj h) Q p q))
           (fun p q => complex.add (cmat.mul m (cmat.adj k) P p q) (Q p q))
           (cmat.mul m (cmat.adj k) P) a b := by
       intro a ha b hb
-      have hLadj : ∀ p < 2 * m, ∀ q < 2 * m, cmat.adj L p q =
+      have hLadj : ∀ p < 2m, ∀ q < 2m, cmat.adj L p q =
           fszt.blk4 m (cmat.adj Th) (cmat.adj Z) (cmat.adj Q) (cmat.adj Tk'k) p q := by
         intro p _ q _; rw [L_def]; exact fszt_blk4_adj m Th Q Z Tk'k p q
-      rw [fszt_mul_congr_l (2 * m) _ _ M hLadj a b ha]
+      rw [fszt_mul_congr_l (2m) _ _ M hLadj a b ha]
       rw [M_def, fszt_blk4_mul m _ _ _ _ _ _ _ _ a b ha hb]
       unfold fszt.blk4
       by_cases ham : a < m
@@ -3033,7 +3033,7 @@ theorem fszt.det_cocycle_mat (m : ℕ) (ε : ℕ → ℝ) (g h : ℕ → ℕ →
         · rw [if_neg ham, if_pos hbm, if_neg ham, if_pos hbm]; exact hLM21 (a - m) (by omega) b hbm
         · rw [if_neg ham, if_neg hbm, if_neg ham, if_neg hbm]; exact hLM22 (a - m) (by omega) (b - m) (by omega)
     intro i hi j hj
-    rw [fszt_mul_congr_l (2 * m) _ _ R hLM i j hi]
+    rw [fszt_mul_congr_l (2m) _ _ R hLM i j hi]
     rw [R_def, fszt_blk4_mul m _ _ _ _ _ _ _ _ i j hi hj]
     unfold fszt.cocycle_mat fszt.blk4
     by_cases him : i < m
@@ -3143,17 +3143,17 @@ theorem fszt.det_cocycle_mat (m : ℕ) (ε : ℕ → ℝ) (g h : ℕ → ℕ →
           rw [← Pk_def]; exact hsplit
         rw [h1]; ring
   -- Take determinant of A(g, h) = (L† * M) * R:
-  rw [cmat.det_congr (2 * m) _ _ hfact, cmat.det_mul, cmat.det_mul, cmat.det_adj]
+  rw [cmat.det_congr (2m) _ _ hfact, cmat.det_mul, cmat.det_mul, cmat.det_adj]
   -- 1) det(L) = det(Th) * det(T(k⁻¹)) * det(k):
-  have hdetL : cmat.det (2 * m) L = complex.mul (cmat.det m Th) (complex.mul (cmat.det m (fszt.tmat m ε (fszt.u_inv m ε k))) (cmat.det m k)) := by
+  have hdetL : cmat.det (2m) L = complex.mul (cmat.det m Th) (complex.mul (cmat.det m (fszt.tmat m ε (fszt.u_inv m ε k))) (cmat.det m k)) := by
     rw [L_def, Z_def, fszt.det_blk_upper, Tk'k_def, cmat.det_mul]
   -- 2) det(M) = 1:
-  have hdetM : cmat.det (2 * m) M = complex.one := by
+  have hdetM : cmat.det (2m) M = complex.one := by
     let E1 := fszt.blk4 m cmat.id (fun i j => complex.neg (P i j)) Z cmat.id
-    have hE1_det : cmat.det (2 * m) E1 = complex.one := by
+    have hE1_det : cmat.det (2m) E1 = complex.one := by
       rw [E1_def, Z_def, fszt.det_blk_upper, cmat.det_id]; ring
-    have hE1M : ∀ i < 2 * m, ∀ j < 2 * m,
-        cmat.mul (2 * m) E1 M i j = fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id i j := by
+    have hE1M : ∀ i < 2m, ∀ j < 2m,
+        cmat.mul (2m) E1 M i j = fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id i j := by
       intro i hi j hj
       rw [E1_def, M_def, fszt_blk4_mul m _ _ _ _ _ _ _ _ i j hi hj]
       unfold fszt.blk4
@@ -3180,15 +3180,15 @@ theorem fszt.det_cocycle_mat (m : ℕ) (ε : ℕ → ℝ) (g h : ℕ → ℕ →
               apply csum.congr; intro r _; rw [Z_def]; ring
             rw [h, fszt_csum_const_zero]
           rw [h0]; ring
-    have hswap : cmat.det (2 * m) (fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id) = complex.one := by
+    have hswap : cmat.det (2m) (fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id) = complex.one := by
       -- Swap row r with row m + r for r = 0..m-1 gives blk4 m I I 0 (-I), det = (-1)^m * (-1)^m = 1!
       have hrec : ∀ t ≤ m,
-          cmat.det (2 * m) (fun i j =>
+          cmat.det (2m) (fun i j =>
             if i < t then fszt.blk4 m cmat.id cmat.id Z (fun p q => complex.neg (cmat.id p q)) i j
             else if m ≤ i ∧ i < m + t then fszt.blk4 m cmat.id cmat.id Z (fun p q => complex.neg (cmat.id p q)) i j
             else fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id i j) =
           complex.mul (fszt.cpow (complex.neg complex.one) t)
-            (cmat.det (2 * m) (fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id)) := by
+            (cmat.det (2m) (fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id)) := by
         intro t
         induction t with ht r ih ht
         · rw [fszt.cpow_zero, complex.mul_one_l]
@@ -3201,8 +3201,8 @@ theorem fszt.det_cocycle_mat (m : ℕ) (ε : ℕ → ℝ) (g h : ℕ → ℕ →
             if i < r then fszt.blk4 m cmat.id cmat.id Z (fun p q => complex.neg (cmat.id p q)) i j
             else if m ≤ i ∧ i < m + r then fszt.blk4 m cmat.id cmat.id Z (fun p q => complex.neg (cmat.id p q)) i j
             else fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id i j
-          have hsw := fszt.det_swap_rows (2 * m) r (m + r) A0 (by omega) (by omega)
-          have heq_sw : ∀ i < 2 * m, ∀ j < 2 * m,
+          have hsw := fszt.det_swap_rows (2m) r (m + r) A0 (by omega) (by omega)
+          have heq_sw : ∀ i < 2m, ∀ j < 2m,
               (if i < r + 1 then fszt.blk4 m cmat.id cmat.id Z (fun p q => complex.neg (cmat.id p q)) i j
                else if m ≤ i ∧ i < m + (r + 1) then fszt.blk4 m cmat.id cmat.id Z (fun p q => complex.neg (cmat.id p q)) i j
                else fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id i j) =
@@ -3240,15 +3240,15 @@ theorem fszt.det_cocycle_mat (m : ℕ) (ε : ℕ → ℝ) (g h : ℕ → ℕ →
                     rw [if_pos h2', if_pos h2]
                   · have h2' : ¬ (m ≤ i ∧ i < m + (r + 1)) := by intro hh; exact h2 ⟨hh.1, by omega⟩
                     rw [if_neg h2', if_neg h2]
-          have hsw_eq : cmat.det (2 * m) (fun i j =>
+          have hsw_eq : cmat.det (2m) (fun i j =>
               if i < r + 1 then fszt.blk4 m cmat.id cmat.id Z (fun p q => complex.neg (cmat.id p q)) i j
               else if m ≤ i ∧ i < m + (r + 1) then fszt.blk4 m cmat.id cmat.id Z (fun p q => complex.neg (cmat.id p q)) i j
               else fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id i j) =
-              cmat.det (2 * m) (fun i j => if i = r then A0 (m + r) j else if i = m + r then A0 r j else A0 i j) := by
+              cmat.det (2m) (fun i j => if i = r then A0 (m + r) j else if i = m + r then A0 r j else A0 i j) := by
             apply cmat.det_congr; exact heq_sw
           rw [hsw_eq, hsw, A0_def, ih (by omega), fszt.cpow_succ]; ring
       have hm_eq := hrec m (by omega)
-      have hall : ∀ i < 2 * m, ∀ j < 2 * m,
+      have hall : ∀ i < 2m, ∀ j < 2m,
           (if i < m then fszt.blk4 m cmat.id cmat.id Z (fun p q => complex.neg (cmat.id p q)) i j
            else if m ≤ i ∧ i < m + m then fszt.blk4 m cmat.id cmat.id Z (fun p q => complex.neg (cmat.id p q)) i j
            else fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id i j) =
@@ -3258,14 +3258,14 @@ theorem fszt.det_cocycle_mat (m : ℕ) (ε : ℕ → ℝ) (g h : ℕ → ℕ →
         · rw [if_pos him]
         · have h2 : m ≤ i ∧ i < m + m := by omega
           rw [if_neg him, if_pos h2]
-      have hall_det : cmat.det (2 * m) (fun i j =>
+      have hall_det : cmat.det (2m) (fun i j =>
           if i < m then fszt.blk4 m cmat.id cmat.id Z (fun p q => complex.neg (cmat.id p q)) i j
           else if m ≤ i ∧ i < m + m then fszt.blk4 m cmat.id cmat.id Z (fun p q => complex.neg (cmat.id p q)) i j
           else fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id i j) =
-          cmat.det (2 * m) (fszt.blk4 m cmat.id cmat.id Z (fun p q => complex.neg (cmat.id p q))) := by
+          cmat.det (2m) (fszt.blk4 m cmat.id cmat.id Z (fun p q => complex.neg (cmat.id p q))) := by
         apply cmat.det_congr; exact hall
       rw [hall_det] at hm_eq
-      have htop : cmat.det (2 * m) (fszt.blk4 m cmat.id cmat.id Z (fun p q => complex.neg (cmat.id p q))) =
+      have htop : cmat.det (2m) (fszt.blk4 m cmat.id cmat.id Z (fun p q => complex.neg (cmat.id p q))) =
           fszt.cpow (complex.neg complex.one) m := by
         rw [Z_def, fszt.det_blk_upper, cmat.det_id]
         have hn : (fun p q => complex.neg (cmat.id p q)) = (fun p q => complex.mul (complex.neg complex.one) (cmat.id p q)) := by
@@ -3277,23 +3277,23 @@ theorem fszt.det_cocycle_mat (m : ℕ) (ε : ℕ → ℝ) (g h : ℕ → ℕ →
         have h1 : complex.mul (complex.neg complex.one) (complex.neg complex.one) = complex.one := by ring
         rw [h1, fszt.cpow_one]
       have h2 : complex.mul (fszt.cpow (complex.neg complex.one) m)
-          (complex.mul (fszt.cpow (complex.neg complex.one) m) (cmat.det (2 * m) (fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id))) =
+          (complex.mul (fszt.cpow (complex.neg complex.one) m) (cmat.det (2m) (fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id))) =
           complex.mul (fszt.cpow (complex.neg complex.one) m) (fszt.cpow (complex.neg complex.one) m) := by rw [← hm_eq]
       have hr : complex.mul (fszt.cpow (complex.neg complex.one) m)
-          (complex.mul (fszt.cpow (complex.neg complex.one) m) (cmat.det (2 * m) (fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id))) =
+          (complex.mul (fszt.cpow (complex.neg complex.one) m) (cmat.det (2m) (fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id))) =
           complex.mul (complex.mul (fszt.cpow (complex.neg complex.one) m) (fszt.cpow (complex.neg complex.one) m))
-            (cmat.det (2 * m) (fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id)) := by ring
+            (cmat.det (2m) (fszt.blk4 m Z (fun p q => complex.neg (cmat.id p q)) cmat.id cmat.id)) := by ring
       rw [hr, hsq, complex.mul_one_l] at h2; exact h2
-    have hprod := cmat.det_congr (2 * m) _ _ hE1M
+    have hprod := cmat.det_congr (2m) _ _ hE1M
     rw [cmat.det_mul, hE1_det, complex.mul_one_l, hswap] at hprod
     exact hprod
   -- 3) det(R) = det(T(g⁻¹)) * det(k):
-  have hdetR : cmat.det (2 * m) R = complex.mul (cmat.det m (fszt.tmat m ε (fszt.u_inv m ε g))) (cmat.det m k) := by
+  have hdetR : cmat.det (2m) R = complex.mul (cmat.det m (fszt.tmat m ε (fszt.u_inv m ε g))) (cmat.det m k) := by
     let E2 := fszt.blk4 m cmat.id Z Th cmat.id
-    have hE2_det : cmat.det (2 * m) E2 = complex.one := by
+    have hE2_det : cmat.det (2m) E2 = complex.one := by
       rw [E2_def, Z_def, fszt.det_blk_lower, cmat.det_id]; ring
-    have hE2R : ∀ i < 2 * m, ∀ j < 2 * m,
-        cmat.mul (2 * m) E2 R i j = fszt.blk4 m cmat.id cmat.id Z Tg'k i j := by
+    have hE2R : ∀ i < 2m, ∀ j < 2m,
+        cmat.mul (2m) E2 R i j = fszt.blk4 m cmat.id cmat.id Z Tg'k i j := by
       intro i hi j hj
       rw [E2_def, R_def, fszt_blk4_mul m _ _ _ _ _ _ _ _ i j hi hj]
       unfold fszt.blk4
@@ -3318,7 +3318,7 @@ theorem fszt.det_cocycle_mat (m : ℕ) (ε : ℕ → ℝ) (g h : ℕ → ℕ →
         · rw [if_neg him, if_neg hjm, if_neg him, if_neg hjm]
           rw [fszt_mul_id_r m Th (i - m) (j - m) (by omega), fszt_mul_id_l m (fun a b => complex.add (complex.neg (Th a b)) (Tg'k a b)) (i - m) (j - m) (by omega)]
           ring
-    have hprod := cmat.det_congr (2 * m) _ _ hE2R
+    have hprod := cmat.det_congr (2m) _ _ hE2R
     rw [cmat.det_mul, hE2_det, complex.mul_one_l, Z_def, fszt.det_blk_upper, cmat.det_id, Tg'k_def, cmat.det_mul] at hprod
     rw [hprod]; ring
   -- Combine det(L†) * det(M) * det(R)!
@@ -3341,30 +3341,30 @@ theorem fszt.det_cocycle_mat (m : ℕ) (ε : ℕ → ℝ) (g h : ℕ → ℕ →
 -- and Δ(g) · Δ(h) · conj(Δ(g h)) · ∫_{ℂ^{2m}} exp(-π z† A(g, h) z) = 1.
 theorem fszt.fock_weil_cocycle_integral (m : ℕ) (ε : ℕ → ℝ) (g h : ℕ → ℕ → ℂ)
     (hε : fszt.is_sign m ε) (hg : fszt.in_u_sign m ε g) (hh : fszt.in_u_sign m ε h) :
-    mg.has_int (2 * (2 * m))
+    mg.has_int (2 * (2m))
       (fun v => complex.exp (complex.neg (complex.mul (complex.of_real pi)
-        (fszt.hform (2 * m) (fszt.cocycle_mat m ε g h) (fszt.pack_c (2 * m) v) (fszt.pack_c (2 * m) v)))))
+        (fszt.hform (2m) (fszt.cocycle_mat m ε g h) (fszt.pack_c (2m) v) (fszt.pack_c (2m) v)))))
       (complex.inv (complex.mul (fszt.fock_mult m ε g)
         (complex.mul (fszt.fock_mult m ε h) (complex.conj (fszt.fock_mult m ε (cmat.mul m g h)))))) := by
   have hacc := fszt.cocycle_mat_accretive m ε g h hε hg hh
-  have hint := fszt.accretive_gauss_cm_centered (2 * m) (fszt.cocycle_mat m ε g h) hacc
+  have hint := fszt.accretive_gauss_cm_centered (2m) (fszt.cocycle_mat m ε g h) hacc
   rw [fszt.det_cocycle_mat m ε g h hε hg hh] at hint
   exact hint
 
 theorem fszt.fock_weil_cocycle_unit (m : ℕ) (ε : ℕ → ℝ) (g h : ℕ → ℕ → ℂ)
     (hε : fszt.is_sign m ε) (hg : fszt.in_u_sign m ε g) (hh : fszt.in_u_sign m ε h) :
-    mg.has_int (2 * (2 * m))
+    mg.has_int (2 * (2m))
       (fun v => complex.mul
         (complex.mul (fszt.fock_mult m ε g)
           (complex.mul (fszt.fock_mult m ε h) (complex.conj (fszt.fock_mult m ε (cmat.mul m g h)))))
         (complex.exp (complex.neg (complex.mul (complex.of_real pi)
-          (fszt.hform (2 * m) (fszt.cocycle_mat m ε g h) (fszt.pack_c (2 * m) v) (fszt.pack_c (2 * m) v))))))
+          (fszt.hform (2m) (fszt.cocycle_mat m ε g h) (fszt.pack_c (2m) v) (fszt.pack_c (2m) v))))))
       complex.one := by
   have hacc := fszt.cocycle_mat_accretive m ε g h hε hg hh
-  have hdet_ne := fszt.accretive_det_ne_zero (2 * m) (fszt.cocycle_mat m ε g h) hacc
+  have hdet_ne := fszt.accretive_det_ne_zero (2m) (fszt.cocycle_mat m ε g h) hacc
   rw [fszt.det_cocycle_mat m ε g h hε hg hh] at hdet_ne
   have hint := fszt.fock_weil_cocycle_integral m ε g h hε hg hh
-  have hmul := mg.has_int_const_mul (2 * (2 * m)) _ _ hint
+  have hmul := mg.has_int_const_mul (2 * (2m)) _ _ hint
     (complex.mul (fszt.fock_mult m ε g)
       (complex.mul (fszt.fock_mult m ε h) (complex.conj (fszt.fock_mult m ε (cmat.mul m g h)))))
   rw [complex.mul_inv_cancel _ hdet_ne] at hmul
@@ -3386,14 +3386,14 @@ def fszt.real_lin_mat (n : ℕ) (a : ℕ → ℕ → ℂ) (i j : ℕ) : ℝ :=
 def fszt.sq_state (n : ℕ) (Q : ℕ → ℕ → ℂ) (β : ℕ → ℂ) (C : ℂ) (v : ℕ → ℝ) : ℂ :=
   complex.mul C
     (complex.exp (complex.add
-      (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form (2 * n) Q (mg.of_real_vec v))))
-      (complex.mul (complex.of_real (2 * pi)) (mg.dot (2 * n) β (mg.of_real_vec v)))))
+      (complex.neg (complex.mul (complex.of_real pi) (mg.quad_form (2n) Q (mg.of_real_vec v))))
+      (complex.mul (complex.of_real (2 * pi)) (mg.dot (2n) β (mg.of_real_vec v)))))
 
 -- One-place archimedean Levi operator ω_∞(m(a)) on ℝ^{2n} ≅ ℂ^n (matching cawp.levi_op):
 --   (ω_∞(m(a)) Φ)(v) = conj(det a) · Φ(R(a†) v), where pack_c(R(a†) v) = a† pack_c(v).
 def fszt.levi_op1 (n : ℕ) (a : ℕ → ℕ → ℂ) (Φ : (ℕ → ℝ) → ℂ) (v : ℕ → ℝ) : ℂ :=
   complex.mul (complex.conj (cmat.det n a))
-    (Φ (fun i => sum_below (2 * n) (fun j => fszt.real_lin_mat n (cmat.adj a) i j * v j)))
+    (Φ (fun i => sum_below (2n) (fun j => fszt.real_lin_mat n (cmat.adj a) i j * v j)))
 
 -- Quadratic phase matrix 2 i · realify_mat(B + B†) for unipotent operator ω_∞(n(B)):
 def fszt.unip_phase_mat (n : ℕ) (B : ℕ → ℕ → ℂ) (i j : ℕ) : ℂ :=
@@ -3439,7 +3439,7 @@ private theorem fszt_csum_im (n : ℕ) (f : ℕ → ℂ) :
   · rw [succ_eq_add_one.nat, csum.succ, sum_below_succ, complex.add_im, ih]
 
 theorem fszt.pack_c_real_lin (n : ℕ) (a : ℕ → ℕ → ℂ) (v : ℕ → ℝ) (i : ℕ) (hi : i < n) :
-    fszt.pack_c n (fun k => sum_below (2 * n) (fun j => fszt.real_lin_mat n a k j * v j)) i =
+    fszt.pack_c n (fun k => sum_below (2n) (fun j => fszt.real_lin_mat n a k j * v j)) i =
       cmat.apply n a (fszt.pack_c n v) i := by
   unfold fszt.pack_c cmat.apply
   apply complex.ext
@@ -3464,16 +3464,16 @@ theorem fszt.pack_c_real_lin (n : ℕ) (a : ℕ → ℕ → ℂ) (v : ℕ → �
 --   det(of_real_mat (real_lin_mat n a)) = of_real(|det a|²)!
 -- Proof via P * R(a) = blk_diag(a, conj(a)) * P, reusing fszt.det_pmat & fszt.det_blk_diag!
 theorem fszt.det_real_lin_mat (n : ℕ) (a : ℕ → ℕ → ℂ) :
-    cmat.det (2 * n) (mg.of_real_mat (fszt.real_lin_mat n a)) =
+    cmat.det (2n) (mg.of_real_mat (fszt.real_lin_mat n a)) =
       complex.of_real (complex.norm_sq (cmat.det n a)) := by
   let ca : ℕ → ℕ → ℂ := fun i j => complex.conj (a i j)
   let R := mg.of_real_mat (fszt.real_lin_mat n a)
   let Pt := cmat.transpose (fszt.pmat n)
   -- Pt = [[I, -i I], [I, i I]], so Pt * R = blk_diag(ca, a) * Pt!
-  have hsim : ∀ i < 2 * n, ∀ j < 2 * n,
-      cmat.mul (2 * n) Pt R i j = cmat.mul (2 * n) (fszt.blk_diag n ca a) Pt i j := by
+  have hsim : ∀ i < 2n, ∀ j < 2n,
+      cmat.mul (2n) Pt R i j = cmat.mul (2n) (fszt.blk_diag n ca a) Pt i j := by
     intro i hi j hj
-    have hp_blk : ∀ p < 2 * n, ∀ q < 2 * n,
+    have hp_blk : ∀ p < 2n, ∀ q < 2n,
         Pt p q =
         fszt.blk4 n cmat.id (fun x y => complex.neg (complex.mul complex.I (cmat.id x y)))
           cmat.id (fun x y => complex.mul complex.I (cmat.id x y)) p q := by
@@ -3505,7 +3505,7 @@ theorem fszt.det_real_lin_mat (n : ℕ) (a : ℕ → ℕ → ℂ) :
             rw [if_pos h1, if_pos h2]
           · have h2 : p - n ≠ q - n := by omega
             rw [if_neg h1, if_neg h2]
-    have hR_blk : ∀ p < 2 * n, ∀ q < 2 * n,
+    have hR_blk : ∀ p < 2n, ∀ q < 2n,
         R p q =
         fszt.blk4 n
           (fun x y => complex.of_real (complex.re (a x y)))
@@ -3520,11 +3520,11 @@ theorem fszt.det_real_lin_mat (n : ℕ) (a : ℕ → ℕ → ℂ) :
       · by_cases hqn : q < n
         · rw [if_neg hpn, if_pos hqn, if_neg hpn, if_pos hqn]
         · rw [if_neg hpn, if_neg hqn, if_neg hpn, if_neg hqn]
-    have hbd_blk : ∀ p < 2 * n, ∀ q < 2 * n,
+    have hbd_blk : ∀ p < 2n, ∀ q < 2n,
         fszt.blk_diag n ca a p q = fszt.blk4 n ca (fun _ _ => complex.zero) (fun _ _ => complex.zero) a p q := by
       intro p _ q _; unfold fszt.blk_diag fszt.blk4; trivial
-    rw [fszt_mul_congr (2 * n) _ _ _ _ hp_blk hR_blk i j hi hj]
-    rw [fszt_mul_congr (2 * n) _ _ _ _ hbd_blk hp_blk i j hi hj]
+    rw [fszt_mul_congr (2n) _ _ _ _ hp_blk hR_blk i j hi hj]
+    rw [fszt_mul_congr (2n) _ _ _ _ hbd_blk hp_blk i j hi hj]
     rw [fszt_blk4_mul n _ _ _ _ _ _ _ _ i j hi hj, fszt_blk4_mul n _ _ _ _ _ _ _ _ i j hi hj]
     have hmul_I_l : ∀ (X : ℕ → ℕ → ℂ) (p q : ℕ), p < n →
         cmat.mul n (fun x y => complex.mul complex.I (cmat.id x y)) X p q = complex.mul complex.I (X p q) := by
@@ -3579,7 +3579,7 @@ theorem fszt.det_real_lin_mat (n : ℕ) (a : ℕ → ℕ → ℂ) :
         rw [fszt_mul_id_l n _ (i - n) (j - n) (by omega), hmul_I_l _ (i - n) (j - n) (by omega), hmul_I_r a (i - n) (j - n) (by omega), hmul_z_l]
         apply complex.ext <;> unfold complex.of_real complex.I complex.zero <;>
           simp [complex.add_re, complex.add_im, complex.mul_re, complex.mul_im] <;> ring
-  have hd := cmat.det_congr (2 * n) _ _ hsim
+  have hd := cmat.det_congr (2n) _ _ hsim
   rw [cmat.det_mul, cmat.det_mul, fszt_two_mul, fszt.det_blk_diag] at hd
   rw [← fszt_two_mul] at hd
   have hdet_ca : cmat.det n ca = complex.conj (cmat.det n a) := by
@@ -3590,28 +3590,28 @@ theorem fszt.det_real_lin_mat (n : ℕ) (a : ℕ → ℕ → ℂ) :
     intro h0
     have hi : complex.im (complex.mul (complex.of_real 2) complex.I) = complex.im complex.zero := by rw [h0]
     unfold complex.of_real complex.I complex.zero at hi; simp [complex.mul_im] at hi; linarith
-  have hp_ne : cmat.det (2 * n) Pt ≠ complex.zero := by
+  have hp_ne : cmat.det (2n) Pt ≠ complex.zero := by
     rw [Pt_def, cmat.det_transpose, fszt.det_pmat]; exact fszt.cpow_ne_zero _ n h2I_ne
-  have hinv := complex.mul_inv_cancel (cmat.det (2 * n) Pt) hp_ne
-  have h2 : complex.mul (complex.inv (cmat.det (2 * n) Pt)) (complex.mul (cmat.det (2 * n) Pt) (cmat.det (2 * n) R)) =
-      complex.mul (complex.inv (cmat.det (2 * n) Pt)) (complex.mul (complex.mul (complex.conj (cmat.det n a)) (cmat.det n a)) (cmat.det (2 * n) Pt)) := by
+  have hinv := complex.mul_inv_cancel (cmat.det (2n) Pt) hp_ne
+  have h2 : complex.mul (complex.inv (cmat.det (2n) Pt)) (complex.mul (cmat.det (2n) Pt) (cmat.det (2n) R)) =
+      complex.mul (complex.inv (cmat.det (2n) Pt)) (complex.mul (complex.mul (complex.conj (cmat.det n a)) (cmat.det n a)) (cmat.det (2n) Pt)) := by
     rw [hd]
-  have hr1 : complex.mul (complex.inv (cmat.det (2 * n) Pt)) (complex.mul (cmat.det (2 * n) Pt) (cmat.det (2 * n) R)) =
-      complex.mul (complex.mul (cmat.det (2 * n) Pt) (complex.inv (cmat.det (2 * n) Pt))) (cmat.det (2 * n) R) := by ring
-  have hr2 : complex.mul (complex.inv (cmat.det (2 * n) Pt)) (complex.mul (complex.mul (complex.conj (cmat.det n a)) (cmat.det n a)) (cmat.det (2 * n) Pt)) =
-      complex.mul (complex.mul (cmat.det (2 * n) Pt) (complex.inv (cmat.det (2 * n) Pt))) (complex.mul (complex.conj (cmat.det n a)) (cmat.det n a)) := by ring
+  have hr1 : complex.mul (complex.inv (cmat.det (2n) Pt)) (complex.mul (cmat.det (2n) Pt) (cmat.det (2n) R)) =
+      complex.mul (complex.mul (cmat.det (2n) Pt) (complex.inv (cmat.det (2n) Pt))) (cmat.det (2n) R) := by ring
+  have hr2 : complex.mul (complex.inv (cmat.det (2n) Pt)) (complex.mul (complex.mul (complex.conj (cmat.det n a)) (cmat.det n a)) (cmat.det (2n) Pt)) =
+      complex.mul (complex.mul (cmat.det (2n) Pt) (complex.inv (cmat.det (2n) Pt))) (complex.mul (complex.conj (cmat.det n a)) (cmat.det n a)) := by ring
   rw [hr1, hr2, hinv, complex.mul_one_l, complex.mul_one_l, R_def] at h2
   rw [h2]
   apply complex.ext <;> unfold complex.conj complex.of_real complex.norm_sq <;> simp [complex.mul_re, complex.mul_im] <;> ring
 
 theorem fszt.det_real_lin_mat_re (n : ℕ) (a : ℕ → ℕ → ℂ) :
-    complex.re (cmat.det (2 * n) (mg.of_real_mat (fszt.real_lin_mat n a))) =
+    complex.re (cmat.det (2n) (mg.of_real_mat (fszt.real_lin_mat n a))) =
       complex.norm_sq (cmat.det n a) := by
   rw [fszt.det_real_lin_mat]; unfold complex.of_real; simp
 
 theorem fszt.det_real_lin_mat_ne_zero (n : ℕ) (a : ℕ → ℕ → ℂ)
     (hdet : cmat.det n a ≠ complex.zero) :
-    cmat.det (2 * n) (mg.of_real_mat (fszt.real_lin_mat n a)) ≠ complex.zero := by
+    cmat.det (2n) (mg.of_real_mat (fszt.real_lin_mat n a)) ≠ complex.zero := by
   rw [fszt.det_real_lin_mat]
   intro h0
   have hr : complex.re (complex.of_real (complex.norm_sq (cmat.det n a))) = complex.re complex.zero := by rw [h0]
@@ -3620,52 +3620,52 @@ theorem fszt.det_real_lin_mat_ne_zero (n : ℕ) (a : ℕ → ℕ → ℂ)
 
 -- 3.2 Archimedean zero-term integral of a squeezed Gaussian state
 theorem fszt.zt_inf_sq_state (n : ℕ) (Q : ℕ → ℕ → ℂ) (β : ℕ → ℂ) (C : ℂ)
-    (hsym : mg.is_sym (2 * n) Q) (hpd : mg.is_pd_re (2 * n) Q) :
-    mg.has_int (2 * n) (fszt.sq_state n Q β C)
-      (complex.mul C (complex.mul (complex.inv (mg.sqrt_det (2 * n) Q))
-        (complex.exp (complex.mul (complex.of_real pi) (mg.bilin_form (2 * n) (cmat.inv (2 * n) Q) β β))))) := by
-  have hbase := mg.gauss_nd_inv (2 * n) Q hsym hpd β
-  exact mg.has_int_const_mul (2 * n) _ _ hbase C
+    (hsym : mg.is_sym (2n) Q) (hpd : mg.is_pd_re (2n) Q) :
+    mg.has_int (2n) (fszt.sq_state n Q β C)
+      (complex.mul C (complex.mul (complex.inv (mg.sqrt_det (2n) Q))
+        (complex.exp (complex.mul (complex.of_real pi) (mg.bilin_form (2n) (cmat.inv (2n) Q) β β))))) := by
+  have hbase := mg.gauss_nd_inv (2n) Q hsym hpd β
+  exact mg.has_int_const_mul (2n) _ _ hbase C
 
 -- 3.3 Closure of squeezed Gaussians under ω_∞(m(a)) and EXACT ARCHIMEDEAN ZT_∞ LEVI LAW!
 theorem fszt.levi_op1_sq_state (n : ℕ) (a Q : ℕ → ℕ → ℂ) (β : ℕ → ℂ) (C : ℂ) (v : ℕ → ℝ) :
     fszt.levi_op1 n a (fszt.sq_state n Q β C) v =
       fszt.sq_state n
-        (cmat.mul (2 * n) (cmat.transpose (mg.of_real_mat (fszt.real_lin_mat n (cmat.adj a))))
-          (cmat.mul (2 * n) Q (mg.of_real_mat (fszt.real_lin_mat n (cmat.adj a)))))
-        (cmat.apply (2 * n) (cmat.transpose (mg.of_real_mat (fszt.real_lin_mat n (cmat.adj a)))) β)
+        (cmat.mul (2n) (cmat.transpose (mg.of_real_mat (fszt.real_lin_mat n (cmat.adj a))))
+          (cmat.mul (2n) Q (mg.of_real_mat (fszt.real_lin_mat n (cmat.adj a)))))
+        (cmat.apply (2n) (cmat.transpose (mg.of_real_mat (fszt.real_lin_mat n (cmat.adj a)))) β)
         (complex.mul (complex.conj (cmat.det n a)) C) v := by
   let A := fszt.real_lin_mat n (cmat.adj a)
   let Ac := mg.of_real_mat A
   unfold fszt.levi_op1 fszt.sq_state
-  have hvec : ∀ i < 2 * n,
-      mg.of_real_vec (fun k => sum_below (2 * n) (fun j => A k j * v j)) i =
-      cmat.apply (2 * n) Ac (mg.of_real_vec v) i := by
+  have hvec : ∀ i < 2n,
+      mg.of_real_vec (fun k => sum_below (2n) (fun j => A k j * v j)) i =
+      cmat.apply (2n) Ac (mg.of_real_vec v) i := by
     intro i _
     rw [Ac_def]; unfold mg.of_real_vec mg.of_real_mat cmat.apply
-    have hre : complex.re (csum (2 * n) (fun j => complex.mul (complex.of_real (A i j)) (complex.of_real (v j)))) =
-        sum_below (2 * n) (fun j => A i j * v j) := by
+    have hre : complex.re (csum (2n) (fun j => complex.mul (complex.of_real (A i j)) (complex.of_real (v j)))) =
+        sum_below (2n) (fun j => A i j * v j) := by
       rw [fszt_csum_re]; apply sum_below.congr; intro j _; unfold complex.of_real; simp [complex.mul_re]; ring
-    have him : complex.im (csum (2 * n) (fun j => complex.mul (complex.of_real (A i j)) (complex.of_real (v j)))) = 0 := by
+    have him : complex.im (csum (2n) (fun j => complex.mul (complex.of_real (A i j)) (complex.of_real (v j)))) = 0 := by
       rw [fszt_csum_im]; apply sum_below.eq_zero.real; intro j _; unfold complex.of_real; simp [complex.mul_im]; ring
     apply complex.ext
     · rw [hre]; unfold complex.of_real; simp
     · rw [him]; unfold complex.of_real; simp
-  have hq : mg.quad_form (2 * n) Q (mg.of_real_vec (fun k => sum_below (2 * n) (fun j => A k j * v j))) =
-      mg.quad_form (2 * n) (cmat.mul (2 * n) (cmat.transpose Ac) (cmat.mul (2 * n) Q Ac)) (mg.of_real_vec v) := by
-    rw [mg.quad_form_congr_mat (2 * n) Ac Q (mg.of_real_vec v)]
+  have hq : mg.quad_form (2n) Q (mg.of_real_vec (fun k => sum_below (2n) (fun j => A k j * v j))) =
+      mg.quad_form (2n) (cmat.mul (2n) (cmat.transpose Ac) (cmat.mul (2n) Q Ac)) (mg.of_real_vec v) := by
+    rw [mg.quad_form_congr_mat (2n) Ac Q (mg.of_real_vec v)]
     unfold mg.quad_form mg.bilin_form
     apply csum.congr; intro i hi; apply csum.congr; intro j hj
     rw [hvec i hi, hvec j hj]
-  have hdot : mg.dot (2 * n) β (mg.of_real_vec (fun k => sum_below (2 * n) (fun j => A k j * v j))) =
-      mg.dot (2 * n) (cmat.apply (2 * n) (cmat.transpose Ac) β) (mg.of_real_vec v) := by
+  have hdot : mg.dot (2n) β (mg.of_real_vec (fun k => sum_below (2n) (fun j => A k j * v j))) =
+      mg.dot (2n) (cmat.apply (2n) (cmat.transpose Ac) β) (mg.of_real_vec v) := by
     unfold mg.dot
-    have h1 : csum (2 * n) (fun i => complex.mul (β i) (mg.of_real_vec (fun k => sum_below (2 * n) (fun j => A k j * v j)) i)) =
-        csum (2 * n) (fun i => complex.mul (β i) (cmat.apply (2 * n) Ac (mg.of_real_vec v) i)) := by
+    have h1 : csum (2n) (fun i => complex.mul (β i) (mg.of_real_vec (fun k => sum_below (2n) (fun j => A k j * v j)) i)) =
+        csum (2n) (fun i => complex.mul (β i) (cmat.apply (2n) Ac (mg.of_real_vec v) i)) := by
       apply csum.congr; intro i hi; rw [hvec i hi]
     rw [h1]; unfold cmat.apply cmat.transpose
-    have hl : csum (2 * n) (fun i => complex.mul (β i) (csum (2 * n) (fun j => complex.mul (Ac i j) (mg.of_real_vec v j)))) =
-        csum (2 * n) (fun i => csum (2 * n) (fun j => complex.mul (complex.mul (Ac i j) (β i)) (mg.of_real_vec v j))) := by
+    have hl : csum (2n) (fun i => complex.mul (β i) (csum (2n) (fun j => complex.mul (Ac i j) (mg.of_real_vec v j)))) =
+        csum (2n) (fun i => csum (2n) (fun j => complex.mul (complex.mul (Ac i j) (β i)) (mg.of_real_vec v j))) := by
       apply csum.congr; intro i _; rw [← csum.scale_left]; apply csum.congr; intro j _; ring
     rw [hl, csum.swap]
     apply csum.congr; intro j _; rw [← csum.scale_right]
@@ -3677,10 +3677,10 @@ theorem fszt.levi_op1_sq_state (n : ℕ) (a Q : ℕ → ℕ → ℂ) (β : ℕ �
 -- Proof: change of variables v ↦ R(a†) v has real Jacobian |det_ℝ(a†)|⁻¹ = |det a|⁻²,
 -- and multiplying by conj(det a) gives conj(det a) / |det a|² = (det a)⁻¹!
 theorem fszt.zt_inf_levi (n : ℕ) (a Q : ℕ → ℕ → ℂ) (β : ℕ → ℂ) (C V : ℂ)
-    (hsym : mg.is_sym (2 * n) Q) (hpd : mg.is_pd_re (2 * n) Q)
+    (hsym : mg.is_sym (2n) Q) (hpd : mg.is_pd_re (2n) Q)
     (hdet : cmat.det n a ≠ complex.zero)
-    (hV : mg.has_int (2 * n) (fszt.sq_state n Q β C) V) :
-    mg.has_int (2 * n) (fszt.levi_op1 n a (fszt.sq_state n Q β C))
+    (hV : mg.has_int (2n) (fszt.sq_state n Q β C) V) :
+    mg.has_int (2n) (fszt.levi_op1 n a (fszt.sq_state n Q β C))
       (complex.mul (complex.inv (cmat.det n a)) V) := by
   let A := fszt.real_lin_mat n (cmat.adj a)
   have hdet_adj : cmat.det n (cmat.adj a) ≠ complex.zero := by
@@ -3690,50 +3690,50 @@ theorem fszt.zt_inf_levi (n : ℕ) (a Q : ℕ → ℕ → ℂ) (β : ℕ → ℂ
     rw [complex.conj_conj] at hc
     have hz : complex.conj complex.zero = complex.zero := by apply complex.ext <;> unfold complex.conj complex.zero <;> simp
     rw [hz] at hc; exact hdet hc
-  have hA_det_ne : cmat.det (2 * n) (mg.of_real_mat A) ≠ complex.zero := by
+  have hA_det_ne : cmat.det (2n) (mg.of_real_mat A) ≠ complex.zero := by
     rw [A_def]; exact fszt.det_real_lin_mat_ne_zero n (cmat.adj a) hdet_adj
-  have hA_re : complex.re (cmat.det (2 * n) (mg.of_real_mat A)) = complex.norm_sq (cmat.det n a) := by
+  have hA_re : complex.re (cmat.det (2n) (mg.of_real_mat A)) = complex.norm_sq (cmat.det n a) := by
     rw [A_def, fszt.det_real_lin_mat_re n (cmat.adj a), cmat.det_adj, complex.norm_sq_conj]
   have hns_pos : 0 < complex.norm_sq (cmat.det n a) := by
     by_contra hle
     have h0 : complex.norm_sq (cmat.det n a) = 0 := by linarith [complex.norm_sq_nonneg (cmat.det n a)]
     exact hdet ((complex.norm_sq_eq_zero (cmat.det n a)).mp h0)
-  have habs : abs (complex.re (cmat.det (2 * n) (mg.of_real_mat A))) = complex.norm_sq (cmat.det n a) := by
+  have habs : abs (complex.re (cmat.det (2n) (mg.of_real_mat A))) = complex.norm_sq (cmat.det n a) := by
     rw [hA_re]; exact abs_of_pos.real _ hns_pos
-  have hQ_det_ne := mg.det_ne_zero (2 * n) Q hsym hpd
-  let w := cmat.apply (2 * n) (cmat.inv (2 * n) Q) β
-  have hw_sol : ∀ i < 2 * n, cmat.apply (2 * n) Q w i = β i := by
+  have hQ_det_ne := mg.det_ne_zero (2n) Q hsym hpd
+  let w := cmat.apply (2n) (cmat.inv (2n) Q) β
+  have hw_sol : ∀ i < 2n, cmat.apply (2n) Q w i = β i := by
     intro i hi; rw [w_def]; unfold cmat.apply
-    have h1 : csum (2 * n) (fun j => complex.mul (Q i j) (csum (2 * n) (fun k => complex.mul (cmat.inv (2 * n) Q j k) (β k)))) =
-        csum (2 * n) (fun k => complex.mul (cmat.mul (2 * n) Q (cmat.inv (2 * n) Q) i k) (β k)) := by
-      have ha : csum (2 * n) (fun j => complex.mul (Q i j) (csum (2 * n) (fun k => complex.mul (cmat.inv (2 * n) Q j k) (β k)))) =
-          csum (2 * n) (fun j => csum (2 * n) (fun k => complex.mul (complex.mul (Q i j) (cmat.inv (2 * n) Q j k)) (β k))) := by
+    have h1 : csum (2n) (fun j => complex.mul (Q i j) (csum (2n) (fun k => complex.mul (cmat.inv (2n) Q j k) (β k)))) =
+        csum (2n) (fun k => complex.mul (cmat.mul (2n) Q (cmat.inv (2n) Q) i k) (β k)) := by
+      have ha : csum (2n) (fun j => complex.mul (Q i j) (csum (2n) (fun k => complex.mul (cmat.inv (2n) Q j k) (β k)))) =
+          csum (2n) (fun j => csum (2n) (fun k => complex.mul (complex.mul (Q i j) (cmat.inv (2n) Q j k)) (β k))) := by
         apply csum.congr; intro j _; rw [← csum.scale_left]; apply csum.congr; intro k _; ring
       rw [ha, csum.swap]; apply csum.congr; intro k _; unfold cmat.mul; rw [← csum.scale_right]
     rw [h1]
-    have h2 : csum (2 * n) (fun k => complex.mul (cmat.mul (2 * n) Q (cmat.inv (2 * n) Q) i k) (β k)) =
-        csum (2 * n) (fun k => if k = i then β k else complex.zero) := by
+    have h2 : csum (2n) (fun k => complex.mul (cmat.mul (2n) Q (cmat.inv (2n) Q) i k) (β k)) =
+        csum (2n) (fun k => if k = i then β k else complex.zero) := by
       apply csum.congr; intro k hk
-      rw [cmat.mul_inv_eq_id (2 * n) Q hQ_det_ne i hi k hk]; unfold cmat.id
+      rw [cmat.mul_inv_eq_id (2n) Q hQ_det_ne i hi k hk]; unfold cmat.id
       by_cases hki : k = i
       · have hik : i = k := by omega
         rw [if_pos hik, if_pos hki]; ring
       · have hik : i ≠ k := by omega
         rw [if_neg hik, if_neg hki]; ring
-    rw [h2, csum.single (2 * n) i β hi]
-  have hdot_w : mg.dot (2 * n) β w = mg.bilin_form (2 * n) (cmat.inv (2 * n) Q) β β := by
+    rw [h2, csum.single (2n) i β hi]
+  have hdot_w : mg.dot (2n) β w = mg.bilin_form (2n) (cmat.inv (2n) Q) β β := by
     rw [w_def]; unfold mg.dot mg.bilin_form cmat.apply
     apply csum.congr; intro i _; rw [← csum.scale_left]
     apply csum.congr; intro j _; ring
-  have hcov := mg.gauss_nd_change_of_vars (2 * n) A hA_det_ne Q hsym hpd β w hw_sol
+  have hcov := mg.gauss_nd_change_of_vars (2n) A hA_det_ne Q hsym hpd β w hw_sol
   rw [hdot_w] at hcov
-  have hcov_C := mg.has_int_const_mul (2 * n) _ _ hcov C
-  have hcov_levi := mg.has_int_const_mul (2 * n) _ _ hcov_C (complex.conj (cmat.det n a))
-  have hV_eq : V = complex.mul C (complex.mul (complex.inv (mg.sqrt_det (2 * n) Q))
-      (complex.exp (complex.mul (complex.of_real pi) (mg.bilin_form (2 * n) (cmat.inv (2 * n) Q) β β)))) :=
-    mg.has_int_unique (2 * n) (fszt.sq_state n Q β C) V _ hV (fszt.zt_inf_sq_state n Q β C hsym hpd)
+  have hcov_C := mg.has_int_const_mul (2n) _ _ hcov C
+  have hcov_levi := mg.has_int_const_mul (2n) _ _ hcov_C (complex.conj (cmat.det n a))
+  have hV_eq : V = complex.mul C (complex.mul (complex.inv (mg.sqrt_det (2n) Q))
+      (complex.exp (complex.mul (complex.of_real pi) (mg.bilin_form (2n) (cmat.inv (2n) Q) β β)))) :=
+    mg.has_int_unique (2n) (fszt.sq_state n Q β C) V _ hV (fszt.zt_inf_sq_state n Q β C hsym hpd)
   -- Check scalar identity: conj(det a) * (|det a|²)⁻¹ = (det a)⁻¹!
-  have hinv_eq : complex.mul (complex.conj (cmat.det n a)) (complex.of_real (1 / abs (complex.re (cmat.det (2 * n) (mg.of_real_mat A))))) =
+  have hinv_eq : complex.mul (complex.conj (cmat.det n a)) (complex.of_real (1 / abs (complex.re (cmat.det (2n) (mg.of_real_mat A))))) =
       complex.inv (cmat.det n a) := by
     rw [habs]
     have hns_ne : complex.norm_sq (cmat.det n a) ≠ 0 := by linarith
@@ -3758,37 +3758,37 @@ theorem fszt.zt_inf_levi (n : ℕ) (a Q : ℕ → ℕ → ℂ) (β : ℕ → ℂ
   have hval :
       complex.mul (complex.conj (cmat.det n a))
         (complex.mul C
-          (complex.mul (complex.of_real (1 / abs (complex.re (cmat.det (2 * n) (mg.of_real_mat A)))))
-            (complex.mul (complex.inv (mg.sqrt_det (2 * n) Q))
-              (complex.exp (complex.mul (complex.of_real pi) (mg.bilin_form (2 * n) (cmat.inv (2 * n) Q) β β)))))) =
+          (complex.mul (complex.of_real (1 / abs (complex.re (cmat.det (2n) (mg.of_real_mat A)))))
+            (complex.mul (complex.inv (mg.sqrt_det (2n) Q))
+              (complex.exp (complex.mul (complex.of_real pi) (mg.bilin_form (2n) (cmat.inv (2n) Q) β β)))))) =
       complex.mul (complex.inv (cmat.det n a)) V := by
     let p := complex.conj (cmat.det n a)
-    let q := complex.of_real (1 / abs (complex.re (cmat.det (2 * n) (mg.of_real_mat A))))
-    let E := complex.mul (complex.inv (mg.sqrt_det (2 * n) Q))
-      (complex.exp (complex.mul (complex.of_real pi) (mg.bilin_form (2 * n) (cmat.inv (2 * n) Q) β β)))
+    let q := complex.of_real (1 / abs (complex.re (cmat.det (2n) (mg.of_real_mat A))))
+    let E := complex.mul (complex.inv (mg.sqrt_det (2n) Q))
+      (complex.exp (complex.mul (complex.of_real pi) (mg.bilin_form (2n) (cmat.inv (2n) Q) β β)))
     rw [hV_eq, ← hinv_eq, ← p_def, ← q_def, ← E_def]; ring
   rw [hval] at hcov_levi
-  apply mg.has_int_congr (2 * n) _ _ _ _ hcov_levi
+  apply mg.has_int_congr (2n) _ _ _ _ hcov_levi
   intro v; unfold fszt.levi_op1 fszt.sq_state; rw [← A_def]
-  have hvec : ∀ i < 2 * n,
-      cmat.apply (2 * n) (mg.of_real_mat A) (mg.of_real_vec v) i =
-      mg.of_real_vec (fun k => sum_below (2 * n) (fun j => A k j * v j)) i := by
+  have hvec : ∀ i < 2n,
+      cmat.apply (2n) (mg.of_real_mat A) (mg.of_real_vec v) i =
+      mg.of_real_vec (fun k => sum_below (2n) (fun j => A k j * v j)) i := by
     intro i _
     unfold mg.of_real_vec mg.of_real_mat cmat.apply
-    have hre : complex.re (csum (2 * n) (fun j => complex.mul (complex.of_real (A i j)) (complex.of_real (v j)))) =
-        sum_below (2 * n) (fun j => A i j * v j) := by
+    have hre : complex.re (csum (2n) (fun j => complex.mul (complex.of_real (A i j)) (complex.of_real (v j)))) =
+        sum_below (2n) (fun j => A i j * v j) := by
       rw [fszt_csum_re]; apply sum_below.congr; intro j _; unfold complex.of_real; simp [complex.mul_re]; ring
-    have him : complex.im (csum (2 * n) (fun j => complex.mul (complex.of_real (A i j)) (complex.of_real (v j)))) = 0 := by
+    have him : complex.im (csum (2n) (fun j => complex.mul (complex.of_real (A i j)) (complex.of_real (v j)))) = 0 := by
       rw [fszt_csum_im]; apply sum_below.eq_zero.real; intro j _; unfold complex.of_real; simp [complex.mul_im]; ring
     apply complex.ext
     · rw [hre]; unfold complex.of_real; simp
     · rw [him]; unfold complex.of_real; simp
-  have hq : mg.quad_form (2 * n) Q (cmat.apply (2 * n) (mg.of_real_mat A) (mg.of_real_vec v)) =
-      mg.quad_form (2 * n) Q (mg.of_real_vec (fun k => sum_below (2 * n) (fun j => A k j * v j))) := by
+  have hq : mg.quad_form (2n) Q (cmat.apply (2n) (mg.of_real_mat A) (mg.of_real_vec v)) =
+      mg.quad_form (2n) Q (mg.of_real_vec (fun k => sum_below (2n) (fun j => A k j * v j))) := by
     unfold mg.quad_form mg.bilin_form
     apply csum.congr; intro i hi; apply csum.congr; intro j hj; rw [hvec i hi, hvec j hj]
-  have hd : mg.dot (2 * n) β (cmat.apply (2 * n) (mg.of_real_mat A) (mg.of_real_vec v)) =
-      mg.dot (2 * n) β (mg.of_real_vec (fun k => sum_below (2 * n) (fun j => A k j * v j))) := by
+  have hd : mg.dot (2n) β (cmat.apply (2n) (mg.of_real_mat A) (mg.of_real_vec v)) =
+      mg.dot (2n) β (mg.of_real_vec (fun k => sum_below (2n) (fun j => A k j * v j))) := by
     unfold mg.dot; apply csum.congr; intro i hi; rw [hvec i hi]
   rw [hq, hd]
 
@@ -3805,29 +3805,29 @@ private theorem fszt_hform_conj (n : ℕ) (B : ℕ → ℕ → ℂ) (z : ℕ →
   rw [h1, csum.swap]
 
 theorem fszt.unip_phase_sym (n : ℕ) (B : ℕ → ℕ → ℂ) :
-    mg.is_sym (2 * n) (fszt.unip_phase_mat n B) := by
+    mg.is_sym (2n) (fszt.unip_phase_mat n B) := by
   intro i hi j hj
   unfold fszt.unip_phase_mat
   rw [fszt.realify_sym n (fun p q => complex.add (B p q) (cmat.adj B p q)) i hi j hj]
 
-theorem fszt.unip_add_sym (n : ℕ) (Q B : ℕ → ℕ → ℂ) (hsym : mg.is_sym (2 * n) Q) :
-    mg.is_sym (2 * n) (fun i j => complex.add (Q i j) (fszt.unip_phase_mat n B i j)) := by
+theorem fszt.unip_add_sym (n : ℕ) (Q B : ℕ → ℕ → ℂ) (hsym : mg.is_sym (2n) Q) :
+    mg.is_sym (2n) (fun i j => complex.add (Q i j) (fszt.unip_phase_mat n B i j)) := by
   intro i hi j hj
   rw [hsym i hi j hj, fszt.unip_phase_sym n B i hi j hj]
 
-theorem fszt.unip_add_pd_re (n : ℕ) (Q B : ℕ → ℕ → ℂ) (hpd : mg.is_pd_re (2 * n) Q) :
-    mg.is_pd_re (2 * n) (fun i j => complex.add (Q i j) (fszt.unip_phase_mat n B i j)) := by
+theorem fszt.unip_add_pd_re (n : ℕ) (Q B : ℕ → ℕ → ℂ) (hpd : mg.is_pd_re (2n) Q) :
+    mg.is_pd_re (2n) (fun i j => complex.add (Q i j) (fszt.unip_phase_mat n B i j)) := by
   intro x hnz
-  have hsplit : mg.quad_form (2 * n) (fun i j => complex.add (Q i j) (fszt.unip_phase_mat n B i j)) (mg.of_real_vec x) =
-      complex.add (mg.quad_form (2 * n) Q (mg.of_real_vec x))
-        (mg.quad_form (2 * n) (fszt.unip_phase_mat n B) (mg.of_real_vec x)) := by
+  have hsplit : mg.quad_form (2n) (fun i j => complex.add (Q i j) (fszt.unip_phase_mat n B i j)) (mg.of_real_vec x) =
+      complex.add (mg.quad_form (2n) Q (mg.of_real_vec x))
+        (mg.quad_form (2n) (fszt.unip_phase_mat n B) (mg.of_real_vec x)) := by
     unfold mg.quad_form mg.bilin_form
     rw [← csum.add]; apply csum.congr; intro i _
     rw [← csum.add]; apply csum.congr; intro j _; ring
-  have hphase_re : complex.re (mg.quad_form (2 * n) (fszt.unip_phase_mat n B) (mg.of_real_vec x)) = 0 := by
-    have hsc : mg.quad_form (2 * n) (fszt.unip_phase_mat n B) (mg.of_real_vec x) =
+  have hphase_re : complex.re (mg.quad_form (2n) (fszt.unip_phase_mat n B) (mg.of_real_vec x)) = 0 := by
+    have hsc : mg.quad_form (2n) (fszt.unip_phase_mat n B) (mg.of_real_vec x) =
         complex.mul (complex.mul (complex.of_real 2) complex.I)
-          (mg.quad_form (2 * n) (fszt.realify_mat n (fun p q => complex.add (B p q) (cmat.adj B p q))) (mg.of_real_vec x)) := by
+          (mg.quad_form (2n) (fszt.realify_mat n (fun p q => complex.add (B p q) (cmat.adj B p q))) (mg.of_real_vec x)) := by
       unfold mg.quad_form mg.bilin_form fszt.unip_phase_mat
       rw [← csum.scale_left]; apply csum.congr; intro i _
       rw [← csum.scale_left]; apply csum.congr; intro j _; ring
@@ -3858,21 +3858,21 @@ theorem fszt.unip_op1_sq_state (n : ℕ) (B Q : ℕ → ℕ → ℂ) (β : ℕ �
         complex.mul C (complex.mul (complex.exp z1) (complex.exp z2)) := by ring
     rw [hr, complex.exp_add]
   rw [hmul]; congr 1; congr 1
-  have hq_split : mg.quad_form (2 * n) (fun i j => complex.add (Q i j) (fszt.unip_phase_mat n B i j)) (mg.of_real_vec v) =
-      complex.add (mg.quad_form (2 * n) Q (mg.of_real_vec v))
+  have hq_split : mg.quad_form (2n) (fun i j => complex.add (Q i j) (fszt.unip_phase_mat n B i j)) (mg.of_real_vec v) =
+      complex.add (mg.quad_form (2n) Q (mg.of_real_vec v))
         (complex.mul (complex.mul (complex.of_real 2) complex.I)
           (complex.add (fszt.hform n B (fszt.pack_c n v) (fszt.pack_c n v))
             (complex.conj (fszt.hform n B (fszt.pack_c n v) (fszt.pack_c n v))))) := by
-    have h1 : mg.quad_form (2 * n) (fun i j => complex.add (Q i j) (fszt.unip_phase_mat n B i j)) (mg.of_real_vec v) =
-        complex.add (mg.quad_form (2 * n) Q (mg.of_real_vec v))
-          (mg.quad_form (2 * n) (fszt.unip_phase_mat n B) (mg.of_real_vec v)) := by
+    have h1 : mg.quad_form (2n) (fun i j => complex.add (Q i j) (fszt.unip_phase_mat n B i j)) (mg.of_real_vec v) =
+        complex.add (mg.quad_form (2n) Q (mg.of_real_vec v))
+          (mg.quad_form (2n) (fszt.unip_phase_mat n B) (mg.of_real_vec v)) := by
       unfold mg.quad_form mg.bilin_form
       rw [← csum.add]; apply csum.congr; intro i _
       rw [← csum.add]; apply csum.congr; intro j _; ring
     rw [h1]; congr 1
-    have h2 : mg.quad_form (2 * n) (fszt.unip_phase_mat n B) (mg.of_real_vec v) =
+    have h2 : mg.quad_form (2n) (fszt.unip_phase_mat n B) (mg.of_real_vec v) =
         complex.mul (complex.mul (complex.of_real 2) complex.I)
-          (mg.quad_form (2 * n) (fszt.realify_mat n (fun p q => complex.add (B p q) (cmat.adj B p q))) (mg.of_real_vec v)) := by
+          (mg.quad_form (2n) (fszt.realify_mat n (fun p q => complex.add (B p q) (cmat.adj B p q))) (mg.of_real_vec v)) := by
       unfold mg.quad_form mg.bilin_form fszt.unip_phase_mat
       rw [← csum.scale_left]; apply csum.congr; intro i _
       rw [← csum.scale_left]; apply csum.congr; intro j _; ring
@@ -3887,23 +3887,23 @@ theorem fszt.unip_op1_sq_state (n : ℕ) (B Q : ℕ → ℕ → ℂ) (β : ℕ �
 
 -- Exact archimedean zero-term integral of ω_∞(n(B)) Φ:
 theorem fszt.zt_inf_unip (n : ℕ) (B Q : ℕ → ℕ → ℂ) (β : ℕ → ℂ) (C : ℂ)
-    (hsym : mg.is_sym (2 * n) Q) (hpd : mg.is_pd_re (2 * n) Q) :
-    mg.has_int (2 * n) (fszt.unip_op1 n B (fszt.sq_state n Q β C))
+    (hsym : mg.is_sym (2n) Q) (hpd : mg.is_pd_re (2n) Q) :
+    mg.has_int (2n) (fszt.unip_op1 n B (fszt.sq_state n Q β C))
       (complex.mul C
-        (complex.mul (complex.inv (mg.sqrt_det (2 * n) (fun i j => complex.add (Q i j) (fszt.unip_phase_mat n B i j))))
+        (complex.mul (complex.inv (mg.sqrt_det (2n) (fun i j => complex.add (Q i j) (fszt.unip_phase_mat n B i j))))
           (complex.exp (complex.mul (complex.of_real pi)
-            (mg.bilin_form (2 * n) (cmat.inv (2 * n) (fun i j => complex.add (Q i j) (fszt.unip_phase_mat n B i j))) β β))))) := by
+            (mg.bilin_form (2n) (cmat.inv (2n) (fun i j => complex.add (Q i j) (fszt.unip_phase_mat n B i j))) β β))))) := by
   have hbase := fszt.zt_inf_sq_state n (fun i j => complex.add (Q i j) (fszt.unip_phase_mat n B i j)) β C
     (fszt.unip_add_sym n Q B hsym) (fszt.unip_add_pd_re n Q B hpd)
-  apply mg.has_int_congr (2 * n) _ _ _ _ hbase
+  apply mg.has_int_congr (2n) _ _ _ _ hbase
   intro v; exact (fszt.unip_op1_sq_state n B Q β C v).symm
 
 -- Exact unipotent invariance ZT_∞(ω_∞(n(B)) Φ) = ZT_∞(Φ) when B + B† = 0 (isotropic / skew-Hermitian):
 theorem fszt.zt_inf_unip_skew_inv (n : ℕ) (B : ℕ → ℕ → ℂ) (Φ : (ℕ → ℝ) → ℂ) (V : ℂ)
     (hskew : ∀ i < n, ∀ j < n, complex.add (B i j) (cmat.adj B i j) = complex.zero)
-    (hV : mg.has_int (2 * n) Φ V) :
-    mg.has_int (2 * n) (fszt.unip_op1 n B Φ) V := by
-  apply mg.has_int_congr (2 * n) Φ (fszt.unip_op1 n B Φ) V _ hV
+    (hV : mg.has_int (2n) Φ V) :
+    mg.has_int (2n) (fszt.unip_op1 n B Φ) V := by
+  apply mg.has_int_congr (2n) Φ (fszt.unip_op1 n B Φ) V _ hV
   intro v
   unfold fszt.unip_op1
   have hsum0 : complex.add (fszt.hform n B (fszt.pack_c n v) (fszt.pack_c n v))

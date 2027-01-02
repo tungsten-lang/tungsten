@@ -32,7 +32,7 @@ structure WeightedSteps τ :=
     (b : ez.ready P E r) (p : ℕ) (g : hz.geometry P E p) (k n : ℕ) (t : ℝ)
     (A : ℕ → τ) (a : jz.flag P E n A) :
     jz.steps P E (jz.stage P E n t A (p^k)) ∧
-    jz.eval E (jz.stage P E n t A (p^k)) (ez.quotient P E)≤((p^k:ℕ):ℝ)^2*jz.total P E n A
+    jz.eval E (jz.stage P E n t A (p^k)) (ez.quotient P E)≤((p^k:ℕ):ℝ)²*jz.total P E n A
   refine ⟨⟨jz.flag_pull P E r b p g k n A a,?_⟩,?_⟩
   · intro i l;simp [jz.stage] <;> linarith
   have h := jz.upper P E r b p g k n A a

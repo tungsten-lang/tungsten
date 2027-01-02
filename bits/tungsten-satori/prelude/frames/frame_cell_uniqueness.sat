@@ -23,7 +23,7 @@ import frames.rational_read_injection
   apply amp.cell.unique_coset D (amp.stabilizer O H e j) one mul inv g u pull act (pick j) y a b da db x z _ one stab u.one_in
   rw [←g.assoc a (inv a) b da (g.inv_in a da) db,g.mul_inv a da,g.one_mul b db,g.mul_one b db]
 
-+ fgl.read.quotient_fixed (E : ℂ → Prop) (F : csubfield E) (n b k : ℕ) (len : n=b+(2*k+1))
++ fgl.read.quotient_fixed (E : ℂ → Prop) (F : csubfield E) (n b k : ℕ) (len : n=b+(2k+1))
     (H : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H)
     (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
     (w : ℂ → ℝ) (fw : cfin_place w) (a c : (ℂ → ℝ) → ℕ → ℕ → ℂ)

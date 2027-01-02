@@ -17,7 +17,7 @@ import cm.cm_lattice_charts
     (a : cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den N) J))
     (b : cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den N) L))
     (c : cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den N) T))
-    (x : ∀ i<n, ∀ j<n, w (X i j)≤w (ccm_box.den (m*N^3))) :
+    (x : ∀ i<n, ∀ j<n, w (X i j)≤w (ccm_box.den (m*N³))) :
     ∀ i<n, ∀ j<n, w (cuwa.position n (cmat.mul n J L) T X i j)≤w (ccm_box.den m)
   have t := cmat.is_val_int.entry_cost p n N w pw pos J a
   have u := cmat.is_val_int.entry_cost p n N w pw pos L b
@@ -27,14 +27,14 @@ import cm.cm_lattice_charts
   have left : ∀ i<n, ∀ j<n, w (cmat.mul n J L i j)≤K*K
     intro i hi j hj
     exact is_ultrametric_norm.matrix_product_le w (cpadic_place.ultrametric p w pw) n J L i j K K nn nn (t i hi) (fun r hr => u r hr j hj)
-  have h := cuwa.position.valuation p n w pw (cmat.mul n J L) T X (K*K) (w (ccm_box.den (m*N^3))) K (mul_nonneg.real _ _ nn nn) (cpadic_place.nonneg p w pw _) nn left x v
+  have h := cuwa.position.valuation p n w pw (cmat.mul n J L) T X (K*K) (w (ccm_box.den (m*N³))) K (mul_nonneg.real _ _ nn nn) (cpadic_place.nonneg p w pw _) nn left x v
   have inv : K*w (ccm_box.den N)=1
     rw [hK,←cpadic_place.mul p w pw,complex.inv_mul_cancel _ (ccm_box.den_ne_zero N pos),cpadic_place.one p w pw]
-  have eq : K*K*w (ccm_box.den (m*N^3))*K=w (ccm_box.den m)
-    have e : N^3=N*(N*N) := by ring
+  have eq : K*K*w (ccm_box.den (m*N³))*K=w (ccm_box.den m)
+    have e : N³=N*(N*N) := by ring
     rw [e,ccl.den_mul m,ccl.den_mul N,ccl.den_mul N]
     simp only [cpadic_place.mul p w pw]
-    have t : K*K*(w (ccm_box.den m)*(w (ccm_box.den N)*(w (ccm_box.den N)*w (ccm_box.den N))))*K=w (ccm_box.den m)*(K*w (ccm_box.den N))^3 := by ring
+    have t : K*K*(w (ccm_box.den m)*(w (ccm_box.den N)*(w (ccm_box.den N)*w (ccm_box.den N))))*K=w (ccm_box.den m)*(K*w (ccm_box.den N))³ := by ring
     rw [t,inv];ring
   rw [eq] at h;exact h
 

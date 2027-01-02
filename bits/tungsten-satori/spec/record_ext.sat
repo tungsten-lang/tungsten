@@ -4,7 +4,7 @@ structure sample α β := (value : α) (label : β)
 + inferred (a b : sample α β) (v : b.value = a.value) (l : a.label = b.label) : a = b := by auto
 + rebuild (a : sample α β) : sample.mk a.value a.label = a := by auto
 + right_rebuild (a : sample α β) : a = sample.mk a.value a.label := by auto
-+ concrete (a b : ℤ) : sample.mk (a+b) (a*b) = sample.mk (b+a) (b*a) := by ext <;> ring
++ concrete (a b : ℤ) : sample.mk (a+b) (a*b) = sample.mk (b+a) (ba) := by ext <;> ring
 + functions (f g : α → sample β γ) (h : ∀ x, (f x).value = (g x).value) (k : ∀ x, (f x).label = (g x).label) : f = g
   ext x; ext
   · exact h x

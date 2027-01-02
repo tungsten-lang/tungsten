@@ -121,7 +121,7 @@ import number_theory.cm_lattice_instance
       rw [e]
 
 -- A member σ_i (i < 2 N1, i mod N1 a unit) of the full Galois family is an automorphism of ℂ.
-+ cwd.full_gal_aut (d N1 i : ℕ) (hF : ctp.field_ok d N1) (hi : i < 2 * N1) (hu : zmod.is_unit N1 (i % N1)) :
++ cwd.full_gal_aut (d N1 i : ℕ) (hF : ctp.field_ok d N1) (hi : i < 2N1) (hu : zmod.is_unit N1 (i % N1)) :
     cfield_aut (cm_full_gal d N1 i)
   by_cases lt : i < N1
   · rw [cm_full_gal.lt d N1 i lt]
@@ -193,10 +193,10 @@ import number_theory.cm_lattice_instance
   set D := (d + 1) / 4 with hDdef
   set q := p - 2 with hq
   rw [e2] at hdm
-  have key : (2 * r0 + q + 1) * (2 * r0 + q + 1) + d = (q + 2) * (4 * a + 4 * r0 + q) := by nlinarith
+  have key : (2r0 + q + 1) * (2r0 + q + 1) + d = (q + 2) * (4a + 4r0 + q) := by nlinarith
   refine ⟨2 * r0 + q + 1, ?_⟩
   rw [key, e2]
-  exact (dvd.iff_exists (q + 2) ((q + 2) * (4 * a + 4 * r0 + q)) (by omega)).mpr ⟨4 * a + 4 * r0 + q, rfl⟩
+  exact (dvd.iff_exists (q + 2) ((q + 2) * (4a + 4r0 + q)) (by omega)).mpr ⟨4 * a + 4r0 + q, rfl⟩
 
 -- Lean `smul_eq_self_iff_eq_one`: for p ≡ 1 mod q₁ d and w above p, u • w = w iff u = 1 in (ℤ/q₁)ˣ.
 + cwd.smul_eq_self_iff_eq_one (N0 d s p u : ℕ) (hP : cm_params N0 d) (hp : is_prime_nat p) (hmod : p % (cm_N1 N0 s * d) = 1)
@@ -476,7 +476,7 @@ import number_theory.cm_lattice_instance
     rw [e1, pow_succ.nat]; ring
   unfold cm_N1
   rw [e, hk0]
-  exact (dvd.iff_exists 5040 (18480 * k0 * (3 * (3 ^ (cm_log3 s + 4) * 2 ^ s))) (by decide)).mpr ⟨11 * k0 * (3 ^ (cm_log3 s + 4) * 2 ^ s), by ring⟩
+  exact (dvd.iff_exists 5040 (18480k0 * (3 * (3 ^ (cm_log3 s + 4) * 2 ^ s))) (by decide)).mpr ⟨11 * k0 * (3 ^ (cm_log3 s + 4) * 2 ^ s), by ring⟩
 
 -- ∏_{u ∈ (ℤ/N1)ˣ} |σ_u x| (= ∏_v ‖v x‖ over the infinite places v of E, Lean `∏ v : P.Φ s, v x`).
 -> cwd.habs (d N1 : ℕ) (x : ℂ) : ℝ := real_prod N1 (fun u => if zmod.is_unit N1 u then complex.abs (cm_gal d N1 u x) else 1)
@@ -558,14 +558,14 @@ import number_theory.cm_lattice_instance
   have vr : ∀ (l : ℕ) (v : ℂ → ℝ), cpadic_place l v → v (complex.of_real r) = 1
     intro l v pv
     rw [hr, cm_full_gal.norm_prod d N1 x, cpadic_place.cprod_c l v pv]
-    have each : ∀ i < 2 * N1, v (if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one) = 1
+    have each : ∀ i < 2N1, v (if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one) = 1
       intro i hi
       by_cases c : zmod.is_unit N1 (i % N1)
       · rw [if_pos c]
         have aut := cwd.full_gal_aut d N1 i hF hi c
         exact hv l (fun z => v (cm_full_gal d N1 i z)) (cpadic_place.comp_aut l v pv (cm_full_gal d N1 i) aut)
       · rw [if_neg c]; exact cpadic_place.one l v pv
-    have pc : (∏ i < 2 * N1, v (if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)) = ∏ i < 2 * N1, (1 : ℝ)
+    have pc : (∏ i < 2N1, v (if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)) = ∏ i < 2N1, (1 : ℝ)
       apply ctf.prod_congr; intro i hi; exact each i hi
     rw [pc, ctf.prod_const, one_pow.real]
   have r0 : complex.of_real r ≠ complex.zero

@@ -4,18 +4,18 @@
 import packing_fourier
 
 -> gaussian.radial (d : ℕ) (t : ℝ) (xi : ℕ → ℝ) : ℝ :=
-  exp ((-pi*t) * (∑ i < d, (xi i)^2))
+  exp ((-pi*t) * (∑ i < d, (xi i)²))
 -> gaussian.dual (n : ℕ) (t : ℝ) (xi : ℕ → ℝ) : ℝ :=
-  (1/t)^n * gaussian.radial (2*n) (1/t) xi
+  (1/t)^n * gaussian.radial (2n) (1/t) xi
 
 + gaussian.forward (n : ℕ) (t : ℝ) (xi : ℕ → ℝ) (ht : 0 < t) :
-    tends_to (gaussian.box (2*n) t xi) (gaussian.dual n t xi)
+    tends_to (gaussian.box (2n) t xi) (gaussian.dual n t xi)
   have h := gaussian.even_box n t xi ht
   rw [div_def.real (-pi) t] at h
   exact h
 
 + gaussian.backward (n : ℕ) (t : ℝ) (xi : ℕ → ℝ) (ht : 0 < t) :
-    tends_to (fun M => (1/t)^n * gaussian.box (2*n) (1/t) xi M) (gaussian.radial (2*n) t xi)
+    tends_to (fun M => (1/t)^n * gaussian.box (2n) (1/t) xi M) (gaussian.radial (2n) t xi)
   have unit : (1 : ℝ)^n = 1
     induction n with k ih
     · rw [pow_zero.real]
@@ -26,18 +26,18 @@ import packing_fourier
   exact h
 
 -> gaussian.eigen (n : ℕ) (t s : ℝ) (xi : ℕ → ℝ) : ℝ :=
-  gaussian.radial (2*n) t xi + s * gaussian.dual n t xi
+  gaussian.radial (2n) t xi + s * gaussian.dual n t xi
 -> gaussian.eigen_box (n : ℕ) (t s : ℝ) (xi : ℕ → ℝ) (M : ℕ) : ℝ :=
-  gaussian.box (2*n) t xi M + s * ((1/t)^n * gaussian.box (2*n) (1/t) xi M)
+  gaussian.box (2n) t xi M + s * ((1/t)^n * gaussian.box (2n) (1/t) xi M)
 
 + gaussian.eigen_limit (n : ℕ) (t s : ℝ) (xi : ℕ → ℝ) (ht : 0 < t) (hs : s*s = 1) :
     tends_to (gaussian.eigen_box n t s xi) (s * gaussian.eigen n t s xi)
   have h := tends_to.add _ _ _ _ (gaussian.forward n t xi ht) (tends_to.const_mul _ _ s (gaussian.backward n t xi ht))
-  have e : s * gaussian.eigen n t s xi = gaussian.dual n t xi + s * gaussian.radial (2*n) t xi
+  have e : s * gaussian.eigen n t s xi = gaussian.dual n t xi + s * gaussian.radial (2n) t xi
     unfold gaussian.eigen
-    calc s * (gaussian.radial (2*n) t xi + s * gaussian.dual n t xi)
-      = s*s * gaussian.dual n t xi + s * gaussian.radial (2*n) t xi := by ring
-      _ = gaussian.dual n t xi + s * gaussian.radial (2*n) t xi := by rw [hs, one_mul.real]
+    calc s * (gaussian.radial (2n) t xi + s * gaussian.dual n t xi)
+      = s*s * gaussian.dual n t xi + s * gaussian.radial (2n) t xi := by ring
+      _ = gaussian.dual n t xi + s * gaussian.radial (2n) t xi := by rw [hs, one_mul.real]
   rw [e]
   exact h
 

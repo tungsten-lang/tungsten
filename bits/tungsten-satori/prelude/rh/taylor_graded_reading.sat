@@ -18,7 +18,7 @@ import rh.affine_graded_equality
 + rz.read (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
     (x0 : δ) (v0 : α) (i : ℕ) (T : OrbitTriple α) (d : yx.distinct T) (l : yx.last T<i)
     (p : ℕ) (t : hn.gradient P.B P.X (yx.sum P T) x0)
-    (opp : (P.U.len (P.U.join T.down T.up))^2≤0) (len : P.U.len T.y≤P.U.len v0)
+    (opp : (P.U.len (P.U.join T.down T.up))²≤0) (len : P.U.len T.y≤P.U.len v0)
     (input : rz.data D P v0 i T p) : nz.data D P x0 v0 i T p
   obtain ⟨k,o,geo,R,⟨form,levels,pos,ev,source⟩⟩ := input
   refine ⟨k,o,geo,R,form,levels,?_,source⟩

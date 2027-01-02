@@ -3,7 +3,7 @@
 import rh.gaussian_residue_samples
 
 + draw.pair_index (n m i j : ℕ) (l : i<n) (r : j<m) :
-    i*m+j<n*m ∧ (i*m+j)/m=i ∧ (i*m+j)%m=j
+    i*m+j<nm ∧ (i*m+j)/m=i ∧ (i*m+j)%m=j
   have h := div_mod_unique.nat (i*m+j) m i j (by ring) r
   refine ⟨?_,h.1.symm,h.2.symm⟩
   apply (div_lt_iff_lt_mul.nat _ _ _ (by omega)).mp;rw [←h.1];exact l

@@ -19,7 +19,7 @@ import analysis.classical_landau_osc
   unfold hua.close; rw [abs_lt.real,abs_lt.real]; constructor <;> constructor <;> linarith
 
 + hua.cell.error (d : ℝ) (x z : ℂ) (u : hua.cell d x z) :
-    complex.abs (complex.sub z x)≤2*d
+    complex.abs (complex.sub z x)≤2d
   obtain ⟨a,b,c,e⟩ := u
   have h := complex.abs_le_re_im (complex.sub z x)
   rw [complex.sub_re,complex.sub_im,abs_of_nonpos.real _ (by linarith),abs_of_nonpos.real _ (by linarith)] at h

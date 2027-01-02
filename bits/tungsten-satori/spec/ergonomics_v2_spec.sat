@@ -21,12 +21,12 @@ import algebra.dyad_spread as DS
   have heq : (3/4 : ℚ) = (3 / 4 : ℚ) := by decide
   rw [← heq]; exact h
 
-+ rat_lit_power_precedence : (1/2^3 : ℚ) = 1/8 := by decide
++ rat_lit_power_precedence : (1/2³ : ℚ) = 1/8 := by decide
 
 + unary_neg_arg_tight (f : ℤ → ℤ) (h : ∀ x : ℤ, f -x = x) (y : ℤ) : f -y + f -3 = y + 3
   rw [h y, h 3]
 
-+ binary_sub_preserved (a b : ℤ) : (a - b) + (a-b) = 2 * a - 2 * b := by ring
++ binary_sub_preserved (a b : ℤ) : (a - b) + (a-b) = 2a - 2b := by ring
 
 + neg_rat_arg (P : ℚ → Prop) (h : P -3/4) : P (-(3/4)) := h
 
@@ -134,9 +134,9 @@ open DemoNS
 -- 5. Operator overloading on `ℂ` (`+`, `-`, `*`, `^`, `|·|`, `0`, `1`) + `ring`
 -- ============================================================================
 
-+ complex_infix_ring (z w : ℂ) : (z + w) * (z - w) = z ^ 2 - w ^ 2 := by ring
++ complex_infix_ring (z w : ℂ) : (z + w) * (z - w) = z² - w² := by ring
 
-+ complex_infix_cube (z w : ℂ) : (z + w) ^ 2 = z ^ 2 + z * w + w * z + w ^ 2 := by ring
++ complex_infix_cube (z w : ℂ) : (z + w)² = z² + z * w + wz + w² := by ring
 
 + complex_norm_infix_triangle (z w : ℂ) : |z + w| ≤ |z| + |w|
   simp

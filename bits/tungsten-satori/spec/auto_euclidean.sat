@@ -34,10 +34,10 @@ import euclidean
 + range_zero_weights (n : ℕ) (f g : ℕ → ℝ) : sqrt (sum_below n (fun i => 0*((f i+g i)*(f i+g i)))) ≤ sqrt (sum_below n (fun i => 0*(f i*f i))) + sqrt (sum_below n (fun i => 0*(g i*g i)))
   auto
 
-+ planar_triangle (a b c d : ℝ) : sqrt ((a+c)^2+(b+d)^2) ≤ sqrt (a^2+b^2)+sqrt (c^2+d^2)
++ planar_triangle (a b c d : ℝ) : sqrt ((a+c)²+(b+d)²) ≤ sqrt (a²+b²)+sqrt (c²+d²)
   auto
 
-+ planar_reverse (a b c d : ℝ) : sqrt (a^2+b^2)-sqrt (c^2+d^2) ≤ sqrt ((a-c)^2+(b-d)^2)
++ planar_reverse (a b c d : ℝ) : sqrt (a²+b²)-sqrt (c²+d²) ≤ sqrt ((a-c)²+(b-d)²)
   auto
 
 + empty_triangle (f g : ℕ → ℝ) : sqrt (sum_list ([] : list ℕ) (fun i => (f i+g i)*(f i+g i))) ≤ sqrt (sum_list ([] : list ℕ) (fun i => f i*f i))+sqrt (sum_list ([] : list ℕ) (fun i => g i*g i))
@@ -46,5 +46,5 @@ import euclidean
 + repeated_triangle (x : α) (f g : α → ℝ) : sqrt (sum_list (x :: x :: []) (fun i => (f i+g i)*(f i+g i))) ≤ sqrt (sum_list (x :: x :: []) (fun i => f i*f i))+sqrt (sum_list (x :: x :: []) (fun i => g i*g i))
   auto
 
-+ scalar_bound (x a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (h : x^2 ≤ a*b) : |x| ≤ sqrt a * sqrt b
++ scalar_bound (x a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (h : x² ≤ a*b) : |x| ≤ sqrt a * sqrt b
   auto

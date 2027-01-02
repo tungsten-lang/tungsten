@@ -50,7 +50,7 @@ import cm.scalar_flag
   ∀ t, b≤t → t≤b+k → ∃ c, c≠complex.zero ∧
     ∀ j<n, H t j=complex.mul c (cmat.id (2*(b+k)-t) j)
 
-+ cuwa.flag_column.opposite (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.flag_column.opposite (n b k : ℕ) (len : n=b+(2k+1))
     (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (u : cmat.is_unitary n H A)
     (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
     (cols : ∀ j, b≤j → j≤b+k → cuwa.flag_column n b A z j)
@@ -75,7 +75,7 @@ import cm.scalar_flag
     rw [←complex.mul_assoc,complex.inv_mul_cancel c nz,complex.one_mul]
   rw [back,h,←complex.mul_assoc,complex.mul_comm (complex.inv c) z,complex.mul_assoc,←complex.mul_assoc (complex.inv c) c,complex.inv_mul_cancel c nz,complex.one_mul]
 
-+ cuwa.common_flag.scalar (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.common_flag.scalar (n b k : ℕ) (len : n=b+(2k+1))
     (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (u : cmat.is_unitary n H A)
     (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one)
     (common : ∀ j, b≤j → j≤b+k → cuwa.common_flag n b A z j) :

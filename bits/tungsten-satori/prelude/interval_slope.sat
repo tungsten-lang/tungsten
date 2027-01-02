@@ -105,13 +105,13 @@ import arith
     exact mul_nonneg.real e (|y-x|) (by linarith) (abs_nonneg.real (y-x))
 
 @[auto] + has_deriv_within.square (S : set ℝ) (x : ℝ) :
-    has_deriv_within (fun z => z^2) S x (2*x)
+    has_deriv_within (fun z => z²) S x (2x)
   unfold has_deriv_within
   intro e he
   use e
   constructor
   · exact he
   · intro y hy close
-    have err : y^2-x^2-2*x*(y-x) = (y-x)*(y-x) := by ring
+    have err : y^2-x^2-2x*(y-x) = (y-x)*(y-x) := by ring
     rw [err, abs_mul.real]
     exact mul_le_mul_of_nonneg_right.real (|y-x|) e (|y-x|) (by linarith) (abs_nonneg.real (y-x))

@@ -45,13 +45,13 @@ import cm.frobenius_radius
     cmat.radius n (dsnear.int_diag (dsnear.lowest_k_type n s l))≤(n : ℝ)*(2*(L : ℝ))
   have h1 : 0≤(L : ℝ) := by positivity
   have h2 : 0≤(n : ℝ) := by positivity
-  have pt : ∀ i<n, ∀ j<n, complex.norm_sq (dsnear.int_diag (dsnear.lowest_k_type n s l) i j)≤(2*(L : ℝ))^2
+  have pt : ∀ i<n, ∀ j<n, complex.norm_sq (dsnear.int_diag (dsnear.lowest_k_type n s l) i j)≤(2*(L : ℝ))²
     intro i hi j hj; unfold dsnear.int_diag
     by_cases a : i=j
     · rw [if_pos a,←complex.abs_sq,complex.abs_of_real,←pow_two.real]
       exact pow_le_pow_left.real _ _ 2 (abs_nonneg.real (dsnear.lowest_k_type n s l i : ℝ)) (dsnear.labels.lowest n L s l h i hi)
     rw [if_neg a]; unfold complex.norm_sq; simp; nlinarith
-  have le : cmat.frob_norm_sq n (dsnear.int_diag (dsnear.lowest_k_type n s l))≤∑ i<n, ∑ j<n, (2*(L : ℝ))^2
+  have le : cmat.frob_norm_sq n (dsnear.int_diag (dsnear.lowest_k_type n s l))≤∑ i<n, ∑ j<n, (2*(L : ℝ))²
     unfold cmat.frob_norm_sq; apply sum_le_sum_real_m50; intro i hi; apply sum_le_sum_real_m50
     exact pt i hi
   rw [sum_const.real,sum_const.real,←cmat.radius.square] at le

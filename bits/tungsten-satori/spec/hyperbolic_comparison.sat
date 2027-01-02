@@ -36,9 +36,9 @@ import hyperbolic_comparison
 
 -- 5. Concrete witness for star_h_pointwise_le at n = 4 (c = 2, al = 1, X = 3/5, d = 4/5)
 + spec_star_h_n4 (f up h dv2 dvdu v : ℝ)
-    (hr : 4 * (1 + f * f + up * up) * v * v - 4 * v * dvdu - 2 * up * up * (4 / 5) * (4 / 5) * v * v ≤
-          2 * 4 * h * (0 - up) * (3 / 5) * v * v) :
-    4 * f * f * v * v + 4 * (h + up * (3 / 5)) * (h + up * (3 / 5)) * v * v +
+    (hr : 4 * (1 + f * f + up * up) * v * v - 4v * dvdu - 2 * up * up * (4 / 5) * (4 / 5) * v * v ≤
+          2 * 4h * (0 - up) * (3 / 5) * v * v) :
+    4f * f * v * v + 4 * (h + up * (3 / 5)) * (h + up * (3 / 5)) * v * v +
       2 * (dv2 - 2 * 1 * v * dvdu + 1 * 1 * v * v * up * up * (4 / 5) * (4 / 5)) ≤
     2 * dv2 + 4 * (h * h - 1) * v * v
   exact hyperbolic_comparison.star_h_pointwise_le 4 2 1 f up h (3 / 5) (4 / 5) dv2 dvdu v (by ring) (by ring) (by ring) hr
@@ -101,23 +101,23 @@ import hyperbolic_comparison
 
 + spec_sinh_chord_and_stereo_hyp :
     (2 * sinh (2 / 2 : ℝ)) ^ 2 = 2 * (cosh 2 - 1) ∧
-    (1 + ((3 : ℝ) ^ 2 + 1) * sinh (2 / 2 : ℝ) ^ 2) / 3 =
+    (1 + ((3 : ℝ)² + 1) * sinh (2 / 2 : ℝ) ^ 2) / 3 =
       (3 / 2) * (cosh 2 - 1) + (1 / (2 * 3)) * (cosh 2 + 1) ∧
-    1 + ((3 : ℝ) / (1 + (3 ^ 2 + 1) * sinh (2 / 2 : ℝ) ^ 2)) ^ 2 +
-      (((3 ^ 2 + 1) * sinh 2) / (2 * (1 + (3 ^ 2 + 1) * sinh (2 / 2 : ℝ) ^ 2))) ^ 2 =
-    ((3 ^ 2 + 1) * cosh 2) / (1 + (3 ^ 2 + 1) * sinh (2 / 2 : ℝ) ^ 2)
+    1 + ((3 : ℝ) / (1 + (3² + 1) * sinh (2 / 2 : ℝ) ^ 2))² +
+      (((3² + 1) * sinh 2) / (2 * (1 + (3² + 1) * sinh (2 / 2 : ℝ) ^ 2))) ^ 2 =
+    ((3² + 1) * cosh 2) / (1 + (3² + 1) * sinh (2 / 2 : ℝ) ^ 2)
   exact ⟨hyperbolic_comparison.sinh_chord_sq 2,
          hyperbolic_comparison.stereo_inv_decomp 3 2 (by linarith),
          hyperbolic_comparison.stereo_double_angle_hyp 3 2⟩
 
 -- 14. Concrete witness for Section 8 (3, 3/2)-Hölder (including a zero term!)
 + spec_holder_3_32_with_zero :
-    ((0 : ℝ) + 2) ^ 3 ≤ (1 + 2) * ((0 + 2) ^ 2)
+    ((0 : ℝ) + 2) ^ 3 ≤ (1 + 2) * ((0 + 2)²)
   exact hyperbolic_comparison.holder_3_32_two 0 2 1 2 0 2 (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by norm_num) (by norm_num)
 
 + spec_sum_holder_3_32_n2 :
     (∑ i < 2, (if i = 0 then (2 : ℝ) else 1)) ^ 3 ≤
-    (∑ i < 2, (if i = 0 then (2 : ℝ) else 1)) * ((∑ i < 2, (if i = 0 then (2 : ℝ) else 1)) ^ 2)
+    (∑ i < 2, (if i = 0 then (2 : ℝ) else 1)) * ((∑ i < 2, (if i = 0 then (2 : ℝ) else 1))²)
   apply hyperbolic_comparison.sum_holder_3_32 2 (fun i => if i = 0 then (2 : ℝ) else 1) (fun i => if i = 0 then (2 : ℝ) else 1) (fun i => if i = 0 then (2 : ℝ) else 1)
   · intro i hi; by_cases h : i = 0 <;> simp [h]
   · intro i hi; by_cases h : i = 0 <;> simp [h]
@@ -184,7 +184,7 @@ import hyperbolic_comparison
 
 -- 17. Concrete witness for Section 10 finite-spectrum idempotent defect
 + spec_idempotent_defect_01 :
-    (∑ j < 3, ((if j < 2 then (1 : ℝ) else 0) ^ 2 - (if j < 2 then (1 : ℝ) else 0)) ^ 2) = 0
+    (∑ j < 3, ((if j < 2 then (1 : ℝ) else 0)² - (if j < 2 then (1 : ℝ) else 0))²) = 0
   exact (hyperbolic_comparison.sum_idempotent_defect_zero_iff 3 (fun j => if j < 2 then (1 : ℝ) else 0)).mpr
       (by intro j hj; by_cases h : j < 2 <;> simp [h])
 
@@ -213,20 +213,20 @@ import hyperbolic_comparison
   exact hyperbolic_comparison.fermi_inward_curvature_contradiction 1 2 1 (by linarith) (by linarith) (by linarith)
 
 + spec_concave_tail_secant_linear :
-    ((fun x : ℝ => 2 * x) 4) - ((fun x : ℝ => 2 * x) (4 - 1)) ≤ (8 / 4) * 1 ∧
-    ((fun x : ℝ => 2 * x) 4) - ((fun x : ℝ => 2 * x) (4 - 1)) ≤ (2 * 8 / 4) * 1
-  have hconc : concave_interval.real 0 4 (fun x => 2 * x)
+    ((fun x : ℝ => 2x) 4) - ((fun x : ℝ => 2x) (4 - 1)) ≤ (8 / 4) * 1 ∧
+    ((fun x : ℝ => 2x) 4) - ((fun x : ℝ => 2x) (4 - 1)) ≤ (2 * 8 / 4) * 1
+  have hconc : concave_interval.real 0 4 (fun x => 2x)
     unfold concave_interval.real
     intro x y z a b hx0 hx1 hy0 hy1 ha hb hab hz
     linarith
-  exact hyperbolic_comparison.concave_tail_secant_bound (fun x => 2 * x) 4 8 1 (by linarith) (by linarith) (by linarith) (by linarith) hconc (by norm_num) (by norm_num)
+  exact hyperbolic_comparison.concave_tail_secant_bound (fun x => 2x) 4 8 1 (by linarith) (by linarith) (by linarith) (by linarith) hconc (by norm_num) (by norm_num)
 
 + spec_tail_extinction_finite_radius : (5 : ℝ) ≤ 1 + (4 / 2) * 2
   exact hyperbolic_comparison.tail_extinction_finite_radius 1 5 2 0 2 (by linarith) (by linarith) (by norm_num)
 
-+ spec_thm_d_mass_floor_quad : ((fun x : ℝ => x ^ 2) 4) / (3 * 4) ≤ 2
-  have hconv : convex_interval.real 0 4 (fun x => x ^ 2) := convex_interval.square.real 0 4
-  exact hyperbolic_comparison.thm_d_mass_floor (fun x => x ^ 2) 4 2 2 3 (by linarith) (by linarith) (by linarith) (by linarith) hconv (by norm_num) (by norm_num)
++ spec_thm_d_mass_floor_quad : ((fun x : ℝ => x²) 4) / (3 * 4) ≤ 2
+  have hconv : convex_interval.real 0 4 (fun x => x²) := convex_interval.square.real 0 4
+  exact hyperbolic_comparison.thm_d_mass_floor (fun x => x²) 4 2 2 3 (by linarith) (by linarith) (by linarith) (by linarith) hconv (by norm_num) (by norm_num)
 
 -- Complete `#axioms` audit across ALL 72 theorems in `prelude/hyperbolic_comparison.sat` (0 custom axioms):
 #axioms hyperbolic_comparison.stereo_double_angle

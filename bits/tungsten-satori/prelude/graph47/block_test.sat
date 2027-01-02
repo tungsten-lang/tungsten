@@ -19,7 +19,7 @@ import finite.frame_energy
   rw [b.2] at t
   let y := fun i => finite_l2.dot 165 (F i) x-18+9*x i
   have e : finite_l2.dot 165 y y =
-      (∑ i < 165, (finite_l2.dot 165 (F i) x)^2)-36*(∑ i < 165, finite_l2.dot 165 (F i) x)+
+      (∑ i < 165, (finite_l2.dot 165 (F i) x)²)-36*(∑ i < 165, finite_l2.dot 165 (F i) x)+
       18*finite_l2.dot 165 x (fp.apply 165 F x)+((165:ℕ):ℝ)*324-324*(∑ i < 165, x i)+81*finite_l2.dot 165 x x
     have l : finite_l2.dot 165 x (fp.apply 165 F x) = ∑ i < 165, x i*finite_l2.dot 165 (F i) x
       unfold finite_l2.dot; unfold fp.apply; unfold finite_l2.dot; trivial

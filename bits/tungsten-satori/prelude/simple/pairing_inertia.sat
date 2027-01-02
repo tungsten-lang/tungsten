@@ -10,7 +10,7 @@ import simple.pairing_sides
   · intro p; by_contra z; linarith [mul_nonneg.real x (-y) (by linarith) (by linarith)]
   · intro p; by_contra z; linarith [mul_nonneg.real (-x) y (by linarith) (by linarith)]
 
-+ spn.inertia (k n : ℕ) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ spn.inertia (k n : ℕ) (y : 2n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (h : spn.frame k n A B) (g : spn.inside k n A B+1 < k) :
     ∀ i < n, 0 < spn.gap k A B i
   let w := fun i => 1/spn.gap k A B i
@@ -27,15 +27,15 @@ import simple.pairing_sides
   have d := (fsw.sign _ _ (b.2 i hi)).mpr (by linarith)
   linarith
 
-+ spn.many (k n : ℕ) (s : 3 < k) (y : 2*n = k*(k+1))
++ spn.many (k n : ℕ) (s : 3 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k n A B) :
     (k ≤ spn.inside k n A B+1 ∧ ∃ j < n, 0 < spn.gap k A B j) ∨
-      ((∃ u < k, k+2 = (2*u+1)^2) ∧ ∀ i < n, (finite_l2.dot k (A i) (B i))^2 = (k:ℝ)+2)
+      ((∃ u < k, k+2 = (2u+1)²) ∧ ∀ i < n, (finite_l2.dot k (A i) (B i))² = (k:ℝ)+2)
   by_cases g : spn.inside k n A B+1 < k
   · right; exact spn.level k n s y A B h (spn.inertia k n y A B h g)
   · left; exact ⟨by omega,spn.above k n (by omega) y A B h⟩
 
-+ spn.many_inner (k n : ℕ) (a : 24 ≤ k) (b : k < 47) (y : 2*n = k*(k+1))
++ spn.many_inner (k n : ℕ) (a : 24 ≤ k) (b : k < 47) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k n A B) : k ≤ spn.inside k n A B+1
   by_contra g
   obtain ⟨i,hi,p⟩ := (spn.mixed k n a b y A B h).1

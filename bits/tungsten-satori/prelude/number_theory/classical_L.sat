@@ -702,10 +702,10 @@ import analysis.poisson_jacobi_theta
       · linarith
       · intro u hu
         have hpsi := jacobi_psi.spec_and_bounds u (by linarith)
-        have hpsi_le : jacobi_psi u ≤ 2 * exp (-2 * u)
+        have hpsi_le : jacobi_psi u ≤ 2 * exp (-2u)
           have h1 : exp (-pi * u) ≤ exp (-pi) := (exp_le_exp (-pi * u) (-pi)).mpr (by nlinarith)
           have hdiv : exp (-pi * u) / (1 - exp (-pi * u)) ≤ 2 * exp (-pi * u) := by exact (div_le_iff.real (exp (-pi * u)) (2 * exp (-pi * u)) (1 - exp (-pi * u)) (by linarith)).mpr (by nlinarith [exp_pos (-pi * u)])
-          have he2 : exp (-pi * u) ≤ exp (-2 * u) := (exp_le_exp (-pi * u) (-2 * u)).mpr (by nlinarith)
+          have he2 : exp (-pi * u) ≤ exp (-2u) := (exp_le_exp (-pi * u) (-2u)).mpr (by nlinarith)
           linarith [hpsi.2.2]
         have habs_p : ∀ w : ℂ, complex.abs (cpow_real u w) = rpow u (complex.re w) := by intro w; exact cpow_real.abs_eq u w
         have hp1 : rpow u (complex.re w1) ≤ rpow u a := rpow.mono_exp u (complex.re w1) a hu ha_w1
@@ -718,17 +718,17 @@ import analysis.poisson_jacobi_theta
         have htri := complex.abs_add_le (cpow_real u w1) (cpow_real u w2)
         rw [habs_p w1, habs_p w2] at htri
         have hm1 := mul_le_mul_of_nonneg_left.real (complex.abs (complex.add (cpow_real u w1) (cpow_real u w2))) (2 * rpow u a) (jacobi_psi u) (by linarith) hpsi.2.1
-        have hm2 := mul_le_mul_of_nonneg_right.real (jacobi_psi u) (2 * exp (-2 * u)) (2 * rpow u a) hpsi_le (by linarith [rpow.pos u a])
+        have hm2 := mul_le_mul_of_nonneg_right.real (jacobi_psi u) (2 * exp (-2u)) (2 * rpow u a) hpsi_le (by linarith [rpow.pos u a])
         have hdec := exp_pow_decay_bound a K ha_nn (by linarith) u (by linarith)
         rw [← hM] at hdec
-        have hsp : exp (-2 * u) = exp (-u) * exp (-u)
-          rw [← exp_add]; have h1 : -u + -u = -2 * u := by ring
+        have hsp : exp (-2u) = exp (-u) * exp (-u)
+          rw [← exp_add]; have h1 : -u + -u = -2u := by ring
           rw [h1]
         have hhalf_le : exp (-(u / 2)) * exp (-u) ≤ exp (-u)
           have h1 : exp (-(u / 2)) ≤ 1 := by have h := (exp_le_exp (-(u / 2)) 0).mpr (by linarith); rw [exp_zero] at h; exact h
           have hm := mul_le_mul_of_nonneg_right.real (exp (-(u / 2))) 1 (exp (-u)) h1 (by linarith [exp_pos (-u)])
           linarith
-        have hfin : exp (-2 * u) * rpow u a ≤ M * exp (-u)
+        have hfin : exp (-2u) * rpow u a ≤ M * exp (-u)
           rw [hsp]
           have hre : exp (-u) * exp (-u) * rpow u a = (rpow u a * exp (-u)) * exp (-u) := by ring
           rw [hre]
@@ -1685,8 +1685,8 @@ import analysis.poisson_jacobi_theta
   have hC1_pos : 0 < C1 := by rw [hC1]; linarith [complex.abs_nonneg (complex.inv (complex.sub complex.one s))]
   have hC2_pos : 0 < C2 := by rw [hC2]; linarith [complex.abs_nonneg (complex.inv s)]
   obtain ⟨N1, hN1⟩ := htail (e / 3) (by linarith)
-  obtain ⟨N2, hN2⟩ := ht1 (e / (3 * C1)) (div_pos.real e (3 * C1) he (by linarith))
-  obtain ⟨N3, hN3⟩ := ht2 (e / (3 * C2)) (div_pos.real e (3 * C2) he (by linarith))
+  obtain ⟨N2, hN2⟩ := ht1 (e / (3C1)) (div_pos.real e (3C1) he (by linarith))
+  obtain ⟨N3, hN3⟩ := ht2 (e / (3C2)) (div_pos.real e (3C2) he (by linarith))
   use N1 + N2 + N3; intro N hN
   rw [hsplit_N N]
   unfold classical_Lambda_triv
@@ -1718,8 +1718,8 @@ import analysis.poisson_jacobi_theta
   rw [hs01, abs_of_pos.real (rpow ((N + 1 : ℕ) : ℝ) (-((complex.re s - 1) / 2))) (rpow.pos ((N + 1 : ℕ) : ℝ) (-((complex.re s - 1) / 2)))] at hb_1
   rw [hs02, abs_of_pos.real (rpow ((N + 1 : ℕ) : ℝ) (-(complex.re s / 2))) (rpow.pos ((N + 1 : ℕ) : ℝ) (-(complex.re s / 2)))] at hb_2
   rw [complex.abs_mul, complex.abs_mul, ha1, ha2] at htr2
-  have hm1 := (lt_div_iff.real (rpow ((N + 1 : ℕ) : ℝ) (-((complex.re s - 1) / 2))) e (3 * C1) (by linarith)).mp hb_1
-  have hm2 := (lt_div_iff.real (rpow ((N + 1 : ℕ) : ℝ) (-(complex.re s / 2))) e (3 * C2) (by linarith)).mp hb_2
+  have hm1 := (lt_div_iff.real (rpow ((N + 1 : ℕ) : ℝ) (-((complex.re s - 1) / 2))) e (3C1) (by linarith)).mp hb_1
+  have hm2 := (lt_div_iff.real (rpow ((N + 1 : ℕ) : ℝ) (-(complex.re s / 2))) e (3C2) (by linarith)).mp hb_2
   rw [hC1] at hm1; rw [hC2] at hm2
   nlinarith [rpow.pos ((N + 1 : ℕ) : ℝ) (-((complex.re s - 1) / 2)), rpow.pos ((N + 1 : ℕ) : ℝ) (-(complex.re s / 2))]
 
@@ -1779,7 +1779,7 @@ import analysis.poisson_jacobi_theta
     have htb := gamma_trunc.tail_bounds w (by linarith) 1 (by simp)
     have hs1 := htb.1 a' a ha'_pos ha'_le_a ha1
     have hs2 := htb.2.1 b b' hb1 hb_le_b'
-    have h2K1 : 2 * ((2 : ℝ) ^ 1 * ((fact 1 : ℕ) : ℝ)) = 4 := by rw [pow_one.real]; unfold fact; simp
+    have h2K1 : 2 * ((2 : ℝ)¹ * ((fact 1 : ℕ) : ℝ)) = 4 := by rw [pow_one.real]; unfold fact; simp
     rw [h2K1] at hs2
     have ha_pow : rpow a (complex.re w) / complex.re w ≤ 2 * rpow a (1 / 2)
       have hlog : log a ≤ 0 := by have h := (log_le_log a 1 ha (by decide)).mpr ha1; rw [log_one] at h; exact h

@@ -1,7 +1,7 @@
 -- Splitting off a common norm-one line leaves a definite relation.
 import cm.graded_link_center
 
-+ cuwa.common_flag.definite (E : ℂ → Prop) (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.common_flag.definite (E : ℂ → Prop) (n b k : ℕ) (len : n=b+(2k+1))
     (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (u : cmat.is_unitary n H A)
     (z : ℂ) (unit : complex.mul z (complex.conj z)=complex.one) (top : cuwa.common_flag n b A z (b+k))
     (x y p q : ℕ → ℂ) (a : cuwa.link E n b k A x y) (d : cuwa.link E n b k A p q) :

@@ -16,9 +16,9 @@ import mixed_frame_lift
     (p : fwg.data k n A B z 1 c) (h : fwg.law k n (fwg.rows A z) B (fwg.rows B z) c x)
     (a : c ≠ 0) (b : 0 < x) : fsq.faithful n (mxf.tests k n (fwg.rows A z) B)
   apply fse.variable n _ _ _ _ c x (fwg.balance k n _ _ _ c x h) b
-  have v : ∀ i < n, ∀ j < n, (fbi.map k (fwg.rows A z) (B i) j)^2 = fp.unit i j+(z j)^2
+  have v : ∀ i < n, ∀ j < n, (fbi.map k (fwg.rows A z) (B i) j)² = fp.unit i j+(z j)²
     intro i hi j hj; unfold fbi.map; rw [fwg.entry k n A B z 1 c p i j hi hj,one_mul.real]
-  have m : 1+(∑ i < n, (z i)^2) ≠ 0 := by rw [p.2.2]; exact a
+  have m : 1+(∑ i < n, (z i)²) ≠ 0 := by rw [p.2.2]; exact a
   intro w g t ht; exact fse.offset n _ _ v m w g t ht
 
 + fwg.test (k n : ℕ) (A B Q : ℕ → ℕ → ℝ) (c x : ℝ) (h : fwg.law k n A B Q c x)

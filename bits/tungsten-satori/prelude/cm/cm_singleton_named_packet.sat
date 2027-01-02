@@ -27,7 +27,7 @@ import cm.tame_rectangular_name
         · intro k kk; rw [hW]; exact h.2 k kk i ii j jj
     have count : V.matrix_count 0 0=1
       unfold SplitPrincipalPlaces.matrix_count SplitPrincipalPlaces.matrix_radix
-      have each : (fun k => (V.prime k*V.prime k)^0)=(fun _ : ℕ => 1) := by funext k; simp
+      have each : (fun k => (V.prime k*V.prime k)⁰)=(fun _ : ℕ => 1) := by funext k; simp
       rw [each]; have unit : ∀ b : ℕ, (∏ k<b, (1 : ℕ))=1
         intro b; induction b with a ih
         · rfl

@@ -7,33 +7,33 @@ import cm.graded_string_product
   if b+k<i ∧ b≤j ∧ j≤b+k then z (j-b) else complex.zero
 
 -> cuwa.band (b k r : ℕ) (z : ℕ → ℂ) : ℕ → ℕ → ℂ :=
-  cuwa.slice (2*k+r) (cuwa.string_grade b k) (cuwa.panel b k z)
+  cuwa.slice (2k+r) (cuwa.string_grade b k) (cuwa.panel b k z)
 
 -> cuwa.string_update (n b k r : ℕ) (L : Mat n n) (z : ℕ → ℂ) : Mat n n :=
-  cuwa.point n (2*k) (cuwa.string_grade b k) L (cuwa.band b k r z) (cuwa.band b k r z)
+  cuwa.point n (2k) (cuwa.string_grade b k) L (cuwa.band b k r z) (cuwa.band b k r z)
 
 -> cuwa.early_inverse (n b k : ℕ) (L : Mat n n) : Prop :=
-  ∀ i<k, ∀ t<n, L (b+i) t=cmat.id (b+(2*k-i)) t
+  ∀ i<k, ∀ t<n, L (b+i) t=cmat.id (b+(2k-i)) t
 
 + cuwa.string_grade.at (b k i : ℕ) : cuwa.string_grade b k (b+i)=i
   unfold cuwa.string_grade;rw [if_neg (by omega)];omega
 
 + cuwa.band.entry (n b k r : ℕ) (L : Mat n n) (z : ℕ → ℂ)
-    (len : n=b+(2*k+1)) (back : cuwa.early_inverse n b k L) (pr : 0<r)
+    (len : n=b+(2k+1)) (back : cuwa.early_inverse n b k L) (pr : 0<r)
     (i j : ℕ) (hi : i<j) (hj : j≤k) :
-    cuwa.decode n (2*k) (cuwa.string_grade b k) L (cuwa.band b k r z) (cuwa.band b k r z) (b+i) (b+j)=
+    cuwa.decode n (2k) (cuwa.string_grade b k) L (cuwa.band b k r z) (cuwa.band b k r z) (b+i) (b+j)=
       if j=i+r then z j else complex.zero
   unfold cuwa.decode
-  set Y := cuwa.cut (2*k) (cuwa.string_grade b k) (cuwa.band b k r z) (cuwa.band b k r z) with hY
-  have u : cmat.mul n L Y (b+i) (b+j)=cmat.mul n cmat.id Y (b+(2*k-i)) (b+j)
+  set Y := cuwa.cut (2k) (cuwa.string_grade b k) (cuwa.band b k r z) (cuwa.band b k r z) with hY
+  have u : cmat.mul n L Y (b+i) (b+j)=cmat.mul n cmat.id Y (b+(2k-i)) (b+j)
     unfold cmat.mul;apply csum.congr;intro t ht;rw [back i (by omega) t ht]
-  rw [u,cmat.mul_id_left n Y (b+(2*k-i)) (b+j) (by omega),hY]
+  rw [u,cmat.mul_id_left n Y (b+(2k-i)) (b+j) (by omega),hY]
   unfold cuwa.band
-  rw [cuwa.cut.slice (2*k) r (cuwa.string_grade b k) _ pr,cuwa.string_grade.at,cuwa.string_grade.at]
+  rw [cuwa.cut.slice (2k) r (cuwa.string_grade b k) _ pr,cuwa.string_grade.at,cuwa.string_grade.at]
   by_cases e : j=i+r
   · rw [if_pos (by omega),if_pos e];unfold cuwa.panel
-    have a : b+k<b+(2*k-i) ∧ b≤b+j ∧ b+j≤b+k := ⟨by omega,by omega,by omega⟩
-    have t : ¬(b+k<b+j ∧ b≤b+(2*k-i) ∧ b+(2*k-i)≤b+k) := by intro h;have w := h.1;omega
+    have a : b+k<b+(2k-i) ∧ b≤b+j ∧ b+j≤b+k := ⟨by omega,by omega,by omega⟩
+    have t : ¬(b+k<b+j ∧ b≤b+(2k-i) ∧ b+(2k-i)≤b+k) := by intro h;have w := h.1;omega
     have f : b+j-b=j := by omega
     rw [if_pos a,if_neg t,f];ring
   rw [if_neg (by omega),if_neg e]

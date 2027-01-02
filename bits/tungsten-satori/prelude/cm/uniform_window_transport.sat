@@ -8,7 +8,7 @@ import cm.laplace_window_size
 
 -> LaplacePair.uniform (P : LaplacePair α) (C : β → Prop) (j : β → α) (move : β → β → β) (v : β → ℂ) : Prop :=
   ∀ B ε : ℝ, 0<B → 0<ε → ∃ s : ℕ, ∀ t, s≤t → ∀ x y, C x → C y → (P.both j).size x≤B →
-    P.patch j (200*(P.extent t)^5) (move x y) → complex.abs (complex.sub (v x) (v y))≤ε
+    P.patch j (200*(P.extent t)⁵) (move x y) → complex.abs (complex.sub (v x) (v y))≤ε
 
 + LaplacePair.geometry.bounded_image (P : LaplacePair α) (l l2 : ℕ → ℤ) (C : β → Prop) (j : β → α) (move : β → β → β)
     (h : P.factors l l2) (g : P.geometry l l2 C j move)
@@ -41,7 +41,7 @@ import cm.laplace_window_size
   have eps := mul_pos.real δ _ d (pow_pos.real (1/B) (8*P.N) (one_div_pos.real B p))
   obtain ⟨k,near⟩ := uni A _ q eps
   refine ⟨s+k,?_⟩; intro t ht
-  have tr := LaplacePair.geometry.translations P l l2 C j move h g cl (200*(P.extent t)^5)
+  have tr := LaplacePair.geometry.translations P l l2 C j move h g cl (200*(P.extent t)⁵)
   refine ⟨?_,?_,?_⟩
   · intro x y a b e; exact tr.reflect X x y c a.1 b.1 e
   · intro x a hit

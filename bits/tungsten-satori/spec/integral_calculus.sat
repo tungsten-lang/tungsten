@@ -1,8 +1,8 @@
 import interval_integral
 import exp_calculus
 
-+ square_primitive (a b : ℝ) (ab : a ≤ b) : darboux.has_integral (fun x => 2*x) a b (b^2-a^2)
-  apply darboux.fundamental (fun x => x^2) (fun x => 2*x) a b ab
++ square_primitive (a b : ℝ) (ab : a ≤ b) : darboux.has_integral (fun x => 2x) a b (b^2-a²)
+  apply darboux.fundamental (fun x => x²) (fun x => 2x) a b ab
   · intro t atle tb; auto
   · intro t atle tb; auto
 
@@ -13,7 +13,7 @@ import exp_calculus
     darboux.has_integral (fun x => exp (q*x+r)) a b ((exp (q*b+r)-exp (q*a+r))/q) := by auto
 
 + first_moment (a b q : ℝ) (ab : a ≤ b) (hq : q ≠ 0) :
-    darboux.has_integral (fun x => x*exp (q*x)) a b ((b/q-1/q^2)*exp (q*b)-(a/q-1/q^2)*exp (q*a)) := by auto
+    darboux.has_integral (fun x => x*exp (q*x)) a b ((b/q-1/q²)*exp (q*b)-(a/q-1/q²)*exp (q*a)) := by auto
 
 + reversed (f : ℝ → ℝ) : darboux.integral 5 1 f = -darboux.integral 1 5 f := darboux.integral_reverse 1 5 f
 

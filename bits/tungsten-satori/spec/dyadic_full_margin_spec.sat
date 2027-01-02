@@ -28,7 +28,7 @@ import dyadic.full_margin
     db.relative d s H (db.pair_expr dfm.sum) (db.pair_expr dfm.four) 0
   apply db.full_margin_near dfm.sum dfm.four 3 dfm.minimum.2.2.2 d s hs H h 7 dfm.index.symm
   have e : ((7:ℕ):ℝ) = 7 := by decide
-  have t : ((2^7:ℕ):ℝ) = 128 := by decide
+  have t : ((2⁷:ℕ):ℝ) = 128 := by decide
   rw [e,t]; linarith
 
 + dfm.tight : ¬∃ m : ℕ, 0 < m ∧ db.full_margin dfm.sum dfm.three m

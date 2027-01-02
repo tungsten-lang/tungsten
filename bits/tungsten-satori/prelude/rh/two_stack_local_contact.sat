@@ -33,14 +33,14 @@ import rh.gaussian_period_profiles
 
 + stair.blank.energy (K : ℕ) : stair.energy K (fun _ _ => 0)=0
   have a := darboux.integral_agrees;unfold darboux.agrees at a
-  have v : (0:ℝ)^2=0 := by ring
+  have v : (0:ℝ)²=0 := by ring
   unfold stair.energy stair.squares;simp only [v,sum_const.real,mul_zero.real]
   rw [a _ _ _ _ (darboux.const 1 10 0 (by linarith)),zero_mul.real]
 
 + gi.strip.null (D : GaussianDigits α) (Z : GaussianStrips α)
     (model : gi.realizes D Z) (V : FiniteDraw (ℕ → GaussInt)) (g p : ℕ) (pg : 0<g) (pv : 0<V.size)
     (law : gi.pairing D p) :
-    ∃ u, D.profile V g u 0 ∧ (D.space.dist u D.zero)^2≤0 ∧ ∀ y, 0≤D.pair p u y
+    ∃ u, D.profile V g u 0 ∧ (D.space.dist u D.zero)²≤0 ∧ ∀ y, 0≤D.pair p u y
   obtain ⟨h,e⟩ := model V g 0 0 1 (fun _ _ => 0) pv pg (by decide) (by linarith) (stair.blank 0).1
   rw [stair.blank.cost,mul_zero.real] at h
   rw [stair.blank.energy,mul_zero.real] at e

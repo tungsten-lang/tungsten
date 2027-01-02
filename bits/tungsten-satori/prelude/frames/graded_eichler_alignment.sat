@@ -24,7 +24,7 @@ import frames.graded_row_adjustment_lattice
   rw [cuwa.eichler.on_head n b k (by omega) g t H G S B i j hi,cmat.mul_congr_right k G _ Z i j col,←eq i hi j hj]
   ring
 
-+ cuwa.eichler.match_frame (n b k : ℕ) (len : n=b+(2*k+1)) (g t : ℂ) (H S A B Z : ℕ → ℕ → ℂ)
++ cuwa.eichler.match_frame (n b k : ℕ) (len : n=b+(2k+1)) (g t : ℂ) (H S A B Z : ℕ → ℕ → ℂ)
     (sig : cuwa.flag_signature n b k H)
     (left : cmat.eq_on (k+1) (cuwa.frame_product n b H A) Z)
     (right : cmat.eq_on (k+1) (cuwa.frame_product n b H B) Z)

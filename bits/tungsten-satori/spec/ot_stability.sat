@@ -70,24 +70,24 @@ import ot_stability
 
 -- 8. Concrete witnesses for golden_wedge_poly_bound, attained, unpinched_bound, beats_130189
 + spec_golden_wedge_r0 (s : ℝ) (hs : s * s = 5) (hspos : 0 < s) :
-    2 * (1 + 2 * (0 : ℝ) - 0 * 0) ^ 3 ≤ 27 * (5 * s - 11) * (1 + 0) ^ 2
+    2 * (1 + 2 * (0 : ℝ) - 0 * 0)³ ≤ 27 * (5s - 11) * (1 + 0)²
   exact ot_stability.golden_wedge_poly_bound 0 s hs hspos
 
 + spec_golden_wedge_r1 (s : ℝ) (hs : s * s = 5) (hspos : 0 < s) :
-    2 * (1 + 2 * (1 : ℝ) - 1 * 1) ^ 3 ≤ 27 * (5 * s - 11) * (1 + 1) ^ 2
+    2 * (1 + 2 * (1 : ℝ) - 1 * 1)³ ≤ 27 * (5s - 11) * (1 + 1)²
   exact ot_stability.golden_wedge_poly_bound 1 s hs hspos
 
 + spec_golden_wedge_attained (s : ℝ) (hs : s * s = 5) :
-    2 * (1 + 2 * ((s - 1) / 2) - ((s - 1) / 2) * ((s - 1) / 2)) ^ 3 =
-      27 * (5 * s - 11) * (1 + (s - 1) / 2) ^ 2
+    2 * (1 + 2 * ((s - 1) / 2) - ((s - 1) / 2) * ((s - 1) / 2))³ =
+      27 * (5s - 11) * (1 + (s - 1) / 2)²
   exact ot_stability.golden_wedge_attained ((s - 1) / 2) s hs (by ring)
 
 + spec_golden_wedge_unpinched (s : ℝ) (hs : s * s = 5) (hspos : 0 < s) :
-    4 ≤ 27 * (5 * s - 11) * (3 / 2 : ℝ)
+    4 ≤ 27 * (5s - 11) * (3 / 2 : ℝ)
   exact ot_stability.golden_wedge_unpinched_bound (3 / 2) s hs hspos (by linarith)
 
 + spec_golden_wedge_beats_130189 (s : ℝ) (hs : s * s = 5) (hspos : 0 < s) :
-    (130189 / 100000 : ℝ) ^ 6 < 27 * (5 * s - 11)
+    (130189 / 100000 : ℝ) ^ 6 < 27 * (5s - 11)
   exact ot_stability.golden_wedge_beats_130189 s hs hspos
 
 -- 9. Concrete witnesses for Round 2 theorems (strongly log-concave, 2D Bochner-Reilly, bathtub, superadditivity, chords, 1D wedge)
@@ -100,11 +100,11 @@ import ot_stability
   exact ot_stability.bochner_trace_sh_2d_nonneg 2 1 (0 - 1) 3 1 2 (by linarith) (by linarith)
 
 + spec_bathtub_moment :
-    12 * ((2 : ℝ) * 2) * (2 * 2 * (3 ^ 3)) = 3 * ((12 : ℝ) ^ 3)
+    12 * ((2 : ℝ) * 2) * (2 * 2 * (3³)) = 3 * ((12 : ℝ)³)
   exact ot_stability.bathtub_moment_identity 2 3 12 (by ring)
 
 + spec_bathtub_l2_const :
-    ((2 : ℝ) * (9 / 4)) ^ 3 * 12 * 16 = (9 : ℝ) ^ 3 * 24
+    ((2 : ℝ) * (9 / 4)) ^ 3 * 12 * 16 = (9 : ℝ)³ * 24
   exact ot_stability.bathtub_l2_constant_identity
 
 -- Tight witness for 2-sliver superadditivity (two equal edge slivers c1 = c2 = 4 -> (4 + 4)^2 = 64!)
@@ -117,7 +117,7 @@ import ot_stability
   exact ot_stability.median_chord_triangle_2d 3 4 0 5 5 5 (by linarith) (by linarith) (by linarith) (by linarith)
 
 + spec_titu_two_term :
-    ((2 : ℝ) + 3) ^ 2 * (1 * 4) ≤ (1 + 4) * (2 ^ 2 * 4 + 3 ^ 2 * 1)
+    ((2 : ℝ) + 3) ^ 2 * (1 * 4) ≤ (1 + 4) * (2² * 4 + 3² * 1)
   exact ot_stability.titu_two_term 2 3 1 4 (by linarith) (by linarith)
 
 + spec_wedge_regime1_monotone :
@@ -128,7 +128,7 @@ import ot_stability
   exact ot_stability.wedge_regime4_quad_pos 1
 
 + spec_wedge_regime5_samesign_tight :
-    3125 * ((2 / 3 : ℝ) ^ 4) * (1 - 2 / 3) ≤ 16 * ((1 + 2 / 3) ^ 5)
+    3125 * ((2 / 3 : ℝ)⁴) * (1 - 2 / 3) ≤ 16 * ((1 + 2 / 3)⁵)
   exact ot_stability.wedge_regime5_samesign_bound (2 / 3) (by linarith)
 
 + spec_wedge_prefactor_quarter : (4 : ℝ) * (1 / 2) * (1 - 1 / 2) ≤ 1
@@ -143,10 +143,10 @@ import ot_stability
     1 * (2 * 4 - 1 * 5) + 2 * (3 * 5 - 1 * 4)
   exact ot_stability.rot90_cofactor_bilinear 3 1 2 1 2 4 5
 
-+ spec_carleman_cauchy_3 : ((1 : ℝ) + 2 + 3) ^ 2 ≤ 3 * (1 ^ 2 + 2 ^ 2 + 3 ^ 2)
++ spec_carleman_cauchy_3 : ((1 : ℝ) + 2 + 3)² ≤ 3 * (1² + 2² + 3²)
   exact ot_stability.carleman_cauchy_3 1 2 3
 
-+ spec_isoperimetric_lambda_opt : (4 : ℝ) * 8 * 2 * 4 ≤ (8 + 2 * 4) ^ 2
++ spec_isoperimetric_lambda_opt : (4 : ℝ) * 8 * 2 * 4 ≤ (8 + 2 * 4)²
   exact ot_stability.isoperimetric_lambda_opt 8 2 4
 
 + spec_power_cell_midpoint_inclusion :
@@ -170,14 +170,14 @@ import ot_stability
 + spec_quad_linear_budget_cap : (4 : ℝ) * 4 + 8 * (8 - 4) ≤ 8 * 8
   exact ot_stability.quad_linear_budget_cap 4 8 (by linarith) (by linarith)
 
-+ spec_weighted_two_term_cs : ((1 : ℝ) * 2 + 3 * 4) ^ 2 ≤ (1 + 3) * (1 * 2 ^ 2 + 3 * 4 ^ 2)
++ spec_weighted_two_term_cs : ((1 : ℝ) * 2 + 3 * 4)² ≤ (1 + 3) * (1 * 2² + 3 * 4²)
   exact ot_stability.weighted_two_term_cs 1 3 2 4 (by linarith) (by linarith)
 
 + spec_jmax_rational_kernel (s : ℝ) (hs0 : 0 < s) (hs : s * s = 3) :
-    6 * (4 + (3 : ℝ)) * (3 + 3) ≤ (3 + 2 * s) * (12 + 6 * 3 + 3 * 3)
+    6 * (4 + (3 : ℝ)) * (3 + 3) ≤ (3 + 2s) * (12 + 6 * 3 + 3 * 3)
   exact ot_stability.jmax_rational_kernel 3 s hs0 hs
 
-+ spec_sliver_cdf_parabola_cap : (4 : ℝ) * 2 * (4 - 2) ≤ 4 ^ 2
++ spec_sliver_cdf_parabola_cap : (4 : ℝ) * 2 * (4 - 2) ≤ 4²
   exact ot_stability.sliver_cdf_parabola_cap 2 4
 
 + spec_bregman_monotone_2cell :
@@ -224,7 +224,7 @@ import ot_stability
       (fun _ => 1) (fun _ => 2) (fun _ => 2) (fun _ => 2) 1 4
       (by linarith) (by linarith) (by intro i hi; linarith) (by simp; norm_num) (by simp; norm_num)
 
-+ spec_potential_velocity_two_rcirc : (4 : ℝ) ≤ 4 * (1 ^ 2) * 1
++ spec_potential_velocity_two_rcirc : (4 : ℝ) ≤ 4 * (1²) * 1
   exact ot_stability.potential_velocity_two_rcirc 4 1 1 1 1 (by linarith) (by linarith) (by linarith) (by linarith) (by norm_num) (by norm_num) (by norm_num)
 
 + spec_circumcenter_shift_invariance_2d :
@@ -258,7 +258,7 @@ import ot_stability
       (by intro i hi; linarith) (by intro i hi; linarith) (by rfl) (by intro i hi; linarith)
 
 + spec_entropy_midpoint_potvel_step :
-    (1 : ℝ) * (2 ^ 2) ≤ (∑ i < 1, (1 : ℝ) * (2 * 2)) * 1
+    (1 : ℝ) * (2²) ≤ (∑ i < 1, (1 : ℝ) * (2 * 2)) * 1
   exact ot_stability.entropy_midpoint_potvel_step 1 (fun _ => 1) (fun _ => 2) (fun _ => 1) 1 2 1
       (by linarith) (by intro i hi; linarith)
       (by rw [abs_of_nonneg.real 2 (by linarith)]; simp [sum_const.real]; norm_num) (by simp [sum_const.real]; norm_num)
@@ -270,7 +270,7 @@ import ot_stability
       (by intro i hi; ring) (by intro i hi; ring) (by intro i hi; linarith) (by intro i hi; linarith)
       (by rfl) (by intro i hi; norm_num)
 
-+ spec_gaussian_bathtub_const_lt_3751 : ((9 : ℝ) ^ 3) * (12 / pi) < (3751 / 1000 : ℝ) ^ 6
++ spec_gaussian_bathtub_const_lt_3751 : ((9 : ℝ)³) * (12 / pi) < (3751 / 1000 : ℝ)⁶
   exact ot_stability.gaussian_bathtub_const_lt_3751
 
 -- Section 10 witnesses (11 new general N-term superadditivity, Carleman, tree Perim/4, All-N budget, & (L^p, W_q) theorems):
@@ -288,12 +288,12 @@ import ot_stability
   exact ot_stability.carleman_cauchy_general 3 (fun _ => 2)
 
 + spec_chord_midpoint_step_2d :
-    sqrt ((((2 : ℝ) + 4) / 2 - (0 + 0) / 2) ^ 2 + ((0 + 0) / 2 - (0 + 0) / 2) ^ 2) ≤
-    (1 / 2) * (sqrt ((2 - 0) ^ 2 + (0 - 0) ^ 2) + sqrt ((4 - 0) ^ 2 + (0 - 0) ^ 2))
+    sqrt ((((2 : ℝ) + 4) / 2 - (0 + 0) / 2)² + ((0 + 0) / 2 - (0 + 0) / 2)²) ≤
+    (1 / 2) * (sqrt ((2 - 0)² + (0 - 0)²) + sqrt ((4 - 0)² + (0 - 0)²))
   exact ot_stability.chord_midpoint_step_2d 0 0 0 0 2 0 4 0
 
 + spec_sum_chord_midpoint_path :
-    (1 / 2 : ℝ) * (1 + (∑ k < 1, sqrt ((((0 : ℝ) + 0) / 2 - (0 + 0) / 2) ^ 2 + ((0 + 0) / 2 - (0 + 0) / 2) ^ 2)) + 1) ≤ 8 / 4
+    (1 / 2 : ℝ) * (1 + (∑ k < 1, sqrt ((((0 : ℝ) + 0) / 2 - (0 + 0) / 2)² + ((0 + 0) / 2 - (0 + 0) / 2)²)) + 1) ≤ 8 / 4
   exact ot_stability.sum_chord_midpoint_path 1 (fun _ => 0) (fun _ => 0) (fun _ => 0) (fun _ => 0)
       (fun _ => 1) (fun _ => 1) 1 1 2 2 8
       (by intro k hk; simp [sqrt_zero]; linarith) (by intro k hk; simp [sqrt_zero]; linarith)
@@ -342,7 +342,7 @@ import ot_stability
       (by intro a ha; linarith) (by intro b hb; linarith) (by rw [sum_const.real]; norm_num) (by rw [sum_const.real]; norm_num) (by intro a ha b hb; norm_num)
 
 + spec_orth_facet_conductance_exact :
-    sqrt (((0 : ℝ) - 0) ^ 2 + (6 - 0) ^ 2) / sqrt ((3 : ℝ) ^ 2 + 0 ^ 2) = 2
+    sqrt (((0 : ℝ) - 0)² + (6 - 0)²) / sqrt ((3 : ℝ)² + 0²) = 2
   exact ot_stability.orth_facet_conductance_exact 0 0 0 6 3 0 2 (by norm_num) (by ring) (by ring) (by linarith)
 
 + spec_var_between_le_total :

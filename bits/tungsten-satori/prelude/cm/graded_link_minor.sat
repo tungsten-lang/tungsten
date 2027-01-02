@@ -58,8 +58,8 @@ import cm.graded_link_columns
     (si : ∀ i<k, ∀ j<k, s i=s j → i=j) (ti : ∀ i<k, ∀ j<k, t i=t j → i=j) :
     let G := cuwa.middle_metric b (complex.of_real (N:ℝ)) in
     let w := ccm_norm r J φ (cmat.det k (fun i j => cuwa.mixed (b+1) G U V (s i) (t j))) in
-    let factor := ((2:ℝ)^k)^(2*f) in
-    w*w≤(factor*(cuwa.coordinate_weight b k s N:ℝ)^(2*f))*(factor*(cuwa.coordinate_weight b k t N:ℝ)^(2*f))
+    let factor := ((2:ℝ)^k)^(2f) in
+    w*w≤(factor*(cuwa.coordinate_weight b k s N:ℝ)^(2f))*(factor*(cuwa.coordinate_weight b k t N:ℝ)^(2f))
   set G := cuwa.middle_metric b (complex.of_real (N:ℝ)) with hG
   have p : ∀ i<r, J i → cmat.is_psd (b+1) (cmat.map (φ i) G)
     intro i hi mem; rw [hG]; exact cuwa.middle_metric.embedded b N (φ i) (lat.cm.aut i hi mem)

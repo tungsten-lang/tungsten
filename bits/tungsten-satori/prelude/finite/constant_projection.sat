@@ -19,7 +19,7 @@ import finite.diagonal_rigidity
   rw [fp.subtract,finite_l2.dot_comm n (fp.apply n Q v),fp.adjoint n Q q v fpc.ones,z,finite_l2.dot_comm]; ring
 
 + fpc.coord (n : ℕ) (v : ℕ → ℝ) (i : ℕ) (hi : i < n) (t : ℝ) :
-    (v i-t)^2 ≤ finite_l2.dot n v v - 2*t*fpc.total n v + t^2*(n:ℝ)
+    (v i-t)^2 ≤ finite_l2.dot n v v - 2t*fpc.total n v + t²*(n:ℝ)
   have h := fp.term n (fun j => v j-t*fpc.ones j) i hi
   have a : finite_l2.dot n fpc.ones fpc.ones = (n:ℝ) := fpc.length n
   rw [fp.subtract,finite_l2.dot_comm n v,fp.subtract] at h
@@ -29,7 +29,7 @@ import finite.diagonal_rigidity
 + fpc.remainder (n : ℕ) (Q : ℕ → ℕ → ℝ) (q : fp.proj n Q) (a : fp.null n Q fpc.ones)
     (v : ℕ → ℝ) (i : ℕ) (hi : i < n) (c t : ℝ) :
     (fpr.left n Q v i+c*(1-Q i i)-t)^2 ≤
-      fpr.energy n Q v+2*c*fpr.left n Q v i+c^2*(1-Q i i)-2*t*(fpc.total n v+c)+t^2*(n:ℝ)
+      fpr.energy n Q v+2c*fpr.left n Q v i+c²*(1-Q i i)-2t*(fpc.total n v+c)+t²*(n:ℝ)
   let w := fun j => fpr.left n Q v j-(-c)*fpr.row Q i j
   have b : finite_l2.dot n (fpr.row Q i) (fpr.left n Q v) = fpr.left n Q v i
     rw [fpr.read n _ _ i hi]
@@ -43,7 +43,7 @@ import finite.diagonal_rigidity
     have e := fpc.sum n Q q a v
     unfold fpc.total at z e ⊢
     rw [finite_l2.dot_comm,w_def,fp.subtract,finite_l2.dot_comm n (fpr.left n Q v),e,finite_l2.dot_comm n (fpr.row Q i),z]; ring
-  have u : finite_l2.dot n w w = fpr.energy n Q v + 2*c*fpr.left n Q v i + c^2*(1-Q i i)
+  have u : finite_l2.dot n w w = fpr.energy n Q v + 2c*fpr.left n Q v i + c²*(1-Q i i)
     rw [w_def,fp.subtract,finite_l2.dot_comm n (fpr.left n Q v),fp.subtract]
     rw [finite_l2.dot_comm n (fpr.row Q i) (fun j => fpr.left n Q v j-(-c)*fpr.row Q i j),fp.subtract]
     rw [finite_l2.dot_comm n (fpr.left n Q v) (fpr.row Q i),b,fpr.length n Q q i hi]; unfold fpr.energy; ring

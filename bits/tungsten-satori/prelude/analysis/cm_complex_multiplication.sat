@@ -91,7 +91,7 @@ import number_theory.quad_class_group
   exact hq
 
 -- Casts of products of naturals.
-+ ccmt.cast2 (M : ℕ) : complex.of_real ((2 * M : ℕ) : ℝ) = complex.mul (complex.of_real 2) (complex.of_real (M : ℝ))
++ ccmt.cast2 (M : ℕ) : complex.of_real ((2M : ℕ) : ℝ) = complex.mul (complex.of_real 2) (complex.of_real (M : ℝ))
   have h2 : ((2 : ℕ) : ℝ) = 2 := by norm_num
   rw [cast_mul.real, complex.of_real_mul, h2]
 
@@ -99,7 +99,7 @@ import number_theory.quad_class_group
   rw [cast_mul.real, complex.of_real_mul]
 
 + ccmt.cN (M : ℕ) :
-    c_of_int ((2 * M * M : ℕ) : ℤ) = complex.mul (complex.mul (complex.of_real 2) (complex.of_real (M : ℝ))) (complex.of_real (M : ℝ))
+    c_of_int ((2M * M : ℕ) : ℤ) = complex.mul (complex.mul (complex.of_real 2) (complex.of_real (M : ℝ))) (complex.of_real (M : ℝ))
   have h2 : ((2 : ℕ) : ℝ) = 2 := by norm_num
   rw [c_of_int.of_nat, cast_mul.real, cast_mul.real, complex.of_real_mul, complex.of_real_mul, h2]
 
@@ -110,7 +110,7 @@ import number_theory.quad_class_group
 -- U_{x v} θ = U_{p v} θ when v ∈ Λ, M p ∈ 𝒪_K and x − p ∈ 2M 𝒪_K.
 + ccmt.tw_periodic (d : ℕ) (v1 v2 t' a1' v p x q : ℂ) (M : ℕ) (hD : cm_lat d v1 v2 t' a1') (hM : 1 ≤ M)
     (hv : clattice v1 v2 v) (hp : quad_int d (complex.mul (complex.of_real (M : ℝ)) p))
-    (hq : quad_int d q) (hxp : complex.sub x p = complex.mul (complex.of_real ((2 * M : ℕ) : ℝ)) q) :
+    (hq : quad_int d q) (hxp : complex.sub x p = complex.mul (complex.of_real ((2M : ℕ) : ℝ)) q) :
     cm_tw v1 v2 1 (complex.mul x v) (cm_theta v1 v2 t') = cm_tw v1 v2 1 (complex.mul p v) (cm_theta v1 v2 t')
   have he : (1 : ℕ) ≠ 0 := by omega
   have hm : M ≠ 0 := by omega
@@ -123,11 +123,11 @@ import number_theory.quad_class_group
     have e : complex.mul (complex.of_real (M : ℝ)) (complex.mul p v) = complex.mul (complex.mul (complex.of_real (M : ℝ)) p) v := by ring
     rw [e]
     exact cm_lat.int_stable d v1 v2 t' a1' hD (complex.mul (complex.of_real (M : ℝ)) p) hp v hv
-  have e2 : 2 * M * 1 = 2 * M := by omega
-  have h2M : 1 ≤ 2 * M := by omega
-  have hint : quad_int d (complex.mul (complex.sub x p) (complex.inv (complex.of_real ((2 * M * 1 : ℕ) : ℝ))))
+  have e2 : 2M * 1 = 2M := by omega
+  have h2M : 1 ≤ 2M := by omega
+  have hint : quad_int d (complex.mul (complex.sub x p) (complex.inv (complex.of_real ((2M * 1 : ℕ) : ℝ))))
     rw [e2]
-    exact ccmt.div_int d (2 * M) h2M (complex.sub x p) q hq hxp
+    exact ccmt.div_int d (2M) h2M (complex.sub x p) q hq hxp
   exact cm_tw.eq_of_integral d v1 v2 t' a1' v p x 1 M hD he hm hOm hs hint
 
 -- The point (a + b ω)/M with a = i % N, b = i / N.
@@ -178,26 +178,26 @@ import number_theory.quad_class_group
 
 -- Every x with M x ∈ 𝒪_K is ≡ one of the points ccmt.pt d N M i (i < N², N = 2M²) modulo 2M 𝒪_K.
 + ccmt.pt_cover (d M : ℕ) (hM : 1 ≤ M) (x : ℂ) (hx : quad_int d (complex.mul (complex.of_real (M : ℝ)) x)) :
-    ∃ i : ℕ, i < 2 * M * M * (2 * M * M) ∧ ∃ q : ℂ, quad_int d q ∧
-      complex.sub x (ccmt.pt d (2 * M * M) M i) = complex.mul (complex.of_real ((2 * M : ℕ) : ℝ)) q
+    ∃ i : ℕ, i < 2M * M * (2M * M) ∧ ∃ q : ℂ, quad_int d q ∧
+      complex.sub x (ccmt.pt d (2M * M) M i) = complex.mul (complex.of_real ((2M : ℕ) : ℝ)) q
   obtain ⟨a, b, eab⟩ := hx
-  have hN1 : 0 < 2 * M * M := by nlinarith
-  have hN : (0 : ℤ) < ((2 * M * M : ℕ) : ℤ) := (cast_pos.int (2 * M * M)).mpr hN1
-  have hda := qid.ediv a ((2 * M * M : ℕ) : ℤ) hN
-  have hdb := qid.ediv b ((2 * M * M : ℕ) : ℤ) hN
+  have hN1 : 0 < 2M * M := by nlinarith
+  have hN : (0 : ℤ) < ((2M * M : ℕ) : ℤ) := (cast_pos.int (2M * M)).mpr hN1
+  have hda := qid.ediv a ((2M * M : ℕ) : ℤ) hN
+  have hdb := qid.ediv b ((2M * M : ℕ) : ℤ) hN
   obtain ⟨t1, r1, ea, hr1, hr1'⟩ := hda
   obtain ⟨t2, r2, eb, hr2, hr2'⟩ := hdb
   have c1 : ((nat_of_int r1 : ℕ) : ℤ) = r1 := int_of_nat_of_int r1 hr1
   have c2 : ((nat_of_int r2 : ℕ) : ℤ) = r2 := int_of_nat_of_int r2 hr2
-  have l1 : nat_of_int r1 < 2 * M * M
-    apply (cast_lt.int (nat_of_int r1) (2 * M * M)).mp
+  have l1 : nat_of_int r1 < 2M * M
+    apply (cast_lt.int (nat_of_int r1) (2M * M)).mp
     rw [c1]
     exact hr1'
-  have l2 : nat_of_int r2 < 2 * M * M
-    apply (cast_lt.int (nat_of_int r2) (2 * M * M)).mp
+  have l2 : nat_of_int r2 < 2M * M
+    apply (cast_lt.int (nat_of_int r2) (2M * M)).mp
     rw [c2]
     exact hr2'
-  have hdm := div_mod_unique.nat (2 * M * M * nat_of_int r2 + nat_of_int r1) (2 * M * M) (nat_of_int r2) (nat_of_int r1) (by rfl) l1
+  have hdm := div_mod_unique.nat (2M * M * nat_of_int r2 + nat_of_int r1) (2M * M) (nat_of_int r2) (nat_of_int r1) (by rfl) l1
   refine ⟨2 * M * M * nat_of_int r2 + nat_of_int r1, ?_, ?_⟩
   · nlinarith
   · refine ⟨complex.add (c_of_int t1) (complex.mul (c_of_int t2) (quad_c0 d)), ⟨t1, t2, by rfl⟩, ?_⟩
@@ -221,11 +221,11 @@ import number_theory.quad_class_group
       (fun n => s (ctaylor (cm_tw w1 w2 1 (complex.mul x Om0) (cm_theta w1 w2 t)) n))
         = ctaylor (cm_tw v1 v2 1 (complex.mul x v) (cm_theta v1 v2 t'))
   have hd1 : 1 ≤ d := by omega
-  have hx : ∀ i : ℕ, i < 2 * M * M * (2 * M * M) → quad_field d (ccmt.pt d (2 * M * M) M i)
+  have hx : ∀ i : ℕ, i < 2M * M * (2M * M) → quad_field d (ccmt.pt d (2M * M) M i)
     intro i hi
-    exact ccmt.pt_field d (2 * M * M) M i hd1 hM
-  have hmain := cm_lat.cm_main_theorem d hd s hs hw w1 w2 t a1 v1 v2 t' a1' hC hD ha Om0 hL (2 * M * M * (2 * M * M))
-      (ccmt.pt d (2 * M * M) M) hx
+    exact ccmt.pt_field d (2M * M) M i hd1 hM
+  have hmain := cm_lat.cm_main_theorem d hd s hs hw w1 w2 t a1 v1 v2 t' a1' hC hD ha Om0 hL (2M * M * (2M * M))
+      (ccmt.pt d (2M * M) M) hx
   obtain ⟨v, hv, hrel⟩ := hmain
   have hOm0 : clattice w1 w2 Om0
     apply (hL Om0).mpr
@@ -236,9 +236,9 @@ import number_theory.quad_class_group
   refine ⟨v, hv, ?_⟩
   intro x hx'
   obtain ⟨i, hi, q, hq, exq⟩ := ccmt.pt_cover d M hM x hx'
-  have hp := ccmt.pt_int d (2 * M * M) M i hM
-  rw [ccmt.tw_periodic d w1 w2 t a1 Om0 (ccmt.pt d (2 * M * M) M i) x q M hC hM hOm0 hp hq exq,
-    ccmt.tw_periodic d v1 v2 t' a1' v (ccmt.pt d (2 * M * M) M i) x q M hD hM hv hp hq exq]
+  have hp := ccmt.pt_int d (2M * M) M i hM
+  rw [ccmt.tw_periodic d w1 w2 t a1 Om0 (ccmt.pt d (2M * M) M i) x q M hC hM hOm0 hp hq exq,
+    ccmt.tw_periodic d v1 v2 t' a1' v (ccmt.pt d (2M * M) M i) x q M hD hM hv hp hq exq]
   exact hrel i hi
 
 -- The level-M condition on b ∈ K (with v_M = Ω b).
@@ -413,28 +413,28 @@ import number_theory.quad_class_group
     exact hG.2 x hx
   · intro x hx
     obtain ⟨m, hm1, hmx⟩ := ccmt.nat_denom d x hx
-    have hM1 : 1 ≤ 2 * m * e := by nlinarith
+    have hM1 : 1 ≤ 2m * e := by nlinarith
     refine ⟨2 * m * e, hM1, ?_⟩
     intro x' hx'
     obtain ⟨y, hy, exy⟩ := hx'
-    have hG := (hb (2 * m * e)).2.2 hM1
-    have hMx : quad_int d (complex.mul (complex.of_real ((2 * m * e : ℕ) : ℝ)) x)
-      have e1 : complex.mul (complex.of_real ((2 * m * e : ℕ) : ℝ)) x
-          = complex.mul (c_of_int ((2 * e : ℕ) : ℤ)) (complex.mul (complex.of_real (m : ℝ)) x)
+    have hG := (hb (2m * e)).2.2 hM1
+    have hMx : quad_int d (complex.mul (complex.of_real ((2m * e : ℕ) : ℝ)) x)
+      have e1 : complex.mul (complex.of_real ((2m * e : ℕ) : ℝ)) x
+          = complex.mul (c_of_int ((2e : ℕ) : ℤ)) (complex.mul (complex.of_real (m : ℝ)) x)
         rw [c_of_int.of_nat, ccmt.cast_mul, ccmt.cast_mul, ccmt.cast_mul]
         ring
       rw [e1]
-      exact cmm.qi_int_mul d ((2 * e : ℕ) : ℤ) (complex.mul (complex.of_real (m : ℝ)) x) hmx
-    have hstab : clattice v1 v2 (complex.mul (complex.of_real (m : ℝ)) (complex.mul (complex.mul (b (2 * m * e)) x) Om))
-      have e2 : complex.mul (complex.of_real (m : ℝ)) (complex.mul (complex.mul (b (2 * m * e)) x) Om)
-          = complex.mul (complex.mul (complex.of_real (m : ℝ)) x) (complex.mul Om (b (2 * m * e))) := by ring
+      exact cmm.qi_int_mul d ((2e : ℕ) : ℤ) (complex.mul (complex.of_real (m : ℝ)) x) hmx
+    have hstab : clattice v1 v2 (complex.mul (complex.of_real (m : ℝ)) (complex.mul (complex.mul (b (2m * e)) x) Om))
+      have e2 : complex.mul (complex.of_real (m : ℝ)) (complex.mul (complex.mul (b (2m * e)) x) Om)
+          = complex.mul (complex.mul (complex.of_real (m : ℝ)) x) (complex.mul Om (b (2m * e))) := by ring
       rw [e2]
-      exact cm_lat.int_stable d v1 v2 t' a1' hD (complex.mul (complex.of_real (m : ℝ)) x) hmx (complex.mul Om (b (2 * m * e))) hG.1
+      exact cm_lat.int_stable d v1 v2 t' a1' hD (complex.mul (complex.of_real (m : ℝ)) x) hmx (complex.mul Om (b (2m * e))) hG.1
     have hm0 : m ≠ 0 := by omega
-    have hint : quad_int d (complex.mul (complex.sub x' (complex.mul (b (2 * m * e)) x)) (complex.inv (complex.of_real ((2 * m * e : ℕ) : ℝ))))
-      exact ccmt.div_int d (2 * m * e) hM1 (complex.sub x' (complex.mul (b (2 * m * e)) x)) y hy exy
-    rw [cm_tw.eq_of_integral d v1 v2 t' a1' Om (complex.mul (b (2 * m * e)) x) x' e m hD he hm0 hOm hstab hint]
-    have e3 : complex.mul (complex.mul (b (2 * m * e)) x) Om = complex.mul x (complex.mul Om (b (2 * m * e))) := by ring
+    have hint : quad_int d (complex.mul (complex.sub x' (complex.mul (b (2m * e)) x)) (complex.inv (complex.of_real ((2m * e : ℕ) : ℝ))))
+      exact ccmt.div_int d (2m * e) hM1 (complex.sub x' (complex.mul (b (2m * e)) x)) y hy exy
+    rw [cm_tw.eq_of_integral d v1 v2 t' a1' Om (complex.mul (b (2m * e)) x) x' e m hD he hm0 hOm hstab hint]
+    have e3 : complex.mul (complex.mul (b (2m * e)) x) Om = complex.mul x (complex.mul Om (b (2m * e))) := by ring
     rw [e3]
     exact hG.2 x hMx
 
@@ -524,7 +524,7 @@ import number_theory.quad_class_group
   rw [qnorm.mul d hd_pr hd4 C C hCi.1 hCi.1, hnorm] at harea
   have hareaO : complex.im (complex.mul v2 (complex.conj v1)) = complex.abs Om ^ 2 * sqrt (d : ℝ) / 2
     rw [harea, eOm, complex.abs_mul]
-    have k : (complex.abs w * complex.abs (complex.of_real (N : ℝ))) ^ 2
+    have k : (complex.abs w * complex.abs (complex.of_real (N : ℝ)))²
         = complex.abs w ^ 2 * (complex.abs (complex.of_real (N : ℝ)) * complex.abs (complex.of_real (N : ℝ))) := by ring
     rw [k, ccmt.abs_nat N]
   have hN0': N ≠ 0 := by omega

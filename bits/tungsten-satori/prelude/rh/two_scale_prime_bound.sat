@@ -5,15 +5,15 @@ import rh.smoothed_prime_error
 
 + pcount.two.algebra (r x κ C u S : ℝ) (p : 0<r) (scale : x=r*r)
     (nn : 0≤κ) (nc : 0≤C) (far : log 2≤u)
-    (cs : ∀ b : ℝ, 0<b → b*S≤κ*(1+b*x)*(1+b)+C*((u+log 2)+x*b^2*(2*u+log 2))) :
+    (cs : ∀ b : ℝ, 0<b → b*S≤κ*(1+b*x)*(1+b)+C*((u+log 2)+x*b²*(2u+log 2))) :
     (S-κ*(x+1))/r≤5*(C+κ)*u
   have half : 1/2≤log 2
     have h := log_le_sub_one ((1:ℝ)/2) (by linarith)
     rw [log_div 1 2 (by linarith) (by linarith),log_one] at h;linarith
   have v := cs (1/r) (one_div_pos.real r p)
   have a : 1/r*x=r := by rw [scale];field_simp <;> nlinarith
-  have b : x*(1/r)^2=1 := by rw [scale];field_simp <;> nlinarith
-  have c : κ*(1+r)*(1+1/r)=κ*(x+1)/r+2*κ
+  have b : x*(1/r)²=1 := by rw [scale];field_simp <;> nlinarith
+  have c : κ*(1+r)*(1+1/r)=κ*(x+1)/r+2κ
     rw [scale];field_simp <;> nlinarith
   rw [a,b,c,mul_comm.real (1/r) S,←mul_div_assoc.real,mul_one.real] at v
   have e : (S-κ*(x+1))/r=S/r-κ*(x+1)/r := by field_simp <;> nlinarith
@@ -22,25 +22,25 @@ import rh.smoothed_prime_error
 -- Here Λ is indexed by the Galois sheets, id is the identity and rev
 -- reverses a pair. The two-scale quadratic estimate itself is a premise.
 -> pcount.two.cs (q : ℝ) (Q : ℕ) (Λ : α → ℕ → ℝ) (id : α) (rev : α → α) (C : ℝ) : Prop :=
-  ∀ σ u, log (2*q)≤u → ∀ b : ℝ, 0<b →
+  ∀ σ u, log (2q)≤u → ∀ b : ℝ, 0<b →
     pcount.smooth q Q (Λ id) 1+b*exp u*pcount.smooth q Q (Λ (rev σ)) (1/exp u)+
-    b*pcount.smooth q Q (Λ σ) (exp u)+b^2*exp u*pcount.smooth q Q (Λ id) 1≤
-    mellin.main_mass q*(1+b*exp u)*(1+b)+C*((u+log 2)+exp u*b^2*(2*u+log 2))
+    b*pcount.smooth q Q (Λ σ) (exp u)+b²*exp u*pcount.smooth q Q (Λ id) 1≤
+    mellin.main_mass q*(1+b*exp u)*(1+b)+C*((u+log 2)+exp u*b²*(2u+log 2))
 
 + pcount.two.linear (q : ℝ) (Q : ℕ) (Λ : α → ℕ → ℝ) (id : α) (rev : α → α) (C : ℝ)
-    (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (nc : 0≤C) (cs : pcount.two.cs q Q Λ id rev C) :
+    (p : 2≤q) (cut : (2q)²≤(Q:ℝ)) (nc : 0≤C) (cs : pcount.two.cs q Q Λ id rev C) :
     ∀ σ, ∀ u : ℝ, 0<u → pcount.error q Q (Λ σ) u≤5*(C+mellin.main_mass q)*u
   intro σ u hu
   have k := mellin.main_mass.nn q (by linarith)
-  by_cases near : u≤log (2*q)
+  by_cases near : u≤log (2q)
   · have z := pcount.error.nonpos q Q (Λ σ) (by linarith) cut u near
     nlinarith
-  have far : log (2*q)≤u := by linarith
-  have l := (log_le_log 2 (2*q) (by linarith) (by linarith)).mpr (by linarith)
+  have far : log (2q)≤u := by linarith
+  have l := (log_le_log 2 (2q) (by linarith) (by linarith)).mpr (by linarith)
   have unit : 1≤exp u := by linarith [exp_ge_one_add u]
   have z := pcount.smooth.zero q Q (Λ id) 1 (by linarith) (by linarith) (by nlinarith)
   have ix : 1/exp u≤1 := by apply (div_le_iff.real _ _ _ (exp_pos u)).mpr;linarith
-  have small : 2*q*(1/exp u)≤(Q:ℝ) := by nlinarith
+  have small : 2q*(1/exp u)≤(Q:ℝ) := by nlinarith
   have zr := pcount.smooth.zero q Q (Λ (rev σ)) (1/exp u) (by linarith) (one_div_pos.real _ (exp_pos u)) small
   have scale : exp u=exp (u/2)*exp (u/2)
     rw [←exp_add];congr 1;ring

@@ -37,7 +37,7 @@ import rh.integer_noise_grid
   have t := v.2 x;rw [z] at t;linarith [(cast_pos.real _).mpr v.1]
 
 + ix.last (q n j : ℕ) (x : ℤ) (p : 0<q) (pn : 0<n) (nd : ∃ d : ℕ, q=d*n) :
-    ∃ b : ℕ, b<q^4 ∧ rd.mod n x (b:ℤ) ∧ bx.last q j/(n:ℤ)=(b:ℤ)/(n:ℤ)
+    ∃ b : ℕ, b<q⁴ ∧ rd.mod n x (b:ℤ) ∧ bx.last q j/(n:ℤ)=(b:ℤ)/(n:ℤ)
   obtain ⟨d,e⟩ := nd
-  have a := (cast_lt.int _ _).mpr (mod_lt.nat (j/(q^6)) (q^4) (pow_pos.nat q 4 p))
-  exact ix.recombine (q^4) n pn ⟨q^3*d,by rw [mul_assoc.nat,←e];ring⟩ x (bx.last q j) ⟨cast_nonneg.int _,a⟩
+  have a := (cast_lt.int _ _).mpr (mod_lt.nat (j/(q⁶)) (q⁴) (pow_pos.nat q 4 p))
+  exact ix.recombine (q⁴) n pn ⟨q^3*d,by rw [mul_assoc.nat,←e];ring⟩ x (bx.last q j) ⟨cast_nonneg.int _,a⟩

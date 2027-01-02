@@ -8,7 +8,7 @@ import modular.dedekind_eta
     sernau.row_int_val 1 = pi ∧
     (∀ s beta : ℝ, 1 ≤ s → 0 < beta →
       tends_to (fun M : ℕ => rint (fun u => rpow (u * u + beta * beta) (-s)) (-(M : ℝ)) (M : ℝ))
-        (rpow beta (1 - 2 * s) * sernau.row_int_val s)) ∧
+        (rpow beta (1 - 2s) * sernau.row_int_val s)) ∧
     (∀ e : ℝ, 0 < e → ∃ d : ℝ, 0 < d ∧ ∀ h : ℝ, 0 < h → h < d →
       |(sernau.row_int_val (1 + h) - pi) / h - (-2 * pi * log 2)| < e)
   have hpi_lo := pi_bounds.1; have hpi_hi := pi_bounds.2
@@ -116,14 +116,14 @@ import modular.dedekind_eta
         rw [rint.eq_of_has_integral _ _ _ I hI]
         have hnn := darboux.nonneg _ _ _ I hI (by intro th _ _; unfold rpow; exact exp_nonneg _)
         have hle := darboux.le_const _ 0 (pi / 2 - 1 / ((K + 2 : ℕ) : ℝ)) I 1 hI (by intro th ht1 ht2; have hct := (sernau.sin_cos_quarter_bounds th ht1 (by linarith [one_div_pos.real _ hk_pos])).2.2.2.1 (by linarith [one_div_pos.real _ hk_pos]); have hle1 : cos th ≤ 1 := (by linarith [le_abs_self.real (cos th), cos_abs_le_one th]); have hl0 : log (cos th) ≤ 0 := (by have h := (log_le_log (cos th) 1 hct (by decide)).mpr hle1; rw [log_one] at h; exact h); unfold rpow; have he := (exp_le_exp (2 * (s - 1) * log (cos th)) 0).mpr (by nlinarith); rw [exp_zero] at he; exact he)
-        exact abs_le_of.real (2 * I) pi (by linarith) (by linarith [one_div_pos.real _ hk_pos])
+        exact abs_le_of.real (2I) pi (by linarith) (by linarith [one_div_pos.real _ hk_pos])
     obtain ⟨V, hV⟩ := hconv
     unfold sernau.row_int_val; rw [rlim.eq_of_tends_to _ V hV]; exact hV
-  have himp_u : ∀ s beta : ℝ, 1 ≤ s → 0 < beta → tends_to (fun M : ℕ => rint (fun u => rpow (u * u + beta * beta) (-s)) (-(M : ℝ)) (M : ℝ)) (rpow beta (1 - 2 * s) * sernau.row_int_val s)
+  have himp_u : ∀ s beta : ℝ, 1 ≤ s → 0 < beta → tends_to (fun M : ℕ => rint (fun u => rpow (u * u + beta * beta) (-s)) (-(M : ℝ)) (M : ℝ)) (rpow beta (1 - 2s) * sernau.row_int_val s)
     intro s beta hs hbeta
     -- First reduce to beta = 1 via subst_mul_pos + subst_neg!
     have hscale_eq : ∀ M : ℕ, rint (fun u => rpow (u * u + beta * beta) (-s)) (-(M : ℝ)) (M : ℝ) =
-        rpow beta (1 - 2 * s) * (2 * rint (fun v => rpow (v * v + 1) (-s)) 0 ((M : ℝ) / beta))
+        rpow beta (1 - 2s) * (2 * rint (fun v => rpow (v * v + 1) (-s)) 0 ((M : ℝ) / beta))
       intro M
       have hcont_v : ∀ a b : ℝ, ∀ t, a ≤ t → t ≤ b → continuous_at (fun v => rpow (v * v + 1) (-s)) t
         intro a b t _ _; have hl := continuous_at.comp log (fun v => v * v + 1) t (sernau.log_cont_and_deriv (t * t + 1) (by nlinarith)).1 (by continuity); unfold rpow; continuity
@@ -132,22 +132,22 @@ import modular.dedekind_eta
       have hI_neg := darboux.subst_neg (fun v => rpow (v * v + 1) (-s)) (-((M : ℝ) / beta)) 0 I (by have h0 : -(0 : ℝ) = 0 := (by ring); have h1 : -(-((M : ℝ) / beta)) = (M : ℝ) / beta := (by ring); rw [h0, h1]; exact hI)
       have hI_neg' := darboux.congr _ (fun v => rpow (v * v + 1) (-s)) (-((M : ℝ) / beta)) 0 I hI_neg (by intro v _ _; have he : (-v) * (-v) + 1 = v * v + 1 := (by ring); rw [he])
       have hI_sym := darboux.adjacent _ (-((M : ℝ) / beta)) 0 ((M : ℝ) / beta) I I hI_neg' hI
-      have hI_sc := darboux.scale _ (-((M : ℝ) / beta)) ((M : ℝ) / beta) (I + I) (rpow beta (1 - 2 * s)) hI_sym
+      have hI_sc := darboux.scale _ (-((M : ℝ) / beta)) ((M : ℝ) / beta) (I + I) (rpow beta (1 - 2s)) hI_sym
       -- Now substitute u = beta * v via subst_mul_pos!
       have hcont_u : ∀ t, -(M : ℝ) ≤ t → t ≤ (M : ℝ) → continuous_at (fun u => rpow (u * u + beta * beta) (-s)) t
         intro t _ _; have hl := continuous_at.comp log (fun u => u * u + beta * beta) t (sernau.log_cont_and_deriv (t * t + beta * beta) (by nlinarith)).1 (by continuity); unfold rpow; continuity
       obtain ⟨Iu, hIu⟩ := darboux.continuous (fun u => rpow (u * u + beta * beta) (-s)) (-(M : ℝ)) (M : ℝ) (by linarith [cast_nonneg.real M]) hcont_u
       have hsub := darboux.subst_mul_pos (fun u => rpow (u * u + beta * beta) (-s)) beta (-((M : ℝ) / beta)) ((M : ℝ) / beta) Iu hbeta (by have ha : beta * (-((M : ℝ) / beta)) = -(M : ℝ) := (by field_simp); have hb : beta * ((M : ℝ) / beta) = (M : ℝ) := (by field_simp); rw [ha, hb]; exact hIu)
-      have hpt : ∀ v, -((M : ℝ) / beta) ≤ v → v ≤ (M : ℝ) / beta → beta * rpow ((beta * v) * (beta * v) + beta * beta) (-s) = rpow beta (1 - 2 * s) * rpow (v * v + 1) (-s)
+      have hpt : ∀ v, -((M : ℝ) / beta) ≤ v → v ≤ (M : ℝ) / beta → beta * rpow ((beta * v) * (beta * v) + beta * beta) (-s) = rpow beta (1 - 2s) * rpow (v * v + 1) (-s)
         intro v _ _
         have hfac : (beta * v) * (beta * v) + beta * beta = (beta * beta) * (v * v + 1) := by ring
         have hbp : 0 < beta * beta := by nlinarith
         have hvp : 0 < v * v + 1 := by nlinarith
         rw [hfac]; unfold rpow
         rw [log_mul (beta * beta) (v * v + 1) hbp hvp, log_mul beta beta hbeta hbeta]
-        have heq : log beta + -s * (log beta + log beta + log (v * v + 1)) = (1 - 2 * s) * log beta + -s * log (v * v + 1) := by ring
-        rw [← exp_add ((1 - 2 * s) * log beta) (-s * log (v * v + 1)), ← heq, exp_add (log beta), exp_log beta hbeta]
-      have hIu_eq := darboux.unique _ (-((M : ℝ) / beta)) ((M : ℝ) / beta) Iu (rpow beta (1 - 2 * s) * (I + I)) (darboux.congr _ _ _ _ Iu hsub hpt) hI_sc
+        have heq : log beta + -s * (log beta + log beta + log (v * v + 1)) = (1 - 2s) * log beta + -s * log (v * v + 1) := by ring
+        rw [← exp_add ((1 - 2s) * log beta) (-s * log (v * v + 1)), ← heq, exp_add (log beta), exp_log beta hbeta]
+      have hIu_eq := darboux.unique _ (-((M : ℝ) / beta)) ((M : ℝ) / beta) Iu (rpow beta (1 - 2s) * (I + I)) (darboux.congr _ _ _ _ Iu hsub hpt) hI_sc
       rw [rint.eq_of_has_integral _ _ _ Iu hIu, rint.eq_of_has_integral _ _ _ I hI, hIu_eq]; ring
     -- Show 2 * rint_0^{M/beta} (v^2 + 1)^(-s) dv -> sernau.row_int_val s by sandwiching between tan(pi/2 - 1/(K+2))!
     have hlim_v : tends_to (fun M : ℕ => 2 * rint (fun v => rpow (v * v + 1) (-s)) 0 ((M : ℝ) / beta)) (sernau.row_int_val s)
@@ -222,13 +222,13 @@ import modular.dedekind_eta
       rw [← hd1_def] at ha1
       exact abs_lt_of.real _ e (by linarith [neg_le_abs.real (2 * rint (fun th => rpow (cos th) (2 * (s - 1))) 0 (pi / 2 - 1 / ((K0 + 2 : ℕ) : ℝ)) - sernau.row_int_val s)]) (by linarith [le_abs_self.real (2 * rint (fun th => rpow (cos th) (2 * (s - 1))) 0 (pi / 2 - d1) - sernau.row_int_val s)])
     unfold tends_to at hlim_v ⊢; intro e he
-    have hrb_pos : 0 < rpow beta (1 - 2 * s) := rpow.pos beta (1 - 2 * s)
-    obtain ⟨M0, hM0⟩ := hlim_v (e / rpow beta (1 - 2 * s)) (div_pos.real e _ he hrb_pos)
+    have hrb_pos : 0 < rpow beta (1 - 2s) := rpow.pos beta (1 - 2s)
+    obtain ⟨M0, hM0⟩ := hlim_v (e / rpow beta (1 - 2s)) (div_pos.real e _ he hrb_pos)
     use M0; intro M hM; rw [hscale_eq M]
-    have hfac : rpow beta (1 - 2 * s) * (2 * rint (fun v => rpow (v * v + 1) (-s)) 0 ((M : ℝ) / beta)) - rpow beta (1 - 2 * s) * sernau.row_int_val s = rpow beta (1 - 2 * s) * (2 * rint (fun v => rpow (v * v + 1) (-s)) 0 ((M : ℝ) / beta) - sernau.row_int_val s) := by ring
+    have hfac : rpow beta (1 - 2s) * (2 * rint (fun v => rpow (v * v + 1) (-s)) 0 ((M : ℝ) / beta)) - rpow beta (1 - 2s) * sernau.row_int_val s = rpow beta (1 - 2s) * (2 * rint (fun v => rpow (v * v + 1) (-s)) 0 ((M : ℝ) / beta) - sernau.row_int_val s) := by ring
     rw [hfac, abs_mul.real, abs_of_pos.real _ hrb_pos]
-    have hm := mul_lt_mul_of_pos_left.real _ (e / rpow beta (1 - 2 * s)) (rpow beta (1 - 2 * s)) (hM0 M hM) hrb_pos
-    have hc : rpow beta (1 - 2 * s) * (e / rpow beta (1 - 2 * s)) = e := by field_simp
+    have hm := mul_lt_mul_of_pos_left.real _ (e / rpow beta (1 - 2s)) (rpow beta (1 - 2s)) (hM0 M hM) hrb_pos
+    have hc : rpow beta (1 - 2s) * (e / rpow beta (1 - 2s)) = e := by field_simp
     linarith
   -- Step 3: Right-derivative of `sernau.row_int_val` at `1+` equals `-2 * pi * log 2`!
   constructor; exact hrow1; constructor; exact himp_u
@@ -270,40 +270,40 @@ import modular.dedekind_eta
   -- Pointwise exponential sandwich for t = 2*h > 0 and y = log(cos th) <= 0:
   --   0 <= (rpow (cos th) (2*h) - 1) / h - 2 * log(cos th) <= min(-2 * log(cos th), 4 * h * (log(cos th))^2)!
   have hpt_sw : ∀ th : ℝ, 0 ≤ th → th < pi / 2 →
-      0 ≤ (rpow (cos th) (2 * h) - 1) / h - 2 * log (cos th) ∧
-      (rpow (cos th) (2 * h) - 1) / h - 2 * log (cos th) ≤ -2 * log (cos th) ∧
-      (rpow (cos th) (2 * h) - 1) / h - 2 * log (cos th) ≤ 4 * h * (log (cos th) * log (cos th))
+      0 ≤ (rpow (cos th) (2h) - 1) / h - 2 * log (cos th) ∧
+      (rpow (cos th) (2h) - 1) / h - 2 * log (cos th) ≤ -2 * log (cos th) ∧
+      (rpow (cos th) (2h) - 1) / h - 2 * log (cos th) ≤ 4h * (log (cos th) * log (cos th))
     intro th ht0 ht1
     have hct : 0 < cos th := (sernau.sin_cos_quarter_bounds th ht0 (by linarith)).2.2.2.1 ht1
     have hle1 : cos th ≤ 1 := by linarith [le_abs_self.real (cos th), cos_abs_le_one th]
     have hy0 : log (cos th) ≤ 0 := by have hl := (log_le_log (cos th) 1 hct (by decide)).mpr hle1; rw [log_one] at hl; exact hl
     set a := -log (cos th) with ha_def
     have ha_nn : 0 ≤ a := by rw [ha_def]; linarith
-    have he_lo : 1 - 2 * h * a ≤ exp (-2 * h * a) := by have h1 := exp_ge_one_add (-2 * h * a); linarith
-    have he_hi1 : exp (-2 * h * a) ≤ 1 := by have h1 := (exp_le_exp (-2 * h * a) 0).mpr (by nlinarith); rw [exp_zero] at h1; exact h1
-    have he_hi2 : exp (-2 * h * a) * (1 + 2 * h * a) ≤ 1
-      have h1 := exp_ge_one_add (2 * h * a)
-      have hm := mul_le_mul_of_nonneg_left.real (1 + 2 * h * a) (exp (2 * h * a)) (exp (-2 * h * a)) h1 (exp_nonneg _)
-      have hp : exp (-2 * h * a) * exp (2 * h * a) = 1 := by rw [← exp_add]; have h0 : -2 * h * a + 2 * h * a = 0 := (by ring); rw [h0, exp_zero]
+    have he_lo : 1 - 2h * a ≤ exp (-2h * a) := by have h1 := exp_ge_one_add (-2h * a); linarith
+    have he_hi1 : exp (-2h * a) ≤ 1 := by have h1 := (exp_le_exp (-2h * a) 0).mpr (by nlinarith); rw [exp_zero] at h1; exact h1
+    have he_hi2 : exp (-2h * a) * (1 + 2h * a) ≤ 1
+      have h1 := exp_ge_one_add (2h * a)
+      have hm := mul_le_mul_of_nonneg_left.real (1 + 2h * a) (exp (2h * a)) (exp (-2h * a)) h1 (exp_nonneg _)
+      have hp : exp (-2h * a) * exp (2h * a) = 1 := by rw [← exp_add]; have h0 : -2h * a + 2h * a = 0 := (by ring); rw [h0, exp_zero]
       linarith
-    have hden_pos : 0 < 1 + 2 * h * a := by nlinarith
-    have hsub_le : exp (-2 * h * a) - 1 ≤ -(2 * h * a) / (1 + 2 * h * a)
+    have hden_pos : 0 < 1 + 2h * a := by nlinarith
+    have hsub_le : exp (-2h * a) - 1 ≤ -(2h * a) / (1 + 2h * a)
       apply (le_div_iff.real _ _ _ hden_pos).mpr; linarith
-    have hrpow_eq : rpow (cos th) (2 * h) = exp (-2 * h * a) := by unfold rpow; rw [ha_def]; have h1 : 2 * h * log (cos th) = -2 * h * -log (cos th) := (by ring); rw [h1]; rfl
+    have hrpow_eq : rpow (cos th) (2h) = exp (-2h * a) := by unfold rpow; rw [ha_def]; have h1 : 2h * log (cos th) = -2h * -log (cos th) := (by ring); rw [h1]; rfl
     rw [hrpow_eq]
-    have hq1 : 0 ≤ (exp (-2 * h * a) - 1) / h + 2 * a := by have h := (le_div_iff.real (-2 * a) (exp (-2 * h * a) - 1) h hh0).mpr (by linarith); linarith
-    have hq2 : (exp (-2 * h * a) - 1) / h ≤ 0 := by have h := (div_le_iff.real (exp (-2 * h * a) - 1) 0 h hh0).mpr (by linarith); exact h
-    have hq3 : (exp (-2 * h * a) - 1) / h + 2 * a ≤ 4 * h * (a * a)
-      have h1 := (div_le_iff.real (exp (-2 * h * a) - 1) (-(2 * a) / (1 + 2 * h * a)) h hh0).mpr (by have he : -(2 * a) / (1 + 2 * h * a) * h = -(2 * h * a) / (1 + 2 * h * a) := (by field_simp); linarith)
-      have h2 : -(2 * a) / (1 + 2 * h * a) + 2 * a = (4 * h * (a * a)) / (1 + 2 * h * a) := by field_simp
-      have hnn_4 : 0 ≤ 4 * h * (a * a) := by have ha2 : 0 ≤ a * a := (by nlinarith); nlinarith
-      have h3 : (4 * h * (a * a)) / (1 + 2 * h * a) ≤ 4 * h * (a * a) := (div_le_iff.real _ _ _ hden_pos).mpr (by nlinarith)
+    have hq1 : 0 ≤ (exp (-2h * a) - 1) / h + 2a := by have h := (le_div_iff.real (-2a) (exp (-2h * a) - 1) h hh0).mpr (by linarith); linarith
+    have hq2 : (exp (-2h * a) - 1) / h ≤ 0 := by have h := (div_le_iff.real (exp (-2h * a) - 1) 0 h hh0).mpr (by linarith); exact h
+    have hq3 : (exp (-2h * a) - 1) / h + 2a ≤ 4h * (a * a)
+      have h1 := (div_le_iff.real (exp (-2h * a) - 1) (-(2a) / (1 + 2h * a)) h hh0).mpr (by have he : -(2a) / (1 + 2h * a) * h = -(2h * a) / (1 + 2h * a) := (by field_simp); linarith)
+      have h2 : -(2a) / (1 + 2h * a) + 2a = (4h * (a * a)) / (1 + 2h * a) := by field_simp
+      have hnn_4 : 0 ≤ 4h * (a * a) := by have ha2 : 0 ≤ a * a := (by nlinarith); nlinarith
+      have h3 : (4h * (a * a)) / (1 + 2h * a) ≤ 4h * (a * a) := (div_le_iff.real _ _ _ hden_pos).mpr (by nlinarith)
       linarith
     rw [ha_def] at hq1 hq2 hq3 ⊢
-    have hr : 4 * h * (-log (cos th) * -log (cos th)) = 4 * h * (log (cos th) * log (cos th)) := by ring
+    have hr : 4h * (-log (cos th) * -log (cos th)) = 4h * (log (cos th) * log (cos th)) := by ring
     exact ⟨by linarith, by linarith, by linarith⟩
   -- Pass K -> infty in 2 * int_0^{pi/2 - 1/(K+2)} [ (cos^(2h) - 1)/h - 2 log cos ] dth!
-  have hlim_q : tends_to (fun K => 2 * rint (fun th => (rpow (cos th) (2 * h) - 1) / h - 2 * log (cos th)) 0 (pi / 2 - 1 / ((K + 2 : ℕ) : ℝ))) ((sernau.row_int_val (1 + h) - pi) / h - (-2 * pi * log 2))
+  have hlim_q : tends_to (fun K => 2 * rint (fun th => (rpow (cos th) (2h) - 1) / h - 2 * log (cos th)) 0 (pi / 2 - 1 / ((K + 2 : ℕ) : ℝ))) ((sernau.row_int_val (1 + h) - pi) / h - (-2 * pi * log 2))
     have hl1 := hrow_lim (1 + h) (by linarith)
     unfold tends_to at hl1 hlim_lc ⊢; intro e2 he2
     obtain ⟨K1, hK1⟩ := hl1 (e2 * h / 4) (by nlinarith)
@@ -313,19 +313,19 @@ import modular.dedekind_eta
     have hk_pos : 0 < ((K + 2 : ℕ) : ℝ) := (cast_pos.real (K + 2)).mpr (by omega)
     have hk_le : 1 / ((K + 2 : ℕ) : ℝ) ≤ 1 / 2 := sernau.one_div_le_one_div_pos 2 ((K + 2 : ℕ) : ℝ) (by decide) hk_pos ((cast_le.real 2 (K + 2)).mpr (by omega))
     set dK := 1 / ((K + 2 : ℕ) : ℝ) with hdK
-    have hc_r : ∀ t, 0 ≤ t → t ≤ pi / 2 - dK → continuous_at (fun th => rpow (cos th) (2 * h)) t
+    have hc_r : ∀ t, 0 ≤ t → t ≤ pi / 2 - dK → continuous_at (fun th => rpow (cos th) (2h)) t
       intro t ht1 ht2; have hct := (sernau.sin_cos_quarter_bounds t ht1 (by linarith [one_div_pos.real _ hk_pos])).2.2.2.1 (by linarith [one_div_pos.real _ hk_pos]); have hl := continuous_at.comp log cos t (sernau.log_cont_and_deriv (cos t) hct).1 (continuous_at.cos t); unfold rpow; continuity
-    obtain ⟨Ia, hIa⟩ := darboux.continuous (fun th => rpow (cos th) (2 * h)) 0 (pi / 2 - dK) (by linarith) hc_r
+    obtain ⟨Ia, hIa⟩ := darboux.continuous (fun th => rpow (cos th) (2h)) 0 (pi / 2 - dK) (by linarith) hc_r
     obtain ⟨Ib, hIb⟩ := darboux.continuous (fun th => log (cos th)) 0 (pi / 2 - dK) (by linarith) (by intro t ht1 ht2; exact continuous_at.comp log cos t (sernau.log_cont_and_deriv (cos t) ((sernau.sin_cos_quarter_bounds t ht1 (by linarith [one_div_pos.real _ hk_pos])).2.2.2.1 (by linarith [one_div_pos.real _ hk_pos]))).1 (continuous_at.cos t))
     have hIc := darboux.const 0 (pi / 2 - dK) 1 (by linarith)
     have hsub1 := darboux.sub _ _ 0 (pi / 2 - dK) Ia (1 * (pi / 2 - dK - 0)) hIa hIc
     have hsc1 := darboux.scale _ 0 (pi / 2 - dK) _ (1 / h) hsub1
     have hsc2 := darboux.scale _ 0 (pi / 2 - dK) Ib 2 hIb
     have hcomb := darboux.sub _ _ 0 (pi / 2 - dK) _ _ hsc1 hsc2
-    have hcg := darboux.congr _ (fun th => (rpow (cos th) (2 * h) - 1) / h - 2 * log (cos th)) 0 (pi / 2 - dK) _ hcomb (by intro th _ _; rw [div_def.real (rpow (cos th) (2 * h) - 1) h]; ring)
+    have hcg := darboux.congr _ (fun th => (rpow (cos th) (2h) - 1) / h - 2 * log (cos th)) 0 (pi / 2 - dK) _ hcomb (by intro th _ _; rw [div_def.real (rpow (cos th) (2h) - 1) h]; ring)
     rw [rint.eq_of_has_integral _ _ _ _ hcg]
     have hIa_eq : Ia = rint (fun th => rpow (cos th) (2 * (1 + h - 1))) 0 (pi / 2 - dK)
-      have hfn : (fun th => rpow (cos th) (2 * (1 + h - 1))) = (fun th => rpow (cos th) (2 * h)) := by funext th; have heq : 2 * (1 + h - 1) = 2 * h := (by ring); rw [heq]
+      have hfn : (fun th => rpow (cos th) (2 * (1 + h - 1))) = (fun th => rpow (cos th) (2h)) := by funext th; have heq : 2 * (1 + h - 1) = 2h := (by ring); rw [heq]
       rw [hfn, rint.eq_of_has_integral _ _ _ Ia hIa]
     have hIb_eq : Ib = rint (fun th => log (cos th)) 0 (pi / 2 - dK) := (rint.eq_of_has_integral _ _ _ Ib hIb).symm
     have ha1 := hK1 K (by omega); rw [← hdK, ← hIa_eq] at ha1
@@ -349,13 +349,13 @@ import modular.dedekind_eta
     exact abs_lt_of.real _ e2 (by linarith [neg_le_abs.real (((2 * Ia - sernau.row_int_val (1 + h)) / h + 2 * dK / h) + -(4 * (Ib - -(pi / 2) * log 2)))]) (by linarith [le_abs_self.real (((2 * Ia - sernau.row_int_val (1 + h)) / h + 2 * dK / h) + -(4 * (Ib - -(pi / 2) * log 2)))])
   -- Bound the sequence for every K with 1 / (K + 2) <= d0 by [0, e / 2]!
   have hseq_bd : ∀ K : ℕ, 1 / ((K + 2 : ℕ) : ℝ) ≤ d0 →
-      0 ≤ 2 * rint (fun th => (rpow (cos th) (2 * h) - 1) / h - 2 * log (cos th)) 0 (pi / 2 - 1 / ((K + 2 : ℕ) : ℝ)) ∧
-      2 * rint (fun th => (rpow (cos th) (2 * h) - 1) / h - 2 * log (cos th)) 0 (pi / 2 - 1 / ((K + 2 : ℕ) : ℝ)) ≤ e / 2
+      0 ≤ 2 * rint (fun th => (rpow (cos th) (2h) - 1) / h - 2 * log (cos th)) 0 (pi / 2 - 1 / ((K + 2 : ℕ) : ℝ)) ∧
+      2 * rint (fun th => (rpow (cos th) (2h) - 1) / h - 2 * log (cos th)) 0 (pi / 2 - 1 / ((K + 2 : ℕ) : ℝ)) ≤ e / 2
     intro K hKd0
     set dK := 1 / ((K + 2 : ℕ) : ℝ) with hdK
     have hk_pos : 0 < ((K + 2 : ℕ) : ℝ) := (cast_pos.real (K + 2)).mpr (by omega)
     have hdK_pos : 0 < dK := by rw [hdK]; exact one_div_pos.real _ hk_pos
-    set g := fun th => (rpow (cos th) (2 * h) - 1) / h - 2 * log (cos th) with hg_def
+    set g := fun th => (rpow (cos th) (2h) - 1) / h - 2 * log (cos th) with hg_def
     have hcg : ∀ t, 0 ≤ t → t ≤ pi / 2 - dK → continuous_at g t
       intro t ht1 ht2; have hct := (sernau.sin_cos_quarter_bounds t ht1 (by linarith)).2.2.2.1 (by linarith)
       have hl := continuous_at.comp log cos t (sernau.log_cont_and_deriv (cos t) hct).1 (continuous_at.cos t)
@@ -367,8 +367,8 @@ import modular.dedekind_eta
     have hI1_nn := darboux.nonneg g 0 (pi / 2 - d0) I1 hI1 (by intro th h1 h2; rw [hg_def]; exact (hpt_sw th h1 (by linarith)).1)
     have hI2_nn := darboux.nonneg g (pi / 2 - d0) (pi / 2 - dK) I2 hI2 (by intro th h1 h2; rw [hg_def]; exact (hpt_sw th (by linarith) (by linarith)).1)
     -- On [0, pi/2 - d0]: cos th >= cos(pi/2 - d0) so |log cos th| <= M_d, giving I1 <= 4 * h * M_d^2 * (pi / 2)!
-    have hI1_le : I1 ≤ 4 * h * (M_d * M_d) * (pi / 2)
-      have hg_bd1 : ∀ th, 0 ≤ th → th ≤ pi / 2 - d0 → g th ≤ 4 * h * (M_d * M_d)
+    have hI1_le : I1 ≤ 4h * (M_d * M_d) * (pi / 2)
+      have hg_bd1 : ∀ th, 0 ≤ th → th ≤ pi / 2 - d0 → g th ≤ 4h * (M_d * M_d)
         intro th h1 h2
         have hcos_dec : cos (pi / 2 - d0) ≤ cos th
           have hinc := interval.increment_ge_of_deriv_ge (fun x => -cos x) sin th (pi / 2 - d0) 0 h2 (by intro t ht1 ht2; have hc := has_deriv_within.neg cos (fun z => th ≤ z ∧ z ≤ pi / 2 - d0) t (-sin t) (has_deriv_within.cos (fun z => th ≤ z ∧ z ≤ pi / 2 - d0) t); have hnn : -(-sin t) = sin t := (by ring); rw [hnn] at hc; exact hc) (by intro t ht1 ht2; linarith [(sernau.sin_cos_quarter_bounds t (by linarith) (by linarith)).1])
@@ -378,31 +378,31 @@ import modular.dedekind_eta
         have hl_le0 : log (cos th) ≤ 0 := by have h := (log_le_log (cos th) 1 hct (by decide)).mpr (by linarith [le_abs_self.real (cos th), cos_abs_le_one th]); rw [log_one] at h; exact h
         have hsq : log (cos th) * log (cos th) ≤ M_d * M_d := by rw [hMd_def]; nlinarith
         have hpt := (hpt_sw th h1 (by linarith)).2.2
-        have h4m := mul_le_mul_of_nonneg_left.real (log (cos th) * log (cos th)) (M_d * M_d) (4 * h) hsq (by linarith)
+        have h4m := mul_le_mul_of_nonneg_left.real (log (cos th) * log (cos th)) (M_d * M_d) (4h) hsq (by linarith)
         rw [hg_def]; linarith
-      have hbd := darboux.le_const g 0 (pi / 2 - d0) I1 (4 * h * (M_d * M_d)) hI1 hg_bd1
+      have hbd := darboux.le_const g 0 (pi / 2 - d0) I1 (4h * (M_d * M_d)) hI1 hg_bd1
       have hMd2_nn : 0 ≤ M_d * M_d := by nlinarith
-      have hc_nn : 0 ≤ 4 * h * (M_d * M_d) := by nlinarith
+      have hc_nn : 0 ≤ 4h * (M_d * M_d) := by nlinarith
       nlinarith
     -- On [pi/2 - d0, pi/2 - dK]: g th <= 2 * (-log cos th), so I2 <= 2 * (e / 32) = e / 16!
     obtain ⟨It, hIt⟩ := darboux.continuous (fun th => -log (cos th)) (pi / 2 - d0) (pi / 2 - dK) (by linarith) (by intro t ht1 ht2; have hc := continuous_at.comp log cos t (sernau.log_cont_and_deriv (cos t) ((sernau.sin_cos_quarter_bounds t (by linarith) (by linarith)).2.2.2.1 (by linarith))).1 (continuous_at.cos t); continuity)
     have hI2_le := darboux.mono g (fun th => 2 * (-log (cos th))) (pi / 2 - d0) (pi / 2 - dK) I2 (2 * It) hI2 (darboux.scale _ _ _ It 2 hIt) (by intro th h1 h2; rw [hg_def]; linarith [(hpt_sw th (by linarith) (by linarith)).2.1])
     have hIt_le := htail_d0 dK hdK_pos hKd0; rw [rint.eq_of_has_integral _ _ _ It hIt] at hIt_le
-    have hI1_e : 2 * I1 ≤ e / 4
+    have hI1_e : 2I1 ≤ e / 4
       have hpm : 0 < 4 * pi * M_d := by nlinarith
       have hm := mul_lt_mul_of_pos_right.real h delta (4 * pi * M_d * M_d) hhd (by nlinarith)
       have hc : delta * (4 * pi * M_d * M_d) = e / 4 := by rw [hdel_def]; field_simp
-      have hr : 2 * (4 * h * (M_d * M_d) * (pi / 2)) = h * (4 * pi * M_d * M_d) := by ring
+      have hr : 2 * (4h * (M_d * M_d) * (pi / 2)) = h * (4 * pi * M_d * M_d) := by ring
       linarith
     exact ⟨by linarith, by linarith⟩
   obtain ⟨N0, hN0⟩ := exists_nat_gt.real (1 / d0)
-  have hlo_all : ∀ K : ℕ, 0 ≤ 2 * rint (fun th => (rpow (cos th) (2 * h) - 1) / h - 2 * log (cos th)) 0 (pi / 2 - 1 / ((K + N0 + 2 : ℕ) : ℝ)) ∧ 2 * rint (fun th => (rpow (cos th) (2 * h) - 1) / h - 2 * log (cos th)) 0 (pi / 2 - 1 / ((K + N0 + 2 : ℕ) : ℝ)) ≤ e / 2
+  have hlo_all : ∀ K : ℕ, 0 ≤ 2 * rint (fun th => (rpow (cos th) (2h) - 1) / h - 2 * log (cos th)) 0 (pi / 2 - 1 / ((K + N0 + 2 : ℕ) : ℝ)) ∧ 2 * rint (fun th => (rpow (cos th) (2h) - 1) / h - 2 * log (cos th)) 0 (pi / 2 - 1 / ((K + N0 + 2 : ℕ) : ℝ)) ≤ e / 2
     intro K
     have hk_pos : 0 < ((K + N0 + 2 : ℕ) : ℝ) := (cast_pos.real (K + N0 + 2)).mpr (by omega)
     have hgt : 1 / d0 < ((K + N0 + 2 : ℕ) : ℝ) := by have hc := (cast_lt.real N0 (K + N0 + 2)).mpr (by omega); linarith
     have hle : 1 / ((K + N0 + 2 : ℕ) : ℝ) ≤ d0 := (div_le_iff.real 1 d0 _ hk_pos).mpr (by linarith [(div_lt_iff.real 1 ((K + N0 + 2 : ℕ) : ℝ) d0 hd0_pos).mp hgt])
     exact hseq_bd (K + N0) hle
-  have hsh : tends_to (fun K => 2 * rint (fun th => (rpow (cos th) (2 * h) - 1) / h - 2 * log (cos th)) 0 (pi / 2 - 1 / ((K + N0 + 2 : ℕ) : ℝ))) ((sernau.row_int_val (1 + h) - pi) / h - (-2 * pi * log 2))
+  have hsh : tends_to (fun K => 2 * rint (fun th => (rpow (cos th) (2h) - 1) / h - 2 * log (cos th)) 0 (pi / 2 - 1 / ((K + N0 + 2 : ℕ) : ℝ))) ((sernau.row_int_val (1 + h) - pi) / h - (-2 * pi * log 2))
     unfold tends_to at hlim_q ⊢; intro e2 he2; obtain ⟨M0, hM0⟩ := hlim_q e2 he2; use M0; intro K hK
     exact hM0 (K + N0) (by omega)
   have hge0 := tends_to.ge_of_ge _ _ 0 hsh (by intro K; exact (hlo_all K).1)
@@ -413,5 +413,5 @@ import modular.dedekind_eta
     obtain ⟨M, hM⟩ := hsh (Lq - e / 2) (by linarith)
     have h1 := hM M (by omega)
     have h2 := (hlo_all M).2
-    linarith [neg_le_abs.real (2 * rint (fun th => (rpow (cos th) (2 * h) - 1) / h - 2 * log (cos th)) 0 (pi / 2 - 1 / ((M + N0 + 2 : ℕ) : ℝ)) - Lq)]
+    linarith [neg_le_abs.real (2 * rint (fun th => (rpow (cos th) (2h) - 1) / h - 2 * log (cos th)) 0 (pi / 2 - 1 / ((M + N0 + 2 : ℕ) : ℝ)) - Lq)]
   exact abs_lt_of.real _ e (by linarith) (by linarith)

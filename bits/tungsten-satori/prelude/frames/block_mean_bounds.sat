@@ -7,7 +7,7 @@ import cm.target_class_lattice
 
 + l2.block_size.entry (m i j : ℕ) (A : ℕ → ℕ → ℂ) (x y : ℕ) (hx : x<m) (hy : y<m) :
     complex.abs (A (i*m+x) (j*m+y))≤l2.block_size m i j A
-  have t : x*m+y<m*m := by nlinarith
+  have t : xm+y<m*m := by nlinarith
   have u := l2.energy.component (m*m) (l2.block m i j A) (x*m+y) t
   obtain ⟨a,b⟩ := galg.flat_coord m x y hy
   unfold l2.block at u;rw [a,b] at u;exact u
@@ -31,10 +31,10 @@ import cm.target_class_lattice
     (B : ℝ) (T : ℕ) (bd : ∀ t, T≤t → l2.block_size m i j (F t)≤B) :
     l2.block_size m i j A≤B
   have nn : 0≤B := by have b := bd T (by omega);unfold l2.block_size at b;linarith [sqrt_nonneg (l2.energy (m*m) (l2.block m i j (F T)))]
-  have z : ∀ t, T≤t → l2.energy (m*m) (l2.block m i j (F t))≤B^2
+  have z : ∀ t, T≤t → l2.energy (m*m) (l2.block m i j (F t))≤B²
     intro t ht
     exact (sqrt_le_iff _ _ (l2.energy.nonneg (m*m) (l2.block m i j (F t))) nn).mp (bd t ht)
-  have f := l2.energy.mean_tail L h (m*m) T (fun t => l2.block m i j (F t)) (B^2) z
+  have f := l2.energy.mean_tail L h (m*m) T (fun t => l2.block m i j (F t)) (B²) z
   have e : l2.energy (m*m) (l2.block m i j A)=l2.energy (m*m) (fun u => L (fun t => l2.block m i j (F t) u))
     unfold l2.energy;apply sum_congr.real;intro u hu
     have p : 0<m := by by_contra no;have a : m=0 := by omega;rw [a,mul_zero.nat] at hu;omega

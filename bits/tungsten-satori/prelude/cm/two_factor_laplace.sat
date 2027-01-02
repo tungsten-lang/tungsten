@@ -45,7 +45,7 @@ prop_structure LaplacePair.bounds (P : LaplacePair α) :=
   hT : 1≤P.T
   hg : ∀ a, 0≤P.decay a
   hE : exp (-(100*P.T))≤(1/P.beta)^(100*P.N)
-  hh : (10 : ℝ)^30*(P.T*P.T*P.T)≤(P.gap : ℝ)
+  hh : (10 : ℝ)³⁰*(P.T*P.T*P.T)≤(P.gap : ℝ)
   hdecay : ∀ a, complex.abs (P.value a)≤P.decay a^(18*P.N)
   hinv : ∀ a s0 : α,
       cmat.in_max_compact (P.d + P.r) P.sign (P.j s0) → cmat.in_max_compact P.m P.sign2 (P.j2 s0) →
@@ -53,13 +53,13 @@ prop_structure LaplacePair.bounds (P : LaplacePair α) :=
       (∀ x, cmat.det P.m x ≠ complex.zero → hmat.weight_minors P.m P.w2 (cmat.mul P.m (P.j2 s0) x) = hmat.weight_minors P.m P.w2 x) →
       P.psi (P.j (P.mul s0 a)) = P.psi (P.j a) ∧ P.psi2 (P.j2 (P.mul s0 a)) = P.psi2 (P.j2 a)
   hgauss1 : ∀ t : α,
-      sqrt (cmat.frob_norm_sq (P.d + P.r) (dsnear.mat_sub (P.j t) cmat.id)) ≤ 10 * ((1 / (10 : ℝ) ^ 13) / P.T) →
+      sqrt (cmat.frob_norm_sq (P.d + P.r) (dsnear.mat_sub (P.j t) cmat.id)) ≤ 10 * ((1 / (10 : ℝ)¹³) / P.T) →
       ∃ κ1 : ℝ, 0 ≤ κ1 ∧ κ1 ≤ 1 ∧
         complex.abs (complex.sub
           (complex.mul (P.psi (P.j t)) (complex.exp (complex.neg (cmat.trace (P.d + P.r) (cmat.mul (P.d + P.r) (dsnear.int_diag P.w) (dsnear.log_one_add (P.d + P.r) (dsnear.mat_sub (P.j t) cmat.id)))))))
           (complex.of_real κ1)) ≤ κ1 / 10 + exp (-(100 * P.T))
   hgauss2 : ∀ t : α,
-      sqrt (cmat.frob_norm_sq P.m (dsnear.mat_sub (P.j2 t) cmat.id)) ≤ 10 * ((1 / (10 : ℝ) ^ 13) / P.T) →
+      sqrt (cmat.frob_norm_sq P.m (dsnear.mat_sub (P.j2 t) cmat.id)) ≤ 10 * ((1 / (10 : ℝ)¹³) / P.T) →
       ∃ κ2 : ℝ, 0 ≤ κ2 ∧ κ2 ≤ 1 ∧
         complex.abs (complex.sub
           (complex.mul (P.psi2 (P.j2 t)) (complex.exp (cmat.trace P.m (cmat.mul P.m (dsnear.int_diag P.w2) (dsnear.log_one_add P.m (dsnear.mat_sub (P.j2 t) cmat.id))))))
@@ -94,25 +94,25 @@ prop_structure LaplacePair.bounds (P : LaplacePair α) :=
 -- Allow a factor of two in the upper bound for the sampled decay
 -- integral. The smaller ball has weight at least A / beta^(20*N).
 + LaplacePair.separation (N : ℕ) (β A : ℝ) (n : 1≤N) (h : 16≤β) (pos : 0<A) :
-    128*(1/β)^(50*N)*(2*16^(8*N)*A)<A/β^(20*N)
-  have l := pow_le_pow_left.real 16 β (8*N) (by linarith) h
-  have m := pow_le_pow_right.real β 3 (22*N) (by linarith) (by omega)
-  have high : 256<β^(22*N)
+    128*(1/β)^(50N)*(2*16^(8N)*A)<A/β^(20N)
+  have l := pow_le_pow_left.real 16 β (8N) (by linarith) h
+  have m := pow_le_pow_right.real β 3 (22N) (by linarith) (by omega)
+  have high : 256<β^(22N)
     have lo := pow_le_pow_left.real 16 β 3 (by linarith) h
     linarith
-  have small := mul_lt_mul_of_pos_left.real _ _ (β^(8*N)) high (pow_pos.real β _ (by linarith))
-  have k : 256*16^(8*N)<β^(30*N)
-    have e : 30*N=8*N+22*N := by omega
+  have small := mul_lt_mul_of_pos_left.real _ _ (β^(8N)) high (pow_pos.real β _ (by linarith))
+  have k : 256*16^(8N)<β^(30N)
+    have e : 30N=8N+22N := by omega
     rw [e,pow_add.real]; linarith
-  have big := mul_lt_mul_of_pos_left.real _ _ (A*β^(20*N)) k (mul_pos.real _ _ pos (pow_pos.real β (20*N) (by linarith)))
-  have one : (1 : ℝ)^(50*N)=1
-    linarith [pow_le_one.real 1 (50*N) (by linarith) (by linarith),one_le_pow.real 1 (50*N) (by linarith)]
-  have r : 128*(1/β)^(50*N)*(2*16^(8*N)*A)=(256*16^(8*N)*A)/β^(50*N)
-    have e : (256 : ℝ)*16^(8*N)*A=(128*(2*16^(8*N)*A))*1 := by ring
+  have big := mul_lt_mul_of_pos_left.real _ _ (A*β^(20N)) k (mul_pos.real _ _ pos (pow_pos.real β (20N) (by linarith)))
+  have one : (1 : ℝ)^(50N)=1
+    linarith [pow_le_one.real 1 (50N) (by linarith) (by linarith),one_le_pow.real 1 (50N) (by linarith)]
+  have r : 128*(1/β)^(50N)*(2*16^(8N)*A)=(256*16^(8N)*A)/β^(50N)
+    have e : (256 : ℝ)*16^(8N)*A=(128*(2*16^(8N)*A))*1 := by ring
     rw [div_pow.real,one,e,mul_div_assoc.real]; ring
   rw [r]
-  apply (div_lt_div_iff.real _ _ _ _ (pow_pos.real β (50*N) (by linarith)) (pow_pos.real β (20*N) (by linarith))).mpr
-  have e : 50*N=20*N+30*N := by omega
+  apply (div_lt_div_iff.real _ _ _ _ (pow_pos.real β (50N) (by linarith)) (pow_pos.real β (20N) (by linarith))).mpr
+  have e : 50N=20N+30N := by omega
   rw [e,pow_add.real]; linarith
 
 -- The second coefficient in the pair includes the conjugation.

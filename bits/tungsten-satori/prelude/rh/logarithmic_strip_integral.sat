@@ -4,15 +4,15 @@
 import rh.gaussian_period_profiles
 import number_theory.dirichlet_sieve_gamma
 
-+ stair.resize (c a b : ℝ) (F f : ℝ → ℝ) (pc : 0<c) (l : a≤c) (r : 10*c≤b)
-    (zero : ∀ x, x<c ∨ 10*c<x → F x=0)
-    (values : ∀ x, c<x → x<10*c → F x=x/c*f (x/c))
++ stair.resize (c a b : ℝ) (F f : ℝ → ℝ) (pc : 0<c) (l : a≤c) (r : 10c≤b)
+    (zero : ∀ x, x<c ∨ 10c<x → F x=0)
+    (values : ∀ x, c<x → x<10c → F x=x/c*f (x/c))
     (ok : steps.local f) :
     darboux.has_integral (fun x => F x/x) a b (darboux.integral 1 10 f)
   have p := one_div_pos.real c pc
   have s : 1/c*c=1 := by field_simp <;> linarith
-  have t : 1/c*(10*c)=10 := by field_simp <;> linarith
-  have hi : darboux.has_integral f (1/c*c) (1/c*(10*c)) (darboux.integral 1 10 f)
+  have t : 1/c*(10c)=10 := by field_simp <;> linarith
+  have hi : darboux.has_integral f (1/c*c) (1/c*(10c)) (darboux.integral 1 10 f)
     obtain ⟨v,u⟩ := ok 1 10 (by linarith)
     have e := darboux.integral_agrees;unfold darboux.agrees at e
     rw [s,t,e _ _ _ _ u];exact u
@@ -21,7 +21,7 @@ import number_theory.dirichlet_sieve_gamma
     (by intro x u v;rw [values x u v,mul_comm.real (1/c) x,←mul_div_assoc.real,mul_one.real];field_simp <;> nlinarith)
   have left := darboux.congr_interior _ (fun x => F x/x) _ _ _ (darboux.const a c 0 l)
     (by intro x u v;rw [zero x (by left;exact v),div_def.real,zero_mul.real])
-  have right := darboux.congr_interior _ (fun x => F x/x) _ _ _ (darboux.const (10*c) b 0 r)
+  have right := darboux.congr_interior _ (fun x => F x/x) _ _ _ (darboux.const (10c) b 0 r)
     (by intro x u v;rw [zero x (by right;exact u),div_def.real,zero_mul.real])
   have h := darboux.adjacent _ _ _ _ _ _ (darboux.adjacent _ _ _ _ _ _ left mid) right
   rw [zero_mul.real,zero_mul.real,zero_add.real,add_zero.real] at h;exact h
@@ -29,9 +29,9 @@ import number_theory.dirichlet_sieve_gamma
 -> stair.weight (c : ℝ) (w : ℕ → ℝ → ℝ) (j : ℕ) (x : ℝ) : ℝ :=
   if c<x ∧ x≤10*c then x/c*w j (x/c) else 0
 
-+ stair.weight.off (c : ℝ) (w : ℕ → ℝ → ℝ) (j : ℕ) (x : ℝ) (e : x<c ∨ 10*c<x) :
++ stair.weight.off (c : ℝ) (w : ℕ → ℝ → ℝ) (j : ℕ) (x : ℝ) (e : x<c ∨ 10c<x) :
     stair.weight c w j x=0
-  have v : ¬(c<x ∧ x≤10*c)
+  have v : ¬(c<x ∧ x≤10c)
     intro h;obtain a | b := e
     · linarith [h.1]
     linarith [h.2]
@@ -39,7 +39,7 @@ import number_theory.dirichlet_sieve_gamma
 
 + stair.weight.scale (c p : ℝ) (w : ℕ → ℝ → ℝ) (j : ℕ) (x : ℝ) (pc : 0<c) (pp : 0<p) :
     stair.weight (p*c) w j (p*x)=stair.weight c w j x
-  have e : (p*c<p*x ∧ p*x≤10*(p*c)) ↔ c<x ∧ x≤10*c
+  have e : (p*c<p*x ∧ p*x≤10*(p*c)) ↔ c<x ∧ x≤10c
     constructor
     · intro h;constructor
       · by_contra bad;nlinarith [h.1]

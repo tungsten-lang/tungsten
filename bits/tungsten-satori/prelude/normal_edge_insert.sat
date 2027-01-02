@@ -8,8 +8,8 @@ import finite.common_factor
     (h : smq.data k (n+d) T (a^2-1) c) (t : ∀ i < n+d, smq.tr k (T i) = a)
     (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i))
     (r : flr.detect k n A) (o : 0 < n) (u : 12 < d) (lt : d < k) (p : 0 < a) (y : a^2-1 ≠ 0)
-    (l : ((d:ℝ)-4)*((d:ℝ)-1) < 4*a^2) :
-    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+    (l : ((d:ℝ)-4)*((d:ℝ)-1) < 4a²) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)² = 1
   have g := h.2.2.2.2.2
   let M := fbt.tail n T
   have v : ∀ i < d, smq.sym (M i)

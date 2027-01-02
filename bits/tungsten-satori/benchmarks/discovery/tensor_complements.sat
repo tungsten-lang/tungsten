@@ -1,5 +1,5 @@
 -- A zero weight admits an ordered adjoint channel on two copies.
--> middle (x y z : ℚ) : ℚ := x*y*z^2+y^4
+-> middle (x y z : ℚ) : ℚ := x*y*z²+y⁴
 
 -- Weights (-4,-2,-1,3,5) admit a vector product but no pair sums to zero.
--> weights (a b c d e : ℚ) : ℚ := a^2*d*e+a*b*d^2+b^2*c*e+c^3*d
+-> weights (a b c d e : ℚ) : ℚ := a^2*d*e+a*b*d²+b²*c*e+c³*d

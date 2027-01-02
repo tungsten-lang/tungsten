@@ -28,108 +28,108 @@ import arith
 -- ============================================================================
 
 + bsd_cube_identity (X Y : ℤ) :
-    4 * (X ^ 3 + Y ^ 3) - (X + Y) ^ 3 = 3 * (X + Y) * (X - Y) ^ 2 := by ring
+    4 * (X³ + Y³) - (X + Y)³ = 3 * (X + Y) * (X - Y)² := by ring
 
-+ bsd_cube_to_weierstrass (D X Y Z : ℤ) (h : D * Z ^ 3 = X ^ 3 + Y ^ 3) :
-    (36 * D * (X - Y)) ^ 2 * (X + Y) = (12 * D * Z) ^ 3 - 432 * D ^ 2 * (X + Y) ^ 3
-  have e : (12 * D * Z) ^ 3 = 1728 * D ^ 2 * (D * Z ^ 3) := by ring
++ bsd_cube_to_weierstrass (D X Y Z : ℤ) (h : D * Z³ = X³ + Y³) :
+    (36D * (X - Y)) ^ 2 * (X + Y) = (12D * Z)³ - 432D² * (X + Y)³
+  have e : (12D * Z)³ = 1728D² * (D * Z³) := by ring
   rw [e, h]
   ring
 
 + bsd_mordell_isogeny_identity (s a : ℤ) :
-    (s + a) * (s - 8 * a) ^ 2 = (s + 4 * a) ^ 3 - 27 * a * s ^ 2 := by ring
+    (s + a) * (s - 8a)² = (s + 4a)³ - 27a * s² := by ring
 
-+ bsd_lambda_map (x y D : ℤ) (h : y ^ 2 = x ^ 3 - 432 * D ^ 2) :
-    (y * (x ^ 3 + 3456 * D ^ 2)) ^ 2 = (x ^ 3 - 1728 * D ^ 2) ^ 3 + 11664 * D ^ 2 * x ^ 6
-  have e : (y * (x ^ 3 + 3456 * D ^ 2)) ^ 2 = y ^ 2 * (x ^ 3 + 3456 * D ^ 2) ^ 2 := by ring
++ bsd_lambda_map (x y D : ℤ) (h : y² = x³ - 432D²) :
+    (y * (x³ + 3456D²)) ^ 2 = (x³ - 1728D²)³ + 11664D² * x⁶
+  have e : (y * (x³ + 3456D²))² = y² * (x³ + 3456D²)² := by ring
   rw [e, h]
   ring
 
-+ bsd_lambda_dual_map (x y D : ℤ) (h : y ^ 2 = x ^ 3 + 16 * D ^ 2) :
-    (y * (x ^ 3 - 128 * D ^ 2)) ^ 2 = (x ^ 3 + 64 * D ^ 2) ^ 3 - 432 * D ^ 2 * x ^ 6
-  have e : (y * (x ^ 3 - 128 * D ^ 2)) ^ 2 = y ^ 2 * (x ^ 3 - 128 * D ^ 2) ^ 2 := by ring
++ bsd_lambda_dual_map (x y D : ℤ) (h : y² = x³ + 16D²) :
+    (y * (x³ - 128D²)) ^ 2 = (x³ + 64D²)³ - 432D² * x⁶
+  have e : (y * (x³ - 128D²))² = y² * (x³ - 128D²)² := by ring
   rw [e, h]
   ring
 
 -- Generic Mordell curve E_a : y^2 = x^3 + a doubling & tripling = scaled F_{-27a} ∘ F_a
-+ bsd_mordell_double_x (x y a : ℤ) (h : y ^ 2 = x ^ 3 + a) :
-    (3 * x ^ 2) ^ 2 - 8 * x * y ^ 2 = x * (x ^ 3 - 8 * a)
++ bsd_mordell_double_x (x y a : ℤ) (h : y² = x³ + a) :
+    (3x²) ^ 2 - 8x * y² = x * (x³ - 8a)
   rw [h]
   ring
 
 + bsd_mordell_double_y (x a : ℤ) :
-    3 * x ^ 2 * (4 * x * (x ^ 3 + a) - x * (x ^ 3 - 8 * a)) - 8 * (x ^ 3 + a) ^ 2 =
-    (x ^ 3) ^ 2 + 20 * a * x ^ 3 - 8 * a ^ 2 := by ring
+    3x² * (4x * (x³ + a) - x * (x³ - 8a)) - 8 * (x³ + a)² =
+    (x³) ^ 2 + 20a * x³ - 8a² := by ring
 
 + bsd_mordell_chord_dy (s a : ℤ) :
-    (s ^ 2 + 20 * a * s - 8 * a ^ 2) - 8 * (s + a) ^ 2 = -(7 * s ^ 2 - 4 * a * s + 16 * a ^ 2) := by ring
+    (s² + 20a * s - 8a²) - 8 * (s + a)² = -(7s² - 4a * s + 16a²) := by ring
 
 + bsd_mordell_chord_dx (s a : ℤ) :
-    (s - 8 * a) - 4 * (s + a) = -(3 * (s + 4 * a)) := by ring
+    (s - 8a) - 4 * (s + a) = -(3 * (s + 4a)) := by ring
 
 + bsd_mordell_comp_x (s a : ℤ) :
-    (s + 4 * a) ^ 3 - 108 * a * s ^ 2 = s ^ 3 - 96 * a * s ^ 2 + 48 * a ^ 2 * s + 64 * a ^ 3 := by ring
+    (s + 4a) ^ 3 - 108a * s² = s³ - 96a * s² + 48a² * s + 64a³ := by ring
 
 + bsd_mordell_triple_x (s a : ℤ) :
-    (7 * s ^ 2 - 4 * a * s + 16 * a ^ 2) ^ 2 - 9 * s * (5 * s - 4 * a) * (s + 4 * a) ^ 2 =
-    4 * (s + a) * ((s + 4 * a) ^ 3 - 108 * a * s ^ 2) := by ring
+    (7s² - 4a * s + 16a²) ^ 2 - 9s * (5s - 4a) * (s + 4a)² =
+    4 * (s + a) * ((s + 4a)³ - 108a * s²) := by ring
 
 + bsd_mordell_triple_aux (s a : ℤ) :
-    9 * s * (s + 4 * a) ^ 2 - ((s + 4 * a) ^ 3 - 108 * a * s ^ 2) =
-    8 * (s + a) * (s ^ 2 + 20 * a * s - 8 * a ^ 2) := by ring
+    9s * (s + 4a)² - ((s + 4a)³ - 108a * s²) =
+    8 * (s + a) * (s² + 20a * s - 8a²) := by ring
 
 + bsd_mordell_triple_y (s a : ℤ) :
-    4 * (7 * s ^ 2 - 4 * a * s + 16 * a ^ 2) * (s ^ 2 + 20 * a * s - 8 * a ^ 2) - 27 * s * (s + 4 * a) ^ 3 =
-    (s - 8 * a) * ((s + 4 * a) ^ 3 + 216 * a * s ^ 2) := by ring
+    4 * (7s² - 4a * s + 16a²) * (s² + 20a * s - 8a²) - 27s * (s + 4a)³ =
+    (s - 8a) * ((s + 4a)³ + 216a * s²) := by ring
 
 -- Specialized λ' ∘ λ = +[3] on E_D : y^2 = x^3 - 432 D^2 (a = -432 D^2)
-+ bsd_lambda_comp_tripling_x (x y D : ℤ) (h : y ^ 2 = x ^ 3 - 432 * D ^ 2) :
-    (7 * x ^ 6 + 1728 * D ^ 2 * x ^ 3 + 2985984 * D ^ 4) ^ 2 -
-      36 * x ^ 3 * y ^ 2 * (x ^ 3 - 1728 * D ^ 2) ^ 2 -
-      9 * x ^ 3 * (x ^ 3 + 3456 * D ^ 2) * (x ^ 3 - 1728 * D ^ 2) ^ 2 =
-    4 * y ^ 2 * ((x ^ 3 - 1728 * D ^ 2) ^ 3 + 46656 * D ^ 2 * x ^ 6)
++ bsd_lambda_comp_tripling_x (x y D : ℤ) (h : y² = x³ - 432D²) :
+    (7x⁶ + 1728D² * x³ + 2985984D⁴) ^ 2 -
+      36x³ * y² * (x³ - 1728D²) ^ 2 -
+      9x³ * (x³ + 3456D²) * (x³ - 1728D²)² =
+    4y² * ((x³ - 1728D²)³ + 46656D² * x⁶)
   rw [h]
   ring
 
 + bsd_lambda_comp_tripling_y (x D : ℤ) :
-    4 * (7 * x ^ 6 + 1728 * D ^ 2 * x ^ 3 + 2985984 * D ^ 4) *
-      (x ^ 6 - 8640 * D ^ 2 * x ^ 3 - 1492992 * D ^ 4) -
-      27 * x ^ 3 * (x ^ 3 - 1728 * D ^ 2) ^ 3 =
-    (x ^ 3 + 3456 * D ^ 2) * ((x ^ 3 - 1728 * D ^ 2) ^ 3 - 93312 * D ^ 2 * x ^ 6) := by ring
+    4 * (7x⁶ + 1728D² * x³ + 2985984D⁴) *
+      (x⁶ - 8640D² * x³ - 1492992D⁴) -
+      27x³ * (x³ - 1728D²)³ =
+    (x³ + 3456D²) * ((x³ - 1728D²)³ - 93312D² * x⁶) := by ring
 
 -- Specialized λ ∘ λ' = +[3] on E'_D : y^2 = x^3 + 16 D^2 (a = 16 D^2)
-+ bsd_lambda_dual_comp_tripling_x (x y D : ℤ) (h : y ^ 2 = x ^ 3 + 16 * D ^ 2) :
-    (7 * x ^ 6 - 64 * D ^ 2 * x ^ 3 + 4096 * D ^ 4) ^ 2 -
-      36 * x ^ 3 * y ^ 2 * (x ^ 3 + 64 * D ^ 2) ^ 2 -
-      9 * x ^ 3 * (x ^ 3 - 128 * D ^ 2) * (x ^ 3 + 64 * D ^ 2) ^ 2 =
-    4 * y ^ 2 * ((x ^ 3 + 64 * D ^ 2) ^ 3 - 1728 * D ^ 2 * x ^ 6)
++ bsd_lambda_dual_comp_tripling_x (x y D : ℤ) (h : y² = x³ + 16D²) :
+    (7x⁶ - 64D² * x³ + 4096D⁴) ^ 2 -
+      36x³ * y² * (x³ + 64D²) ^ 2 -
+      9x³ * (x³ - 128D²) * (x³ + 64D²)² =
+    4y² * ((x³ + 64D²)³ - 1728D² * x⁶)
   rw [h]
   ring
 
 + bsd_lambda_dual_comp_tripling_y (x D : ℤ) :
-    4 * (7 * x ^ 6 - 64 * D ^ 2 * x ^ 3 + 4096 * D ^ 4) *
-      (x ^ 6 + 320 * D ^ 2 * x ^ 3 - 2048 * D ^ 4) -
-      27 * x ^ 3 * (x ^ 3 + 64 * D ^ 2) ^ 3 =
-    (x ^ 3 - 128 * D ^ 2) * ((x ^ 3 + 64 * D ^ 2) ^ 3 + 3456 * D ^ 2 * x ^ 6) := by ring
+    4 * (7x⁶ - 64D² * x³ + 4096D⁴) *
+      (x⁶ + 320D² * x³ - 2048D⁴) -
+      27x³ * (x³ + 64D²)³ =
+    (x³ - 128D²) * ((x³ + 64D²)³ + 3456D² * x⁶) := by ring
 
 -- Congruent-number curve E_n : y^2 = x^3 - n^2 x, E'_n : Y^2 = X^3 + 4 n^2 X, φ'∘φ = [2], & triangles
 + bsd_congruent_isogeny_map (x n : ℤ) :
-    (x ^ 3 - n ^ 2 * x) * (x ^ 2 + n ^ 2) ^ 2 * x ^ 2 =
-    (x ^ 3 - n ^ 2 * x) ^ 3 + 4 * n ^ 2 * (x ^ 3 - n ^ 2 * x) * x ^ 4 := by ring
+    (x³ - n² * x) * (x² + n²)²x² =
+    (x³ - n² * x) ^ 3 + 4n² * (x³ - n² * x) * x⁴ := by ring
 
 + bsd_congruent_dual_map (X n : ℤ) :
-    (X ^ 3 + 4 * n ^ 2 * X) * (4 * n ^ 2 - X ^ 2) ^ 2 * X ^ 2 =
-    (X ^ 3 + 4 * n ^ 2 * X) ^ 3 - 16 * n ^ 2 * (X ^ 3 + 4 * n ^ 2 * X) * X ^ 4 := by ring
+    (X³ + 4n² * X) * (4n² - X²)²X² =
+    (X³ + 4n² * X) ^ 3 - 16n² * (X³ + 4n² * X) * X⁴ := by ring
 
 + bsd_congruent_comp_doubling_x (x n : ℤ) :
-    (3 * x ^ 2 - n ^ 2) ^ 2 - 8 * x * (x ^ 3 - n ^ 2 * x) = (x ^ 2 + n ^ 2) ^ 2 := by ring
+    (3x² - n²) ^ 2 - 8x * (x³ - n² * x) = (x² + n²)² := by ring
 
 + bsd_congruent_comp_doubling_y1 (x n : ℤ) :
-    (x ^ 3 - n ^ 2 * x) ^ 2 - 4 * n ^ 2 * x ^ 4 = x ^ 2 * (x ^ 4 - 6 * n ^ 2 * x ^ 2 + n ^ 4) := by ring
+    (x³ - n² * x) ^ 2 - 4n² * x⁴ = x² * (x⁴ - 6n² * x² + n⁴) := by ring
 
 + bsd_congruent_comp_doubling_y2 (x n : ℤ) :
-    (3 * x ^ 2 - n ^ 2) * (4 * x * (x ^ 3 - n ^ 2 * x) - (x ^ 2 + n ^ 2) ^ 2) - 8 * (x ^ 3 - n ^ 2 * x) ^ 2 =
-    (x ^ 2 + n ^ 2) * (x ^ 4 - 6 * n ^ 2 * x ^ 2 + n ^ 4) := by ring
+    (3x² - n²) * (4x * (x³ - n² * x) - (x² + n²)²) - 8 * (x³ - n² * x)² =
+    (x² + n²) * (x⁴ - 6n² * x² + n⁴) := by ring
 
 -- Rational-map ℚ wrappers tracking explicit denominator nonvanishing ([SATORI-FIX-1])
 + bsd_rat_eq_zero_of_mul_right (x y : ℚ) (hy : y ≠ 0) (h : x * y = 0) : x = 0
@@ -153,86 +153,86 @@ import arith
   linarith
 
 -- Explicit ℚ-level composition λ'(λ(x,y)) = [3](x,y) on E_D : y^2 = x^3 - 432 D^2
-+ bsd_lambda_comp_tripling_x_rat (x y D : ℚ) (hy : y ^ 2 = x ^ 3 - 432 * D ^ 2)
-    (hx : x ≠ 0) (hy0 : y ≠ 0) (hu : x ^ 3 - 1728 * D ^ 2 ≠ 0) :
-    ((x ^ 3 - 1728 * D ^ 2) ^ 3 + 46656 * D ^ 2 * x ^ 6) / (9 * x ^ 2 * (x ^ 3 - 1728 * D ^ 2) ^ 2) =
-    ((7 * x ^ 6 + 1728 * D ^ 2 * x ^ 3 + 2985984 * D ^ 4) ^ 2 -
-      36 * x ^ 3 * y ^ 2 * (x ^ 3 - 1728 * D ^ 2) ^ 2 -
-      9 * x ^ 3 * (x ^ 3 + 3456 * D ^ 2) * (x ^ 3 - 1728 * D ^ 2) ^ 2) /
-      (36 * x ^ 2 * y ^ 2 * (x ^ 3 - 1728 * D ^ 2) ^ 2)
-  have hx2 : x ^ 2 ≠ 0 := by
-    have e : x ^ 2 = x * x := by ring
++ bsd_lambda_comp_tripling_x_rat (x y D : ℚ) (hy : y² = x³ - 432D²)
+    (hx : x ≠ 0) (hy0 : y ≠ 0) (hu : x³ - 1728D² ≠ 0) :
+    ((x³ - 1728D²)³ + 46656D² * x⁶) / (9x² * (x³ - 1728D²)²) =
+    ((7x⁶ + 1728D² * x³ + 2985984D⁴) ^ 2 -
+      36x³ * y² * (x³ - 1728D²) ^ 2 -
+      9x³ * (x³ + 3456D²) * (x³ - 1728D²)²) /
+      (36x² * y² * (x³ - 1728D²)²)
+  have hx2 : x² ≠ 0 := by
+    have e : x² = x * x := by ring
     rw [e]; exact bsd_rat_mul_ne_zero x x hx hx
-  have hy2 : y ^ 2 ≠ 0 := by
-    have e : y ^ 2 = y * y := by ring
+  have hy2 : y² ≠ 0 := by
+    have e : y² = y * y := by ring
     rw [e]; exact bsd_rat_mul_ne_zero y y hy0 hy0
-  have hu2 : (x ^ 3 - 1728 * D ^ 2) ^ 2 ≠ 0 := by
-    have e : (x ^ 3 - 1728 * D ^ 2) ^ 2 = (x ^ 3 - 1728 * D ^ 2) * (x ^ 3 - 1728 * D ^ 2) := by ring
+  have hu2 : (x³ - 1728D²)² ≠ 0 := by
+    have e : (x³ - 1728D²)² = (x³ - 1728D²) * (x³ - 1728D²) := by ring
     rw [e]; exact bsd_rat_mul_ne_zero _ _ hu hu
-  have hd1 : 9 * x ^ 2 * (x ^ 3 - 1728 * D ^ 2) ^ 2 ≠ 0 :=
-    bsd_rat_mul_ne_zero (9 * x ^ 2) _ (bsd_rat_mul_ne_zero 9 (x ^ 2) (by decide) hx2) hu2
-  have hd2 : 36 * x ^ 2 * y ^ 2 * (x ^ 3 - 1728 * D ^ 2) ^ 2 ≠ 0 :=
-    bsd_rat_mul_ne_zero (36 * x ^ 2 * y ^ 2) _
-      (bsd_rat_mul_ne_zero (36 * x ^ 2) (y ^ 2) (bsd_rat_mul_ne_zero 36 (x ^ 2) (by decide) hx2) hy2) hu2
+  have hd1 : 9x² * (x³ - 1728D²)² ≠ 0 :=
+    bsd_rat_mul_ne_zero (9x²) _ (bsd_rat_mul_ne_zero 9 (x²) (by decide) hx2) hu2
+  have hd2 : 36x² * y² * (x³ - 1728D²)² ≠ 0 :=
+    bsd_rat_mul_ne_zero (36x² * y²) _
+      (bsd_rat_mul_ne_zero (36x²) (y²) (bsd_rat_mul_ne_zero 36 (x²) (by decide) hx2) hy2) hu2
   apply bsd_div_eq_div_rat _ _ _ _ hd1 hd2
-  have e : (36 * x ^ 2 * y ^ 2 * (x ^ 3 - 1728 * D ^ 2) ^ 2) = 4 * y ^ 2 * (9 * x ^ 2 * (x ^ 3 - 1728 * D ^ 2) ^ 2) := by ring
+  have e : (36x² * y² * (x³ - 1728D²)²) = 4y² * (9x² * (x³ - 1728D²)²) := by ring
   rw [e]
-  have hid : ((x ^ 3 - 1728 * D ^ 2) ^ 3 + 46656 * D ^ 2 * x ^ 6) * (4 * y ^ 2) =
-      ((7 * x ^ 6 + 1728 * D ^ 2 * x ^ 3 + 2985984 * D ^ 4) ^ 2 -
-        36 * x ^ 3 * y ^ 2 * (x ^ 3 - 1728 * D ^ 2) ^ 2 -
-        9 * x ^ 3 * (x ^ 3 + 3456 * D ^ 2) * (x ^ 3 - 1728 * D ^ 2) ^ 2)
+  have hid : ((x³ - 1728D²)³ + 46656D² * x⁶) * (4y²) =
+      ((7x⁶ + 1728D² * x³ + 2985984D⁴) ^ 2 -
+        36x³ * y² * (x³ - 1728D²) ^ 2 -
+        9x³ * (x³ + 3456D²) * (x³ - 1728D²)²)
     rw [hy]; ring
-  have e2 : ((x ^ 3 - 1728 * D ^ 2) ^ 3 + 46656 * D ^ 2 * x ^ 6) * (4 * y ^ 2 * (9 * x ^ 2 * (x ^ 3 - 1728 * D ^ 2) ^ 2)) =
-      (((x ^ 3 - 1728 * D ^ 2) ^ 3 + 46656 * D ^ 2 * x ^ 6) * (4 * y ^ 2)) * (9 * x ^ 2 * (x ^ 3 - 1728 * D ^ 2) ^ 2) := by ring
+  have e2 : ((x³ - 1728D²)³ + 46656D² * x⁶) * (4y² * (9x² * (x³ - 1728D²)²)) =
+      (((x³ - 1728D²)³ + 46656D² * x⁶) * (4y²)) * (9x² * (x³ - 1728D²)²) := by ring
   rw [e2, hid]
 
-+ bsd_congruent_comp_doubling_x_rat (x y n : ℚ) (hy : y ^ 2 = x ^ 3 - n ^ 2 * x)
++ bsd_congruent_comp_doubling_x_rat (x y n : ℚ) (hy : y² = x³ - n² * x)
     (hx : x ≠ 0) (hy0 : y ≠ 0) :
-    (x ^ 2 + n ^ 2) ^ 2 / (4 * y ^ 2) = ((3 * x ^ 2 - n ^ 2) / (2 * y)) ^ 2 - 2 * x
-  have hy2 : y ^ 2 ≠ 0 := by
-    have e : y ^ 2 = y * y := by ring
+    (x² + n²) ^ 2 / (4y²) = ((3x² - n²) / (2y))² - 2x
+  have hy2 : y² ≠ 0 := by
+    have e : y² = y * y := by ring
     rw [e]; exact bsd_rat_mul_ne_zero y y hy0 hy0
-  have h2y : 2 * y ≠ 0 := bsd_rat_mul_ne_zero 2 y (by decide) hy0
-  have h4y2 : 4 * y ^ 2 ≠ 0 := bsd_rat_mul_ne_zero 4 (y ^ 2) (by decide) hy2
-  have hq : ((3 * x ^ 2 - n ^ 2) / (2 * y)) * (2 * y) = 3 * x ^ 2 - n ^ 2 :=
-    ((div_eq_iff.rat (3 * x ^ 2 - n ^ 2) ((3 * x ^ 2 - n ^ 2) / (2 * y)) (2 * y) h2y).mp rfl).symm
-  have hsq : ((3 * x ^ 2 - n ^ 2) / (2 * y)) ^ 2 * (4 * y ^ 2) = (3 * x ^ 2 - n ^ 2) ^ 2
-    have e1 : ((3 * x ^ 2 - n ^ 2) / (2 * y)) ^ 2 * (4 * y ^ 2) =
-        (((3 * x ^ 2 - n ^ 2) / (2 * y)) * (2 * y)) * (((3 * x ^ 2 - n ^ 2) / (2 * y)) * (2 * y)) := by ring
+  have h2y : 2y ≠ 0 := bsd_rat_mul_ne_zero 2 y (by decide) hy0
+  have h4y2 : 4y² ≠ 0 := bsd_rat_mul_ne_zero 4 (y²) (by decide) hy2
+  have hq : ((3x² - n²) / (2y)) * (2y) = 3x² - n² :=
+    ((div_eq_iff.rat (3x² - n²) ((3x² - n²) / (2y)) (2y) h2y).mp rfl).symm
+  have hsq : ((3x² - n²) / (2y))² * (4y²) = (3x² - n²)²
+    have e1 : ((3x² - n²) / (2y))² * (4y²) =
+        (((3x² - n²) / (2y)) * (2y)) * (((3x² - n²) / (2y)) * (2y)) := by ring
     rw [e1, hq]; ring
-  apply (div_eq_iff.rat ((x ^ 2 + n ^ 2) ^ 2) (((3 * x ^ 2 - n ^ 2) / (2 * y)) ^ 2 - 2 * x) (4 * y ^ 2) h4y2).mpr
-  have e2 : (((3 * x ^ 2 - n ^ 2) / (2 * y)) ^ 2 - 2 * x) * (4 * y ^ 2) =
-      ((3 * x ^ 2 - n ^ 2) / (2 * y)) ^ 2 * (4 * y ^ 2) - 8 * x * y ^ 2 := by ring
+  apply (div_eq_iff.rat ((x² + n²)²) (((3x² - n²) / (2y))² - 2x) (4y²) h4y2).mpr
+  have e2 : (((3x² - n²) / (2y))² - 2x) * (4y²) =
+      ((3x² - n²) / (2y)) ^ 2 * (4y²) - 8x * y² := by ring
   rw [e2, hsq, hy]
   ring
 
-+ bsd_triangle_to_curve (a b c n : ℤ) (h1 : a ^ 2 + b ^ 2 = c ^ 2) (h2 : a * b = 2 * n) :
-    (2 * n ^ 2) ^ 2 * (c - a) = (n * b) ^ 3 - n ^ 2 * (n * b) * (c - a) ^ 2
-  have h0 : ((n * b) ^ 3 - n ^ 2 * (n * b) * (c - a) ^ 2) - (2 * n ^ 2) ^ 2 * (c - a) =
-      n ^ 3 * (-(b * (c ^ 2 - (a ^ 2 + b ^ 2))) + 2 * (c - a) * (a * b - 2 * n)) := by ring
++ bsd_triangle_to_curve (a b c n : ℤ) (h1 : a² + b² = c²) (h2 : a * b = 2n) :
+    (2n²) ^ 2 * (c - a) = (n * b)³ - n² * (n * b) * (c - a)²
+  have h0 : ((n * b)³ - n² * (n * b) * (c - a)²) - (2n²)² * (c - a) =
+      n ^ 3 * (-(b * (c² - (a² + b²))) + 2 * (c - a) * (a * b - 2n)) := by ring
   rw [h1, h2] at h0
-  have hz : n ^ 3 * (-(b * (c ^ 2 - c ^ 2)) + 2 * (c - a) * (2 * n - 2 * n)) = 0 := by ring
+  have hz : n³ * (-(b * (c² - c²)) + 2 * (c - a) * (2n - 2n)) = 0 := by ring
   linarith
 
 + bsd_curve_to_triangle_pyth (x n : ℤ) :
-    (x ^ 2 - n ^ 2) ^ 2 + (2 * n * x) ^ 2 = (x ^ 2 + n ^ 2) ^ 2 := by ring
+    (x² - n²) ^ 2 + (2n * x)² = (x² + n²)² := by ring
 
-+ bsd_curve_to_triangle_area (x y n : ℤ) (h : y ^ 2 = x ^ 3 - n ^ 2 * x) :
-    (x ^ 2 - n ^ 2) * (2 * n * x) = 2 * n * y ^ 2
++ bsd_curve_to_triangle_area (x y n : ℤ) (h : y² = x³ - n² * x) :
+    (x² - n²) * (2n * x) = 2n * y²
   rw [h]
   ring
 
-+ bsd_triangle_double_point (a b c n : ℤ) (h1 : a ^ 2 + b ^ 2 = c ^ 2) (h2 : a * b = 2 * n) :
-    (c * (a ^ 2 - b ^ 2)) ^ 2 = (c ^ 2) ^ 3 - 16 * n ^ 2 * c ^ 2
-  have hc : (c * (a ^ 2 - b ^ 2)) ^ 2 = c ^ 2 * (a ^ 2 - b ^ 2) ^ 2 := by ring
-  have h4 : 16 * n ^ 2 = 4 * (2 * n) ^ 2 := by ring
++ bsd_triangle_double_point (a b c n : ℤ) (h1 : a² + b² = c²) (h2 : a * b = 2n) :
+    (c * (a² - b²)) ^ 2 = (c²)³ - 16n² * c²
+  have hc : (c * (a² - b²))² = c² * (a² - b²)² := by ring
+  have h4 : 16n² = 4 * (2n)² := by ring
   rw [hc, h4, ← h2, ← h1]
   ring
 
 -- Central specialization cancellation (Paper 1 §10 eqs. (22)+(12) => (23)) & linear descent bookkeeping
 + bsd_central_cancellation (nP tg sK c h l tp tq ep eq : ℤ)
-    (heq : -2 * c + 2 * h + 2 * ep + 2 * eq = -(2 * nP + 2 * tg - sK - 2 * (h - l + tp) - 2 * tq)) :
-    2 * (nP + tg) = sK + 2 * c + 2 * (tp - l - ep) + 2 * (tq - eq)
+    (heq : -2c + 2h + 2 * ep + 2 * eq = -(2 * nP + 2 * tg - sK - 2 * (h - l + tp) - 2 * tq)) :
+    2 * (nP + tg) = sK + 2c + 2 * (tp - l - ep) + 2 * (tq - eq)
   linarith
 
 + bsd_odd_pair_cancel (x y : ℤ) (hx : 0 ≤ x) (hy : 0 ≤ y) (hsum : x + y = 0) : x = 0 ∧ y = 0
@@ -251,10 +251,10 @@ import arith
     r + c + 1 ≤ d1 + d2
   omega
 
-+ bsd_sq_mod9 (p : ℕ) : (p ^ 2) % 9 = ((p % 9) * (p % 9)) % 9
++ bsd_sq_mod9 (p : ℕ) : (p²) % 9 = ((p % 9) * (p % 9)) % 9
   have e := div_add_mod.nat p 9
-  have f : p ^ 2 = (p % 9) * (p % 9) + 9 * (9 * (p / 9) * (p / 9) + 2 * (p / 9) * (p % 9))
-    have g : (9 * (p / 9) + p % 9) ^ 2 = (p % 9) * (p % 9) + 9 * (9 * (p / 9) * (p / 9) + 2 * (p / 9) * (p % 9)) := by ring
+  have f : p² = (p % 9) * (p % 9) + 9 * (9 * (p / 9) * (p / 9) + 2 * (p / 9) * (p % 9))
+    have g : (9 * (p / 9) + p % 9)² = (p % 9) * (p % 9) + 9 * (9 * (p / 9) * (p / 9) + 2 * (p / 9) * (p % 9)) := by ring
     rw [e] at g
     exact g
   rw [f]
@@ -271,7 +271,7 @@ import arith
 -- §2. Actual-Integer `bsd_cubefree` via Euclid's Lemma (Zero Custom Axioms!)
 -- ============================================================================
 
--> bsd_cubefree (n : ℕ) : Prop := ∀ l, prime l → ¬ (l ^ 3 ∣ n)
+-> bsd_cubefree (n : ℕ) : Prop := ∀ l, prime l → ¬ (l³ ∣ n)
 
 + bsd_dvd_elim (k n : ℕ) (h : k ∣ n) : n = k * (n / k)
   have d := div_add_mod.nat n k
@@ -331,8 +331,8 @@ import arith
   have h2 := bsd_prime_ge2 p hp
   omega
 
-+ bsd_dvd_of_cube_dvd (l n : ℕ) (h : l ^ 3 ∣ n) : l ∣ n
-  obtain ⟨m, hm⟩ := bsd_dvd_exists (l ^ 3) n h
++ bsd_dvd_of_cube_dvd (l n : ℕ) (h : l³ ∣ n) : l ∣ n
+  obtain ⟨m, hm⟩ := bsd_dvd_exists (l³) n h
   have f : n = l * (l * l * m)
     rw [hm]
     ring
@@ -340,18 +340,18 @@ import arith
   exact bsd_dvd_intro l (l * l * m)
 
 + bsd_cube_cancel (p r k m : ℕ) (hp : 0 < p) (hr : r = 1 ∨ r = 2)
-    (heq : p ^ r * k = p ^ 3 * m) : p ∣ k
+    (heq : p ^ r * k = p³ * m) : p ∣ k
   obtain h1 | h2 := hr
   · rw [h1] at heq
-    have r1 : p ^ 1 * k = p * k := by ring
-    have r2 : p ^ 3 * m = p * (p * (p * m)) := by ring
+    have r1 : p¹ * k = p * k := by ring
+    have r2 : p³ * m = p * (p * (p * m)) := by ring
     have e1 : p * k = p * (p * (p * m)) := by linarith
     have c1 := bsd_mul_cancel_left p k (p * (p * m)) hp e1
     rw [c1]
     exact bsd_dvd_intro p (p * m)
   · rw [h2] at heq
-    have r1 : p ^ 2 * k = p * (p * k) := by ring
-    have r2 : p ^ 3 * m = p * (p * (p * m)) := by ring
+    have r1 : p² * k = p * (p * k) := by ring
+    have r2 : p³ * m = p * (p * (p * m)) := by ring
     have e1 : p * (p * k) = p * (p * (p * m)) := by linarith
     have c1 := bsd_mul_cancel_left p (p * k) (p * (p * m)) hp e1
     have c2 := bsd_mul_cancel_left p k (p * m) hp c1
@@ -363,8 +363,8 @@ import arith
   have hlp : l ∣ p := prime_dvd_of_dvd_pow.nat l p r hl (bsd_dvd_of_cube_dvd l (p ^ r) h3)
   have heq : l = p := bsd_prime_eq_of_dvd l p (bsd_prime_ge2 l hl) hp hlp
   rw [heq] at h3
-  obtain ⟨m, hm⟩ := bsd_dvd_exists (p ^ 3) (p ^ r) h3
-  have em1 : p ^ r * 1 = p ^ 3 * m
+  obtain ⟨m, hm⟩ := bsd_dvd_exists (p³) (p ^ r) h3
+  have em1 : p ^ r * 1 = p³ * m
     rw [hm]
     ring
   have hd1 := bsd_cube_cancel p r 1 m (bsd_prime_pos p hp) hr em1
@@ -378,19 +378,19 @@ import arith
   · have hlp := prime_dvd_of_dvd_pow.nat l p r hl h1
     have heq := bsd_prime_eq_of_dvd l p (bsd_prime_ge2 l hl) hp hlp
     rw [heq] at h3
-    have em := bsd_dvd_elim (p ^ 3) (p ^ r * q ^ s) h3
-    have hdq := bsd_cube_cancel p r (q ^ s) ((p ^ r * q ^ s) / p ^ 3) (bsd_prime_pos p hp) hr em
+    have em := bsd_dvd_elim (p³) (p ^ r * q ^ s) h3
+    have hdq := bsd_cube_cancel p r (q ^ s) ((p ^ r * q ^ s) / p³) (bsd_prime_pos p hp) hr em
     have hpq_dvd := prime_dvd_of_dvd_pow.nat p q s hp hdq
     have peq := bsd_prime_eq_of_dvd p q (bsd_prime_ge2 p hp) hq hpq_dvd
     exact hpq peq
   · have hlq := prime_dvd_of_dvd_pow.nat l q s hl h2
     have heq := bsd_prime_eq_of_dvd l q (bsd_prime_ge2 l hl) hq hlq
     rw [heq] at h3
-    have em := bsd_dvd_elim (q ^ 3) (p ^ r * q ^ s) h3
-    have em2 : q ^ s * p ^ r = q ^ 3 * ((p ^ r * q ^ s) / q ^ 3)
+    have em := bsd_dvd_elim (q³) (p ^ r * q ^ s) h3
+    have em2 : q ^ s * p ^ r = q³ * ((p ^ r * q ^ s) / q³)
       rw [← em]
       ring
-    have hdp := bsd_cube_cancel q s (p ^ r) ((p ^ r * q ^ s) / q ^ 3) (bsd_prime_pos q hq) hs em2
+    have hdp := bsd_cube_cancel q s (p ^ r) ((p ^ r * q ^ s) / q³) (bsd_prime_pos q hq) hs em2
     have hqp_dvd := prime_dvd_of_dvd_pow.nat q p r hq hdp
     have qep := bsd_prime_eq_of_dvd q p (bsd_prime_ge2 q hq) hp hqp_dvd
     exact hpq qep.symm
@@ -405,31 +405,31 @@ import arith
   · obtain h1c | h2c := prime_dvd_mul.nat l (p ^ r) (q ^ s) hl h12
     · have heq := bsd_prime_eq_of_dvd l p (bsd_prime_ge2 l hl) hp (prime_dvd_of_dvd_pow.nat l p r hl h1c)
       rw [heq] at h3
-      have em := bsd_dvd_elim (p ^ 3) (p ^ r * q ^ s * t ^ u) h3
-      have em2 : p ^ r * (q ^ s * t ^ u) = p ^ 3 * ((p ^ r * q ^ s * t ^ u) / p ^ 3)
+      have em := bsd_dvd_elim (p³) (p ^ r * q ^ s * t ^ u) h3
+      have em2 : p ^ r * (q ^ s * t ^ u) = p³ * ((p ^ r * q ^ s * t ^ u) / p³)
         rw [← em]
         ring
-      have hdqt := bsd_cube_cancel p r (q ^ s * t ^ u) ((p ^ r * q ^ s * t ^ u) / p ^ 3) (bsd_prime_pos p hp) hr em2
+      have hdqt := bsd_cube_cancel p r (q ^ s * t ^ u) ((p ^ r * q ^ s * t ^ u) / p³) (bsd_prime_pos p hp) hr em2
       obtain hdpq | hdpt := prime_dvd_mul.nat p (q ^ s) (t ^ u) hp hdqt
       · exact hpq (bsd_prime_eq_of_dvd p q (bsd_prime_ge2 p hp) hq (prime_dvd_of_dvd_pow.nat p q s hp hdpq))
       · exact hpt (bsd_prime_eq_of_dvd p t (bsd_prime_ge2 p hp) ht (prime_dvd_of_dvd_pow.nat p t u hp hdpt))
     · have heq := bsd_prime_eq_of_dvd l q (bsd_prime_ge2 l hl) hq (prime_dvd_of_dvd_pow.nat l q s hl h2c)
       rw [heq] at h3
-      have em := bsd_dvd_elim (q ^ 3) (p ^ r * q ^ s * t ^ u) h3
-      have em2 : q ^ s * (p ^ r * t ^ u) = q ^ 3 * ((p ^ r * q ^ s * t ^ u) / q ^ 3)
+      have em := bsd_dvd_elim (q³) (p ^ r * q ^ s * t ^ u) h3
+      have em2 : q ^ s * (p ^ r * t ^ u) = q³ * ((p ^ r * q ^ s * t ^ u) / q³)
         rw [← em]
         ring
-      have hdpt := bsd_cube_cancel q s (p ^ r * t ^ u) ((p ^ r * q ^ s * t ^ u) / q ^ 3) (bsd_prime_pos q hq) hs em2
+      have hdpt := bsd_cube_cancel q s (p ^ r * t ^ u) ((p ^ r * q ^ s * t ^ u) / q³) (bsd_prime_pos q hq) hs em2
       obtain hdqp | hdqt := prime_dvd_mul.nat q (p ^ r) (t ^ u) hq hdpt
       · exact hpq (bsd_prime_eq_of_dvd q p (bsd_prime_ge2 q hq) hp (prime_dvd_of_dvd_pow.nat q p r hq hdqp)).symm
       · exact hqt (bsd_prime_eq_of_dvd q t (bsd_prime_ge2 q hq) ht (prime_dvd_of_dvd_pow.nat q t u hq hdqt))
   · have heq := bsd_prime_eq_of_dvd l t (bsd_prime_ge2 l hl) ht (prime_dvd_of_dvd_pow.nat l t u hl h3c)
     rw [heq] at h3
-    have em := bsd_dvd_elim (t ^ 3) (p ^ r * q ^ s * t ^ u) h3
-    have em2 : t ^ u * (p ^ r * q ^ s) = t ^ 3 * ((p ^ r * q ^ s * t ^ u) / t ^ 3)
+    have em := bsd_dvd_elim (t³) (p ^ r * q ^ s * t ^ u) h3
+    have em2 : t ^ u * (p ^ r * q ^ s) = t³ * ((p ^ r * q ^ s * t ^ u) / t³)
       rw [← em]
       ring
-    have hdpq := bsd_cube_cancel t u (p ^ r * q ^ s) ((p ^ r * q ^ s * t ^ u) / t ^ 3) (bsd_prime_pos t ht) hu em2
+    have hdpq := bsd_cube_cancel t u (p ^ r * q ^ s) ((p ^ r * q ^ s * t ^ u) / t³) (bsd_prime_pos t ht) hu em2
     obtain hdtp | hdtq := prime_dvd_mul.nat t (p ^ r) (q ^ s) ht hdpq
     · exact hpt (bsd_prime_eq_of_dvd t p (bsd_prime_ge2 t ht) hp (prime_dvd_of_dvd_pow.nat t p r ht hdtp)).symm
     · exact hqt (bsd_prime_eq_of_dvd t q (bsd_prime_ge2 t ht) hq (prime_dvd_of_dvd_pow.nat t q s ht hdtq)).symm
@@ -452,13 +452,13 @@ import arith
   intro l hl h3
   have h2 := bsd_prime_ge2 l hl
   have h4 : 4 ≤ l * l := by nlinarith
-  have e3 : l ^ 3 = l * (l * l) := by ring
-  have h8 : 8 ≤ l ^ 3
+  have e3 : l³ = l * (l * l) := by ring
+  have h8 : 8 ≤ l³
     rw [e3]; nlinarith
-  have em := bsd_dvd_elim (l ^ 3) 1 h3
-  have hq : 1 ≤ 1 / l ^ 3
+  have em := bsd_dvd_elim (l³) 1 h3
+  have hq : 1 ≤ 1 / l³
     by_contra c
-    have hz : 1 / l ^ 3 = 0 := by omega
+    have hz : 1 / l³ = 0 := by omega
     rw [hz] at em
     omega
   nlinarith
@@ -468,25 +468,25 @@ import arith
   intro l hl h3
   by_cases hlp : l = p
   · rw [hlp] at h3
-    obtain ⟨m, hm⟩ := bsd_dvd_exists (p ^ 3) (p ^ r * n) h3
+    obtain ⟨m, hm⟩ := bsd_dvd_exists (p³) (p ^ r * n) h3
     exact hpn (bsd_cube_cancel p r n m (bsd_prime_pos p hp) hr hm)
   · have hl_pos : 0 < l := bsd_prime_pos l hl
     have hl_dvd_pr : ¬ (l ∣ p ^ r)
       intro hd
       exact hlp (bsd_prime_eq_of_dvd l p (bsd_prime_ge2 l hl) hp (prime_dvd_of_dvd_pow.nat l p r hl hd))
     -- Peel l from l^3 | p^r * n three times to derive l^3 | n, contradicting hn!
-    have h1 : l ∣ p ^ r * n := bsd_dvd_trans l (l ^ 3) (p ^ r * n) (by have e : l ^ 3 = l * (l * l) := by ring; rw [e]; exact bsd_dvd_intro l (l * l)) h3
+    have h1 : l ∣ p ^ r * n := bsd_dvd_trans l (l³) (p ^ r * n) (by have e : l³ = l * (l * l) := by ring; rw [e]; exact bsd_dvd_intro l (l * l)) h3
     obtain hd1 | hd1 := prime_dvd_mul.nat l (p ^ r) n hl h1
     · exact hl_dvd_pr hd1
     · obtain ⟨n1, hn1⟩ := bsd_dvd_exists l n hd1
-      obtain ⟨m, hm⟩ := bsd_dvd_exists (l ^ 3) (p ^ r * n) h3
-      have he1 : l * (p ^ r * n1) = l * (l ^ 2 * m)
+      obtain ⟨m, hm⟩ := bsd_dvd_exists (l³) (p ^ r * n) h3
+      have he1 : l * (p ^ r * n1) = l * (l² * m)
         have e1 : p ^ r * n = l * (p ^ r * n1) := by rw [hn1]; ring
-        have e2 : l ^ 3 * m = l * (l ^ 2 * m) := by ring
+        have e2 : l³ * m = l * (l² * m) := by ring
         linarith
-      have h2_eq := bsd_mul_cancel_left l (p ^ r * n1) (l ^ 2 * m) hl_pos he1
+      have h2_eq := bsd_mul_cancel_left l (p ^ r * n1) (l² * m) hl_pos he1
       have h2 : l ∣ p ^ r * n1
-        have e : l ^ 2 * m = l * (l * m) := by ring
+        have e : l² * m = l * (l * m) := by ring
         rw [h2_eq, e]
         exact bsd_dvd_intro l (l * m)
       obtain hd2 | hd2 := prime_dvd_mul.nat l (p ^ r) n1 hl h2
@@ -494,15 +494,15 @@ import arith
       · obtain ⟨n2, hn2⟩ := bsd_dvd_exists l n1 hd2
         have he2 : l * (p ^ r * n2) = l * (l * m)
           have e1 : p ^ r * n1 = l * (p ^ r * n2) := by rw [hn2]; ring
-          have e2 : l ^ 2 * m = l * (l * m) := by ring
+          have e2 : l² * m = l * (l * m) := by ring
           linarith
         have h3_eq := bsd_mul_cancel_left l (p ^ r * n2) (l * m) hl_pos he2
         have h3_dvd : l ∣ p ^ r * n2 := by rw [h3_eq]; exact bsd_dvd_intro l m
         obtain hd3 | hd3 := prime_dvd_mul.nat l (p ^ r) n2 hl h3_dvd
         · exact hl_dvd_pr hd3
         · obtain ⟨n3, hn3⟩ := bsd_dvd_exists l n2 hd3
-          have hfin : n = l ^ 3 * n3 := by rw [hn1, hn2, hn3]; ring
-          exact hn l hl (by rw [hfin]; exact bsd_dvd_intro (l ^ 3) n3)
+          have hfin : n = l³ * n3 := by rw [hn1, hn2, hn3]; ring
+          exact hn l hl (by rw [hfin]; exact bsd_dvd_intro (l³) n3)
 
 -- Negative controls on actual integers
 + bsd_not_cubefree_zero : ¬ bsd_cubefree 0
@@ -570,7 +570,7 @@ import arith
   intro k
   induction k with n _ j ih n hd
   · unfold dvd
-    have h1 : l ^ 0 = 1 := pow_zero.nat l
+    have h1 : l⁰ = 1 := pow_zero.nat l
     rw [h1]
     have e : n = 1 * n := by ring
     rw [e]
@@ -644,7 +644,7 @@ import arith
         omega
       have ha1_lt : a1 < a := by nlinarith
       have hpb : p ∣ b
-        have hp1 : p ^ 1 ∣ a := by rw [pow_one.nat]; exact hpa
+        have hp1 : p¹ ∣ a := by rw [pow_one.nat]; exact hpa
         have h := hall p 1 hp hp1
         rw [pow_one.nat] at h
         exact h
@@ -1140,19 +1140,19 @@ import arith
   omega
 
 -- Nagell 2- and 3-torsion exponent exclusions on cubefree D
-+ bsd_torsion_two_exp2 (e : ℕ) (he : e ≤ 2) (h : (4 + 2 * e) % 3 = 0) : e = 1
++ bsd_torsion_two_exp2 (e : ℕ) (he : e ≤ 2) (h : (4 + 2e) % 3 = 0) : e = 1
   interval_cases e
   · exfalso; have hc : (4 + 2 * 0) % 3 ≠ 0 := by decide; exact hc h
   · rfl
   · exfalso; have hc : (4 + 2 * 2) % 3 ≠ 0 := by decide; exact hc h
 
-+ bsd_torsion_two_exp3 (e : ℕ) (he : e ≤ 2) (h : (3 + 2 * e) % 3 = 0) : e = 0
++ bsd_torsion_two_exp3 (e : ℕ) (he : e ≤ 2) (h : (3 + 2e) % 3 = 0) : e = 0
   interval_cases e
   · rfl
   · exfalso; have hc : (3 + 2 * 1) % 3 ≠ 0 := by decide; exact hc h
   · exfalso; have hc : (3 + 2 * 2) % 3 ≠ 0 := by decide; exact hc h
 
-+ bsd_torsion_three_exp (e : ℕ) (he : e ≤ 2) (h : (2 * e) % 3 = 0) : e = 0
++ bsd_torsion_three_exp (e : ℕ) (he : e ≤ 2) (h : (2e) % 3 = 0) : e = 0
   interval_cases e
   · rfl
   · exfalso; have hc : (2 * 1) % 3 ≠ 0 := by decide; exact hc h
@@ -1312,25 +1312,25 @@ import arith
   omega
 
 + bsd_f3_indep_011_121 (a b : ℕ) (ha : a < 3) (hb : b < 3)
-    (h1 : (0 * a + 1 * b) % 3 = 0) (h2 : (1 * a + 2 * b) % 3 = 0)
+    (h1 : (0 * a + 1 * b) % 3 = 0) (h2 : (1 * a + 2b) % 3 = 0)
     (h3 : (1 * a + 1 * b) % 3 = 0) : a = 0 ∧ b = 0
   omega
 
-+ bsd_int_two_mul_mod3 (D : ℤ) (h : (2 * D) % 3 = 0) : D % 3 = 0
++ bsd_int_two_mul_mod3 (D : ℤ) (h : (2D) % 3 = 0) : D % 3 = 0
   have h1 := div_add_mod.int D 3
-  have h2 := div_add_mod.int (2 * D) 3
+  have h2 := div_add_mod.int (2D) 3
   have hr1 := mod_nonneg.int D 3 (by decide)
   have hr2 := mod_lt.int D 3 (by decide)
-  have hq : 2 * (3 * (D / 3) + D % 3) = 3 * ((2 * D) / 3) + (2 * D) % 3 := by linarith
+  have hq : 2 * (3 * (D / 3) + D % 3) = 3 * ((2D) / 3) + (2D) % 3 := by linarith
   by_cases h0 : D % 3 = 0
   · exact h0
   · by_cases h1r : D % 3 = 1
-    · have h3 : 3 * ((2 * D) / 3 - 2 * (D / 3)) = 2 := by linarith
-      have hd : (2 * D) / 3 - 2 * (D / 3) ≤ 0 ∨ 1 ≤ (2 * D) / 3 - 2 * (D / 3) := by omega
+    · have h3 : 3 * ((2D) / 3 - 2 * (D / 3)) = 2 := by linarith
+      have hd : (2D) / 3 - 2 * (D / 3) ≤ 0 ∨ 1 ≤ (2D) / 3 - 2 * (D / 3) := by omega
       obtain ha | hb := hd <;> linarith
     · have h2r : D % 3 = 2 := by omega
-      have h3 : 3 * ((2 * D) / 3 - 2 * (D / 3) - 1) = 1 := by linarith
-      have hd : (2 * D) / 3 - 2 * (D / 3) - 1 ≤ 0 ∨ 1 ≤ (2 * D) / 3 - 2 * (D / 3) - 1 := by omega
+      have h3 : 3 * ((2D) / 3 - 2 * (D / 3) - 1) = 1 := by linarith
+      have hd : (2D) / 3 - 2 * (D / 3) - 1 ≤ 0 ∨ 1 ≤ (2D) / 3 - 2 * (D / 3) - 1 := by omega
       obtain ha | hb := hd <;> linarith
 
 + bsd_f3_det_indep (c11 c12 c21 c22 : ℤ) (a b : ℕ) (ha : a < 3) (hb : b < 3)
@@ -1400,103 +1400,103 @@ import arith
     ring
 
 + bsd_mordell_no_3torsion_nat (D a z : ℕ) (hD2 : 2 ≤ D) (hcf : bsd_cubefree D)
-    (hz : 0 < z) (h : a ^ 3 = 1728 * D ^ 2 * z ^ 6) : False
+    (hz : 0 < z) (h : a³ = 1728D² * z⁶) : False
   have hDpos : 0 < D := by omega
   have ha_pos : 0 < a
     by_contra hc
     have ha0 : a = 0 := by omega
     rw [ha0] at h
-    have hz6 : 0 < z ^ 6 := pow_pos.nat z 6 hz
-    have hD2p : 0 < D ^ 2 := pow_pos.nat D 2 hDpos
+    have hz6 : 0 < z⁶ := pow_pos.nat z 6 hz
+    have hD2p : 0 < D² := pow_pos.nat D 2 hDpos
     nlinarith
   obtain ⟨l, hl, hlD⟩ := bsd_exists_prime_dvd D hD2
   have hl2 : 2 ≤ l := bsd_prime_ge2 l hl
   have hvp_ge1 : 1 ≤ bsd_vp l D
-    have hd1 : l ^ 1 ∣ D := by rw [pow_one.nat]; exact hlD
+    have hd1 : l¹ ∣ D := by rw [pow_one.nat]; exact hlD
     exact (bsd_pow_dvd_iff_le_vp l D 1 hl2 hDpos).mp hd1
   have hvp_lt3 : bsd_vp l D < 3
     by_contra hge3
-    have hd3 : l ^ 3 ∣ D := (bsd_pow_dvd_iff_le_vp l D 3 hl2 hDpos).mpr (by omega)
+    have hd3 : l³ ∣ D := (bsd_pow_dvd_iff_le_vp l D 3 hl2 hDpos).mpr (by omega)
     exact hcf l hl hd3
-  have hlhs : bsd_vp l (a ^ 3) = 3 * bsd_vp l a := bsd_vp_pow l a 3 hl ha_pos
-  have hrhs_eq : 1728 * D ^ 2 * z ^ 6 = D ^ 2 * (12 * z ^ 2) ^ 3 := by ring
-  have h12z : 0 < 12 * z ^ 2
-    have hz2 : 0 < z ^ 2 := pow_pos.nat z 2 hz
+  have hlhs : bsd_vp l (a³) = 3 * bsd_vp l a := bsd_vp_pow l a 3 hl ha_pos
+  have hrhs_eq : 1728D² * z⁶ = D² * (12z²)³ := by ring
+  have h12z : 0 < 12z²
+    have hz2 : 0 < z² := pow_pos.nat z 2 hz
     nlinarith
-  have hD2p : 0 < D ^ 2 := pow_pos.nat D 2 hDpos
-  have h12z3 : 0 < (12 * z ^ 2) ^ 3 := pow_pos.nat (12 * z ^ 2) 3 h12z
-  have hrhs : bsd_vp l (1728 * D ^ 2 * z ^ 6) = 2 * bsd_vp l D + 3 * bsd_vp l (12 * z ^ 2)
-    rw [hrhs_eq, bsd_vp_mul l (D ^ 2) ((12 * z ^ 2) ^ 3) hl hD2p h12z3]
-    rw [bsd_vp_pow l D 2 hl hDpos, bsd_vp_pow l (12 * z ^ 2) 3 hl h12z]
-  have heq : bsd_vp l (a ^ 3) = bsd_vp l (1728 * D ^ 2 * z ^ 6) := by rw [h]
+  have hD2p : 0 < D² := pow_pos.nat D 2 hDpos
+  have h12z3 : 0 < (12z²)³ := pow_pos.nat (12z²) 3 h12z
+  have hrhs : bsd_vp l (1728D² * z⁶) = 2 * bsd_vp l D + 3 * bsd_vp l (12z²)
+    rw [hrhs_eq, bsd_vp_mul l (D²) ((12z²)³) hl hD2p h12z3]
+    rw [bsd_vp_pow l D 2 hl hDpos, bsd_vp_pow l (12z²) 3 hl h12z]
+  have heq : bsd_vp l (a³) = bsd_vp l (1728D² * z⁶) := by rw [h]
   rw [hlhs, hrhs] at heq
-  by_cases h0 : bsd_vp l a ≤ bsd_vp l (12 * z ^ 2)
+  by_cases h0 : bsd_vp l a ≤ bsd_vp l (12z²)
   · omega
-  · by_cases h1 : bsd_vp l a = bsd_vp l (12 * z ^ 2) + 1
+  · by_cases h1 : bsd_vp l a = bsd_vp l (12z²) + 1
     · omega
-    · have h2 : bsd_vp l (12 * z ^ 2) + 2 ≤ bsd_vp l a := by omega
+    · have h2 : bsd_vp l (12z²) + 2 ≤ bsd_vp l a := by omega
       omega
 
 + bsd_mordell_no_3torsion_int (D : ℕ) (hD2 : 2 ≤ D) (hcf : bsd_cubefree D)
     (x y : ℤ) (z : ℕ) (hz : 0 < z)
-    (hcurve : y ^ 2 = x ^ 3 - 432 * (D : ℤ) ^ 2 * (z : ℤ) ^ 6)
-    (hpsi3 : 3 * x * (x ^ 3 - 1728 * (D : ℤ) ^ 2 * (z : ℤ) ^ 6) = 0) : False
-  have hDz : (0 : ℤ) < (D : ℤ) ^ 2 * (z : ℤ) ^ 6
+    (hcurve : y² = x³ - 432 * (D : ℤ)² * (z : ℤ)⁶)
+    (hpsi3 : 3x * (x³ - 1728 * (D : ℤ)² * (z : ℤ)⁶) = 0) : False
+  have hDz : (0 : ℤ) < (D : ℤ)² * (z : ℤ)⁶
     have hD0 : (0 : ℤ) < (D : ℤ) := by omega
     have hz0 : (0 : ℤ) < (z : ℤ) := by omega
-    have hD2z : (0 : ℤ) < (D : ℤ) ^ 2 := by nlinarith
-    have hz2 : (0 : ℤ) < (z : ℤ) ^ 2 := by nlinarith
-    have hz4 : (0 : ℤ) < (z : ℤ) ^ 4 := by nlinarith
-    have hz6 : (0 : ℤ) < (z : ℤ) ^ 6 := by nlinarith
+    have hD2z : (0 : ℤ) < (D : ℤ)² := by nlinarith
+    have hz2 : (0 : ℤ) < (z : ℤ)² := by nlinarith
+    have hz4 : (0 : ℤ) < (z : ℤ)⁴ := by nlinarith
+    have hz6 : (0 : ℤ) < (z : ℤ)⁶ := by nlinarith
     nlinarith
   by_cases hx0 : x = 0
   · rw [hx0] at hcurve
     nlinarith
-  · have hfac : x ^ 3 - 1728 * (D : ℤ) ^ 2 * (z : ℤ) ^ 6 = 0
+  · have hfac : x³ - 1728 * (D : ℤ)² * (z : ℤ)⁶ = 0
       by_contra hne
-      have h3x : 3 * x ≠ 0 := by omega
-      have hprod := mul_ne_zero.int (3 * x) (x ^ 3 - 1728 * (D : ℤ) ^ 2 * (z : ℤ) ^ 6) h3x hne
+      have h3x : 3x ≠ 0 := by omega
+      have hprod := mul_ne_zero.int (3x) (x³ - 1728 * (D : ℤ)² * (z : ℤ)⁶) h3x hne
       exact hprod hpsi3
-    have hx3 : x ^ 3 = 1728 * (D : ℤ) ^ 2 * (z : ℤ) ^ 6 := by linarith
+    have hx3 : x³ = 1728 * (D : ℤ)² * (z : ℤ)⁶ := by linarith
     have hxpos : 0 < x
       by_contra hle
-      have hx2 : 0 ≤ x ^ 2 := by nlinarith
-      have hx3le : x ^ 3 ≤ 0 := by nlinarith
+      have hx2 : 0 ≤ x² := by nlinarith
+      have hx3le : x³ ≤ 0 := by nlinarith
       nlinarith
     set xn := nat_of_int x with hxn_def
     have hxn : (xn : ℤ) = x := by rw [hxn_def]; exact int_of_nat_of_int x (by omega)
-    have hzeq : ((xn ^ 3 : ℕ) : ℤ) = ((1728 * D ^ 2 * z ^ 6 : ℕ) : ℤ)
+    have hzeq : ((xn ^ 3 : ℕ) : ℤ) = ((1728D² * z⁶ : ℕ) : ℤ)
       rw [cast_pow.int, cast_mul.int, cast_mul.int, cast_pow.int, cast_pow.int, hxn]
       have h1728 : ((1728 : ℕ) : ℤ) = 1728 := by decide
       rw [h1728]
       exact hx3
-    have hnat : xn ^ 3 = 1728 * D ^ 2 * z ^ 6
-      have hle1 := (cast_le.int (xn ^ 3) (1728 * D ^ 2 * z ^ 6)).mp (by linarith)
-      have hle2 := (cast_le.int (1728 * D ^ 2 * z ^ 6) (xn ^ 3)).mp (by linarith)
+    have hnat : xn ^ 3 = 1728D² * z⁶
+      have hle1 := (cast_le.int (xn ^ 3) (1728D² * z⁶)).mp (by linarith)
+      have hle2 := (cast_le.int (1728D² * z⁶) (xn ^ 3)).mp (by linarith)
       omega
     exact bsd_mordell_no_3torsion_nat D xn z hD2 hcf hz hnat
 
 -- General Eisenstein cube norm + D = 126 exact chord & Kummer cube over ℤ (zero ℕ-underflow!)
 + bsd_eisenstein_cube_norm (a b : ℤ) :
-    (a ^ 3 - 9 * a * b ^ 2) ^ 2 + 3 * (3 * a ^ 2 * b - 3 * b ^ 3) ^ 2 =
-    (a ^ 2 + 3 * b ^ 2) ^ 3 := by ring
+    (a³ - 9a * b²) ^ 2 + 3 * (3a² * b - 3b³)² =
+    (a² + 3b²) ^ 3 := by ring
 
 + bsd_cube126_chord :
     (8883 : ℤ) - 3024 = 31 * (441 - 252) ∧
     (31 : ℤ) ^ 2 - 252 - 441 = 268 ∧
     (31 : ℤ) * (252 - 268) - 3024 = -3520 ∧
-    (-3520 : ℤ) ^ 2 = 268 ^ 3 - 432 * 126 ^ 2 := by decide
+    (-3520 : ℤ) ^ 2 = 268³ - 432 * 126² := by decide
 
 + bsd_cube126_kummer_cube :
-    (-16 : ℤ) ^ 3 - 9 * (-16) * (-2) ^ 2 = -3520 ∧
-    3 * (-16 : ℤ) ^ 2 * (-2) - 3 * (-2) ^ 3 = -1512 ∧
-    (-16 : ℤ) ^ 2 + 3 * (-2) ^ 2 = 268 := by decide
+    (-16 : ℤ) ^ 3 - 9 * (-16) * (-2)² = -3520 ∧
+    3 * (-16 : ℤ)² * (-2) - 3 * (-2)³ = -1512 ∧
+    (-16 : ℤ) ^ 2 + 3 * (-2)² = 268 := by decide
 
 + bsd_cube126_dual_lift :
     (252 : ℤ) ≠ 0 ∧
-    (-4032 : ℤ) ^ 2 = 252 ^ 3 + 16 * 126 ^ 2 ∧
-    (252 : ℤ) ^ 3 + 64 * 126 ^ 2 = 268 * 252 ^ 2 ∧
-    (-4032 : ℤ) * (252 ^ 3 - 128 * 126 ^ 2) = -3520 * 252 ^ 3 := by decide
+    (-4032 : ℤ) ^ 2 = 252³ + 16 * 126² ∧
+    (252 : ℤ) ^ 3 + 64 * 126² = 268 * 252² ∧
+    (-4032 : ℤ) * (252³ - 128 * 126²) = -3520 * 252³ := by decide
 
 -- Zero-underflow computable finite-field elliptic curve addition on y^2 = x^3 + b (mod l)
 -> bsd_pow_mod (a : ℕ) : ℕ → ℕ → ℕ
@@ -1516,7 +1516,7 @@ import arith
     if x = u then
       if (y + v) % l = 0 then (0, (0, 0))
       else
-        let s := ((3 * x * x) % l * bsd_pow_mod ((2 * y) % l) (l - 2) l) % l in
+        let s := ((3x * x) % l * bsd_pow_mod ((2y) % l) (l - 2) l) % l in
         let X := bsd_sub_mod (bsd_sub_mod ((s * s) % l) x l) u l in
         let Y := bsd_sub_mod ((s * bsd_sub_mod x X l) % l) y l in
         (1, (X, Y))
@@ -1534,7 +1534,7 @@ import arith
   P = (0, (0, 0)) ∨ P = (1, (0, 6)) ∨ P = (1, (0, 13))
 
 + bsd_cube126_mod13_exhaust :
-    (∀ x < 13, ∀ y < 13, (y * y) % 13 = (x ^ 3 + 4) % 13 →
+    (∀ x < 13, ∀ y < 13, (y * y) % 13 = (x³ + 4) % 13 →
       bsd_ec_mul_mod 13 7 (bsd_ec_mul_mod 13 3 (1, (x, y))) = (0, (0, 0))) ∧
     bsd_ec_mul_mod 13 7 (1, (5, 8)) = (1, (0, 11)) ∧
     bsd_ec_mul_mod 13 7 (1, (12, 4)) = (1, (0, 2)) ∧
@@ -1545,7 +1545,7 @@ import arith
 
 -- Finding F1: Reduction mod 19 ALONE certifies full mod-3 independence of P_1, P_2 on E_126!
 + bsd_cube126_mod19_alone :
-    (∀ x < 19, ∀ y < 19, (y * y) % 19 = (x ^ 3 + 17) % 19 →
+    (∀ x < 19, ∀ y < 19, (y * y) % 19 = (x³ + 17) % 19 →
       bsd_ec19_in_triple (bsd_ec_mul_mod 19 3 (1, (x, y)))) ∧
     bsd_ec_mul_mod 19 3 (1, (5, 3)) = (1, (0, 6)) ∧
     bsd_ec_mul_mod 19 3 (1, (4, 10)) = (1, (0, 13)) ∧
@@ -1645,7 +1645,7 @@ import arith
       omega
 
 + bsd_ct_pure2_rank0 (r d4 c2 f : ℕ)
-    (hs : r + d4 + 2 * f = 2) (hc : c2 ≤ d4) (hf : 1 ≤ f) :
+    (hs : r + d4 + 2f = 2) (hc : c2 ≤ d4) (hf : 1 ≤ f) :
     r = 0 ∧ d4 = 0 ∧ c2 = 0 ∧ f = 1
   omega
 
@@ -1660,7 +1660,7 @@ import arith
 
 -> bsd_paired_order : list ℕ → ℕ
   | [] => 1
-  | e :: es => 2 ^ (2 * e) * bsd_paired_order es
+  | e :: es => 2 ^ (2e) * bsd_paired_order es
 
 + bsd_paired_order_of_rank0 (es : list ℕ) (h : bsd_paired_2rank es = 0) :
     bsd_paired_order es = 1
@@ -1723,7 +1723,7 @@ import arith
 
 + bsd_ct_zero_order_lower16 (es : list ℕ)
     (h2 : bsd_paired_2rank es = 2) (h4 : bsd_paired_4lift es = 2) :
-    ∃ e, 2 ≤ e ∧ bsd_paired_order es = 2 ^ (2 * e) ∧ 16 ∣ bsd_paired_order es
+    ∃ e, 2 ≤ e ∧ bsd_paired_order es = 2 ^ (2e) ∧ 16 ∣ bsd_paired_order es
   induction es with e rest ih
   · unfold bsd_paired_2rank at h2
     exfalso
@@ -1739,11 +1739,11 @@ import arith
       rw [hord_rest]
       use e
       refine ⟨he2, by ring, ?_⟩
-      set k := 2 * e - 4 with hk_def
-      have hsplit : 2 * e = 4 + k := by omega
-      have hpow : 2 ^ (2 * e) * 1 = 16 * 2 ^ k
+      set k := 2e - 4 with hk_def
+      have hsplit : 2e = 4 + k := by omega
+      have hpow : 2 ^ (2e) * 1 = 16 * 2 ^ k
         rw [hsplit, pow_add.nat]
-        have h16 : 2 ^ 4 = 16 := by decide
+        have h16 : 2⁴ = 16 := by decide
         rw [h16]
         ring
       rw [hpow]
@@ -1787,7 +1787,7 @@ import arith
     have hvpN : bsd_vp p N = 0 := hodd p hp hpgt2
     have hvp2 : bsd_vp p 2 = 0
       by_contra hne
-      have hd : p ^ 1 ∣ 2 := (bsd_pow_dvd_iff_le_vp p 2 1 hp2 (by omega)).mpr (by omega)
+      have hd : p¹ ∣ 2 := (bsd_pow_dvd_iff_le_vp p 2 1 hp2 (by omega)).mpr (by omega)
       rw [pow_one.nat] at hd
       have hle := le_of_dvd.nat 2 p (by omega) hd
       omega
@@ -1800,14 +1800,14 @@ import arith
 
 -- Universal diagonal-conic tangency identity (certifying all 23 CT tangent forms!)
 + bsd_conic_tangent_id (A B C x0 y0 z0 X Y Z : ℤ)
-    (hon : A * x0 ^ 2 + B * y0 ^ 2 + C * z0 ^ 2 = 0) :
-    C * z0 ^ 2 * (A * X ^ 2 + B * Y ^ 2 + C * Z ^ 2) =
+    (hon : A * x0² + B * y0² + C * z0² = 0) :
+    C * z0² * (A * X² + B * Y² + C * Z²) =
     (A * x0 * X + B * y0 * Y + C * z0 * Z) * (C * z0 * Z - A * x0 * X - B * y0 * Y) -
-    A * B * (y0 * X - x0 * Y) ^ 2
-  have e : C * z0 ^ 2 * (A * X ^ 2 + B * Y ^ 2 + C * Z ^ 2) -
+    A * B * (y0 * X - x0 * Y)²
+  have e : C * z0² * (A * X² + B * Y² + C * Z²) -
       ((A * x0 * X + B * y0 * Y + C * z0 * Z) * (C * z0 * Z - A * x0 * X - B * y0 * Y) -
-       A * B * (y0 * X - x0 * Y) ^ 2) =
-      (A * X ^ 2 + B * Y ^ 2) * (A * x0 ^ 2 + B * y0 ^ 2 + C * z0 ^ 2) := by ring
+       A * B * (y0 * X - x0 * Y)²) =
+      (A * X² + B * Y²) * (A * x0² + B * y0² + C * z0²) := by ring
   rw [hon] at e
   linarith
 
@@ -1815,15 +1815,15 @@ import arith
 -- §8. Round 2: Paper 1, Paper 2, & Goldfeld Algebraic Lemmas
 -- ============================================================================
 
-+ bsd_mask_series_numerator (X : ℤ) : (1 - X) ^ 2 + 4 * X = (1 + X) ^ 2 := by ring
++ bsd_mask_series_numerator (X : ℤ) : (1 - X)² + 4X = (1 + X)² := by ring
 
 + bsd_mask_second_diff (j : ℕ) (hj : 3 ≤ j) :
     4 * (j : ℤ) - 2 * (4 * ((j : ℤ) - 1)) + 4 * ((j : ℤ) - 2) = 0 := by ring
 
 + bsd_gram_second_relation (r a g1 g2 : ℤ)
     (h1 : (r + 1) * g1 = a) (h2 : r * g2 = a * g1 - 1) :
-    r * (g2 - g1 ^ 2) = g1 ^ 2 - 1
-  have e : r * (g2 - g1 ^ 2) - (g1 ^ 2 - 1) =
+    r * (g2 - g1²) = g1² - 1
+  have e : r * (g2 - g1²) - (g1² - 1) =
       (r * g2 - (a * g1 - 1)) + g1 * (a - (r + 1) * g1) := by ring
   rw [h2, ← h1] at e
   linarith
@@ -1835,7 +1835,7 @@ import arith
   ring
 
 + bsd_theta_u_counts (j p : ℕ) (hj : j = 2 ∨ j = 3) :
-    p ^ ((j - 2) * (4 - j)) * p ^ (4 - j) = p ^ 2 ∧
+    p ^ ((j - 2) * (4 - j)) * p ^ (4 - j) = p² ∧
     (j - 2) * (4 - j) + 2 * (4 - j) = j * (4 - j)
   obtain h | h := hj
   · rw [h]
@@ -1848,21 +1848,21 @@ import arith
 + bsd_theta_raw_euler_clear (D q : ℤ) : -D + (1 - D) * (q - 1) = (q - 1) - q * D := by ring
 
 + bsd_theta_sq_mod_t6 (s0 s1 s2 s3 s4 s5 t : ℤ) :
-    (s0 + s1 * t + s2 * t ^ 2 + s3 * t ^ 3 + s4 * t ^ 4 + s5 * t ^ 5) ^ 2 =
-    s0 ^ 2 + (2 * s0 * s1) * t + (s1 ^ 2 + 2 * s0 * s2) * t ^ 2 +
-    (2 * s0 * s3 + 2 * s1 * s2) * t ^ 3 + (s2 ^ 2 + 2 * s0 * s4 + 2 * s1 * s3) * t ^ 4 +
-    (2 * s0 * s5 + 2 * s1 * s4 + 2 * s2 * s3) * t ^ 5 +
-    t ^ 6 * (s3 ^ 2 + 2 * s1 * s5 + 2 * s2 * s4 +
-      (2 * s2 * s5 + 2 * s3 * s4) * t + (s4 ^ 2 + 2 * s3 * s5) * t ^ 2 +
-      2 * s4 * s5 * t ^ 3 + s5 ^ 2 * t ^ 4) := by ring
+    (s0 + s1 * t + s2 * t² + s3 * t³ + s4 * t⁴ + s5 * t⁵) ^ 2 =
+    s0 ^ 2 + (2s0 * s1) * t + (s1² + 2s0 * s2) * t² +
+    (2s0 * s3 + 2s1 * s2) * t³ + (s2² + 2s0 * s4 + 2s1 * s3) * t⁴ +
+    (2s0 * s5 + 2s1 * s4 + 2s2 * s3) * t⁵ +
+    t ^ 6 * (s3² + 2s1 * s5 + 2s2 * s4 +
+      (2s2 * s5 + 2s3 * s4) * t + (s4² + 2s3 * s5) * t² +
+      2s4 * s5 * t³ + s5² * t⁴) := by ring
 
 + bsd_theta_sq_val_recover (M B v0 v1 v2 v3 v4 : ℤ)
     (hb2 : -B ≤ v2) (hb3 : -B ≤ v3) (hb4 : -B ≤ v4)
-    (h0 : M ≤ 2 * v0)
-    (h1 : M ≤ 2 * v1 ∨ v0 + v2 ≤ 2 * v1)
-    (h2 : M ≤ 2 * v2 ∨ v0 + v4 ≤ 2 * v2 ∨ v1 + v3 ≤ 2 * v2) :
-    M ≤ 2 * v0 ∧ (M ≤ 2 * v1 ∨ M - 2 * B ≤ 4 * v1) ∧
-    (M ≤ 2 * v2 ∨ M - 2 * B ≤ 4 * v2 ∨ M - 6 * B ≤ 8 * v2)
+    (h0 : M ≤ 2v0)
+    (h1 : M ≤ 2v1 ∨ v0 + v2 ≤ 2v1)
+    (h2 : M ≤ 2v2 ∨ v0 + v4 ≤ 2v2 ∨ v1 + v3 ≤ 2v2) :
+    M ≤ 2v0 ∧ (M ≤ 2v1 ∨ M - 2B ≤ 4v1) ∧
+    (M ≤ 2v2 ∨ M - 2B ≤ 4v2 ∨ M - 6B ≤ 8v2)
   refine ⟨h0, ?_, ?_⟩
   · obtain h1a | h1b := h1
     · left; exact h1a
@@ -1875,32 +1875,32 @@ import arith
         · right; left; linarith
         · right; right; linarith
 
-+ bsd_artin3_inverse (u : ℤ) : (1 + u) * (1 - u + u ^ 2) = 1 + u ^ 3 := by ring
++ bsd_artin3_inverse (u : ℤ) : (1 + u) * (1 - u + u²) = 1 + u³ := by ring
 
 + bsd_artin3_adjugate (a0 a1 a2 r0 r1 r2 p0 p1 p2 : ℤ)
     (h0 : p0 = a0 * r0) (h1 : p1 = a0 * r1 + a1 * r0)
     (h2 : p2 = a0 * r2 + a1 * r1 + a2 * r0) :
     a0 * r0 = p0 ∧
     a0 ^ 2 * r1 = a0 * p1 - a1 * p0 ∧
-    a0 ^ 3 * r2 = a0 ^ 2 * p2 - a0 * a1 * p1 + (a1 ^ 2 - a0 * a2) * p0
+    a0 ^ 3 * r2 = a0² * p2 - a0 * a1 * p1 + (a1² - a0 * a2) * p0
   refine ⟨by rw [h0], ?_, ?_⟩
   · rw [h0, h1]; ring
   · rw [h0, h1, h2]; ring
 
 + bsd_int_pow_ne_zero (p : ℤ) (hp : p ≠ 0) (k : ℕ) : p ^ k ≠ 0
-  have hsq : 0 < (p ^ k) ^ 2
+  have hsq : 0 < (p ^ k)²
     induction k with j ih
     · rw [pow_zero.int]
       decide
     · rw [succ_eq_add_one.nat, pow_succ.int]
-      have e : (p ^ j * p) ^ 2 = (p ^ j) ^ 2 * (p * p) := by ring
+      have e : (p ^ j * p)² = (p ^ j)² * (p * p) := by ring
       rw [e]
       have hp2 : 0 < p * p
         by_cases hpos : 0 < p
         · nlinarith
         · have hneg : p < 0 := by omega
           nlinarith
-      exact mul_pos.int ((p ^ j) ^ 2) (p * p) ih hp2
+      exact mul_pos.int ((p ^ j)²) (p * p) ih hp2
   intro h0
   rw [h0] at hsq
   omega
@@ -1921,35 +1921,35 @@ import arith
     (h1 : a0 * r1 + a1 * r0 = p ^ (K + 3 * (c + d)) * q1)
     (h2 : a0 * r2 + a1 * r1 + a2 * r0 = p ^ (K + 3 * (c + d)) * q2) :
     (∃ w0 : ℤ, u * r0 = p ^ K * w0) ∧
-    (∃ w1 : ℤ, u ^ 2 * r1 = p ^ K * w1) ∧
-    (∃ w2 : ℤ, u ^ 3 * r2 = p ^ K * w2)
+    (∃ w1 : ℤ, u² * r1 = p ^ K * w1) ∧
+    (∃ w2 : ℤ, u³ * r2 = p ^ K * w2)
   have hadj := bsd_artin3_adjugate a0 a1 a2 r0 r1 r2
     (p ^ (K + 3 * (c + d)) * q0) (p ^ (K + 3 * (c + d)) * q1) (p ^ (K + 3 * (c + d)) * q2)
     h0.symm h1.symm h2.symm
   have hpc : p ^ c ≠ 0 := bsd_int_pow_ne_zero p hp c
-  have hp2c : p ^ (2 * c) ≠ 0 := bsd_int_pow_ne_zero p hp (2 * c)
-  have hp3c : p ^ (3 * c) ≠ 0 := bsd_int_pow_ne_zero p hp (3 * c)
+  have hp2c : p ^ (2c) ≠ 0 := bsd_int_pow_ne_zero p hp (2c)
+  have hp3c : p ^ (3c) ≠ 0 := bsd_int_pow_ne_zero p hp (3c)
   refine ⟨?_, ?_, ?_⟩
-  · use p ^ (2 * c + 3 * d) * q0
+  · use p ^ (2c + 3d) * q0
     apply bsd_int_mul_cancel_left (p ^ c) _ _ hpc
-    have he1 : K + 3 * (c + d) = c + (K + (2 * c + 3 * d)) := by omega
+    have he1 : K + 3 * (c + d) = c + (K + (2c + 3d)) := by omega
     have hL : p ^ c * (u * r0) = a0 * r0 := by rw [ha0]; ring
     rw [hL, hadj.1, he1, pow_add.int, pow_add.int]
     ring
-  · use p ^ (c + 3 * d) * (a0 * q1 - a1 * q0)
-    apply bsd_int_mul_cancel_left (p ^ (2 * c)) _ _ hp2c
-    have he2 : K + 3 * (c + d) = 2 * c + (K + (c + 3 * d)) := by omega
-    have hL : p ^ (2 * c) * (u ^ 2 * r1) = a0 ^ 2 * r1
-      have h2c : 2 * c = c + c := by omega
+  · use p ^ (c + 3d) * (a0 * q1 - a1 * q0)
+    apply bsd_int_mul_cancel_left (p ^ (2c)) _ _ hp2c
+    have he2 : K + 3 * (c + d) = 2c + (K + (c + 3d)) := by omega
+    have hL : p ^ (2c) * (u² * r1) = a0² * r1
+      have h2c : 2c = c + c := by omega
       rw [ha0, h2c, pow_add.int]
       ring
     rw [hL, hadj.2.1, he2, pow_add.int, pow_add.int]
     ring
-  · use p ^ (3 * d) * (a0 ^ 2 * q2 - a0 * a1 * q1 + (a1 ^ 2 - a0 * a2) * q0)
-    apply bsd_int_mul_cancel_left (p ^ (3 * c)) _ _ hp3c
-    have he3 : K + 3 * (c + d) = 3 * c + (K + 3 * d) := by omega
-    have hL : p ^ (3 * c) * (u ^ 3 * r2) = a0 ^ 3 * r2
-      have h3c : 3 * c = c + (c + c) := by omega
+  · use p ^ (3d) * (a0² * q2 - a0 * a1 * q1 + (a1² - a0 * a2) * q0)
+    apply bsd_int_mul_cancel_left (p ^ (3c)) _ _ hp3c
+    have he3 : K + 3 * (c + d) = 3c + (K + 3d) := by omega
+    have hL : p ^ (3c) * (u³ * r2) = a0³ * r2
+      have h3c : 3c = c + (c + c) := by omega
       rw [ha0, h3c, pow_add.int, pow_add.int]
       ring
     rw [hL, hadj.2.2, he3, pow_add.int, pow_add.int]
@@ -1957,8 +1957,8 @@ import arith
 
 -- Goldfeld g_10 interface congruence & pi2 kernel injectivity
 + bsd_interface_congruence (m n h : ℤ) :
-    ((m + h) + h + h + (n + h) = m + n + 4 * h) ∧
-    (h + (n + h) = n + 2 * h) ∧
+    ((m + h) + h + h + (n + h) = m + n + 4h) ∧
+    (h + (n + h) = n + 2h) ∧
     (((m + h) + h + h + (n + h)) % 2 = (m + n) % 2) ∧
     ((h + (n + h)) % 2 = n % 2)
   refine ⟨by ring, by ring, ?_, ?_⟩ <;> omega
@@ -1975,8 +1975,8 @@ import arith
   omega
 
 + bsd_f2_sym_diag_trace_2 (d1 d2 x u v : ℤ) :
-    (u * u * d1 + 2 * u * v * x + v * v * d2) % 2 = (u * u * d1 + v * v * d2) % 2
-  have e : u * u * d1 + 2 * u * v * x + v * v * d2 = (u * u * d1 + v * v * d2) + 2 * (u * v * x) := by ring
+    (u * u * d1 + 2u * v * x + v * v * d2) % 2 = (u * u * d1 + v * v * d2) % 2
+  have e : u * u * d1 + 2u * v * x + v * v * d2 = (u * u * d1 + v * v * d2) + 2 * (u * v * x) := by ring
   rw [e]
   omega
 
@@ -1984,7 +1984,7 @@ import arith
     (1 * 1 + x * 0) % 2 = 1 ∧ (1 * x + x * 1) % 2 = 0 ∧
     (0 * 1 + 1 * 0) % 2 = 0 ∧ (0 * x + 1 * 1) % 2 = 1
   have e1 : 1 * 1 + x * 0 = 1 := by ring
-  have e2 : 1 * x + x * 1 = 2 * x := by ring
+  have e2 : 1 * x + x * 1 = 2x := by ring
   have e4 : 0 * x + 1 * 1 = 1 := by ring
   rw [e1, e2, e4]
   refine ⟨by decide, by omega, by decide, by decide⟩

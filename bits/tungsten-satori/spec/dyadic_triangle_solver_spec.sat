@@ -109,7 +109,7 @@ import dyadic.triangle_solver
     ∃ G, db.extension 2 1 H G ∧ H db.wire < G db.ap + G db.bp
   exact db.above_small_arity 2 (by decide) (by decide) 1 (by decide) H h (by linarith [log_pos 2 (by decide)])
 
-+ tcycle.equal_prices (s x : ℝ) (t : db.triangle 0 s x x x) : 2*(s*log 2) ≤ 3*x
++ tcycle.equal_prices (s x : ℝ) (t : db.triangle 0 s x x x) : 2*(s*log 2) ≤ 3x
   linarith [db.triangle_floor s x x x t]
 
 + tcycle.zero_scale (H : db.Old → ℝ) (h : spectral.Point (db.Odata 2 0) H) :

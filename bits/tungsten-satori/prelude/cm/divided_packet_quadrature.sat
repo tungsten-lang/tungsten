@@ -134,7 +134,7 @@ import cm.divided_lattice_mass
     let f := fun W => complex.mul beta (L.mode_amplitude d N r X a W) in let site := L.mode_site E r X a in
     V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
     (∀ k<V.count, ∀ i<e, ∀ j<B.large, E (s (V.place k) i j)) → (∀ w, cm_split.divided_support piG w → V.supported d N w) → (∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ j<B.large, w (s w i j)≤1) →
-    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) → V.coset_integral_rule B d N o J → ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)^2 →
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) → V.coset_integral_rule B d N o J → ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)² →
     (∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w i)) → (∀ i<m, cm_finite_phase.represented E (fun w => a w i)) →
       (∀ W, site W → J (fun Z => f (split_osc.add X Z))=complex.mul (complex.inv (complex.conj beta)) (L.mode_amplitude d N r X a W)) ∧
       J (fun Z => f (split_osc.add X Z))=complex.mul (complex.inv (complex.conj beta)) (L.mode_value d N r X a)
@@ -196,7 +196,7 @@ import cm.divided_lattice_mass
     let data := fun Y => F.act d N (cm_adelic.vacuum d N m) (cm_adelic.flatten r Y) in
     V.at_split d N piG → cm_int d N (complex.conj piG) → (∀ k<V.count, ∀ l<V.count, cm_same_place d N (V.place k) (V.place l) → k=l) →
     (∀ k<V.count, ∀ i<e, ∀ j<B.large, E (s (V.place k) i j)) → (∀ w, cm_split.divided_support piG w → V.supported d N w) → (∀ w : ℂ → ℝ, cm_split.divided_support piG w → ∀ i<e, ∀ j<B.large, w (s w i j)≤1) →
-    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) → ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)^2 →
+    (∀ i<n, ∀ j<n, cm_finite_phase.represented E (fun w => L.inverse w i j)) → ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)² →
     (∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten r X w i)) → F.coordinates=m → (∀ h<F.terms, ∀ i<m, cm_finite_phase.represented E (fun w => F.center h w i)) →
       L.integrated_pull d N r beta (V.centered_integral B d N X) data X=complex.mul (complex.inv (complex.conj beta)) (L.packet_value d N r F X)
   intro split ec distinct entries cover ints inv index fx dim centers; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr; set m := n*r with hm

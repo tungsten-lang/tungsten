@@ -4,9 +4,9 @@
 -- recovers Y, even at the boundary of a block.
 import rh.integer_residue_supermodular
 
--> bx.base (q i : ℕ) : ℕ := (i/(q^6))/(q^4)
--> bx.bump (q i : ℕ) : ℤ := ((i%(q^6):ℕ):ℤ)
--> bx.last (q i : ℕ) : ℤ := (((i/(q^6))%(q^4):ℕ):ℤ)
+-> bx.base (q i : ℕ) : ℕ := (i/(q⁶))/(q⁴)
+-> bx.bump (q i : ℕ) : ℤ := ((i%(q⁶):ℕ):ℤ)
+-> bx.last (q i : ℕ) : ℤ := (((i/(q⁶))%(q⁴):ℕ):ℤ)
 -> bx.noise (q i j : ℕ) : Prop := bx.bump q i=bx.bump q j ∧ bx.last q i=bx.last q j
 -> bx.rest (q n i j : ℕ) : Prop := bx.bump q i=bx.bump q j ∧ bx.last q i/(n:ℤ)=bx.last q j/(n:ℤ)
 -> bx.left (V : FiniteDraw ℤ) (q m i j : ℕ) : Prop :=

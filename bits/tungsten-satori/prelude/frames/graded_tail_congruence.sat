@@ -6,7 +6,7 @@ import cm.cm_lattice_charts
 
 + cuwa.multiple.sandwich (E : ℂ → Prop) (p g D : ℕ) (w : ℂ → ℝ) (pw : cpadic_place p w)
     (x y z : ℂ) (a : w (complex.mul (ccm_box.den D) x)≤1)
-    (b : w (complex.mul (ccm_box.den D) z)≤1) (h : cuwa.multiple E (g*D^2) y) :
+    (b : w (complex.mul (ccm_box.den D) z)≤1) (h : cuwa.multiple E (g*D²) y) :
     w (complex.mul (complex.mul x y) z)≤w (ccm_box.den g)
   obtain ⟨t,u,e⟩ := h
   have eq : complex.mul (complex.mul x y) z=complex.mul (ccm_box.den g)
@@ -21,7 +21,7 @@ import cm.cm_lattice_charts
     (A F T : Mat n n)
     (a : ∀ i<n, ∀ j<n, b≤j → w (complex.mul (ccm_box.den D) (A i j))≤1)
     (t : ∀ i<n, ∀ j<n, b≤i → w (complex.mul (ccm_box.den D) (T i j))≤1)
-    (m : ∀ i<n, ∀ j<n, cuwa.multiple E (g*D^2) (F i j))
+    (m : ∀ i<n, ∀ j<n, cuwa.multiple E (g*D²) (F i j))
     (off : ∀ i<n, ∀ j<n, (i<b ∨ j<b) → F i j=complex.zero) :
     ∀ i<n, ∀ j<n, w (cmat.mul n (cmat.mul n A F) T i j)≤w (ccm_box.den g)
   have nn := cpadic_place.nonneg p w pw (ccm_box.den g)

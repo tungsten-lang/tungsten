@@ -16,7 +16,7 @@ import frames.sampled_coefficient_slice
 
 + amp.point_part.value (n m x : ℕ) (O : ℕ → ℕ → ℕ → α → Prop) (H : α → Prop) (B : Prop)
     (pull : α → β → β) (C : ℕ → β → Prop) (W : β → ℕ → ℂ) (u : β) (hit : C (x/m) u)
-    (s y : ℕ) (hy : y<n*m) (b : ℝ)
+    (s y : ℕ) (hy : y<nm) (b : ℝ)
     (ab : cfam_abs (fun a => O (x/m) s (y/m) a ∧ C (y/m) (pull a u)) (fun a => W (pull a u) (y%m)) b) :
     amp.point_part n m x O H pull C W u B s y=amp.point_pair m x (amp.part O H B) pull C W u s y
   have sub := amp.part.bound O H B (x/m) s (y/m) pull (C (y/m)) (fun z => W z (y%m)) u b ab

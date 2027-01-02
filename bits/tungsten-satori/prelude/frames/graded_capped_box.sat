@@ -8,16 +8,16 @@ import frames.graded_sample_box
 + cuwa.frame_tests.box (n b k m : ℕ) (A W X Z : Mat n n) (B : ℝ)
     (room : b+k<n) (big : (n : ℝ)≤B) (base : 1≤B) (large : 2≤m)
     (w : cmat.det n W≠complex.zero) (z : cmat.det n Z≠complex.zero)
-    (test : cuwa.frame_tests n b (k+1) W (B^(m^2+27*m)) (B^(m^2+54*m)))
+    (test : cuwa.frame_tests n b (k+1) W (B^(m²+27m)) (B^(m²+54m)))
     (a : cuwa.string_block n b k A) (cap : cuwa.string_cap n b k A (cuwa.cap_radius B m))
     (s : ℕ → ℝ) (hs : cmat.is_sign_vec n s) (un : cmat.is_indef_unitary n s X)
-    (cut : cmat.radius n X≤B^2) (eq : cmat.eq_on n (cmat.mul n X W) (cmat.mul n (cmat.mul n W A) Z)) :
+    (cut : cmat.radius n X≤B²) (eq : cmat.eq_on n (cmat.mul n X W) (cmat.mul n (cmat.mul n W A) Z)) :
     cuwa.sample_box n b (k+1) W (cuwa.column_radius B m) Z
   obtain ⟨col,T,t,pair⟩ := test
   have x := (cmat.indef_unitary_inv_eq n s hs X un).1
-  have bound : cmat.entry_bound n n X (B^2)
+  have bound : cmat.entry_bound n n X (B²)
     intro i hi j hj; exact le_trans.real _ _ _ (cmat.radius.ge_entry n X i hi j hj) cut
-  have inv : cmat.entry_bound n n (cmat.inv n X) (B^2)
+  have inv : cmat.entry_bound n n (cmat.inv n X) (B²)
     intro i hi j hj;rw [cmat.radius.entry n s hs X un i j hi hj];exact bound j hj i hi
   have first := cmat.transport_column n X W (cmat.mul n W A) Z x z eq
   have last := cmat.transport_row n X W (cmat.mul n W A) Z T w eq

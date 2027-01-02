@@ -18,8 +18,8 @@ import cm.graded_short_frames
   rw [sum_const.nat,mul_comm.nat m (z+1)] at a
   exact a.symm
 
-+ cuwa.box_price.pow (f z : ℕ) : cuwa.box_price f z=(2:ℝ)^(2*f*z)
-  unfold cuwa.box_price; rw [←pow_mul.real,mul_comm.nat z (2*f)]
++ cuwa.box_price.pow (f z : ℕ) : cuwa.box_price f z=(2:ℝ)^(2f*z)
+  unfold cuwa.box_price; rw [←pow_mul.real,mul_comm.nat z (2f)]
 
 + cuwa.box_price.add (f a b : ℕ) : cuwa.box_price f (a+b)=cuwa.box_price f a*cuwa.box_price f b
   unfold cuwa.box_price; rw [pow_add.real,mul_pow.real]
@@ -32,15 +32,15 @@ import cm.graded_short_frames
 
 + csbe.ticks.cost (f m z : ℕ) (h : ℕ → ℕ) (late : ∀ i<m, h i≤z+1) :
     cuwa.box_price f (csbe.ticks m z h)*real_prod m (fun i => cuwa.box_price f (h i))=
-      (2:ℝ)^(2*f*m)*(cuwa.box_price f z)^m
+      (2:ℝ)^(2f*m)*(cuwa.box_price f z)^m
   rw [cuwa.box_price.product,←cuwa.box_price.add,csbe.ticks.total m z h late,cuwa.box_price.pow,cuwa.box_price.pow,←pow_mul.real,←pow_add.real]
-  have eq : 2*f*((z+1)*m)=2*f*m+2*f*z*m := by ring
+  have eq : 2f*((z+1)*m)=2f*m+2f*z*m := by ring
   rw [eq]
 
 + csbe.ticks.increase (f m z k : ℕ) (h : ℕ → ℕ) (le : k≤m) (early : ∀ i<k, h i≤z+1) (A : ℝ) (nn : 0≤A) :
-    (2:ℝ)^(2*f*k)*(A*cuwa.box_price f (csbe.ticks m z h))≤A*cuwa.box_price f (csbe.ticks m (z+1) h)
-  have e : (2:ℝ)^(2*f*k)*(A*cuwa.box_price f (csbe.ticks m z h))=A*cuwa.box_price f (k+csbe.ticks m z h)
+    (2:ℝ)^(2f*k)*(A*cuwa.box_price f (csbe.ticks m z h))≤A*cuwa.box_price f (csbe.ticks m (z+1) h)
+  have e : (2:ℝ)^(2f*k)*(A*cuwa.box_price f (csbe.ticks m z h))=A*cuwa.box_price f (k+csbe.ticks m z h)
     rw [cuwa.box_price.add,cuwa.box_price.pow f k]; ring
   rw [e]; apply mul_le_mul_of_nonneg_left.real _ _ A _ nn
   unfold cuwa.box_price
-  exact pow_le_pow_left.real _ _ (2*f) (pow_nonneg.real 2 (k+csbe.ticks m z h) (by norm_num)) (pow_le_pow_right.real 2 _ _ (by norm_num) (csbe.ticks.step m z k h le early))
+  exact pow_le_pow_left.real _ _ (2f) (pow_nonneg.real 2 (k+csbe.ticks m z h) (by norm_num)) (pow_le_pow_right.real 2 _ _ (by norm_num) (csbe.ticks.step m z k h le early))

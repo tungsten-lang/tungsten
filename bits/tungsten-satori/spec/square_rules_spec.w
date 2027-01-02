@@ -17,7 +17,7 @@ if session.failures != 0
   th = session.theorems[name]
   if th == nil || th.hyps.size != 0 || th.tags != ["oracle:arith"]
     raise "square library rule missing, open or has unexpected trust: " + name
-session.run_source("+ square_positivity (x : ℝ) : 0 ≤ x ^ 2 := by positivity\n")
+session.run_source("+ square_positivity (x : ℝ) : 0 ≤ x² := by positivity\n")
 th = session.theorems["square_positivity"]
 if th == nil || th.hyps.size != 0 || th.tags != ["oracle:arith"]
   raise "positivity did not replay the compact square rule"

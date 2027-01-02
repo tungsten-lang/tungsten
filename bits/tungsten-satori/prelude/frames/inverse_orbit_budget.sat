@@ -32,7 +32,7 @@ import frames.split_dual_weights
   rw [cuwa.inverse_flag.entry,cuwa.frame_section.orbit n b k d room dim A Y reg y a i j hi hj]
   exact cuwa.inverse_window.scalar n d (by omega) (w i) (s j) (nn i hi) (p j hj) _ (small i hi j hj)
 
-+ cuwa.frame_weights.pos (n b k : ℕ) (len : n=b+(2*k+1)) (N : ℝ) (p : 0<N)
++ cuwa.frame_weights.pos (n b k : ℕ) (len : n=b+(2k+1)) (N : ℝ) (p : 0<N)
     (R : ℕ → ℝ) (rat : ∀ i<k, 0<R i) (t : ℕ) (ht : t<n) :
     0<cuwa.frame_weights b k N R t
   unfold cuwa.frame_weights

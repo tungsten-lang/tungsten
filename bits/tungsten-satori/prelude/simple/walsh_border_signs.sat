@@ -26,8 +26,8 @@ import simple.walsh_border
 + wbr.norm (k r m p q : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
     (a : p < r) (b : q < r) (u : p ≠ q) (S : ℕ → ℕ)
     (g : sws.listing m r S) (t : ∀ i < m, S i ≠ p ∧ S i ≠ q) :
-    (∀ i < m+1, (finite_l2.dot k (A (wbr.end m S p i)) (B q))^2 = 1) ∧
-    (∀ j < m+1, (finite_l2.dot k (A p) (B (wbr.end m S q j)))^2 = 1)
+    (∀ i < m+1, (finite_l2.dot k (A (wbr.end m S p i)) (B q))² = 1) ∧
+    (∀ j < m+1, (finite_l2.dot k (A p) (B (wbr.end m S q j)))² = 1)
   constructor
   · intro i hi; unfold wbr.end; by_cases e : i = m
     · rw [if_pos e]; exact (h p a q b).mpr u

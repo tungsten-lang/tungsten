@@ -20,18 +20,18 @@ import finite.selection_bounds
     · intro i hi p; rw [(v i hi).2]; exact p
   omega
 
--> fsw.large (m : ℕ) (D : ℕ → ℝ) : ℕ := sel.count m (fun i => 1 < (D i)^2)
+-> fsw.large (m : ℕ) (D : ℕ → ℝ) : ℕ := sel.count m (fun i => 1 < (D i)²)
 
 + fsw.tally (m t : ℕ) (D : ℕ → ℝ) (S : ℕ → ℕ) (h : sws.listing m m S)
-    (l : t ≤ m) (p : ∀ i < m, 1 < (D (S i))^2 ↔ i < t) : fsw.large m D = t
+    (l : t ≤ m) (p : ∀ i < m, 1 < (D (S i))² ↔ i < t) : fsw.large m D = t
   unfold fsw.large; rw [sel.permute m _ S h,←sel.prefix t m l]
   apply sum_below.congr; intro i hi; exact sel.same _ _ (p i hi)
 
 -> fsw.admits (k n m : ℕ) (D : ℕ → ℝ) : Prop :=
-  (fsw.large m D+k ≤ n+1 ∧ (m < n ∨ ∃ i < m, 1 < (D i)^2)) ∨
-    ((∃ u < k, k+2 = (2*u+1)^2) ∧ ∀ i < m, (D i)^2 = (k:ℝ)+2)
+  (fsw.large m D+k ≤ n+1 ∧ (m < n ∨ ∃ i < m, 1 < (D i)²)) ∨
+    ((∃ u < k, k+2 = (2u+1)²) ∧ ∀ i < m, (D i)² = (k:ℝ)+2)
 
-+ spn.partial_magnitude (k n m : ℕ) (s : 3 < k) (y : 2*n = k*(k+1))
++ spn.partial_magnitude (k n m : ℕ) (s : 3 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k n A B) (S : ℕ → ℕ) (D : ℕ → ℝ)
     (l : m ≤ n) (a : sws.listing m n S)
     (p : ∀ i < m, finite_l2.dot k (A (S i)) (B (S i)) = D i) : fsw.admits k n m D
@@ -40,7 +40,7 @@ import finite.selection_bounds
     · have t := sel.disjoint n (fun i => spn.gap k A B i < 0) (fun i => 0 < spn.gap k A B i)
         (by intro i hi u v; linarith)
       have r : fsw.large m D ≤ sel.count n (fun i => 0 < spn.gap k A B i)
-        apply sel.push m n (fun i => 1 < (D i)^2) _ S a
+        apply sel.push m n (fun i => 1 < (D i)²) _ S a
         intro i hi d; change 0 < (finite_l2.dot k (A (S i)) (B (S i)))^2-1
         rw [p i hi]; linarith
       have b := f.1; unfold spn.inside at b; omega

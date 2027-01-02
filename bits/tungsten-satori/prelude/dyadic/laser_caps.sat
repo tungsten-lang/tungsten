@@ -7,11 +7,11 @@ import dyadic.laser_planes
 
 + lzr.half : dwg.sound (dwg.Cap.mk 10 5 29)
   apply dwg.shrink 10 5 29 560 (by decide)
-  exact db.laser_cap 4900 1400 700 (2^4199) (2^3401) 3 2 16240 (by decide)
+  exact db.laser_cap 4900 1400 700 (2⁴¹⁹⁹) (2³⁴⁰¹) 3 2 16240 (by decide)
 
 + lzr.twice : dwg.sound (dwg.Cap.mk 11 11 37)
   apply dwg.shrink 11 11 37 600 (by decide)
-  exact db.laser_cap 6600 1650 1650 (2^5324) (2^4548) 2 1 22200 (by decide)
+  exact db.laser_cap 6600 1650 1650 (2⁵³²⁴) (2⁴⁵⁴⁸) 2 1 22200 (by decide)
 
 + db.triangle_61 : dal.batch 25 61
   exact db.laser_batch 25 61 lzr.symmetric

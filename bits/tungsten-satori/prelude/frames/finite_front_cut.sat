@@ -3,14 +3,14 @@ import frames.finite_axis_columns
 import cm.finite_lattice_cut
 
 + cwct.columns.bounded (m r : ℕ) (pos : 0<r) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (w : ℂ → ℝ) (fw : cfin_place w)
-    (a : cwct.bounded_at r (ccpa.ginv A) w) : cwct.bounded_at (m*r) (cwct.columns r A) w
+    (a : cwct.bounded_at r (ccpa.ginv A) w) : cwct.bounded_at (mr) (cwct.columns r A) w
   obtain ⟨p,pw⟩ := fw; intro i hi j hj
   rw [cwct.columns.kron]; unfold cmat.kron_rect cmat.transpose
   have d := cmat.is_val_int_id w (cpadic_place.ultrametric p w pw) m (i/r) ((div_lt_iff_lt_mul.nat i m r pos).mpr hi) (j/r) ((div_lt_iff_lt_mul.nat j m r pos).mpr hj)
   exact nfres.mul_le_one p w pw _ _ d (a (j%r) (mod_lt.nat j r pos) (i%r) (mod_lt.nat i r pos))
 
 + cwct.columns.comparable (m r : ℕ) (pos : 0<r) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (a : cwct.comparable r A) :
-    cwct.comparable (m*r) (cwct.columns r A)
+    cwct.comparable (mr) (cwct.columns r A)
   intro w fw; rw [cwct.columns.inverse]
   obtain l | t := a w fw
   · right; apply cwct.columns.bounded m r pos _ w fw; rw [cwun.ginv_ginv]; exact l

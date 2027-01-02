@@ -9,7 +9,7 @@
 -> hs_wedge (a1 a2 a3 a4 a5 a6 b1 b2 b3 b4 b5 b6 : ℚ) : ℚ := a1 * b4 + a4 * b1 + a2 * b5 + a5 * b2 + a3 * b6 + a6 * b3
 -> hs_pf6 (a1 a2 a3 a4 a5 a6 : ℚ) : ℚ := a1 * a4 + a2 * a5 + a3 * a6
 -> hs_pf4 (a b c d e f : ℚ) : ℚ := a * f - b * e + c * d
--> hs_det3 (a b c d e f : ℚ) : ℚ := a * d * f + 2 * b * c * e - a * e * e - d * c * c - f * b * b
+-> hs_det3 (a b c d e f : ℚ) : ℚ := a * d * f + 2b * c * e - a * e * e - d * c * c - f * b * b
 -> hs_adj1 (a b c d e f x y z : ℚ) : ℚ := (d * f - e * e) * x + (c * e - b * f) * y + (b * e - c * d) * z
 -> hs_adj2 (a b c d e f x y z : ℚ) : ℚ := (c * e - b * f) * x + (a * f - c * c) * y + (b * c - a * e) * z
 -> hs_adj3 (a b c d e f x y z : ℚ) : ℚ := (b * e - c * d) * x + (b * c - a * e) * y + (a * d - b * b) * z
@@ -64,11 +64,11 @@
   unfold hs_det3
   ring
 
-+ hs_schur_complement (a b c d e f : ℚ) : hs_det3 a b c d e f = (a * d - b * b) * f - (d * c * c - 2 * b * c * e + a * e * e)
++ hs_schur_complement (a b c d e f : ℚ) : hs_det3 a b c d e f = (a * d - b * b) * f - (d * c * c - 2b * c * e + ae * e)
   unfold hs_det3
   ring
 
-+ hs_pair_normalized_orth (a b d : ℚ) : (a * b - b * a = 0) ∧ (a * a * d - 2 * a * b * b + b * b * a = a * (a * d - b * b))
++ hs_pair_normalized_orth (a b d : ℚ) : (a * b - b * a = 0) ∧ (a * a * d - 2a * b * b + b * b * a = a * (a * d - b * b))
   constructor
   · ring
   · ring
@@ -80,7 +80,7 @@
     · linarith
     · linarith
 
-+ hs_pair_triangular_det (a b d r s : ℚ) : a * (r * r * a + 2 * r * s * b + s * s * d) - (r * a + s * b) * (r * a + s * b) = s * s * (a * d - b * b) := by ring
++ hs_pair_triangular_det (a b d r s : ℚ) : a * (r * r * a + 2r * s * b + s * s * d) - (r * a + s * b) * (r * a + s * b) = s * s * (a * d - b * b) := by ring
 
 + hs_adjugate_row1 (a b c d e f x y z : ℚ) : a * hs_adj1 a b c d e f x y z + b * hs_adj2 a b c d e f x y z + c * hs_adj3 a b c d e f x y z = hs_det3 a b c d e f * x
   unfold hs_adj1 hs_adj2 hs_adj3 hs_det3
@@ -98,7 +98,7 @@
   unfold hs_adj1 hs_adj2 hs_adj3 hs_det3
   ring
 
-+ hs_regular_mixed_cone (r t h u v w : ℚ) : (r * r + 2 * r * t * h + t * t * (h * h - u * u - v * w)) = (r + t * h) * (r + t * h) + t * t * ((0 - u * u) - v * w) ∧ (0 - u * u) - v * w = ((v - w) / 2) * ((v - w) / 2) - ((v + w) / 2) * ((v + w) / 2) - u * u
++ hs_regular_mixed_cone (r t h u v w : ℚ) : (r * r + 2r * t * h + t * t * (h * h - u * u - v * w)) = (r + t * h) * (r + t * h) + t * t * ((0 - u * u) - v * w) ∧ (0 - u * u) - v * w = ((v - w) / 2) * ((v - w) / 2) - ((v + w) / 2) * ((v + w) / 2) - u * u
   constructor
   · ring
   · ring
@@ -134,11 +134,11 @@
   unfold hs_wedge
   ring
 
-+ hs_angular_identity (p n : ℚ) : (1 - p - n) - (1 - 2 * p) = p - n := by ring
++ hs_angular_identity (p n : ℚ) : (1 - p - n) - (1 - 2p) = p - n := by ring
 
-+ hs_radial_hessian_bounds (s2 t2 a : ℤ) (hs : 0 ≤ s2) (ht : 0 ≤ t2) (ha0 : 0 ≤ a) (ha1 : a ≤ 1) : 2 * s2 ≤ 2 * (s2 + t2) - 2 * t2 * a ∧ s2 + t2 ≤ 2 * (s2 + t2) - t2 * a
++ hs_radial_hessian_bounds (s2 t2 a : ℤ) (hs : 0 ≤ s2) (ht : 0 ≤ t2) (ha0 : 0 ≤ a) (ha1 : a ≤ 1) : 2s2 ≤ 2 * (s2 + t2) - 2t2 * a ∧ s2 + t2 ≤ 2 * (s2 + t2) - t2 * a
   have p1 := mul_nonneg.int t2 (1 - a) ht (by linarith)
-  have h_id1 : 2 * (s2 + t2) - 2 * t2 * a - 2 * s2 = 2 * (t2 * (1 - a)) := by ring
+  have h_id1 : 2 * (s2 + t2) - 2t2 * a - 2s2 = 2 * (t2 * (1 - a)) := by ring
   have h_id2 : 2 * (s2 + t2) - t2 * a - (s2 + t2) = s2 + t2 * (1 - a) := by ring
   constructor
   · linarith
@@ -155,12 +155,12 @@
 -- =============================================================================
 -- Module 4 · Topology, Spin^c Index, Thm A' Algebra & Picard Pfaffian (§§02, 05) [28-37]
 -- =============================================================================
-+ hs_topology_betti_sigma (b1 bm chi sig : ℤ) (hchi : chi = 5 - 2 * b1 + bm) (hsig : sig = 3 - bm) (hc1 : 2 * chi + 3 * sig = 0) : bm = 19 - 4 * b1 ∧ sig = 4 * b1 - 16
++ hs_topology_betti_sigma (b1 bm chi sig : ℤ) (hchi : chi = 5 - 2b1 + bm) (hsig : sig = 3 - bm) (hc1 : 2 * chi + 3 * sig = 0) : bm = 19 - 4b1 ∧ sig = 4b1 - 16
   constructor
   · linarith
   · linarith
 
-+ hs_topology_rokhlin (b1 k : ℤ) (hb1 : 0 ≤ b1) (hbm : 0 ≤ 19 - 4 * b1) (hrok : 4 * b1 - 16 = 16 * k) : (b1 = 0 ∧ k = 0 - 1) ∨ (b1 = 4 ∧ k = 0)
++ hs_topology_rokhlin (b1 k : ℤ) (hb1 : 0 ≤ b1) (hbm : 0 ≤ 19 - 4b1) (hrok : 4b1 - 16 = 16k) : (b1 = 0 ∧ k = 0 - 1) ∨ (b1 = 4 ∧ k = 0)
   have hk1 : 0 - 1 ≤ k := by linarith
   have hk2 : k ≤ 0 := by linarith
   by_cases h : k = 0
@@ -174,17 +174,17 @@
     · linarith
     · exact hkm
 
-+ hs_spinc_pushforward_deg (e2 b1 sig q_num ind_num : ℤ) (hsig : sig = 4 * b1 - 16) (hq : 2 * q_num = e2 + 2) (hi : 8 * ind_num = 4 * e2 - sig) : 2 * (q_num + 1 - ind_num) = b1
++ hs_spinc_pushforward_deg (e2 b1 sig q_num ind_num : ℤ) (hsig : sig = 4b1 - 16) (hq : 2 * q_num = e2 + 2) (hi : 8 * ind_num = 4e2 - sig) : 2 * (q_num + 1 - ind_num) = b1
   linarith
 
-+ hs_taubes_energy_step0 (r w b2 p pm abs1p C : ℚ) (hwb : w + b2 = (1 - p) + 2 * b2) (hsplit : 1 - p = abs1p - 2 * pm) (hpm : r * pm ≤ C) (hb2 : 0 ≤ r * b2) : r * abs1p - 2 * C ≤ r * (w + b2)
++ hs_taubes_energy_step0 (r w b2 p pm abs1p C : ℚ) (hwb : w + b2 = (1 - p) + 2b2) (hsplit : 1 - p = abs1p - 2 * pm) (hpm : r * pm ≤ C) (hb2 : 0 ≤ r * b2) : r * abs1p - 2C ≤ r * (w + b2)
   rw [hwb, hsplit]
-  have h_id : r * (abs1p - 2 * pm + 2 * b2) - (r * abs1p - 2 * C) = 2 * (C - r * pm) + 2 * (r * b2) := by ring
+  have h_id : r * (abs1p - 2 * pm + 2b2) - (r * abs1p - 2C) = 2 * (C - r * pm) + 2 * (r * b2) := by ring
   linarith
 
-+ hs_taubes_line_cancel (r w wp wm b2 kr C : ℚ) (hdecomp : w = wp - wm) (hrwm : r * wm ≤ C) (hb2 : 0 ≤ r * b2) : 0 - 2 * C - r * kr * wp ≤ r * (w + b2) - r * (1 + kr) * wp - C
++ hs_taubes_line_cancel (r w wp wm b2 kr C : ℚ) (hdecomp : w = wp - wm) (hrwm : r * wm ≤ C) (hb2 : 0 ≤ r * b2) : 0 - 2C - r * kr * wp ≤ r * (w + b2) - r * (1 + kr) * wp - C
   rw [hdecomp]
-  have h_id : (r * (wp - wm + b2) - r * (1 + kr) * wp - C) - (0 - 2 * C - r * kr * wp) = (C - r * wm) + r * b2 := by ring
+  have h_id : (r * (wp - wm + b2) - r * (1 + kr) * wp - C) - (0 - 2C - r * kr * wp) = (C - r * wm) + r * b2 := by ring
   linarith
 
 -- Exact skew-product / antisymmetric wedge pairing on Λ^2(Q^4) for u^2/2 and E∧(u^2/2)
@@ -192,20 +192,20 @@
 
 + hs_picard_u4_coeff : (4 : ℤ) * 3 * 2 * 1 = 24 ∧ (1 : ℤ) + 2 + 3 = 6 := by norm_num
 
-+ hs_picard_pfaffian (z a b c d e f : ℚ) : hs_pf4 (0 - z * f) (z * e) (0 - z * d) (0 - z * c) (z * b) (0 - z * a) = z * z * hs_pf4 a b c d e f
++ hs_picard_pfaffian (z a b c d e f : ℚ) : hs_pf4 (0 - z * f) (ze) (0 - z * d) (0 - z * c) (z * b) (0 - z * a) = z * z * hs_pf4 a b c d e f
   unfold hs_pf4
   ring
 
-+ hs_picard_ch1_square (z a b c d e f : ℚ) : 2 * hs_pf4 (0 - z * f) (z * e) (0 - z * d) (0 - z * c) (z * b) (0 - z * a) = z * (2 * z * hs_pf4 a b c d e f)
++ hs_picard_ch1_square (z a b c d e f : ℚ) : 2 * hs_pf4 (0 - z * f) (ze) (0 - z * d) (0 - z * c) (z * b) (0 - z * a) = z * (2z * hs_pf4 a b c d e f)
   unfold hs_pf4
   ring
 
-+ hs_picard_segre2 (c1sq c2 : ℚ) : 2 * (c1sq - c2) = c1sq + (c1sq - 2 * c2) := by ring
++ hs_picard_segre2 (c1sq c2 : ℚ) : 2 * (c1sq - c2) = c1sq + (c1sq - 2c2) := by ring
 
 -- =============================================================================
 -- Module 5 · Lattices U, E8(-1), 3U, K3 & §06 Eichler Chamber [38-45]
 -- =============================================================================
-+ hs_hyperbolic_plane (p q : ℤ) : ((p + q) * (p + q) - (p - q) * (p - q) = 4 * p * q) ∧ ((p + q) * (p + q) + (p - q) * (p - q) = 2 * (p * p + q * q))
++ hs_hyperbolic_plane (p q : ℤ) : ((p + q) * (p + q) - (p - q) * (p - q) = 4p * q) ∧ ((p + q) * (p + q) + (p - q) * (p - q) = 2 * (p * p + q * q))
   constructor
   · ring
   · ring
@@ -214,7 +214,7 @@
   unfold hs_e8_quad
   ring
 
-+ hs_e8_ldl_complete (x1 x2 x3 x4 x5 x6 x7 x8 : ℤ) : 60 * hs_e8_quad x1 x2 x3 x4 x5 x6 x7 x8 = 30 * (2 * x8 - x3) * (2 * x8 - x3) + 30 * (2 * x1 - x2) * (2 * x1 - x2) + 10 * (3 * x2 - 2 * x3) * (3 * x2 - 2 * x3) + 30 * (2 * x7 - x6) * (2 * x7 - x6) + 10 * (3 * x6 - 2 * x5) * (3 * x6 - 2 * x5) + 5 * (4 * x5 - 3 * x4) * (4 * x5 - 3 * x4) + 3 * (5 * x4 - 4 * x3) * (5 * x4 - 4 * x3) + 2 * x3 * x3
++ hs_e8_ldl_complete (x1 x2 x3 x4 x5 x6 x7 x8 : ℤ) : 60 * hs_e8_quad x1 x2 x3 x4 x5 x6 x7 x8 = 30 * (2x8 - x3) * (2x8 - x3) + 30 * (2x1 - x2) * (2x1 - x2) + 10 * (3x2 - 2x3) * (3x2 - 2x3) + 30 * (2x7 - x6) * (2x7 - x6) + 10 * (3x6 - 2x5) * (3x6 - 2x5) + 5 * (4x5 - 3x4) * (4x5 - 3x4) + 3 * (5x4 - 4x3) * (5x4 - 4x3) + 2x3 * x3
   unfold hs_e8_quad
   ring
 
@@ -224,7 +224,7 @@
 + hs_lattice_ranks_sigs : (3 : ℤ) * 2 + 2 * 8 = 22 ∧ (3 : ℤ) - 19 = 0 - 16 ∧ (3 : ℤ) * 2 = 6 ∧ (3 : ℤ) - 3 = 0 ∧ (2 : ℤ) + 22 = 24
   norm_num
 
-+ hs_chamber_affine_family (n a b : ℤ) : hs_pair3u 0 1 a 0 b 0 0 1 a 0 b 0 = 0 ∧ hs_pair3u 1 n 0 0 0 0 0 1 a 0 b 0 = 1 ∧ hs_pair3u 1 n 0 0 0 0 1 n 0 0 0 0 = 2 * n
++ hs_chamber_affine_family (n a b : ℤ) : hs_pair3u 0 1 a 0 b 0 0 1 a 0 b 0 = 0 ∧ hs_pair3u 1 n 0 0 0 0 0 1 a 0 b 0 = 1 ∧ hs_pair3u 1 n 0 0 0 0 1 n 0 0 0 0 = 2n
   unfold hs_pair3u
   constructor
   · ring
@@ -232,9 +232,9 @@
     · ring
     · ring
 
-+ hs_chamber_eichler_ineq (d2 c m : ℤ) (hd : 0 - 2 ≤ d2) (hc : 1 ≤ c) (hm : m ≤ 0 - 1) : 0 ≤ d2 - 2 * c * m
++ hs_chamber_eichler_ineq (d2 c m : ℤ) (hd : 0 - 2 ≤ d2) (hc : 1 ≤ c) (hm : m ≤ 0 - 1) : 0 ≤ d2 - 2c * m
   have p1 := mul_nonneg.int (c - 1) (0 - m - 1) (by linarith) (by linarith)
-  have h_id : d2 - 2 * c * m = (d2 + 2) + 2 * (c - 1) + 2 * (0 - m - 1) + 2 * ((c - 1) * (0 - m - 1)) := by ring
+  have h_id : d2 - 2c * m = (d2 + 2) + 2 * (c - 1) + 2 * (0 - m - 1) + 2 * ((c - 1) * (0 - m - 1)) := by ring
   linarith
 
 + hs_nonsplitting_unit (n c : ℤ) (hn : 1 ≤ n) (hc : 1 ≤ c) (hnc : n * c ≤ 1) : n = 1 ∧ c = 1
@@ -256,39 +256,39 @@
   · rw [h2, h3]
     ring
 
-+ hs_aux_class_norm_exact (e q : ℚ) : q + (1 - q) = 1 ∧ 2 * e * ((q + (1 - q)) / 2) = e := by
++ hs_aux_class_norm_exact (e q : ℚ) : q + (1 - q) = 1 ∧ 2e * ((q + (1 - q)) / 2) = e := by
   constructor
   · ring
   · ring
 
-+ hs_chamber_universal_id (a n d2 z2 : ℚ) : a * (a - 2 * d2 * n) = (a * a - 2 * d2) + d2 * (2 - 2 * a * n - z2) + d2 * z2 := by ring
++ hs_chamber_universal_id (a n d2 z2 : ℚ) : a * (a - 2d2 * n) = (a * a - 2d2) + d2 * (2 - 2a * n - z2) + d2 * z2 := by ring
 
-+ hs_chamber_universal_int_id (a n m N h z : ℤ) : a * (a * N * h - 2 * m * n) = (a * a - 1) * (N * h) + (N - 2 * m) * h + m * (2 * h - 2 * a * n - z) + m * z := by ring
++ hs_chamber_universal_int_id (a n m N h z : ℤ) : a * (a * N * h - 2m * n) = (a * a - 1) * (N * h) + (N - 2m) * h + m * (2h - 2a * n - z) + m * z := by ring
 
-+ hs_chamber_universal_b1_0 (a n m N h z : ℤ) (ha : 1 ≤ a) (hm : 0 ≤ m) (hd : 2 * m ≤ N) (hh : 1 ≤ h) (hz : 0 ≤ z) (hsq : 0 ≤ 2 * h - 2 * a * n - z) : 0 ≤ a * (a * N * h - 2 * m * n)
++ hs_chamber_universal_b1_0 (a n m N h z : ℤ) (ha : 1 ≤ a) (hm : 0 ≤ m) (hd : 2m ≤ N) (hh : 1 ≤ h) (hz : 0 ≤ z) (hsq : 0 ≤ 2h - 2a * n - z) : 0 ≤ a * (a * N * h - 2m * n)
   have p1 := mul_nonneg.int (a - 1) (a + 1) (by linarith) (by linarith)
   have e1 : (a - 1) * (a + 1) = a * a - 1 := by ring
   have p2 := mul_nonneg.int N h (by linarith) (by linarith)
   have p3 := mul_nonneg.int (a * a - 1) (N * h) (by linarith) p2
-  have p4 := mul_nonneg.int (N - 2 * m) h (by linarith) (by linarith)
-  have p5 := mul_nonneg.int m (2 * h - 2 * a * n - z) hm hsq
+  have p4 := mul_nonneg.int (N - 2m) h (by linarith) (by linarith)
+  have p5 := mul_nonneg.int m (2h - 2a * n - z) hm hsq
   have p6 := mul_nonneg.int m z hm hz
   have h_id := hs_chamber_universal_int_id a n m N h z
   linarith
 
-+ hs_chamber_universal_b1_4 (a n m N h z : ℤ) (ha : 1 ≤ a) (hm : 1 ≤ m) (hN : 1 ≤ N) (hh : 1 ≤ h) (hz : 0 ≤ z) (hsq : 0 ≤ 0 - 2 * a * n - z) : 1 ≤ a * (a * N * h - 2 * m * n)
++ hs_chamber_universal_b1_4 (a n m N h z : ℤ) (ha : 1 ≤ a) (hm : 1 ≤ m) (hN : 1 ≤ N) (hh : 1 ≤ h) (hz : 0 ≤ z) (hsq : 0 ≤ 0 - 2a * n - z) : 1 ≤ a * (a * N * h - 2m * n)
   have p1 := mul_nonneg.int (a - 1) (a + 1) (by linarith) (by linarith)
   have e1 : (a - 1) * (a + 1) = a * a - 1 := by ring
   have p2 := mul_nonneg.int (N - 1) h (by linarith) (by linarith)
   have p3 := mul_nonneg.int (a * a - 1) (N * h) (by linarith) (mul_nonneg.int N h (by linarith) (by linarith))
-  have p4 := mul_nonneg.int m (0 - 2 * a * n - z) (by linarith) hsq
+  have p4 := mul_nonneg.int m (0 - 2a * n - z) (by linarith) hsq
   have p5 := mul_nonneg.int m z (by linarith) hz
-  have h_id : a * (a * N * h - 2 * m * n) = h + (N - 1) * h + (a * a - 1) * (N * h) + m * (0 - 2 * a * n - z) + m * z := by ring
+  have h_id : a * (a * N * h - 2m * n) = h + (N - 1) * h + (a * a - 1) * (N * h) + m * (0 - 2a * n - z) + m * z := by ring
   linarith
 
-+ hs_paper_completed_square (a b w z : ℚ) : a * a * w * w + b * b * z * z - 2 * a * b * w * z = (a * w - b * z) * (a * w - b * z) := by ring
++ hs_paper_completed_square (a b w z : ℚ) : a * a * w * w + b * b * z * z - 2a * b * w * z = (a * w - b * z) * (a * w - b * z) := by ring
 
-+ hs_adjunction_dichotomy (g del : ℤ) (hg : 0 ≤ g) (hd : 0 ≤ del) : (1 ≤ g → 0 ≤ 2 * g - 2 + 2 * del) ∧ (g + del = 1 → (g = 1 ∧ del = 0) ∨ (g = 0 ∧ del = 1))
++ hs_adjunction_dichotomy (g del : ℤ) (hg : 0 ≤ g) (hd : 0 ≤ del) : (1 ≤ g → 0 ≤ 2g - 2 + 2 * del) ∧ (g + del = 1 → (g = 1 ∧ del = 0) ∨ (g = 0 ∧ del = 1))
   constructor
   · intro hg1
     linarith
@@ -307,9 +307,9 @@
 -- =============================================================================
 -- Module 7 · 3U Root Projection, Box Completeness & Exact Envelope (V.5) [54-62]
 -- =============================================================================
-+ hs_root_proj_identity (h g t : ℚ) : h + t * t * (h + 2) - 2 * t * g = h * (1 + t * t) + 2 * t * t - 2 * t * g := by ring
++ hs_root_proj_identity (h g t : ℚ) : h + t * t * (h + 2) - 2t * g = h * (1 + t * t) + 2t * t - 2t * g := by ring
 
-+ hs_root_switch_eq (h1 h2 g1 g2 t : ℚ) : (h1 * (1 + t * t) + 2 * t * t - 2 * t * g1) - (h2 * (1 + t * t) + 2 * t * t - 2 * t * g2) = (h1 - h2) * (1 + t * t) - 2 * t * (g1 - g2) := by ring
++ hs_root_switch_eq (h1 h2 g1 g2 t : ℚ) : (h1 * (1 + t * t) + 2t * t - 2t * g1) - (h2 * (1 + t * t) + 2t * t - 2t * g2) = (h1 - h2) * (1 + t * t) - 2t * (g1 - g2) := by ring
 
 + hs_root_norm_sum (p1 p2 p3 q1 q2 q3 : ℤ) (h : p1 * q1 + p2 * q2 + p3 * q3 = 0 - 1) : (p1 * p1 + p2 * p2 + p3 * p3) + (q1 * q1 + q2 * q2 + q3 * q3) = (p1 + q1) * (p1 + q1) + (p2 + q2) * (p2 + q2) + (p3 + q3) * (p3 + q3) + 2
   have h_id : (p1 * p1 + p2 * p2 + p3 * p3) + (q1 * q1 + q2 * q2 + q3 * q3) - ((p1 + q1) * (p1 + q1) + (p2 + q2) * (p2 + q2) + (p3 + q3) * (p3 + q3)) = 0 - 2 * (p1 * q1 + p2 * q2 + p3 * q3) := by ring
@@ -321,14 +321,14 @@
 + hs_root_incumbent_box_066 : (101000 : ℤ) < 318 * 318 ∧ (2101000 : ℤ) < 1450 * 1450 ∧ (751 : ℤ) * 751 < 564400 ∧ (1275 : ℤ) < 2 * 751
   norm_num
 
-+ hs_root_odd_mod8_exclusion (a b p1 p2 p3 k1 k2 k3 : ℤ) : ((2 * a + 1) * (2 * a + 1) - (2 * b + 1) * (2 * b + 1) = 4 * (a * (a + 1) - b * (b + 1))) ∧ (p1 * (2 * k1 + 1 - p1) + p2 * (2 * k2 + 1 - p2) + p3 * (2 * k3 + 1 - p3) = 2 * (p1 * k1 + p2 * k2 + p3 * k3) + (p1 * (1 - p1) + p2 * (1 - p2) + p3 * (1 - p3)))
++ hs_root_odd_mod8_exclusion (a b p1 p2 p3 k1 k2 k3 : ℤ) : ((2a + 1) * (2a + 1) - (2b + 1) * (2b + 1) = 4 * (a * (a + 1) - b * (b + 1))) ∧ (p1 * (2k1 + 1 - p1) + p2 * (2k2 + 1 - p2) + p3 * (2k3 + 1 - p3) = 2 * (p1 * k1 + p2 * k2 + p3 * k3) + (p1 * (1 - p1) + p2 * (1 - p2) + p3 * (1 - p3)))
   constructor
   · ring
   · ring
 
-+ hs_root_h2_monotonicity (h : ℤ) (hh : 2 ≤ h) : 0 < 289 * h * (h + 2) - 225 * (h + 1) * (h + 1)
++ hs_root_h2_monotonicity (h : ℤ) (hh : 2 ≤ h) : 0 < 289h * (h + 2) - 225 * (h + 1) * (h + 1)
   have p := mul_nonneg.int (h - 2) (h + 4) (by linarith) (by linarith)
-  have h_id : 289 * h * (h + 2) - 225 * (h + 1) * (h + 1) = 64 * ((h - 2) * (h + 4)) + 287 := by ring
+  have h_id : 289h * (h + 2) - 225 * (h + 1) * (h + 1) = 64 * ((h - 2) * (h + 4)) + 287 := by ring
   linarith
 
 + hs_root_h2_margin_cert : (8000000000000 : ℤ) < 2828428 * 2828428 ∧ (15 : ℤ) * 2828428 < 17 * 1000000 + 15 * 1704735
@@ -365,16 +365,16 @@
       · ring
       · ring
 
-+ hs_t4_linear_quad_completion (x l e : ℚ) : 4 * (x * x + (2 - l * l) * x + 1 + l * e) - e * e = (2 * x + 2 - l * l) * (2 * x + 2 - l * l) - (l * l * l * l - 4 * l * l - 4 * l * e + e * e) := by ring
++ hs_t4_linear_quad_completion (x l e : ℚ) : 4 * (x * x + (2 - l * l) * x + 1 + l * e) - e * e = (2x + 2 - l * l) * (2x + 2 - l * l) - (l * l * l * l - 4l * l - 4l * e + e * e) := by ring
 
-+ hs_t4_eps_branch_inv (l e : ℚ) : l * l * l * l - 4 * l * l - 4 * l * e + e * e = (e - 2 * l) * (e - 2 * l) - l * l * (8 - l * l) := by ring
++ hs_t4_eps_branch_inv (l e : ℚ) : l * l * l * l - 4l * l - 4l * e + e * e = (e - 2l) * (e - 2l) - l * l * (8 - l * l) := by ring
 
 + hs_t4_probe_certs : (400 : ℤ) - 300 - 9 = 91 ∧ (1600 : ℤ) - 47 * 47 = 0 - 609 ∧ (21 * 21 * 21 * 21 : ℤ) - 400 * 21 * 21 - 400 * 21 * 3 + 900 = 0 - 6219 ∧ (23 * 23 * 23 * 23 : ℤ) - 400 * 23 * 23 - 400 * 23 * 3 + 900 = 41541
   norm_num
 
-+ hs_t4_unperturbed_midpoint (m n : ℤ) (hn : 1 ≤ n) (hm : 2 * n + 1 ≤ m) : 4 * n * n - m * m < 0
-  have p := mul_pos.int (m - 2 * n) (m + 2 * n) (by linarith) (by linarith)
-  have h_id : (m - 2 * n) * (m + 2 * n) = m * m - 4 * n * n := by ring
++ hs_t4_unperturbed_midpoint (m n : ℤ) (hn : 1 ≤ n) (hm : 2n + 1 ≤ m) : 4n * n - m * m < 0
+  have p := mul_pos.int (m - 2n) (m + 2n) (by linarith) (by linarith)
+  have h_id : (m - 2n) * (m + 2n) = m * m - 4n * n := by ring
   linarith
 
 + hs_t4_anisotropy_sq (l e : ℚ) : (0 - l * e) * (0 - l * e) + 2 * ((0 - e / 2) * (0 - e / 2)) = e * e * (l * l + 1 / 2) := by ring
@@ -382,7 +382,7 @@
 -- =============================================================================
 -- Module 9 · Gibbons-Hawking, Hopf Completion & OV Series Inversion (§08, V.1) [71-75]
 -- =============================================================================
-+ hs_gh_triple_all (v : ℚ) : hs_wedge 1 0 0 v 0 0 1 0 0 v 0 0 = 2 * v ∧ hs_wedge 0 1 0 0 v 0 0 1 0 0 v 0 = 2 * v ∧ hs_wedge 0 0 1 0 0 v 0 0 1 0 0 v = 2 * v ∧ hs_wedge 1 0 0 v 0 0 0 1 0 0 v 0 = 0 ∧ hs_wedge 1 0 0 v 0 0 0 0 1 0 0 v = 0 ∧ hs_wedge 0 1 0 0 v 0 0 0 1 0 0 v = 0
++ hs_gh_triple_all (v : ℚ) : hs_wedge 1 0 0 v 0 0 1 0 0 v 0 0 = 2v ∧ hs_wedge 0 1 0 0 v 0 0 1 0 0 v 0 = 2v ∧ hs_wedge 0 0 1 0 0 v 0 0 1 0 0 v = 2v ∧ hs_wedge 1 0 0 v 0 0 0 1 0 0 v 0 = 0 ∧ hs_wedge 1 0 0 v 0 0 0 0 1 0 0 v = 0 ∧ hs_wedge 0 1 0 0 v 0 0 0 1 0 0 v = 0
   unfold hs_wedge
   constructor
   · ring
@@ -396,7 +396,7 @@
           · ring
           · ring
 
-+ hs_gh_complex_form (v : ℚ) : hs_wedge 1 0 0 v 0 0 1 0 0 v 0 0 - hs_wedge 0 1 0 0 v 0 0 1 0 0 v 0 = 0 ∧ hs_wedge 1 0 0 v 0 0 1 0 0 v 0 0 + hs_wedge 0 1 0 0 v 0 0 1 0 0 v 0 = 4 * v
++ hs_gh_complex_form (v : ℚ) : hs_wedge 1 0 0 v 0 0 1 0 0 v 0 0 - hs_wedge 0 1 0 0 v 0 0 1 0 0 v 0 = 0 ∧ hs_wedge 1 0 0 v 0 0 1 0 0 v 0 0 + hs_wedge 0 1 0 0 v 0 0 1 0 0 v 0 = 4v
   unfold hs_wedge
   constructor
   · ring
@@ -404,29 +404,29 @@
 
 + hs_hopf_pole_inverse (c r h : ℚ) : (1 + c * r * h) * (c * r) - c * r = c * c * r * r * h := by ring
 
-+ hs_ov_series_inversion (b d e : ℚ) : ((0 - b) + b = 0) ∧ ((0 - (d - 3 * b * b / 2) + b * b / 2 - 2 * b * b + d) = 0) ∧ ((0 - (5 * b * d - 25 * b * b * b / 6 - e) - b * (d - 3 * b * b / 2) + b * b * b / 3 + 2 * b * (d - 3 * b * b / 2) - 3 * b * b * b + 4 * b * d - e) = 0)
++ hs_ov_series_inversion (b d e : ℚ) : ((0 - b) + b = 0) ∧ ((0 - (d - 3b * b / 2) + b * b / 2 - 2b * b + d) = 0) ∧ ((0 - (5b * d - 25b * b * b / 6 - e) - b * (d - 3b * b / 2) + b * b * b / 3 + 2b * (d - 3b * b / 2) - 3b * b * b + 4b * d - e) = 0)
   constructor
   · ring
   · constructor
     · ring
     · ring
 
-+ hs_ov_r6_coeff_algebra (z3 z5 z7 : ℚ) : (5 * (7 * z3 / 2) * (93 * z5 / 8) - 25 * (7 * z3 / 2) * (7 * z3 / 2) * (7 * z3 / 2) / 6 - 635 * z7 / 16) / 32 = (9765 * z3 * z5 - 8575 * z3 * z3 * z3 - 1905 * z7) / 1536 := by ring
++ hs_ov_r6_coeff_algebra (z3 z5 z7 : ℚ) : (5 * (7z3 / 2) * (93z5 / 8) - 25 * (7z3 / 2) * (7z3 / 2) * (7z3 / 2) / 6 - 635z7 / 16) / 32 = (9765z3 * z5 - 8575z3 * z3 * z3 - 1905z7) / 1536 := by ring
 
 -- =============================================================================
 -- Module 10 · Regular Tamer, Semi-Flat Volume & Contraction Majorants (§§09-10, V.3) [76-80]
 -- =============================================================================
-+ hs_regular_tamer_completion (a m v h : ℚ) : 2 * a * (a * v * v - m * v * h - m * h * h) = a * a * v * v + (a * v - m * h) * (a * v - m * h) - (2 * a * m + m * m) * h * h := by ring
++ hs_regular_tamer_completion (a m v h : ℚ) : 2a * (av * v - m * v * h - m * h * h) = a * a * v * v + (av - m * h) * (av - m * h) - (2a * m + m * m) * h * h := by ring
 
-+ hs_semiflat_exact_sq (a b e c : ℚ) (h : 2 * e * c = a - e * e * b) : e * e * b + 2 * e * c = a
++ hs_semiflat_exact_sq (a b e c : ℚ) (h : 2e * c = a - e * e * b) : e * e * b + 2e * c = a
   linarith
 
-+ hs_moment_projection_sq (q a b : ℚ) : q - 2 * a * a - 2 * b * b + a * a + b * b = q - a * a - b * b := by ring
++ hs_moment_projection_sq (q a b : ℚ) : q - 2a * a - 2b * b + a * a + b * b = q - a * a - b * b := by ring
 
-+ hs_contraction_ball_inv (p q d : ℤ) (hp : 0 ≤ p) (hd : 0 ≤ d) (hsmall : 2 * p * p * q * d ≤ 1) : p * d + 2 * p * p * p * q * d * d ≤ 2 * p * d
++ hs_contraction_ball_inv (p q d : ℤ) (hp : 0 ≤ p) (hd : 0 ≤ d) (hsmall : 2p * p * q * d ≤ 1) : p * d + 2p * p * p * q * d * d ≤ 2p * d
   have pd := mul_nonneg.int p d hp hd
-  have pr := mul_nonneg.int (p * d) (1 - 2 * p * p * q * d) pd (by linarith)
-  have h_id : 2 * p * d - (p * d + 2 * p * p * p * q * d * d) = (p * d) * (1 - 2 * p * p * q * d) := by ring
+  have pr := mul_nonneg.int (p * d) (1 - 2p * p * q * d) pd (by linarith)
+  have h_id : 2p * d - (p * d + 2p * p * p * q * d * d) = (p * d) * (1 - 2p * p * q * d) := by ring
   linarith
 
 + hs_contraction_optimal_root (x : ℚ) : (2 * (1 - x) = (1 - x * x) + (1 - x) * (1 - x)) ∧ ((1 - x) * (1 + x) = 1 - x * x)

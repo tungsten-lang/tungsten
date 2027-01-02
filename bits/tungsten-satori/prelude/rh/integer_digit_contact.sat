@@ -24,7 +24,7 @@ structure PencilMark γ :=
 
 -> tx.contact (A : TaylorStage α β γ δ ε) (J : DigitPairing) (b c : ℕ → ℝ → ℝ)
     (p n i : ℕ) (l : PencilMark θ) (x : α) (y : β) : Prop :=
-  tx.along A.S x y ∧ (A.P.U.len x)^2=l.u^2*rd.mass (p*n)+l.v^2*rd.mass n ∧
+  tx.along A.S x y ∧ (A.P.U.len x)²=l.u^2*rd.mass (p*n)+l.v^2*rd.mass n ∧
   ∀ t : ℝ, 0≤t → t≤l.u → tx.split b c l.u l.v t →
     A.P.N*A.d*(J.R (tx.low t)+J.L (fun _ => l.v)+J.L (tx.high l.u t))≤
       A.P.X.contact (A.P.node i) (A.P.U.scale A.P.N x) A.w
@@ -32,7 +32,7 @@ structure PencilMark γ :=
 + tx.touch (A : TaylorStage α β γ δ ε) (J : DigitPairing) (b c : ℕ → ℝ → ℝ)
     (p r n i : ℕ) (a M : ℝ) (l : PencilMark θ) (x : α) (y : β)
     (fc : rd.period p r c) (fb : rd.period p (r+1) b)
-    (integrals : tx.integrals J p n a) (mass : M^2=rd.mass (p*n)+rd.mass n)
+    (integrals : tx.integrals J p n a) (mass : M²=rd.mass (p*n)+rd.mass n)
     (pn : 0<n) (nm : 0≤M) (nu : 0≤l.u) (nv : 0≤l.v) (le : l.v≤l.u)
     (h : tx.contact A J b c p n i l x y) :
     tx.flag A i M (tx.value p n a l) l.u x y
@@ -40,7 +40,7 @@ structure PencilMark γ :=
   refine ⟨along,?_,?_⟩
   · have pos : 0≤rd.mass n := log_nonneg _ ((cast_le.real 1 n).mpr (by omega))
     have v : l.v^2≤l.u^2 := by nlinarith
-    have q : (A.P.U.len x)^2≤(M*l.u)^2
+    have q : (A.P.U.len x)²≤(M*l.u)²
       rw [mul_pow.real,mass,norm];linarith [mul_le_mul_of_nonneg_left.real _ _ _ v pos]
     nlinarith [mul_nonneg.real _ _ nm nu]
   have e : tx.value p n a l=J.R (tx.low l.u)+J.L (fun _ => l.v)+J.L (tx.high l.u l.u)

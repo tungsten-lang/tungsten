@@ -6,7 +6,7 @@ import infinity_harmonic
 -- ---- §1 · Operators, invariances, and exact solutions (12 specs) ----
 
 + spec_scaling2 :
-    infinity_harmonic.dinf2 (2 * 3) (2 * 5) (2 ^ 2 * 1) (2 ^ 2 * 2) (2 ^ 2 * 3) =
+    infinity_harmonic.dinf2 (2 * 3) (2 * 5) (2² * 1) (2² * 2) (2² * 3) =
     2 ^ 4 * infinity_harmonic.dinf2 3 5 1 2 3
   exact infinity_harmonic.scaling2 2 3 5 1 2 3
 
@@ -15,10 +15,10 @@ import infinity_harmonic
   exact infinity_harmonic.lift2 3 5 1 2 3
 
 + spec_separable2 :
-    81 * infinity_harmonic.dinf2 (4 / 3) (0 - 4 / 3) (4 / 9) 0 (0 - 4 / 9) = 64 * (1 ^ 3 + (0 - 1) ^ 3)
+    81 * infinity_harmonic.dinf2 (4 / 3) (0 - 4 / 3) (4 / 9) 0 (0 - 4 / 9) = 64 * (1³ + (0 - 1)³)
   exact infinity_harmonic.separable2 1 (0 - 1) 1 1 (4 / 3) (0 - 4 / 3) (4 / 9) (0 - 4 / 9) (by ring) (by ring) (by ring) (by ring)
 
-+ spec_separable3 (c3 : ℝ) (hc3 : c3 ^ 3 = 0 - 2) :
++ spec_separable3 (c3 : ℝ) (hc3 : c3³ = 0 - 2) :
     81 * infinity_harmonic.dinf3 (4 / 3) (4 / 3) (4 / 3 * c3) (4 / 9) (4 / 9) (4 / 9 * c3) 0 0 0 = 0
   have h := infinity_harmonic.separable3 1 1 c3 1 1 1 (4 / 3) (4 / 3) (4 / 3 * c3) (4 / 9) (4 / 9) (4 / 9 * c3)
     (by ring) (by ring) (by ring) (by ring) (by ring) (by ring)
@@ -32,26 +32,26 @@ import infinity_harmonic
   exact infinity_harmonic.aronsson_2d_unique al be h
 
 + spec_rotated_aronsson2 :
-    ((3 : ℝ) - 2) ^ 2 * (2 ^ 2 - 3 ^ 2) + 2 * (3 ^ 2 - 2 ^ 2) * (3 ^ 2 + 2 ^ 2) + (3 + 2) ^ 2 * (2 ^ 2 - 3 ^ 2) = 0
+    ((3 : ℝ) - 2) ^ 2 * (2² - 3²) + 2 * (3² - 2²) * (3² + 2²) + (3 + 2)² * (2² - 3²) = 0
   exact infinity_harmonic.rotated_aronsson2 3 2
 
 + spec_angular_dinf_zero :
-    infinity_harmonic.dinf2 3 4 (2 * 4 * 3) (4 ^ 2 - 3 ^ 2) (0 - 2 * 4 * 3) = 0
+    infinity_harmonic.dinf2 3 4 (2 * 4 * 3) (4² - 3²) (0 - 2 * 4 * 3) = 0
   exact infinity_harmonic.angular_dinf_zero 4 3
 
 + spec_holder_blowup :
-    (3 * (1 / 2 : ℝ)) * (4 * (1 / 2) ^ 3) = 12 * (1 / 2) ^ (3 + 1)
+    (3 * (1 / 2 : ℝ)) * (4 * (1 / 2)³) = 12 * (1 / 2) ^ (3 + 1)
   exact infinity_harmonic.holder_blowup 3 (1 / 2)
 
 + spec_cubic_young :
-    3 * (2 : ℝ) * 5 ^ 2 ≤ 2 ^ 3 + 2 * 5 ^ 3
+    3 * (2 : ℝ) * 5² ≤ 2³ + 2 * 5³
   exact infinity_harmonic.cubic_young 2 5 (by linarith) (by linarith)
 
-+ spec_fourth_le_one : (1 / 2 : ℝ) ^ 4 ≤ 1
++ spec_fourth_le_one : (1 / 2 : ℝ)⁴ ≤ 1
   exact infinity_harmonic.fourth_le_one (1 / 2) (by norm_num)
 
 + spec_aronsson_bounded_unit_ball :
-    (1 / 2 : ℝ) ^ 4 - (1 / 2) ^ 4 ≤ 1 ∧ 0 - 1 ≤ (1 / 2 : ℝ) ^ 4 - (1 / 2) ^ 4
+    (1 / 2 : ℝ) ^ 4 - (1 / 2)⁴ ≤ 1 ∧ 0 - 1 ≤ (1 / 2 : ℝ)⁴ - (1 / 2)⁴
   exact infinity_harmonic.aronsson_bounded_unit_ball (1 / 2) (1 / 2) (by norm_num)
 
 -- ---- §2 · Sharp Lipschitz constant L_d^* < 22/25 and tangent-ball rigidity (6 specs) ----
@@ -60,29 +60,29 @@ import infinity_harmonic
     (1 / 4 : ℝ) = 2 * (1 / 4) * (1 / 2) ∧ (0 : ℝ) = 2 * (1 / 4) * 0
   exact infinity_harmonic.tangent_ball_rigidity_2d (1 / 2) 0 (1 / 4) 0 (1 / 4) (by norm_num) (by norm_num) (by norm_num)
 
-+ spec_conic_ray_distance (s d : ℝ) (hs : s ^ 2 = 5 / 16) (hd : d ^ 2 = 29 / 400) :
-    (1 / 2 : ℝ) * d ^ 2 =
-    (1 / 2) * ((3 / 5) ^ 2 - (3 / 5) * (1 / 2)) + (3 / 5) * (1 / 4) ^ 2 - ((3 / 5) - (1 / 2)) * s ^ 2
++ spec_conic_ray_distance (s d : ℝ) (hs : s² = 5 / 16) (hd : d² = 29 / 400) :
+    (1 / 2 : ℝ) * d² =
+    (1 / 2) * ((3 / 5)² - (3 / 5) * (1 / 2)) + (3 / 5) * (1 / 4)² - ((3 / 5) - (1 / 2)) * s²
   exact infinity_harmonic.conic_ray_distance (1 / 2) (1 / 4) (3 / 5) s 0 d (by linarith) (by linarith)
 
 + spec_log_harnack_switch :
-    ((14 / 25 : ℝ) ^ 2 - 4 * (1 / 5) * (9 / 25) = (1 / 5 - 9 / 25) ^ 2) ∧
-    (0 ≤ (14 / 25 : ℝ) ^ 2 - 4 * (1 / 5) * (9 / 25)) ∧
-    (2 * ((14 / 25 : ℝ) ^ 2 * (1 - 1 / 5) - 9 / 25) =
+    ((14 / 25 : ℝ)² - 4 * (1 / 5) * (9 / 25) = (1 / 5 - 9 / 25)²) ∧
+    (0 ≤ (14 / 25 : ℝ)² - 4 * (1 / 5) * (9 / 25)) ∧
+    (2 * ((14 / 25 : ℝ)² * (1 - 1 / 5) - 9 / 25) =
       (1 - 14 / 25) * ((2 * (1 / 5) - 1) * (1 + 14 / 25) + (1 - 14 / 25)))
   exact infinity_harmonic.log_harnack_switch (1 / 5) (9 / 25) (14 / 25) (by norm_num)
 
 + spec_log_harnack_asymmetric_pos :
-    (1 / 25 : ℝ) < (14 / 25) ^ 2 * (1 - 13 / 25)
+    (1 / 25 : ℝ) < (14 / 25)² * (1 - 13 / 25)
   exact infinity_harmonic.log_harnack_asymmetric_pos (13 / 25) (1 / 25) (14 / 25) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
 
 + spec_conic_concavity_identity :
-    (1 - (15 / 22 : ℝ)) * (0 - 2 * (1 / 5) * (15 / 22)) + ((27 / 200) - (1 / 5) * (15 / 22) ^ 2) =
-    ((27 / 200) - (1 / 5)) + (1 / 5) * (1 - 15 / 22) ^ 2
+    (1 - (15 / 22 : ℝ)) * (0 - 2 * (1 / 5) * (15 / 22)) + ((27 / 200) - (1 / 5) * (15 / 22)²) =
+    ((27 / 200) - (1 / 5)) + (1 / 5) * (1 - 15 / 22)²
   exact infinity_harmonic.conic_concavity_identity (27 / 200) (1 / 5) (15 / 22)
 
 + spec_lipschitz_22_25_cert :
-    (544 * (1 / 2 : ℝ) - 240 * (1 / 2) ^ 2 - 225 ≤ 0 - 26 * (1 / 2)) ∧
+    (544 * (1 / 2 : ℝ) - 240 * (1 / 2)² - 225 ≤ 0 - 26 * (1 / 2)) ∧
     (1600 * 1017 < 3080 * 529) ∧
     (23 * 177957 < 40 * 103048)
   exact infinity_harmonic.lipschitz_22_25_cert (1 / 2) (by norm_num)
@@ -95,46 +95,46 @@ import infinity_harmonic
   have h1 := infinity_harmonic.constant_lower_bound C g h o (4 / 3) (8 / 3) 2 hg hh ho hC0 hC
   linarith
 
-+ spec_aronsson_witness_pair (t : ℝ) (ht : 2 * t ^ 2 = 1) :
-    8 * (t ^ 3) ^ 2 = 1 ∧ (2 * t ^ 3) ^ 2 + (2 * t ^ 3) ^ 2 = 1 ∧
-    9 * ((4 * t) ^ 2 + (4 * t) ^ 2) = 144 ∧ 9 * ((8 * t) ^ 2 + (8 * t) ^ 2) = 576
++ spec_aronsson_witness_pair (t : ℝ) (ht : 2t² = 1) :
+    8 * (t³)² = 1 ∧ (2t³)² + (2t³)² = 1 ∧
+    9 * ((4t)² + (4t)²) = 144 ∧ 9 * ((8t)² + (8t)²) = 576
   exact infinity_harmonic.aronsson_witness_pair t ht
 
 + spec_u3_lobe_domination :
-    (4 + 9 * (2 : ℝ)) ^ 4 ≤ 256 * (1 + 2) ^ 9
+    (4 + 9 * (2 : ℝ)) ^ 4 ≤ 256 * (1 + 2)⁹
   exact infinity_harmonic.u3_lobe_domination 2 (by norm_num)
 
 + spec_u3_univ_bound_cert :
     (3 : ℤ) ^ 14 < 243 * 50000 ∧
-    (256 : ℤ) * 10 ^ 5 * 214492 ^ 5 < 3 ^ 19 * 10 ^ 25
+    (256 : ℤ) * 10⁵ * 214492⁵ < 3¹⁹ * 10²⁵
   exact infinity_harmonic.u3_univ_bound_cert
 
 + spec_conformal_cone_optimum :
-    ((8 * (5 / 4 : ℝ) ^ 2 - 4 * (5 / 4) - 3) ^ 2 - 16 * (2 * (5 / 4) - 1) ^ 2 * ((5 / 4) ^ 2 - 1) =
+    ((8 * (5 / 4 : ℝ)² - 4 * (5 / 4) - 3)² - 16 * (2 * (5 / 4) - 1)² * ((5 / 4)² - 1) =
       (4 * (5 / 4) - 5) ^ 2) ∧
-    (16 * (2 * (5 / 4 : ℝ) - 1) ^ 2 * ((5 / 4) ^ 2 - 1) ≤ (8 * (5 / 4) ^ 2 - 4 * (5 / 4) - 3) ^ 2)
+    (16 * (2 * (5 / 4 : ℝ) - 1)² * ((5 / 4)² - 1) ≤ (8 * (5 / 4)² - 4 * (5 / 4) - 3)²)
   exact infinity_harmonic.conformal_cone_optimum (5 / 4)
 
 + spec_spherical_radial_boost_pos :
-    (262144 ≤ (32 - 7 * (2 / 5 : ℝ)) ^ 2 * (256 + 152 * (2 / 5) + 49 * (2 / 5) ^ 2)) ∧
-    (1280 + 24 * (1 - (2 / 5 : ℝ)) * (32 - 7 * (2 / 5)) ≤ 2 * (32 - 7 * (2 / 5)) ^ 2)
+    (262144 ≤ (32 - 7 * (2 / 5 : ℝ))² * (256 + 152 * (2 / 5) + 49 * (2 / 5)²)) ∧
+    (1280 + 24 * (1 - (2 / 5 : ℝ)) * (32 - 7 * (2 / 5)) ≤ 2 * (32 - 7 * (2 / 5))²)
   exact infinity_harmonic.spherical_radial_boost_pos (2 / 5) (by norm_num) (by norm_num)
 
-+ spec_near_cap_sphere_cert (u v : ℝ) (hu : u ^ 2 = 91) (hv : v ^ 2 = 7) :
-    (1600 + 16 * (u - v) ^ 2 - 32 * u * (u - v) = 256) ∧
++ spec_near_cap_sphere_cert (u v : ℝ) (hu : u² = 91) (hv : v² = 7) :
+    (1600 + 16 * (u - v)² - 32u * (u - v) = 256) ∧
     (9 * (10 + u) * (10 - u) = 81) ∧
-    ((10 - u) ^ 2 + 9 = 20 * (10 - u))
+    ((10 - u)² + 9 = 20 * (10 - u))
   exact infinity_harmonic.near_cap_sphere_cert u v hu hv
 
 -- ---- §4 · Quantitative three-point flatness (3 specs) ----
 
 + spec_quintic_cutoff_bounds :
-    ((1 / 2 : ℝ) ^ 3 ≤ infinity_harmonic.quintic_S (1 / 2)) ∧
+    ((1 / 2 : ℝ)³ ≤ infinity_harmonic.quintic_S (1 / 2)) ∧
     (infinity_harmonic.quintic_Sp (1 / 2) ^ 3 ≤ 27000 * infinity_harmonic.quintic_S (1 / 2) ^ 2)
   exact infinity_harmonic.quintic_cutoff_bounds (1 / 2) (by norm_num) (by norm_num)
 
 + spec_three_point_amgm_cube :
-    27 * (1 : ℝ) * 2 ^ 2 ≤ 4 * (1 + 2) ^ 3
+    27 * (1 : ℝ) * 2² ≤ 4 * (1 + 2)³
   exact infinity_harmonic.three_point_amgm_cube 1 2 (by norm_num) (by norm_num)
 
 + spec_three_point_exponent_dom :
@@ -144,8 +144,8 @@ import infinity_harmonic
 -- ---- §5 · Evans–Savin F[v] = 0, drift, envelopes, and Oberman scheme (8 specs) ----
 
 + spec_evans_savin_scaling1 :
-    infinity_harmonic.evans_savin1 (2 * 3 * 5) (2 * 3 ^ 2 * 7) (2 ^ 2 * 3 ^ 3 * 11) (2 ^ 3 * 3 ^ 4 * 13) =
-    2 ^ 3 * 3 ^ 4 * infinity_harmonic.evans_savin1 5 7 11 13
+    infinity_harmonic.evans_savin1 (2 * 3 * 5) (2 * 3² * 7) (2² * 3³ * 11) (2³ * 3⁴ * 13) =
+    2 ^ 3 * 3⁴ * infinity_harmonic.evans_savin1 5 7 11 13
   exact infinity_harmonic.evans_savin_scaling1 2 3 5 7 11 13
 
 + spec_evans_savin_m1_solution :
@@ -157,26 +157,26 @@ import infinity_harmonic
   exact infinity_harmonic.evans_savin_horizontally_affine 2 3 5
 
 + spec_sharp_drift_majorization :
-    2 * ((3 : ℝ) ^ 2 + 5 ^ 2) + (3 + 5) ^ 2 + 2 * (7 / 10) * (3 - 5) ^ 2 ≤
-    (2 + 4 * (7 / 10)) * (3 ^ 2 + 5 ^ 2)
+    2 * ((3 : ℝ)² + 5²) + (3 + 5)² + 2 * (7 / 10) * (3 - 5)² ≤
+    (2 + 4 * (7 / 10)) * (3² + 5²)
   exact infinity_harmonic.sharp_drift_majorization (7 / 10) 3 5 (by norm_num)
 
 + spec_envelope_riccati_cancel_2x2 :
-    (2 * (1 ^ 3 + 2 * 1 * 2 ^ 2 + 2 ^ 2 * 3 : ℝ) +
-      4 * (1 * (0 - (1 ^ 2 + 2 ^ 2)) + 2 * (0 - (1 * 2 + 2 * 3))) +
-      2 * (1 ^ 3 + 2 * 1 * 2 ^ 2 + 2 ^ 2 * 3) = 0) ∧
-    (2 * (1 ^ 2 * 2 + 1 * 2 * 3 + 2 ^ 3 + 2 * 3 ^ 2 : ℝ) +
-      2 * (1 * (0 - (1 * 2 + 2 * 3)) + 2 * (0 - (2 ^ 2 + 3 ^ 2)) +
-        (0 - (1 ^ 2 + 2 ^ 2)) * 2 + (0 - (1 * 2 + 2 * 3)) * 3) +
-      2 * (1 ^ 2 * 2 + 1 * 2 * 3 + 2 ^ 3 + 2 * 3 ^ 2) = 0) ∧
-    (2 * (1 * 2 ^ 2 + 2 * 2 ^ 2 * 3 + 3 ^ 3 : ℝ) +
-      4 * (2 * (0 - (1 * 2 + 2 * 3)) + 3 * (0 - (2 ^ 2 + 3 ^ 2))) +
-      2 * (1 * 2 ^ 2 + 2 * 2 ^ 2 * 3 + 3 ^ 3) = 0)
-  exact infinity_harmonic.envelope_riccati_cancel_2x2 1 2 3 (0 - (1 ^ 2 + 2 ^ 2)) (0 - (1 * 2 + 2 * 3)) (0 - (2 ^ 2 + 3 ^ 2)) (2 * (1 ^ 3 + 2 * 1 * 2 ^ 2 + 2 ^ 2 * 3)) (2 * (1 ^ 2 * 2 + 1 * 2 * 3 + 2 ^ 3 + 2 * 3 ^ 2)) (2 * (1 * 2 ^ 2 + 2 * 2 ^ 2 * 3 + 3 ^ 3)) (by ring) (by ring) (by ring) (by ring) (by ring) (by ring)
+    (2 * (1³ + 2 * 1 * 2² + 2² * 3 : ℝ) +
+      4 * (1 * (0 - (1² + 2²)) + 2 * (0 - (1 * 2 + 2 * 3))) +
+      2 * (1³ + 2 * 1 * 2² + 2² * 3) = 0) ∧
+    (2 * (1² * 2 + 1 * 2 * 3 + 2³ + 2 * 3² : ℝ) +
+      2 * (1 * (0 - (1 * 2 + 2 * 3)) + 2 * (0 - (2² + 3²)) +
+        (0 - (1² + 2²)) * 2 + (0 - (1 * 2 + 2 * 3)) * 3) +
+      2 * (1² * 2 + 1 * 2 * 3 + 2³ + 2 * 3²) = 0) ∧
+    (2 * (1 * 2² + 2 * 2² * 3 + 3³ : ℝ) +
+      4 * (2 * (0 - (1 * 2 + 2 * 3)) + 3 * (0 - (2² + 3²))) +
+      2 * (1 * 2² + 2 * 2² * 3 + 3³) = 0)
+  exact infinity_harmonic.envelope_riccati_cancel_2x2 1 2 3 (0 - (1² + 2²)) (0 - (1 * 2 + 2 * 3)) (0 - (2² + 3²)) (2 * (1³ + 2 * 1 * 2² + 2² * 3)) (2 * (1² * 2 + 1 * 2 * 3 + 2³ + 2 * 3²)) (2 * (1 * 2² + 2 * 2² * 3 + 3³)) (by ring) (by ring) (by ring) (by ring) (by ring) (by ring)
 
 + spec_barycentric_variance_split :
-    (1 / 3 : ℝ) * (5 + 2) ^ 2 + (2 / 3) * (5 + (0 - 1)) ^ 2 =
-    5 ^ 2 + (1 / 3) * 2 ^ 2 + (2 / 3) * (0 - 1) ^ 2
+    (1 / 3 : ℝ) * (5 + 2)² + (2 / 3) * (5 + (0 - 1))² =
+    5 ^ 2 + (1 / 3) * 2² + (2 / 3) * (0 - 1)²
   exact infinity_harmonic.barycentric_variance_split (1 / 3) (2 / 3) 5 2 (0 - 1) (by norm_num) (by norm_num)
 
 + spec_oberman_balance :

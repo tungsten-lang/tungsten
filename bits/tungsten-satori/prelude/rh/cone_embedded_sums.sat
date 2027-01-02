@@ -5,12 +5,12 @@ import rh.integer_partition_family
 
 + hn.norm (D : GaussianDigits α) (H : ResidueCone γ) (J : α → γ)
     (m : bp.radial D) (h : nf.space H) (j : nf.embedding D H J) (x : α) :
-    (H.len (J x))^2=(bp.len D x)^2
+    (H.len (J x))^2=(bp.len D x)²
   rw [←rc.diag H h.1 h.2.1,j _ _,bp.diag D m]
 
 + hn.isometry (D : GaussianDigits α) (H : ResidueCone γ) (J : α → γ)
     (m : bp.radial D) (h : nf.space H) (j : nf.embedding D H J) (x y : α) :
-    (H.dist (J x) (J y))^2=(D.space.dist x y)^2
+    (H.dist (J x) (J y))^2=(D.space.dist x y)²
   rw [h.1.2.2.1,m.2.2.2.2.2,j _ _,hn.norm D H J m h j,hn.norm D H J m h j]
 
 + hn.join (D : GaussianDigits α) (H : ResidueCone γ) (J : α → γ)

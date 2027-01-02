@@ -213,7 +213,7 @@ import analysis.cauchy_circle
   refine ⟨hu0, hu1, hv0, hv1, ?_⟩
   rw [hfu, complex.add_comm (complex.smul u1 w1) (complex.smul v w2), hfv, complex.add_comm (complex.smul v1 w2) (complex.smul u1 w1)]
 
-+ lvp.coef_bound (u a : ℝ) (h0 : 0 ≤ u) (h1 : u ≤ 1) : 0 - |a| ≤ u * a ∧ u * a ≤ |a|
++ lvp.coef_bound (u a : ℝ) (h0 : 0 ≤ u) (h1 : u ≤ 1) : 0 - |a| ≤ ua ∧ ua ≤ |a|
   have ha1 := le_abs_self.real a
   have ha2 := neg_le_abs.real a
   have ha3 := abs_nonneg.real a

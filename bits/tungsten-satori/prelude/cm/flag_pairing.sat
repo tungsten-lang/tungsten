@@ -10,7 +10,7 @@ import cm.flag_dual_rows
   rw [←e]; unfold cmat.apply; rw [←csum.scale_left]
   apply csum.congr; intro i hi; rw [row i hi,complex.mul_assoc]
 
-+ cuwa.paired_flag.read (n b k : ℕ) (len : n=b+(2*k+1)) (H : ℕ → ℕ → ℂ)
++ cuwa.paired_flag.read (n b k : ℕ) (len : n=b+(2k+1)) (H : ℕ → ℕ → ℂ)
     (pair : cuwa.paired_flag n b k H) (t : ℕ) (lo : b≤t) (up : t≤b+k) (x : ℕ → ℂ) :
     cmat.apply n H x t=complex.zero ↔ x (2*(b+k)-t)=complex.zero
   obtain ⟨c,nz,row⟩ := pair t lo up

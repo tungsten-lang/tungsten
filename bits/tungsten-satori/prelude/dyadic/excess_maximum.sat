@@ -7,7 +7,7 @@ import dyadic.excess_profile
       ((2*(c.d:ℝ)*L-(4*(c.a:ℝ)+(c.b:ℝ))*W)/(2*(c.a:ℝ)+(c.b:ℝ)))
 
 -> db.excess_limit (L W : ℝ) : list dwg.Cap → ℝ
-  | [] => 2*L-W
+  | [] => 2L-W
   | c :: cs => min (dwg.end c L W) (db.excess_limit L W cs)
 
 + dwg.both (x a b : ℝ) : x ≤ min a b ↔ x ≤ a ∧ x ≤ b
@@ -20,7 +20,7 @@ import dyadic.excess_profile
     · intro u; exact u.2
 
 + dwg.endpoint (c : dwg.Cap) (L W E : ℝ) (p : dwg.legal c) :
-    E ≤ dwg.end c L W ↔ dwg.bound c (E+2*W) W L ∧ dwg.bound c (E+2*W) ((E+W)/2) L
+    E ≤ dwg.end c L W ↔ dwg.bound c (E+2W) W L ∧ dwg.bound c (E+2W) ((E+W)/2) L
   have a := (cast_pos.real _).mpr p.1
   have b := cast_nonneg.real c.b
   unfold dwg.end; unfold dwg.bound
@@ -28,8 +28,8 @@ import dyadic.excess_profile
   constructor <;> intro h <;> obtain ⟨i,j⟩ := h <;> constructor <;> linarith
 
 + dwg.limit (L W E : ℝ) (cs : list dwg.Cap) (p : all dwg.legal cs) :
-    E ≤ db.excess_limit L W cs ↔ E+W ≤ 2*L ∧
-      all (fun c => dwg.bound c (E+2*W) W L ∧ dwg.bound c (E+2*W) ((E+W)/2) L) cs
+    E ≤ db.excess_limit L W cs ↔ E+W ≤ 2L ∧
+      all (fun c => dwg.bound c (E+2W) W L ∧ dwg.bound c (E+2W) ((E+W)/2) L) cs
   induction cs with p c cs ih p
   · simp [db.excess_limit,all]; constructor <;> intro t <;> linarith
   · simp only [all] at p

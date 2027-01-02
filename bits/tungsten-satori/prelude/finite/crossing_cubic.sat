@@ -5,8 +5,8 @@ import finite.stack_moments
 
 + fov.exchange (k d : ℕ) (U : ℕ → ℕ → ℝ) (x : ℕ → ℝ) :
     finite_l2.dot k (fov.err k d U x) (fov.err k d U x) =
-      ∑ i < k, (finite_l2.dot k (fov.err k d U (fp.unit i)) x)^2
-  change (∑ i < k, fov.err k d U x i*fov.err k d U x i) = ∑ i < k, (finite_l2.dot k (fov.err k d U (fp.unit i)) x)^2
+      ∑ i < k, (finite_l2.dot k (fov.err k d U (fp.unit i)) x)²
+  change (∑ i < k, fov.err k d U x i*fov.err k d U x i) = ∑ i < k, (finite_l2.dot k (fov.err k d U (fp.unit i)) x)²
   apply sum_below.congr; intro i hi; rw [fov.adj k d U (fp.unit i) x,fp.read k i _ hi,pow_two.real]
 
 + fov.energy (k d : ℕ) (U : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ)

@@ -100,7 +100,7 @@ import realx
   rw [e1, e2, hinv, complex.one_mul, complex.one_mul]
 
 -- s³ exp(−b s²) ≤ 1 + 2/b².
-+ cfk.gauss_pow (b s : ℝ) (hb : 0 < b) (hs : 0 < s) : exp (0 - b * (s * s)) ≤ 1 / s ^ 3 * (1 + 2 / (b * b))
++ cfk.gauss_pow (b s : ℝ) (hb : 0 < b) (hs : 0 < s) : exp (0 - b * (s * s)) ≤ 1 / s³ * (1 + 2 / (b * b))
   have hy : 0 ≤ b * (s * s) := by positivity
   have hq := quadratic_le_exp_of_nonneg (b * (s * s)) hy
   have hE := exp_pos (0 - b * (s * s))
@@ -113,39 +113,39 @@ import realx
     rw [exp_zero] at k
     exact k
   have hb2 : 0 < b * b := by positivity
-  have hs3 : 0 < s ^ 3 := pow_pos.real s 3 hs
-  have hkey : exp (0 - b * (s * s)) * s ^ 3 ≤ 1 + 2 / (b * b)
+  have hs3 : 0 < s³ := pow_pos.real s 3 hs
+  have hkey : exp (0 - b * (s * s)) * s³ ≤ 1 + 2 / (b * b)
     by_cases h1 : 1 ≤ s
-    · have hsq : (b * (s * s)) ^ 2 / 2 ≤ exp (b * (s * s)) := by nlinarith
-      have h4 : exp (0 - b * (s * s)) * ((b * (s * s)) ^ 2 / 2) ≤ 1
-        have k := mul_le_mul_of_nonneg_left.real ((b * (s * s)) ^ 2 / 2) (exp (b * (s * s))) (exp (0 - b * (s * s))) hsq (by linarith)
+    · have hsq : (b * (s * s))² / 2 ≤ exp (b * (s * s)) := by nlinarith
+      have h4 : exp (0 - b * (s * s)) * ((b * (s * s))² / 2) ≤ 1
+        have k := mul_le_mul_of_nonneg_left.real ((b * (s * s))² / 2) (exp (b * (s * s))) (exp (0 - b * (s * s))) hsq (by linarith)
         linarith
       have h5 : exp (0 - b * (s * s)) * (s * s * (s * s)) ≤ 2 / (b * b)
-        have e : (b * (s * s)) ^ 2 / 2 = (b * b) * (s * s * (s * s)) / 2 := by ring
+        have e : (b * (s * s))² / 2 = (b * b) * (s * s * (s * s)) / 2 := by ring
         rw [e] at h4
         have k : exp (0 - b * (s * s)) * (s * s * (s * s)) * (b * b) ≤ 2 := by nlinarith
         exact (le_div_iff.real (exp (0 - b * (s * s)) * (s * s * (s * s))) 2 (b * b) hb2).mpr k
-      have h6 : s ^ 3 ≤ s * s * (s * s)
-        have e : s * s * (s * s) = s ^ 3 * s := by ring
+      have h6 : s³ ≤ s * s * (s * s)
+        have e : s * s * (s * s) = s³ * s := by ring
         rw [e]
         nlinarith
-      have h7 : exp (0 - b * (s * s)) * s ^ 3 ≤ exp (0 - b * (s * s)) * (s * s * (s * s)) := mul_le_mul_of_nonneg_left.real (s ^ 3) (s * s * (s * s)) (exp (0 - b * (s * s))) h6 (by linarith)
+      have h7 : exp (0 - b * (s * s)) * s³ ≤ exp (0 - b * (s * s)) * (s * s * (s * s)) := mul_le_mul_of_nonneg_left.real (s³) (s * s * (s * s)) (exp (0 - b * (s * s))) h6 (by linarith)
       have h8a := div_pos.real 2 (b * b) (by norm_num) hb2
       have h8 : 0 ≤ 2 / (b * b) := by linarith
       linarith
-    · have h6 : s ^ 3 ≤ 1
-        have e : s ^ 3 = s * (s * s) := by ring
+    · have h6 : s³ ≤ 1
+        have e : s³ = s * (s * s) := by ring
         rw [e]
         have k1 : s * s ≤ 1 := by nlinarith
         nlinarith
-      have h7 : exp (0 - b * (s * s)) * s ^ 3 ≤ 1 := by nlinarith
+      have h7 : exp (0 - b * (s * s)) * s³ ≤ 1 := by nlinarith
       have h8a := div_pos.real 2 (b * b) (by norm_num) hb2
       have h8 : 0 ≤ 2 / (b * b) := by linarith
       linarith
-  have e : 1 / s ^ 3 * (1 + 2 / (b * b)) = (1 + 2 / (b * b)) / s ^ 3
-    rw [div_def.real (1 + 2 / (b * b)) (s ^ 3)]; ring
+  have e : 1 / s³ * (1 + 2 / (b * b)) = (1 + 2 / (b * b)) / s³
+    rw [div_def.real (1 + 2 / (b * b)) (s³)]; ring
   rw [e]
-  exact (le_div_iff.real (exp (0 - b * (s * s))) (1 + 2 / (b * b)) (s ^ 3) hs3).mpr hkey
+  exact (le_div_iff.real (exp (0 - b * (s * s))) (1 + 2 / (b * b)) (s³) hs3).mpr hkey
 
 + cfk.abs_pos (x : ℂ) (hx : x ≠ complex.zero) : 0 < complex.abs x
   have h0 := complex.abs_nonneg x
@@ -398,17 +398,17 @@ import realx
 -> cfk.rc (t : ℝ) (n : ℤ) : ℂ := complex.exp (complex.of_real (0 - pi * ((n : ℝ) * (n : ℝ)) * (1 / t)))
 
 -- exp(−c x²) ≤ e^{1/(4c)} e^{−|x|}.
-+ cfk.zgauss (c x : ℝ) (hc : 0 < c) : exp (0 - c * (x * x)) ≤ exp (1 / (4 * c)) * exp (0 - |x|)
-  have hd : 4 * c * (1 / (4 * c)) = 1 := by field_simp
-  set d := 1 / (4 * c) with hdd
++ cfk.zgauss (c x : ℝ) (hc : 0 < c) : exp (0 - c * (x * x)) ≤ exp (1 / (4c)) * exp (0 - |x|)
+  have hd : 4c * (1 / (4c)) = 1 := by field_simp
+  set d := 1 / (4c) with hdd
   have hx := abs_sq.real x
-  have hsq : 0 ≤ (2 * c * |x| - 1) * (2 * c * |x| - 1) := by nlinarith
-  have e : 4 * c * (c * (x * x) + d - |x|) = (2 * c * |x| - 1) * (2 * c * |x| - 1) := by linear_combination hd - 4 * c * c * hx
+  have hsq : 0 ≤ (2c * |x| - 1) * (2c * |x| - 1) := by nlinarith
+  have e : 4c * (c * (x * x) + d - |x|) = (2c * |x| - 1) * (2c * |x| - 1) := by linear_combination hd - 4c * c * hx
   have hle : 0 - c * (x * x) ≤ d + (0 - |x|)
-    have hc4 : 0 < 4 * c := by linarith
+    have hc4 : 0 < 4c := by linarith
     by_contra hn
     have k2 : c * (x * x) + d - |x| < 0 := by linarith
-    have k3 : 4 * c * (c * (x * x) + d - |x|) < 0 := by nlinarith
+    have k3 : 4c * (c * (x * x) + d - |x|) < 0 := by nlinarith
     linarith
   rw [← exp_add]
   exact (exp_le_exp (0 - c * (x * x)) (d + (0 - |x|))).mpr hle
@@ -949,10 +949,10 @@ import realx
   exact ⟨⟨complex.abs (complex.mul (c x) (complex.exp (cfk.C0e k phi (cfk.xi w1 x)))) * M, cfam_abs.congr (fun n : ℤ => True) (fun n : ℤ => True) _ _ _ cfk.true_iff hcg hA2⟩, cfam_sum.congr (fun n : ℤ => True) (fun n : ℤ => True) _ _ _ cfk.true_iff hcg hS2⟩
 
 -- The exponent form of zgauss.
-+ cfk.zgauss_le (c x : ℝ) (hc : 0 < c) : 0 - c * (x * x) ≤ 1 / (4 * c) + (0 - |x|)
++ cfk.zgauss_le (c x : ℝ) (hc : 0 < c) : 0 - c * (x * x) ≤ 1 / (4c) + (0 - |x|)
   have k := cfk.zgauss c x hc
   rw [← exp_add] at k
-  exact (exp_le_exp (0 - c * (x * x)) (1 / (4 * c) + (0 - |x|))).mp k
+  exact (exp_le_exp (0 - c * (x * x)) (1 / (4c) + (0 - |x|))).mp k
 
 -> cfk.Cb (k t phi : ℝ) : ℝ := 1 / (4 * (pi * (1 / t))) + (k + t) * |phi| + k / 2 + t + (k + t) * (k + t) / k
 

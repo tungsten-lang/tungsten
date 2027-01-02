@@ -23,8 +23,8 @@ import wave_interval
     wave_interval.energy (fun t x => t+x) (fun t x => t+x) 0 1 1-wave_interval.energy (fun t x => t+x) (fun t x => t+x) 0 1 0 = 2
   apply wave_interval.energy_change 1 (fun t x => t+x) (fun t x => t+x) (fun t x => 1) (fun t x => 1) 0 1 0 1 2 (by decide) (travelling (Icc 0 1) (Icc 0 1))
   unfold wave_interval.flux
-  have area := darboux.add (fun t => 2*t) (fun t => 1) 0 1 (1^2-0^2) (1*(1-0)) (darboux.fundamental (fun t => t^2) (fun t => 2*t) 0 1 (by decide) (by intro t lo hi; auto) (by intro t lo hi; auto)) (darboux.const 0 1 1 (by decide))
-  have eq : (fun (t : ℝ) => 1*((t+1)*(t+1))-1*((t+0)*(t+0))) = (fun t => 2*t+1) := by ring
+  have area := darboux.add (fun t => 2t) (fun t => 1) 0 1 (1^2-0²) (1*(1-0)) (darboux.fundamental (fun t => t²) (fun t => 2t) 0 1 (by decide) (by intro t lo hi; auto) (by intro t lo hi; auto)) (darboux.const 0 1 1 (by decide))
+  have eq : (fun (t : ℝ) => 1*((t+1)*(t+1))-1*((t+0)*(t+0))) = (fun t => 2t+1) := by ring
   rw [eq]; exact area
 #axioms travelling_work
 

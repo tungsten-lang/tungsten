@@ -6,7 +6,7 @@ import order
 -- coordinates. Wrong-parity blocks have a distinct mate, also counted
 -- when the detected entry joins two *different* highest weights.
 -> carrier.pair (r a b parity : ℕ) : Prop :=
-  (∃ u : ℕ, a = 2*u+parity) ∨ ((1 ≤ a ∨ parity = 1) ∧ 2*a+2 ≤ r ∧ (a = b ∨ 2*a+b+3 ≤ r))
+  (∃ u : ℕ, a = 2u+parity) ∨ ((1 ≤ a ∨ parity = 1) ∧ 2a+2 ≤ r ∧ (a = b ∨ 2a+b+3 ≤ r))
 
 -- In string coordinates with unit raising entries, a highest tensor
 -- satisfies z(i+1,j) + z(i,j+1) = 0 (zero outside the rectangle).
@@ -14,14 +14,14 @@ import order
 -- extending scalars from either input field to the complex numbers.
 -> carrier.room (n r a b : ℕ) (z : ℕ → ℕ → ℝ) : Prop :=
     ((r*r ≤ n+1 ∧ (a+b+2 ≤ r ∨ (a = b ∧ a+1 ≤ r))) ∨
-     (((r*r ≤ 2*n+r ∨ (r = 7 ∧ 14 ≤ n)) ∧ carrier.pair r a b 0 ∧ carrier.pair r b a 0 ∧
+     (((r*r ≤ 2n+r ∨ (r = 7 ∧ 14 ≤ n)) ∧ carrier.pair r a b 0 ∧ carrier.pair r b a 0 ∧
         (a+b+2 ≤ r ∨ (a = b ∧ a+1 ≤ r ∧ ∀ u v, z u v + z v u = 0))) ∨
-      (r*r+r ≤ 2*n ∧ carrier.pair r a b 1 ∧ carrier.pair r b a 1 ∧
+      (r*r+r ≤ 2n ∧ carrier.pair r a b 1 ∧ carrier.pair r b a 1 ∧
         (a+b+2 ≤ r ∨ (a = b ∧ a+1 ≤ r ∧ ∀ u v, z u v = z v u)))))
 
 -> carrier.slotData (n k : ℕ) : Prop :=
   ∃ r a b i j : ℕ, ∃ z : ℕ → ℕ → ℝ,
-    z i j ≠ 0 ∧ a+b = k+2*i+2*j ∧ (∀ u v, z (u+1) v + z u (v+1) = 0) ∧
+    z i j ≠ 0 ∧ a+b = k+2i+2j ∧ (∀ u v, z (u+1) v + z u (v+1) = 0) ∧
     carrier.room n r a b z
 
 -> carrier.slot (n k : ℕ) : Prop :=
@@ -36,7 +36,7 @@ import order
     p v i j ≠ 0 ∧ (∀ x, carrier.room n r a b (p x)) ∧
     (∀ u w, p o u w = 0) ∧
     (∀ x k, p (scale k x) i j = sl2.num.real k * p x i j) ∧
-    (∀ x, p (H x) i j = (sl2.num.real (a+b) - sl2.num.real (2*i+2*j))*p x i j) ∧
+    (∀ x, p (H x) i j = (sl2.num.real (a+b) - sl2.num.real (2i+2j))*p x i j) ∧
     ∀ x u w, p (E x) u w = p x (u+1) w + p x u (w+1)
 
 -> carrier.Matrix (n : ℕ) (o : α) (E H : α → α) (scale : ℕ → α → α) : Prop :=
@@ -60,14 +60,14 @@ import order
   refine ⟨r,a,b,i,j,p v,nz,?_,?_,room v⟩
   · have eq := diag v
     rw [weight,lin] at eq
-    have w : sl2.num.real (a+b) = sl2.num.real (k+(2*i+2*j)) := by
-      rw [carrier.add k (2*i+2*j)]
-      linear_combination -(1/p v i j)*eq - (sl2.num.real (a+b)-sl2.num.real k-sl2.num.real (2*i+2*j))*(mul_inv_cancel.real _ nz)
-    by_cases lt : a+b < k+(2*i+2*j)
-    · have bad := sl2.inc.real (k+(2*i+2*j)) (a+b) lt
+    have w : sl2.num.real (a+b) = sl2.num.real (k+(2i+2j)) := by
+      rw [carrier.add k (2i+2j)]
+      linear_combination -(1/p v i j)*eq - (sl2.num.real (a+b)-sl2.num.real k-sl2.num.real (2i+2j))*(mul_inv_cancel.real _ nz)
+    by_cases lt : a+b < k+(2i+2j)
+    · have bad := sl2.inc.real (k+(2i+2j)) (a+b) lt
       linarith
-    by_cases gt : k+(2*i+2*j) < a+b
-    · have bad := sl2.inc.real (a+b) (k+(2*i+2*j)) gt
+    by_cases gt : k+(2i+2j) < a+b
+    · have bad := sl2.inc.real (a+b) (k+(2i+2j)) gt
       linarith
     omega
   intro u w
@@ -85,7 +85,7 @@ import order
   right
   exact carrier.detectData n o E H scale ⟨r,blocks⟩ k v live top weight
 
-+ carrier.square (r m : ℕ) (h : m ≤ r) : r*m ≤ r*r
++ carrier.square (r m : ℕ) (h : m ≤ r) : rm ≤ r*r
   exact mul_le_mul_left.nat r m r h
 
 + carrier.quintic (n : ℕ) (data : carrier.slot n 5) : 36 ≤ n
@@ -162,9 +162,9 @@ import order
 
 -- In weights divisible by four, an orthogonal block of the wrong
 -- parity needs a mate. Otherwise the first two even offsets vanish.
-+ carrier.fourData (n t : ℕ) (data : carrier.slotData n (4*t)) (pos : 2 ≤ t) :
++ carrier.fourData (n t : ℕ) (data : carrier.slotData n (4t)) (pos : 2 ≤ t) :
     ∃ r, (t*2+1 ≤ r ∧ r*r ≤ n+1) ∨
-      (t*2+5 ≤ r ∧ r*r ≤ 2*n+r) ∨ (t*2+4 ≤ r ∧ r*r+r ≤ 2*n)
+      (t*2+5 ≤ r ∧ r*r ≤ 2n+r) ∨ (t*2+4 ≤ r ∧ r*r+r ≤ 2n)
   unfold carrier.slotData at data
   obtain ⟨r,a,b,i,j,z,live,wt,top,kind⟩ := data
   use r
@@ -190,9 +190,9 @@ import order
     obtain ⟨u,odd⟩ | mate := pa <;> omega
   right; exact ⟨hr,cost⟩
 
-+ carrier.four (n t : ℕ) (data : carrier.slot n (4*t)) (pos : 2 ≤ t) :
++ carrier.four (n t : ℕ) (data : carrier.slot n (4t)) (pos : 2 ≤ t) :
     52 ≤ n ∨ ∃ r, (t*2+1 ≤ r ∧ r*r ≤ n+1) ∨
-      (t*2+5 ≤ r ∧ r*r ≤ 2*n+r) ∨ (t*2+4 ≤ r ∧ r*r+r ≤ 2*n)
+      (t*2+5 ≤ r ∧ r*r ≤ 2n+r) ∨ (t*2+4 ≤ r ∧ r*r+r ≤ 2n)
   unfold carrier.slot at data
   obtain big | slot := data
   · left; exact big

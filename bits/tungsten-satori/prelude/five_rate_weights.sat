@@ -2,9 +2,9 @@
 -- integer coefficients U-2L and 6L-2U in the five-site price test.
 import five_price_rates
 
--> dar.range (L U : ℕ) : Prop := 2*L ≤ U ∧ U < 3*L
--> dar.a (L U : ℕ) : ℕ := U-2*L
--> dar.b (L U : ℕ) : ℕ := 6*L-2*U
+-> dar.range (L U : ℕ) : Prop := 2L ≤ U ∧ U < 3L
+-> dar.a (L U : ℕ) : ℕ := U-2L
+-> dar.b (L U : ℕ) : ℕ := 6L-2U
 -> dar.step (L : ℕ) : ℝ := log 2/(2*(L:ℝ))
 -> dar.u (L U : ℕ) : ℝ := (dar.a L U:ℝ)*dar.step L
 -> dar.v (L U : ℕ) : ℝ := (dar.b L U:ℝ)*dar.step L
@@ -23,8 +23,8 @@ import five_price_rates
   have q : 0 < (dar.b L U:ℝ) := (cast_pos.real _).mpr (by unfold dar.b; omega)
   unfold dar.u; unfold dar.v
   refine ⟨mul_nonneg.real _ (dar.step L) (cast_nonneg.real (dar.a L U)) (by linarith),mul_pos.real _ _ q t,?_⟩
-  have x : 2*dar.a L U + dar.b L U = 2*L := by unfold dar.a; unfold dar.b; omega
-  have y : 6*dar.a L U + 2*dar.b L U = 2*U := by unfold dar.a; unfold dar.b; omega
+  have x : 2*dar.a L U + dar.b L U = 2L := by unfold dar.a; unfold dar.b; omega
+  have y : 6*dar.a L U + 2*dar.b L U = 2U := by unfold dar.a; unfold dar.b; omega
   have e : ((2:ℕ):ℝ) = 2 := by decide
   have f : ((6:ℕ):ℝ) = 6 := by decide
   have h := congrArg (fun n : ℕ => (n:ℝ)) x

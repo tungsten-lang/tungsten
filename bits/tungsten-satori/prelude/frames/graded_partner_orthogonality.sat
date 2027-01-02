@@ -19,7 +19,7 @@ import cm.graded_link_mixed_kernel
   rw [read,←cmat.apply.agree n _ _ _ eq,←cmat.apply_mul_rect]
   unfold cmat.apply; apply csum.congr; intro t ht; rw [iso (b+i) hi t ht]
 
-+ cuwa.frame_head.inverse_cut (n b k : ℕ) (len : n=b+(2*k+1)) (H A : ℕ → ℕ → ℂ)
++ cuwa.frame_head.inverse_cut (n b k : ℕ) (len : n=b+(2k+1)) (H A : ℕ → ℕ → ℂ)
     (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
     (x v : ℕ → ℂ) (eq : ∀ i<n, cmat.apply n A v i=cuwa.flat b x i)
     (zero : ∀ i<k+1, cmat.apply b (cuwa.frame_head n b H A) x i=complex.zero) :

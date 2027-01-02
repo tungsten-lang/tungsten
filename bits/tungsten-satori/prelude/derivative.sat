@@ -91,9 +91,9 @@ import continuity
   intro y hy; linear_combination c*(fp y hy)
 
 @[auto] + has_deriv_within.sq (f : ℝ → ℝ) (S : set ℝ) (x v : ℝ) (hf : has_deriv_within f S x v) :
-    has_deriv_within (fun y => (f y)^2) S x (2*f x*v)
+    has_deriv_within (fun y => (f y)²) S x (2*f x*v)
   have prod := has_deriv_within.mul f f S x v v hf hf
-  have values : (fun y => f y*f y) = (fun y => (f y)^2) := by funext y; ring
+  have values : (fun y => f y*f y) = (fun y => (f y)²) := by funext y; ring
   rw [values] at prod
   auto
 
@@ -205,9 +205,9 @@ import continuity
   exact has_deriv_within.restrict F (fun z => a ≤ z ∧ z ≤ b) (fun z => l ≤ z ∧ z ≤ r) t (v t) (diff t (by linarith) (by linarith)) (by intro y hy; exact ⟨by linarith [hy.1],by linarith [hy.2]⟩)
 
 @[auto] + interval.deriv.quadratic (q l k a b : ℝ) :
-    interval.deriv (fun t => q*t^2+l*t+k) (fun t => q*(2*t)+l) a b
+    interval.deriv (fun t => q*t²+l*t+k) (fun t => q*(2t)+l) a b
   unfold interval.deriv; intro t lo hi
   set S : set ℝ := fun z => a ≤ z ∧ z ≤ b
-  have quad := has_deriv_within.scale q (fun z => z^2) S t (2*t) (has_deriv_within.square S t)
-  have sum := has_deriv_within.add (fun z => q*z^2) (fun z => l*z) S t (q*(2*t)) l quad (has_deriv_within.scale_id l S t)
-  exact has_deriv_within.add_const (fun z => q*z^2+l*z) S t (q*(2*t)+l) k sum
+  have quad := has_deriv_within.scale q (fun z => z²) S t (2t) (has_deriv_within.square S t)
+  have sum := has_deriv_within.add (fun z => q*z²) (fun z => l*z) S t (q*(2t)) l quad (has_deriv_within.scale_id l S t)
+  exact has_deriv_within.add_const (fun z => q*z²+l*z) S t (q*(2t)+l) k sum

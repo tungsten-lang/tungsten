@@ -1,35 +1,35 @@
-+ hist.brahmagupta_composition (a b c d n : ℤ) : (a^2-n*b^2)*(c^2-n*d^2)=(a*c+n*b*d)^2-n*(a*d+b*c)^2
++ hist.brahmagupta_composition (a b c d n : ℤ) : (a^2-n*b²)*(c^2-n*d²)=(a*c+n*b*d)^2-n*(a*d+b*c)²
 
-+ hist.pell_doubling (x y d : ℤ) (h : x^2-d*y^2=1) : (2*x^2-1)^2-d*(2*x*y)^2=1
++ hist.pell_doubling (x y d : ℤ) (h : x^2-d*y²=1) : (2x^2-1)^2-d*(2x*y)²=1
 
-+ hist.bhaskara_square (a b : ℝ) : (a+b)^2-4*(a*b/2)=a^2+b^2
++ hist.bhaskara_square (a b : ℝ) : (a+b)^2-4*(a*b/2)=a²+b²
 
-+ hist.completing_square (a b c x : ℚ) (h : a*x^2+b*x+c=0) : (2*a*x+b)^2=b^2-4*a*c
++ hist.completing_square (a b c x : ℚ) (h : a*x²+b*x+c=0) : (2a*x+b)²=b^2-4a*c
 
-+ hist.negative_discriminant (a b c x : ℝ) (h : b^2 < 4*a*c) : a*x^2+b*x+c ≠ 0
++ hist.negative_discriminant (a b c x : ℝ) (h : b² < 4a*c) : a*x²+b*x+c ≠ 0
 
-+ hist.al_khwarizmi : ∃ x : ℕ, x^2+10*x=39
++ hist.al_khwarizmi : ∃ x : ℕ, x²+10x=39
 
-+ hist.fibonacci_cassini_step (a b : ℤ) : b*(a+2*b)-(a+b)^2= - (a*(a+b)-b^2)
++ hist.fibonacci_cassini_step (a b : ℤ) : b*(a+2b)-(a+b)²= - (a*(a+b)-b²)
 
-+ hist.fibonacci_addition (a b c d : ℤ) : (a*c+b*d)^2-(a*d+b*c+b*d)*(a*d+b*c-a*c)=(a^2+a*b-b^2)*(c^2+c*d-d^2)
++ hist.fibonacci_addition (a b c d : ℤ) : (a*c+b*d)^2-(a*d+b*c+b*d)*(a*d+b*c-a*c)=(a²+a*b-b²)*(c²+c*d-d²)
 
 + hist.vieta_quadratic (x a b : ℚ) : (x-a)*(x-b)=x^2-(a+b)*x+a*b
 
-+ hist.vieta_cubic (x a b c : ℚ) : (x-a)*(x-b)*(x-c)=x^3-(a+b+c)*x^2+(a*b+a*c+b*c)*x-a*b*c
++ hist.vieta_cubic (x a b c : ℚ) : (x-a)*(x-b)*(x-c)=x^3-(a+b+c)*x²+(a*b+a*c+b*c)*x-a*b*c
 
-+ hist.del_ferro (u v p q : ℚ) (a : 3*u*v=p) (b : u^3-v^3=q) : (u-v)^3+p*(u-v)=q
++ hist.del_ferro (u v p q : ℚ) (a : 3u*v=p) (b : u^3-v³=q) : (u-v)³+p*(u-v)=q
 
-+ hist.cardano_substitution (u v p : ℚ) (h : 3*u*v = -p) : (u+v)^3+p*(u+v)=u^3+v^3
++ hist.cardano_substitution (u v p : ℚ) (h : 3u*v = -p) : (u+v)³+p*(u+v)=u³+v³
 
-+ hist.ferrari_resolvent (x p q r t : ℚ) (h : (2*t-p)*(t^2-r)=q^2/4) : (2*t-p)*((x^2+t)^2-(x^4+p*x^2+q*x+r))=((2*t-p)*x-q/2)^2
++ hist.ferrari_resolvent (x p q r t : ℚ) (h : (2t-p)*(t^2-r)=q²/4) : (2t-p)*((x²+t)^2-(x⁴+p*x²+q*x+r))=((2t-p)*x-q/2)²
 
-+ hist.conjugate_cube_sum (a b : ℤ) : (a+b)^3+(a-b)^3=2*a*(a^2+3*b^2)
++ hist.conjugate_cube_sum (a b : ℤ) : (a+b)³+(a-b)³=2a*(a²+3b²)
 
-+ hist.binomial_fourth (a b : ℤ) : (a+b)^4=a^4+4*a^3*b+6*a^2*b^2+4*a*b^3+b^4
++ hist.binomial_fourth (a b : ℤ) : (a+b)⁴=a⁴+4a³*b+6a²*b²+4a*b³+b⁴
 
 + hist.pascal_step (n k a b : ℕ) (ha : (n+1-k)*a=k*b) (hk : k≤n+1) : k*(a+b)=(n+1)*a
 
-+ hist.cubic_discriminant (a b : ℚ) : 4*(a^2+a*b+b^2)^3-27*(a*b*(a+b))^2=(a-b)^2*(2*a+b)^2*(a+2*b)^2
++ hist.cubic_discriminant (a b : ℚ) : 4*(a²+a*b+b²)^3-27*(a*b*(a+b))²=(a-b)²*(2a+b)²*(a+2b)²
 
-+ hist.depressed_cubic (x a b c : ℚ) : (x-a/3)^3+a*(x-a/3)^2+b*(x-a/3)+c=x^3+(b-a^2/3)*x+(2*a^3/27-a*b/3+c)
++ hist.depressed_cubic (x a b c : ℚ) : (x-a/3)³+a*(x-a/3)²+b*(x-a/3)+c=x³+(b-a²/3)*x+(2a³/27-a*b/3+c)

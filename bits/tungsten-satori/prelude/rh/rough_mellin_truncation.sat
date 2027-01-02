@@ -16,12 +16,12 @@ import rh.mellin_partial_atom
   complex.smul (pcount.smooth q Q Λ x) (mellin.decay s x)
 
 + pcount.fixed (q : ℝ) (Q : ℕ) (Λ : ℕ → ℝ) (x X : ℝ) (p : 2≤q) (px : 1≤x) (le : x≤X) :
-    pcount.smooth q Q Λ x=(∑ k<nat_floor (2*q*X), pcount.term q Q Λ x (k+1))
-  have a := nat_floor.mono (2*q*x) (2*q*X) (by nlinarith) (by nlinarith)
-  have aux : ∀ n : ℕ, nat_floor (2*q*x)≤n →
+    pcount.smooth q Q Λ x=(∑ k<nat_floor (2q*X), pcount.term q Q Λ x (k+1))
+  have a := nat_floor.mono (2q*x) (2q*X) (by nlinarith) (by nlinarith)
+  have aux : ∀ n : ℕ, nat_floor (2q*x)≤n →
       (∑ k<n+1, pcount.term q Q Λ x k)=pcount.smooth q Q Λ x
     intro n hn
-    set N := nat_floor (2*q*x)+1 with eq
+    set N := nat_floor (2q*x)+1 with eq
     have len : n+1=N+(n+1-N) := by omega
     have z : (∑ i<n+1-N, pcount.term q Q Λ x (N+i))=0
       apply sum_below.eq_zero.real;intro i hi
@@ -49,6 +49,6 @@ import rh.mellin_partial_atom
   rw [h];unfold mellin.atom;ring
 
 + pcount.integrate (q : ℝ) (Q : ℕ) (Λ : ℕ → ℝ) (s : ℂ) (X : ℝ) (p : 2≤q) (px : 1≤X) :
-    c_has_integral (pcount.density q Q Λ s) 1 X (csum (nat_floor (2*q*X)) (pcount.itrunc q Q Λ s X))
-  apply c_has_integral.congr _ _ _ _ _ (pcount.integrate_sum q Q Λ s X p px (nat_floor (2*q*X)))
+    c_has_integral (pcount.density q Q Λ s) 1 X (csum (nat_floor (2q*X)) (pcount.itrunc q Q Λ s X))
+  apply c_has_integral.congr _ _ _ _ _ (pcount.integrate_sum q Q Λ s X p px (nat_floor (2q*X)))
   intro x l r;unfold pcount.density;rw [pcount.fixed q Q Λ x X p l r]

@@ -79,9 +79,9 @@ import integral_parameter
     have h3 : 0 ≤ 2 * MH * (L ^ k) * E := mul_nonneg.real (2 * MH * (L ^ k)) E h2 (by linarith)
     have h4 : 0 ≤ 2 * MH * (L ^ k) * E * (L * L) := mul_nonneg.real (2 * MH * (L ^ k) * E) (L * L) h3 (by nlinarith)
     linarith
-  set d1 := 1 / (2 * L) with hd1
+  set d1 := 1 / (2L) with hd1
   set d2 := e / Kmax with hd2
-  have hd1_pos : 0 < d1 := by rw [hd1]; exact div_pos.real 1 (2 * L) (by decide) (by linarith)
+  have hd1_pos : 0 < d1 := by rw [hd1]; exact div_pos.real 1 (2L) (by decide) (by linarith)
   have hd2_pos : 0 < d2 := by rw [hd2]; exact div_pos.real e Kmax he hKmax_pos
   use min d1 d2
   constructor
@@ -100,7 +100,7 @@ import integral_parameter
     have hst_d2 : |s - t| < d2 := by linarith [min_le_right.real d1 d2]
     have hh_le_half : -(s - t) * log x ≤ 1 / 2
       have h1 : |s - t| * L < 1 / 2
-        have hlt := (lt_div_iff.real (|s - t|) 1 (2 * L) (by linarith)).mp (by rw [← hd1]; exact hst_d1)
+        have hlt := (lt_div_iff.real (|s - t|) 1 (2L) (by linarith)).mp (by rw [← hd1]; exact hst_d1)
         linarith
       have h2 : |s - t| * log x ≤ |s - t| * L := mul_le_mul_of_nonneg_left.real (log x) L (|s - t|) hlogx_L (abs_nonneg.real (s - t))
       have h3 : -(s - t) ≤ |s - t| := by linarith [neg_le_abs.real (s - t)]
@@ -125,7 +125,7 @@ import integral_parameter
           have h1 := mul_le_mul_of_nonneg_right.real (log x) L (log x) hlogx_L hlogx_nn
           have h2 := mul_le_mul_of_nonneg_left.real (log x) L L hlogx_L (by linarith)
           linarith
-        have hstep : 2 * (-(s - t) * log x) ^ 2 = 2 * ((|s - t| * |s - t|) * (log x * log x)) := by linear_combination 2 * (log x * log x) * hsq_st
+        have hstep : 2 * (-(s - t) * log x)² = 2 * ((|s - t| * |s - t|) * (log x * log x)) := by linear_combination 2 * (log x * log x) * hsq_st
         have hmul := mul_le_mul_of_nonneg_left.real (log x * log x) (L * L) (|s - t| * |s - t|) hlog_sq (by nlinarith [abs_nonneg.real (s - t)])
         linarith [hrem.2]
       -- Bound the first factor: |H x * (log x)^k * x^(-t-1)| <= MH * L^k * E

@@ -13,7 +13,7 @@ s.run_source(proof_declarations("bits/tungsten-satori/prelude/nat.sat", ["min", 
 s.run_source("+ in_fact (a b x : ℕ) (p : b ≤ a) (h : a-b = x) : x+b = a := by omega\n")
 s.run_source("+ swapped (a b : ℕ) : a-b+b = b-a+a := by omega\n")
 s.run_source("+ minmax (a b : ℤ) : min a b + max a b = a + b := by omega\n")
-s.run_source("+ repeated (a b : ℤ) : min a b + min a b ≤ 2*a := by omega\n")
+s.run_source("+ repeated (a b : ℤ) : min a b + min a b ≤ 2a := by omega\n")
 s.run_source("+ nested (a b : ℤ) : 0 ≤ (if a ≤ b then abs a else abs b) := by omega\n")
 s.run_source("+ in_cond (a b x : ℤ) (h : (if a ≤ b then a else b) = x) : x ≤ a := by omega\n")
 ["in_fact", "swapped", "minmax", "repeated", "nested", "in_cond"].each -> (name)

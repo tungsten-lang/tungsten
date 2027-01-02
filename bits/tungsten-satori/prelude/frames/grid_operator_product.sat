@@ -55,12 +55,12 @@ import frames.least_synthesis_bound
 + amp.grid_cost.normalized (p q H ε B E : ℝ) (one : 1≤p) (two : 1≤q)
     (pe : 0<ε) (nb : 0≤B) (ne : 0≤E)
     (op : B≤min (H*p+1+ε) (H*q+1+ε)+1+ε) (en : E≤min (H*p+1+ε) (H*q+1+ε)+ε) :
-    (4*(B*E))/(p*q)≤4*((H+2+2*ε)*(H+1+2*ε))
-  have x : B≤(H+2+2*ε)*p
-    have r := mul_le_mul_of_nonneg_left.real 1 p (2+2*ε) one (by linarith)
+    (4*(B*E))/(p*q)≤4*((H+2+2ε)*(H+1+2ε))
+  have x : B≤(H+2+2ε)*p
+    have r := mul_le_mul_of_nonneg_left.real 1 p (2+2ε) one (by linarith)
     linarith [min_le_left.real (H*p+1+ε) (H*q+1+ε)]
-  have y : E≤(H+1+2*ε)*q
-    have r := mul_le_mul_of_nonneg_left.real 1 q (1+2*ε) two (by linarith)
+  have y : E≤(H+1+2ε)*q
+    have r := mul_le_mul_of_nonneg_left.real 1 q (1+2ε) two (by linarith)
     linarith [min_le_right.real (H*p+1+ε) (H*q+1+ε)]
   apply (div_le_iff.real _ _ (p*q) (mul_pos.real _ _ (by linarith) (by linarith))).mpr
   linarith [mul_le_mul.real _ _ _ _ x y ne (by linarith)]

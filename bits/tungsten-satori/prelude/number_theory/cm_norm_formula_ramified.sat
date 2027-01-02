@@ -68,7 +68,7 @@ import number_theory.cm_recip_d
 
 -- The number of members of the full family fixing the place `w` on E.
 -> cnr.stab (d N1 : ℕ) (w : ℂ → ℝ) : ℤ :=
-  ∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1) ∧
+  ∑ i < 2N1, (if zmod.is_unit N1 (i % N1) ∧
     cnf_same (cm_field d N1) (fun z => w (cm_full_gal d N1 i z)) w then (1 : ℤ) else 0)
 
 -- Ramification data at `p`: every place `w` above `p` has `ord_w(p) = e` and a stabiliser with
@@ -131,7 +131,7 @@ import number_theory.cm_recip_d
 -- members fixing `w` (a translate of the stabiliser, as in `cm_field.decomp_count`).
 + cnr.count (d N1 : ℕ) (hF : ctp.field_ok d N1) (p : ℕ) (v w : ℂ → ℝ) (hv : cpadic_place p v)
     (hw : cpadic_place p w) :
-    (∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1) ∧
+    (∑ i < 2N1, (if zmod.is_unit N1 (i % N1) ∧
         cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) w then (1 : ℤ) else 0))
       = cnr.stab d N1 w
   have hprime := hF.prime
@@ -142,7 +142,7 @@ import number_theory.cm_recip_d
   obtain ⟨i0, hi0, hu0, hs0⟩ := cm_field.places_transitive d N1 hprime hd4 hN1 hnd p v w hv hw
   have hu0' := hu0
   obtain ⟨b, hb, hub⟩ := hu0'
-  have hkex : ∃ k0 : ℕ, k0 < 2 * N1 ∧ k0 % N1 = b ∧ (i0 < N1 ↔ k0 < N1)
+  have hkex : ∃ k0 : ℕ, k0 < 2N1 ∧ k0 % N1 = b ∧ (i0 < N1 ↔ k0 < N1)
     by_cases hl : i0 < N1
     · refine ⟨b, by omega, (div_mod_of_lt.nat b N1 hb).2, ?_⟩
       constructor
@@ -158,22 +158,22 @@ import number_theory.cm_recip_d
   have hki : (k0 % N1 * (i0 % N1)) % N1 = 1 % N1
     have e : k0 % N1 * (i0 % N1) = i0 % N1 * (k0 % N1) := by ring
     rw [e]; exact hik
-  have hpi : ∀ u < 2 * N1, (fun u => cmnf.cmp N1 i0 u) u < 2 * N1
+  have hpi : ∀ u < 2N1, (fun u => cmnf.cmp N1 i0 u) u < 2N1
     intro u hu; exact (cmnf.cmp_spec N1 i0 u hN1).1
-  have hpj : ∀ u < 2 * N1, (fun u => cmnf.cmp N1 k0 u) u < 2 * N1
+  have hpj : ∀ u < 2N1, (fun u => cmnf.cmp N1 k0 u) u < 2N1
     intro u hu; exact (cmnf.cmp_spec N1 k0 u hN1).1
-  have h1 : ∀ u < 2 * N1, (fun u => cmnf.cmp N1 k0 u) ((fun u => cmnf.cmp N1 i0 u) u) = u
+  have h1 : ∀ u < 2N1, (fun u => cmnf.cmp N1 k0 u) ((fun u => cmnf.cmp N1 i0 u) u) = u
     intro u hu; exact cmnf.cmp_cancel N1 i0 k0 u hN1 hik hk0h hu
-  have h2 : ∀ u < 2 * N1, (fun u => cmnf.cmp N1 i0 u) ((fun u => cmnf.cmp N1 k0 u) u) = u
+  have h2 : ∀ u < 2N1, (fun u => cmnf.cmp N1 i0 u) ((fun u => cmnf.cmp N1 k0 u) u) = u
     intro u hu; exact cmnf.cmp_cancel N1 k0 i0 u hN1 hki hk0h.symm hu
   have hperm := cmri.sum_perm (fun i => if zmod.is_unit N1 (i % N1) ∧
-      cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) w then (1 : ℤ) else 0) (2 * N1)
+      cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) w then (1 : ℤ) else 0) (2N1)
       (fun u => cmnf.cmp N1 i0 u) (fun u => cmnf.cmp N1 k0 u) hpi hpj h1 h2
-  have hperm' : (∑ u < 2 * N1, (if zmod.is_unit N1 ((cmnf.cmp N1 i0 u) % N1) ∧
+  have hperm' : (∑ u < 2N1, (if zmod.is_unit N1 ((cmnf.cmp N1 i0 u) % N1) ∧
       cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 (cmnf.cmp N1 i0 u) z)) w then (1 : ℤ) else 0))
-      = ∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1) ∧
+      = ∑ i < 2N1, (if zmod.is_unit N1 (i % N1) ∧
         cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) w then (1 : ℤ) else 0) := hperm
-  have hst : cnr.stab d N1 w = ∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1) ∧
+  have hst : cnr.stab d N1 w = ∑ i < 2N1, (if zmod.is_unit N1 (i % N1) ∧
       cnf_same (cm_field d N1) (fun z => w (cm_full_gal d N1 i z)) w then (1 : ℤ) else 0) := by rfl
   rw [← hperm', hst]
   apply sum_below.congr; intro u hu
@@ -221,7 +221,7 @@ import number_theory.cm_recip_d
     (v : ℂ → ℝ) (hv : cpadic_place p v) (x : ℂ) (hx : cm_field d N1 x) (hx0 : x ≠ complex.zero)
     (M : ℕ) (w : ℕ → ℂ → ℝ) (hw : cplace_list (cm_field d N1) M w)
     (hcov : ∀ u : ℂ → ℝ, cfin_place u → u x ≠ 1 → ∃ j < M, cnf_same (cm_field d N1) u (w j))
-    (i : ℕ) (hi : i < 2 * N1) :
+    (i : ℕ) (hi : i < 2N1) :
     (if zmod.is_unit N1 (i % N1) then cnf_ord (cm_field d N1) v (cm_full_gal d N1 i x) else 0)
       = ∑ j < M, cmnf.term d N1 p v w x i j
   have hprime := hF.prime
@@ -262,14 +262,14 @@ import number_theory.cm_recip_d
 -- Column sums: `e·f_w` times the order at `w = w j` when `w` lies above `p`.
 + cnr.term_col (d N1 : ℕ) (hF : ctp.field_ok d N1) (p e : ℕ) (hR : cnr.ramdata d N1 p e)
     (v : ℂ → ℝ) (hv : cpadic_place p v) (x : ℂ) (w : ℕ → ℂ → ℝ) (j : ℕ) :
-    (∑ i < 2 * N1, cmnf.term d N1 p v w x i j)
+    (∑ i < 2N1, cmnf.term d N1 p v w x i j)
       = (if cpadic_place p (w j)
         then cnf_ord (cm_field d N1) (w j) x * ((e * cnf_res_deg (cm_field d N1) p (w j) : ℕ) : ℤ) else 0)
   by_cases hA : cpadic_place p (w j)
   · have hdc := cnr.count d N1 hF p v (w j) hv hA
     rw [(hR (w j) hA).2] at hdc
-    have hpt : (∑ i < 2 * N1, cmnf.term d N1 p v w x i j)
-        = ∑ i < 2 * N1, cnf_ord (cm_field d N1) (w j) x * (if zmod.is_unit N1 (i % N1) ∧
+    have hpt : (∑ i < 2N1, cmnf.term d N1 p v w x i j)
+        = ∑ i < 2N1, cnf_ord (cm_field d N1) (w j) x * (if zmod.is_unit N1 (i % N1) ∧
           cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) (w j) then (1 : ℤ) else 0)
       apply sum_below.congr; intro i hi
       show cmnf.term d N1 p v w x i j = cnf_ord (cm_field d N1) (w j) x * (if zmod.is_unit N1 (i % N1) ∧
@@ -285,7 +285,7 @@ import number_theory.cm_recip_d
         rw [if_neg hB, if_neg hB']; ring
     rw [if_pos hA, hpt, sum_const_mul.int (cnf_ord (cm_field d N1) (w j) x)
       (fun i => if zmod.is_unit N1 (i % N1) ∧ cnf_same (cm_field d N1) (fun z => v (cm_full_gal d N1 i z)) (w j)
-        then (1 : ℤ) else 0) (2 * N1), hdc]
+        then (1 : ℤ) else 0) (2N1), hdc]
   · rw [if_neg hA]
     apply cmri.sum_zero; intro i hi
     show cmnf.term d N1 p v w x i j = 0
@@ -374,16 +374,16 @@ import number_theory.cm_recip_d
       = ∑ j < M, nat_of_int (cnf_ord (cm_field d N1) (w j) x) * vp p (cplace_norm (cm_field d N1) (w j)) := hvpR
   obtain ⟨hPE, hP0, hPo⟩ := cmnf.ord_norm d N1 hprime hd4 hN1 hnd p v hv x hx.1 hx0
   have hNP := cm_field.norm_eq d N1 hprime hd4 hN1 hnd x hx.1
-  have hsum : (∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1)
+  have hsum : (∑ i < 2N1, (if zmod.is_unit N1 (i % N1)
         then cnf_ord (cm_field d N1) v (cm_full_gal d N1 i x) else 0))
       = ∑ j < M, (if cpadic_place p (w j)
         then cnf_ord (cm_field d N1) (w j) x * ((e * cnf_res_deg (cm_field d N1) p (w j) : ℕ) : ℤ) else 0)
-    have h1 : (∑ i < 2 * N1, (if zmod.is_unit N1 (i % N1)
+    have h1 : (∑ i < 2N1, (if zmod.is_unit N1 (i % N1)
           then cnf_ord (cm_field d N1) v (cm_full_gal d N1 i x) else 0))
-        = ∑ i < 2 * N1, ∑ j < M, cmnf.term d N1 p v w x i j
+        = ∑ i < 2N1, ∑ j < M, cmnf.term d N1 p v w x i j
       apply sum_below.congr; intro i hi
       exact cnr.term_row d N1 hF p e he1 hR v hv x hx.1 hx0 M w hw hcov i hi
-    rw [h1, sum_below.swap.int (fun i j => cmnf.term d N1 p v w x i j) (2 * N1) M]
+    rw [h1, sum_below.swap.int (fun i j => cmnf.term d N1 p v w x i j) (2N1) M]
     apply sum_below.congr; intro j hj
     exact cnr.term_col d N1 hF p e hR v hv x w j
   have hvp : ((e * vp p (cnr.R d N1 x M w) : ℕ) : ℤ)
@@ -686,9 +686,9 @@ import number_theory.cm_recip_d
     exact cnr.dpow_same d N1 hF w hw (i - r) x hx
 
 + cnr.gd_of_fix (d N1 : ℕ) (hF : ctp.field_ok d N1) (r : ℕ) (hr : cnr.ordp N1 d r) (w : ℂ → ℝ)
-    (hw : cpadic_place d w) (u : ℕ) (hu2 : u < 2 * N1) (hu : zmod.is_unit N1 (u % N1))
+    (hw : cpadic_place d w) (u : ℕ) (hu2 : u < 2N1) (hu : zmod.is_unit N1 (u % N1))
     (hs : cnf_same (cm_field d N1) (fun z => w (cm_full_gal d N1 u z)) w) :
-    ∃ i < 2 * r, u = cnr.gd N1 d r i
+    ∃ i < 2r, u = cnr.gd N1 d r i
   have hprime := hF.prime
   have hd4 := hF.d4
   have hN1 := hF.N1_pos
@@ -734,18 +734,18 @@ import number_theory.cm_recip_d
 
 -- The stabiliser of a place above d has `2r` elements, `r` the order of d modulo N1.
 + cnr.stab_d (d N1 : ℕ) (hF : ctp.field_ok d N1) (r : ℕ) (hr : cnr.ordp N1 d r) (w : ℂ → ℝ)
-    (hw : cpadic_place d w) : cnr.stab d N1 w = ((2 * r : ℕ) : ℤ)
+    (hw : cpadic_place d w) : cnr.stab d N1 w = ((2r : ℕ) : ℤ)
   have hprime := hF.prime
   have hN1 := hF.N1_pos
   have hnd := hF.not_dvd
   have hud : zmod.is_unit N1 d := cmrd.unit_of_prime N1 d hN1 hprime hnd
-  have hgl : ∀ i < 2 * r, cnr.gd N1 d r i < 2 * N1
+  have hgl : ∀ i < 2r, cnr.gd N1 d r i < 2N1
     intro i hi
     unfold cnr.gd
     by_cases hir : i < r
     · rw [if_pos hir]; have h := mod_lt.nat (d ^ i) N1 (by omega); omega
     · rw [if_neg hir]; have h := mod_lt.nat ((N1 - 1) * d ^ (i - r)) N1 (by omega); omega
-  have hinj : ∀ i < 2 * r, ∀ j < 2 * r, cnr.gd N1 d r i = cnr.gd N1 d r j → i = j
+  have hinj : ∀ i < 2r, ∀ j < 2r, cnr.gd N1 d r i = cnr.gd N1 d r j → i = j
     intro i hi j hj hij
     by_cases hir : i < r
     · have ei : cnr.gd N1 d r i = (d ^ i) % N1 := by unfold cnr.gd; rw [if_pos hir]
@@ -769,16 +769,16 @@ import number_theory.cm_recip_d
         have h2 := cnr.neg_cancel N1 (d ^ (i - r)) (d ^ (j - r)) hN1 h1
         have h3 := cnr.pow_inj_ord N1 d r hr hud (i - r) (j - r) (by omega) (by omega) h2
         omega
-  have hcnt := cmri.count_image (2 * N1) (cnr.gd N1 d r) (2 * r) hgl hinj
-  have hst : cnr.stab d N1 w = ∑ u < 2 * N1, (if zmod.is_unit N1 (u % N1) ∧
+  have hcnt := cmri.count_image (2N1) (cnr.gd N1 d r) (2r) hgl hinj
+  have hst : cnr.stab d N1 w = ∑ u < 2N1, (if zmod.is_unit N1 (u % N1) ∧
       cnf_same (cm_field d N1) (fun z => w (cm_full_gal d N1 u z)) w then (1 : ℤ) else 0) := by rfl
   rw [hst, ← hcnt]
   apply sum_below.congr; intro u hu
   show (if zmod.is_unit N1 (u % N1) ∧ cnf_same (cm_field d N1) (fun z => w (cm_full_gal d N1 u z)) w
-      then (1 : ℤ) else 0) = (if ∃ i < 2 * r, u = cnr.gd N1 d r i then (1 : ℤ) else 0)
+      then (1 : ℤ) else 0) = (if ∃ i < 2r, u = cnr.gd N1 d r i then (1 : ℤ) else 0)
   by_cases hA : zmod.is_unit N1 (u % N1) ∧ cnf_same (cm_field d N1) (fun z => w (cm_full_gal d N1 u z)) w
   · rw [if_pos hA, if_pos (cnr.gd_of_fix d N1 hF r hr w hw u hu hA.1 hA.2)]
-  · have hB : ¬ (∃ i < 2 * r, u = cnr.gd N1 d r i)
+  · have hB : ¬ (∃ i < 2r, u = cnr.gd N1 d r i)
       intro hh
       obtain ⟨i, hi, e⟩ := hh
       apply hA
@@ -1263,7 +1263,7 @@ import number_theory.cm_recip_d
   refine ⟨hpiE, hpi0, hpi, ?_⟩
   intro z hz hlt
   obtain ⟨a, t, ha, ht, hvt, e⟩ := cnf.local_frac (cm_field d N1) (2 * euler_totient N1) hnf
-      (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hGd p v hv z hz (by linarith)
+      (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hGd p v hv z hz (by linarith)
   have hai : cm_int d N1 a := (cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd a).mpr ha
   have hva : v a = v z
     rw [← e, cpadic_place.mul p v hv, hvt]; ring
@@ -1453,7 +1453,7 @@ import number_theory.cm_recip_d
 -- No member acting as complex conjugation on K fixes a place above p: `c0` is in exactly one of the
 -- two primes of K above `p ∣ c0·c̄0`.
 + cnr.no_conj (d N1 p : ℕ) (hF : ctp.field_ok d N1) (hp : is_prime_nat p) (hsp : p ∣ (d + 1) / 4)
-    (w : ℂ → ℝ) (hw : cpadic_place p w) (u : ℕ) (hu1 : N1 ≤ u) (hu2 : u < 2 * N1)
+    (w : ℂ → ℝ) (hw : cpadic_place p w) (u : ℕ) (hu1 : N1 ≤ u) (hu2 : u < 2N1)
     (hu : zmod.is_unit N1 (u % N1)) : ¬ cnf_same (cm_field d N1) (fun z => w (cm_full_gal d N1 u z)) w
   have hprime := hF.prime
   have hd4 := hF.d4
@@ -1649,13 +1649,13 @@ import number_theory.cm_recip_d
   have hN1 := hF.N1_pos
   have hp2 : 2 ≤ p := hp.1
   have hP : 1 ≤ p ^ (k + 1) := one_le_pow.nat p (k + 1) (by omega)
-  have hst : cnr.stab d N1 w = ∑ u < 2 * N1, (if zmod.is_unit N1 (u % N1) ∧
+  have hst : cnr.stab d N1 w = ∑ u < 2N1, (if zmod.is_unit N1 (u % N1) ∧
       cnf_same (cm_field d N1) (fun z => w (cm_full_gal d N1 u z)) w then (1 : ℤ) else 0) := by rfl
-  have hpt : (∑ u < 2 * N1, (if zmod.is_unit N1 (u % N1) ∧
+  have hpt : (∑ u < 2N1, (if zmod.is_unit N1 (u % N1) ∧
       cnf_same (cm_field d N1) (fun z => w (cm_full_gal d N1 u z)) w then (1 : ℤ) else 0))
       = ∑ u < N1 + N1, (if u < N1
         then (((if zmod.is_unit N1 u ∧ cnr.ppow m p (u % m) then (1 : ℕ) else 0) : ℕ) : ℤ) else 0)
-    have e2 : 2 * N1 = N1 + N1 := by omega
+    have e2 : 2N1 = N1 + N1 := by omega
     rw [e2]
     apply sum_below.congr; intro u hu
     show (if zmod.is_unit N1 (u % N1) ∧ cnf_same (cm_field d N1) (fun z => w (cm_full_gal d N1 u z)) w

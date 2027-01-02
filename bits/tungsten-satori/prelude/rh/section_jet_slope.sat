@@ -24,7 +24,7 @@ import realx
 
 + cz.unique_slope (f : ℕ → ℝ) (x y : ℝ)
     (a : cz.limit (fun k => f (k+1)-f k) x) (b : cz.slope f y) : x=y
-  have close : ∀ e : ℝ, 0<e → x≤y+3*e ∧ y≤x+3*e
+  have close : ∀ e : ℝ, 0<e → x≤y+3e ∧ y≤x+3e
     intro e p
     obtain ⟨N,h⟩ := a e p
     set d := f N-(N:ℝ)*x with eq

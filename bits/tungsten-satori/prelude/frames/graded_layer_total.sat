@@ -26,10 +26,10 @@ import frames.graded_fibre_weights
     (disc : ∀ i<c, ∀ p<r i, 0≤D i p)
     (first : ∀ i<c, ∀ p<r i, cuwa.label_cap M c (fun s j => n s i j) Z t (x i p) U)
     (second : ∀ i<c, ∀ p<r i, ∀ s<M, ∀ j<c, ∀ a<n s i j, y i p s j a≤V) :
-    1/(z*C*(2*T^2)^m)*cuwa.layer_total M c n r D x y≤T^2*(1/2)^m
+    1/(z*C*(2T²)^m)*cuwa.layer_total M c n r D x y≤T²*(1/2)^m
   have bd := cuwa.layer_total.bound M c n r D x y Z t label U V nv disc first second
   rw [←hz] at bd
   apply cuwa.weight_layer m z C T _ U V _ pz pc pt nu nv sum cap
-  have pos := mul_pos.real _ _ (mul_pos.real z C pz pc) (pow_pos.real (2*T^2) m (by nlinarith))
-  rw [←mul_assoc.real, mul_comm.real (z*C*(2*T^2)^m), mul_div_cancel.real _ _ (by linarith)]
+  have pos := mul_pos.real _ _ (mul_pos.real z C pz pc) (pow_pos.real (2T²) m (by nlinarith))
+  rw [←mul_assoc.real, mul_comm.real (z*C*(2T²)^m), mul_div_cancel.real _ _ (by linarith)]
   linarith

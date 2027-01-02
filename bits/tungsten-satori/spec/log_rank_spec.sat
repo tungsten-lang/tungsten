@@ -111,9 +111,9 @@ import log.min_rank
     [mlp.rebuild 1 ri2.many pg_some ([1] :: ri2.zeros 19)]
   decide
 
-+ ri2.round (d i : ℕ) (t : pg.Test) (h : i < 2^20) :
++ ri2.round (d i : ℕ) (t : pg.Test) (h : i < 2²⁰) :
     ∃ ws, mlp.fetch d ri2.many t i = [ws] ∧ mlp.rank d ri2.many t ws = [i]
-  have e : mlp.ways d ri2.many t = 2^20
+  have e : mlp.ways d ri2.many t = 2²⁰
     rw [←mlp.all_size]; exact mlp.exponential d 19 t
   obtain ⟨ws,v,k⟩ := mlp.fetch_hit d ri2.many t i (by rw [e]; exact h)
   exact ⟨ws,v,mlp.rank_fetch d ri2.many t i ws v⟩

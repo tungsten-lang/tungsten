@@ -53,7 +53,7 @@ import finite.field
   have hp : 2 ≤ p := hprime.1
   have hodd_p := odd_prime_ge_three p hp hodd
   set m := (p - 1) / 2 with hm_def
-  have h2m : 2 * m = p - 1 := hodd_p.2
+  have h2m : 2m = p - 1 := hodd_p.2
   set f : ℕ → ℕ := fun i => ((i + 1) * (i + 1)) % p with hf_def
   have hf_lt : ∀ i < m, 1 ≤ f i ∧ f i < p
     intro i hi; rw [hf_def]
@@ -115,7 +115,7 @@ import finite.field
   have hodd_p := odd_prime_ge_three p hp hodd
   have hp3 : 3 ≤ p := hodd_p.1
   set m := (p - 1) / 2 with hm_def
-  have h2m : 2 * m = p - 1 := hodd_p.2
+  have h2m : 2m = p - 1 := hodd_p.2
   have hpow_dichot : ∀ y : ℕ, ¬ (p ∣ y) → (y ^ m) % p = 1 ∨ (y ^ m) % p = p - 1
     intro y hndy
     have hflt := fp.pow_p_sub_one p y hprime hndy
@@ -139,11 +139,11 @@ import finite.field
       · rw [pow_zero.nat, pow_zero.nat]
       · rw [succ_eq_add_one.nat, pow_succ.nat, pow_succ.nat, mul_mod.nat ((x * x) ^ r) (x * x) p, mul_mod.nat (y ^ r) y p, ihr, hsq]
     have hxx_pow : (x * x) ^ m = x ^ (p - 1)
-      have hgen : ∀ k : ℕ, (x * x) ^ k = x ^ (2 * k)
+      have hgen : ∀ k : ℕ, (x * x) ^ k = x ^ (2k)
         intro k; induction k with r ihr
         · rw [pow_zero.nat]; have h0 : 2 * 0 = 0 := by decide; rw [h0, pow_zero.nat]
         · rw [succ_eq_add_one.nat, pow_succ.nat, ihr]
-          have h2 : 2 * (r + 1) = (2 * r + 1) + 1 := by omega
+          have h2 : 2 * (r + 1) = (2r + 1) + 1 := by omega
           rw [h2, pow_succ.nat, pow_succ.nat]; ring
       rw [hgen m, h2m]
     rw [← hpow_mod m, hxx_pow]; exact fp.pow_p_sub_one p x hprime hnd_x
@@ -525,7 +525,7 @@ import finite.field
   set q8 := p / 8 with hq8_def
   set r8 := p % 8 with hr8_def
   have hr_odd : r8 % 2 = 1
-    have hp2 : p = r8 + 2 * (4 * q8) := by omega
+    have hp2 : p = r8 + 2 * (4q8) := by omega
     rw [hp2, add_mul_mod.nat] at hodd; exact hodd
   have hr_cases : r8 = 1 ∨ r8 = 3 ∨ r8 = 5 ∨ r8 = 7
     by_cases h0 : r8 / 2 = 0; (left; omega)
@@ -533,38 +533,38 @@ import finite.field
     by_cases h2 : r8 / 2 = 2; (right; right; left; omega)
     right; right; right; omega
   obtain hr1 | hr3 | hr5 | hr7 := hr_cases
-  · have hm_v : m - m / 2 = 2 * q8
-      have hd := (div_mod_unique.nat m 2 (2 * q8) 0 (by omega) (by decide)).1.symm; omega
-    have hpp8 : (p * p - 1) / 8 = 8 * q8 * q8 + 2 * q8
-      have he : p = 8 * q8 + 1 := by omega
-      have hsq : p * p = 8 * (8 * q8 * q8 + 2 * q8) + 1 := by rw [he]; ring
-      exact (div_mod_unique.nat (p * p - 1) 8 (8 * q8 * q8 + 2 * q8) 0 (by omega) (by decide)).1.symm
-    rw [hm_v, hpp8, (div_mod_unique.nat (2 * q8) 2 q8 0 (by ring) (by decide)).2.symm,
-        (div_mod_unique.nat (8 * q8 * q8 + 2 * q8) 2 (4 * q8 * q8 + q8) 0 (by ring) (by decide)).2.symm]
-  · have hm_v : m - m / 2 = 2 * q8 + 1
-      have hd := (div_mod_unique.nat m 2 (2 * q8) 1 (by omega) (by decide)).1.symm; omega
-    have hpp8 : (p * p - 1) / 8 = 8 * q8 * q8 + 6 * q8 + 1
-      have he : p = 8 * q8 + 3 := by omega
-      have hsq : p * p = 8 * (8 * q8 * q8 + 6 * q8 + 1) + 1 := by rw [he]; ring
-      exact (div_mod_unique.nat (p * p - 1) 8 (8 * q8 * q8 + 6 * q8 + 1) 0 (by omega) (by decide)).1.symm
-    rw [hm_v, hpp8, (div_mod_unique.nat (2 * q8 + 1) 2 q8 1 (by ring) (by decide)).2.symm,
-        (div_mod_unique.nat (8 * q8 * q8 + 6 * q8 + 1) 2 (4 * q8 * q8 + 3 * q8) 1 (by ring) (by decide)).2.symm]
-  · have hm_v : m - m / 2 = 2 * q8 + 1
-      have hd := (div_mod_unique.nat m 2 (2 * q8 + 1) 0 (by omega) (by decide)).1.symm; omega
-    have hpp8 : (p * p - 1) / 8 = 8 * q8 * q8 + 10 * q8 + 3
-      have he : p = 8 * q8 + 5 := by omega
-      have hsq : p * p = 8 * (8 * q8 * q8 + 10 * q8 + 3) + 1 := by rw [he]; ring
-      exact (div_mod_unique.nat (p * p - 1) 8 (8 * q8 * q8 + 10 * q8 + 3) 0 (by omega) (by decide)).1.symm
-    rw [hm_v, hpp8, (div_mod_unique.nat (2 * q8 + 1) 2 q8 1 (by ring) (by decide)).2.symm,
-        (div_mod_unique.nat (8 * q8 * q8 + 10 * q8 + 3) 2 (4 * q8 * q8 + 5 * q8 + 1) 1 (by ring) (by decide)).2.symm]
-  · have hm_v : m - m / 2 = 2 * q8 + 2
-      have hd := (div_mod_unique.nat m 2 (2 * q8 + 1) 1 (by omega) (by decide)).1.symm; omega
-    have hpp8 : (p * p - 1) / 8 = 8 * q8 * q8 + 14 * q8 + 6
-      have he : p = 8 * q8 + 7 := by omega
-      have hsq : p * p = 8 * (8 * q8 * q8 + 14 * q8 + 6) + 1 := by rw [he]; ring
-      exact (div_mod_unique.nat (p * p - 1) 8 (8 * q8 * q8 + 14 * q8 + 6) 0 (by omega) (by decide)).1.symm
-    rw [hm_v, hpp8, (div_mod_unique.nat (2 * q8 + 2) 2 (q8 + 1) 0 (by ring) (by decide)).2.symm,
-        (div_mod_unique.nat (8 * q8 * q8 + 14 * q8 + 6) 2 (4 * q8 * q8 + 7 * q8 + 3) 0 (by ring) (by decide)).2.symm]
+  · have hm_v : m - m / 2 = 2q8
+      have hd := (div_mod_unique.nat m 2 (2q8) 0 (by omega) (by decide)).1.symm; omega
+    have hpp8 : (p * p - 1) / 8 = 8q8 * q8 + 2q8
+      have he : p = 8q8 + 1 := by omega
+      have hsq : p * p = 8 * (8q8 * q8 + 2q8) + 1 := by rw [he]; ring
+      exact (div_mod_unique.nat (p * p - 1) 8 (8q8 * q8 + 2q8) 0 (by omega) (by decide)).1.symm
+    rw [hm_v, hpp8, (div_mod_unique.nat (2q8) 2 q8 0 (by ring) (by decide)).2.symm,
+        (div_mod_unique.nat (8q8 * q8 + 2q8) 2 (4q8 * q8 + q8) 0 (by ring) (by decide)).2.symm]
+  · have hm_v : m - m / 2 = 2q8 + 1
+      have hd := (div_mod_unique.nat m 2 (2q8) 1 (by omega) (by decide)).1.symm; omega
+    have hpp8 : (p * p - 1) / 8 = 8q8 * q8 + 6q8 + 1
+      have he : p = 8q8 + 3 := by omega
+      have hsq : p * p = 8 * (8q8 * q8 + 6q8 + 1) + 1 := by rw [he]; ring
+      exact (div_mod_unique.nat (p * p - 1) 8 (8q8 * q8 + 6q8 + 1) 0 (by omega) (by decide)).1.symm
+    rw [hm_v, hpp8, (div_mod_unique.nat (2q8 + 1) 2 q8 1 (by ring) (by decide)).2.symm,
+        (div_mod_unique.nat (8q8 * q8 + 6q8 + 1) 2 (4q8 * q8 + 3q8) 1 (by ring) (by decide)).2.symm]
+  · have hm_v : m - m / 2 = 2q8 + 1
+      have hd := (div_mod_unique.nat m 2 (2q8 + 1) 0 (by omega) (by decide)).1.symm; omega
+    have hpp8 : (p * p - 1) / 8 = 8q8 * q8 + 10q8 + 3
+      have he : p = 8q8 + 5 := by omega
+      have hsq : p * p = 8 * (8q8 * q8 + 10q8 + 3) + 1 := by rw [he]; ring
+      exact (div_mod_unique.nat (p * p - 1) 8 (8q8 * q8 + 10q8 + 3) 0 (by omega) (by decide)).1.symm
+    rw [hm_v, hpp8, (div_mod_unique.nat (2q8 + 1) 2 q8 1 (by ring) (by decide)).2.symm,
+        (div_mod_unique.nat (8q8 * q8 + 10q8 + 3) 2 (4q8 * q8 + 5q8 + 1) 1 (by ring) (by decide)).2.symm]
+  · have hm_v : m - m / 2 = 2q8 + 2
+      have hd := (div_mod_unique.nat m 2 (2q8 + 1) 1 (by omega) (by decide)).1.symm; omega
+    have hpp8 : (p * p - 1) / 8 = 8q8 * q8 + 14q8 + 6
+      have he : p = 8q8 + 7 := by omega
+      have hsq : p * p = 8 * (8q8 * q8 + 14q8 + 6) + 1 := by rw [he]; ring
+      exact (div_mod_unique.nat (p * p - 1) 8 (8q8 * q8 + 14q8 + 6) 0 (by omega) (by decide)).1.symm
+    rw [hm_v, hpp8, (div_mod_unique.nat (2q8 + 2) 2 (q8 + 1) 0 (by ring) (by decide)).2.symm,
+        (div_mod_unique.nat (8q8 * q8 + 14q8 + 6) 2 (4q8 * q8 + 7q8 + 3) 0 (by ring) (by decide)).2.symm]
 
 -- Eisenstein floor-sum parity lemma:
 + qr.eisenstein_parity (p q : ℕ) (hprime : is_prime_nat p) (hp_odd : p % 2 = 1) (hq_odd : q % 2 = 1) (hnd : ¬ (p ∣ q)) :

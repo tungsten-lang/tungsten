@@ -11,8 +11,8 @@ import finite.sign_border
   ∀ i < n, ∀ j < n, finite_l2.dot n (E i) (E j) = u+(l-u)*E i j+(d-u)*fp.unit i j
 
 -> srg.params (n : ℕ) (a c d l u : ℝ) : Prop :=
-  0 < c ∧ (n:ℝ)+a*a = c*a ∧ (n:ℝ)+(a-1)-2*d+a = c ∧
-  (n:ℝ)+1+2*(a-1)-4*d+4*u = c ∧ 4*(l-u)-4*(a-1) = -2*c ∧
+  0 < c ∧ (n:ℝ)+a*a = c*a ∧ (n:ℝ)+(a-1)-2d+a = c ∧
+  (n:ℝ)+1+2*(a-1)-4d+4u = c ∧ 4*(l-u)-4*(a-1) = -2c ∧
   (a-1)^2+4*(d-u) = c*(a-1)
 
 -> srg.rep (n : ℕ) (a : ℝ) (Q E : ℕ → ℕ → ℝ) : Prop :=

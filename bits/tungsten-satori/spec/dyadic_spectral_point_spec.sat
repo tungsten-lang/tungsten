@@ -2,8 +2,8 @@ import dyadic.spectral_point
 
 -- The two boundary values are both part of the finite code.
 + point_test.endpoints :
-    (∃ k : ℕ, k < 2^(1+1+2) ∧ (k:ℝ) = 2^1*(-2)+2^(1+1)) ∧
-    (∃ k : ℕ, k < 2^(1+1+2) ∧ (k:ℝ) = 2^1*2+2^(1+1))
+    (∃ k : ℕ, k < 2^(1+1+2) ∧ (k:ℝ) = 2¹*(-2)+2^(1+1)) ∧
+    (∃ k : ℕ, k < 2^(1+1+2) ∧ (k:ℝ) = 2¹*2+2^(1+1))
   exact ⟨dx.offset 1 (-2) (by exact ⟨by decide,-4,by decide⟩),dx.offset 1 2 (by exact ⟨by decide,4,by decide⟩)⟩
 
 -- A nonzero modular shift does not destroy bit recovery.

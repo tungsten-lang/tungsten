@@ -45,10 +45,10 @@ import limit_product
   ∑ j < m, ∑ k < K, mertens_log_term (p j) (phi j) sigma t k
 
 + mertens.term_341_nonneg (p phi sigma t : ℝ) (k : ℕ) :
-    0 ≤ 3 * mertens_log_term p 0 sigma 0 k + 4 * mertens_log_term p phi sigma t k + mertens_log_term p (2 * phi) sigma (2 * t) k
+    0 ≤ 3 * mertens_log_term p 0 sigma 0 k + 4 * mertens_log_term p phi sigma t k + mertens_log_term p (2 * phi) sigma (2t) k
   unfold mertens_log_term
   have h0 : ((k + 1 : ℕ) : ℝ) * (0 - 0 * log p) = 0 := by ring
-  have h2 : ((k + 1 : ℕ) : ℝ) * (2 * phi - (2 * t) * log p) = 2 * (((k + 1 : ℕ) : ℝ) * (phi - t * log p)) := by ring
+  have h2 : ((k + 1 : ℕ) : ℝ) * (2 * phi - (2t) * log p) = 2 * (((k + 1 : ℕ) : ℝ) * (phi - t * log p)) := by ring
   rw [h0, cos_zero, h2]
   set w := (1 / ((k + 1 : ℕ) : ℝ)) * rpow p (-((k + 1 : ℕ) : ℝ) * sigma) with hw
   have hw_nn : 0 ≤ w
@@ -60,7 +60,7 @@ import limit_product
   exact mul_nonneg.real w (3 + 4 * cos (((k + 1 : ℕ) : ℝ) * (phi - t * log p)) + cos (2 * (((k + 1 : ℕ) : ℝ) * (phi - t * log p)))) hw_nn (trig.mertens_nonneg (((k + 1 : ℕ) : ℝ) * (phi - t * log p)))
 
 + mertens.log_sum_341_nonneg (m K : ℕ) (p phi : ℕ → ℝ) (sigma t : ℝ) :
-    0 ≤ 3 * mertens_log_sum m K p (fun _ => 0) sigma 0 + 4 * mertens_log_sum m K p phi sigma t + mertens_log_sum m K p (fun j => 2 * phi j) sigma (2 * t)
+    0 ≤ 3 * mertens_log_sum m K p (fun _ => 0) sigma 0 + 4 * mertens_log_sum m K p phi sigma t + mertens_log_sum m K p (fun j => 2 * phi j) sigma (2t)
   unfold mertens_log_sum
   rw [← sum_const_mul.real, ← sum_const_mul.real, ← sum_add.real, ← sum_add.real]
   apply sum_nonneg.real; intro j hj
@@ -70,25 +70,25 @@ import limit_product
 
 -- THEOREM 1 (Finite Euler-Product Mertens 3-4-1 Inequality — AXIOM-FREE!):
 + mertens.finite_euler_341_ge_one (m K : ℕ) (p phi : ℕ → ℝ) (sigma t : ℝ) :
-    1 ≤ (exp (mertens_log_sum m K p (fun _ => 0) sigma 0)) ^ 3 * (exp (mertens_log_sum m K p phi sigma t)) ^ 4 * exp (mertens_log_sum m K p (fun j => 2 * phi j) sigma (2 * t))
+    1 ≤ (exp (mertens_log_sum m K p (fun _ => 0) sigma 0))³ * (exp (mertens_log_sum m K p phi sigma t))⁴ * exp (mertens_log_sum m K p (fun j => 2 * phi j) sigma (2t))
   set a := mertens_log_sum m K p (fun _ => 0) sigma 0 with ha
   set b := mertens_log_sum m K p phi sigma t with hb
-  set c := mertens_log_sum m K p (fun j => 2 * phi j) sigma (2 * t) with hc
-  have hnn : 0 ≤ 3 * a + 4 * b + c
+  set c := mertens_log_sum m K p (fun j => 2 * phi j) sigma (2t) with hc
+  have hnn : 0 ≤ 3a + 4b + c
     rw [ha, hb, hc]
     exact mertens.log_sum_341_nonneg m K p phi sigma t
-  have hexp_ge : 1 ≤ exp (3 * a + 4 * b + c)
+  have hexp_ge : 1 ≤ exp (3a + 4b + c)
     rw [← exp_zero]
-    exact (exp_le_exp 0 (3 * a + 4 * b + c)).mpr hnn
-  have hpow3 : (exp a) ^ 3 = exp (3 * a)
-    have h3 : (exp a) ^ 3 = exp a * exp a * exp a := by ring
+    exact (exp_le_exp 0 (3a + 4b + c)).mpr hnn
+  have hpow3 : (exp a)³ = exp (3a)
+    have h3 : (exp a)³ = exp a * exp a * exp a := by ring
     rw [h3, ← exp_add, ← exp_add]
-    have he : a + a + a = 3 * a := by ring
+    have he : a + a + a = 3a := by ring
     rw [he]
-  have hpow4 : (exp b) ^ 4 = exp (4 * b)
-    have h4 : (exp b) ^ 4 = exp b * exp b * exp b * exp b := by ring
+  have hpow4 : (exp b)⁴ = exp (4b)
+    have h4 : (exp b)⁴ = exp b * exp b * exp b * exp b := by ring
     rw [h4, ← exp_add, ← exp_add, ← exp_add]
-    have he : b + b + b + b = 4 * b := by ring
+    have he : b + b + b + b = 4b := by ring
     rw [he]
   rw [hpow3, hpow4, ← exp_add, ← exp_add]
   exact hexp_ge
@@ -109,13 +109,13 @@ import limit_product
 -- THEOREM 2 (Limit Mertens 3-4-1 Inequality — AXIOM-FREE!):
 + mertens.limit_341_ge_one (a b c : ℕ → ℝ) (A B C : ℝ)
     (ha : tends_to a A) (hb : tends_to b B) (hc : tends_to c C)
-    (hge : ∀ n, 1 ≤ (a n) ^ 3 * (b n) ^ 4 * c n) :
-    1 ≤ A ^ 3 * B ^ 4 * C
+    (hge : ∀ n, 1 ≤ (a n)³ * (b n)⁴ * c n) :
+    1 ≤ A³ * B⁴ * C
   have h1 := tends_to.pow a A 3 ha
   have h2 := tends_to.pow b B 4 hb
-  have h12 := tends_to.mul (fun n => (a n) ^ 3) (fun n => (b n) ^ 4) (A ^ 3) (B ^ 4) h1 h2
-  have h123 := tends_to.mul (fun n => (a n) ^ 3 * (b n) ^ 4) c (A ^ 3 * B ^ 4) C h12 hc
-  exact tends_to.ge_of_ge (fun n => (a n) ^ 3 * (b n) ^ 4 * c n) (A ^ 3 * B ^ 4 * C) 1 h123 hge
+  have h12 := tends_to.mul (fun n => (a n)³) (fun n => (b n)⁴) (A³) (B⁴) h1 h2
+  have h123 := tends_to.mul (fun n => (a n)³ * (b n)⁴) c (A³ * B⁴) C h12 hc
+  exact tends_to.ge_of_ge (fun n => (a n)³ * (b n)⁴ * c n) (A³ * B⁴ * C) 1 h123 hge
 
 -- ====================================================================================
 -- 4. THEOREM 3 (FULL HADAMARD-DE LA VALLEE POUSSIN Re(s) = 1 NONVANISHING — 0 AXIOMS!)
@@ -149,42 +149,42 @@ import limit_product
 -- Dirichlet L(chi, 1 + it) != 0 for every non-quadratic character (take L1 = L(chi), L2 = L(chi^2))!
 + hadamard_poussin.ne_zero_re_eq_one (zeta L1 L2 : ℂ → ℂ) (t delta C1 C3 : ℝ) (v : ℂ)
     (hdelta : 0 < delta) (hC1 : 0 ≤ C1) (hC3 : 0 ≤ C3)
-    (hmertens : ∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → 1 ≤ (complex.abs (zeta (complex.of_real sigma))) ^ 3 * (complex.abs (L1 (complex.mk sigma t))) ^ 4 * complex.abs (L2 (complex.mk sigma (2 * t))))
+    (hmertens : ∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → 1 ≤ (complex.abs (zeta (complex.of_real sigma)))³ * (complex.abs (L1 (complex.mk sigma t)))⁴ * complex.abs (L2 (complex.mk sigma (2t))))
     (hpole : ∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → complex.abs (zeta (complex.of_real sigma)) ≤ C1 / (sigma - 1))
     (hdiff : has_cderiv_at L1 (complex.mk 1 t) v)
-    (hbdd : ∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → complex.abs (L2 (complex.mk sigma (2 * t))) ≤ C3) :
+    (hbdd : ∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → complex.abs (L2 (complex.mk sigma (2t))) ≤ C3) :
     L1 (complex.mk 1 t) ≠ complex.zero
   intro hz
   obtain ⟨d1, hd1, hlin⟩ := has_cderiv_at.linear_bound_of_zero L1 (complex.mk 1 t) v hdiff hz
   set C2 := complex.abs v + 1 with hC2
   have hC2_nn : 0 ≤ C2 := by rw [hC2]; linarith [complex.abs_nonneg v]
-  set K := C1 ^ 3 * C2 ^ 4 * C3 + 1 with hK
+  set K := C1 ^ 3 * C2⁴ * C3 + 1 with hK
   have hK_pos : 0 < K
     rw [hK]
     have h1 := pow_nonneg.real C1 hC1 3
     have h2 := pow_nonneg.real C2 hC2_nn 4
-    have h12 := mul_nonneg.real (C1 ^ 3) (C2 ^ 4) h1 h2
-    have h123 := mul_nonneg.real (C1 ^ 3 * C2 ^ 4) C3 h12 hC3
+    have h12 := mul_nonneg.real (C1³) (C2⁴) h1 h2
+    have h123 := mul_nonneg.real (C1³ * C2⁴) C3 h12 hC3
     linarith
-  set eps := min (min (delta / 2) (d1 / 2)) (1 / (2 * K)) with heps
+  set eps := min (min (delta / 2) (d1 / 2)) (1 / (2K)) with heps
   have heps_pos : 0 < eps
     rw [heps]
     apply lt_min.real
     · apply lt_min.real
       · linarith
       · linarith
-    · exact one_div_pos.real (2 * K) (by linarith)
+    · exact one_div_pos.real (2K) (by linarith)
   have heps_lt_delta : eps < delta
-    have h1 := min_le_left.real (min (delta / 2) (d1 / 2)) (1 / (2 * K))
+    have h1 := min_le_left.real (min (delta / 2) (d1 / 2)) (1 / (2K))
     have h2 := min_le_left.real (delta / 2) (d1 / 2)
     linarith
   have heps_lt_d1 : eps < d1
-    have h1 := min_le_left.real (min (delta / 2) (d1 / 2)) (1 / (2 * K))
+    have h1 := min_le_left.real (min (delta / 2) (d1 / 2)) (1 / (2K))
     have h2 := min_le_right.real (delta / 2) (d1 / 2)
     linarith
-  have heps_le_K : eps ≤ 1 / (2 * K)
+  have heps_le_K : eps ≤ 1 / (2K)
     rw [heps]
-    exact min_le_right.real (min (delta / 2) (d1 / 2)) (1 / (2 * K))
+    exact min_le_right.real (min (delta / 2) (d1 / 2)) (1 / (2K))
   set sigma := 1 + eps with hsig
   have hsig_gt1 : 1 < sigma := by linarith
   have hsig_lt : sigma < 1 + delta := by linarith
@@ -209,46 +209,46 @@ import limit_product
       have h1 := mul_le_mul_of_nonneg_left.real x y (x ^ j) hxy hxj
       have h2 := mul_le_mul_of_nonneg_right.real (x ^ j) (y ^ j) y ih (by linarith)
       linarith
-  have hZ3 : (complex.abs (zeta (complex.of_real sigma))) ^ 3 ≤ (C1 / eps) ^ 3 :=
+  have hZ3 : (complex.abs (zeta (complex.of_real sigma)))³ ≤ (C1 / eps)³ :=
     hpow_mono (complex.abs (zeta (complex.of_real sigma))) (C1 / eps) 3 (complex.abs_nonneg (zeta (complex.of_real sigma))) hZ
-  have hL14 : (complex.abs (L1 (complex.mk sigma t))) ^ 4 ≤ (C2 * eps) ^ 4 :=
+  have hL14 : (complex.abs (L1 (complex.mk sigma t)))⁴ ≤ (C2 * eps)⁴ :=
     hpow_mono (complex.abs (L1 (complex.mk sigma t))) (C2 * eps) 4 (complex.abs_nonneg (L1 (complex.mk sigma t))) hL1
-  have hL14_nn : 0 ≤ (complex.abs (L1 (complex.mk sigma t))) ^ 4 := pow_nonneg.real (complex.abs (L1 (complex.mk sigma t))) (complex.abs_nonneg (L1 (complex.mk sigma t))) 4
-  have hL2_nn : 0 ≤ complex.abs (L2 (complex.mk sigma (2 * t))) := complex.abs_nonneg (L2 (complex.mk sigma (2 * t)))
-  have hC1e_nn : 0 ≤ (C1 / eps) ^ 3 := pow_nonneg.real (C1 / eps) (div_nonneg.real C1 eps hC1 (by linarith)) 3
-  have hC2e_nn : 0 ≤ (C2 * eps) ^ 4 := pow_nonneg.real (C2 * eps) (mul_nonneg.real C2 eps hC2_nn (by linarith)) 4
-  have hprod1 : (complex.abs (zeta (complex.of_real sigma))) ^ 3 * (complex.abs (L1 (complex.mk sigma t))) ^ 4 ≤ (C1 / eps) ^ 3 * (C2 * eps) ^ 4
-    have ha := mul_le_mul_of_nonneg_right.real ((complex.abs (zeta (complex.of_real sigma))) ^ 3) ((C1 / eps) ^ 3) ((complex.abs (L1 (complex.mk sigma t))) ^ 4) hZ3 hL14_nn
-    have hb := mul_le_mul_of_nonneg_left.real ((complex.abs (L1 (complex.mk sigma t))) ^ 4) ((C2 * eps) ^ 4) ((C1 / eps) ^ 3) hL14 hC1e_nn
+  have hL14_nn : 0 ≤ (complex.abs (L1 (complex.mk sigma t)))⁴ := pow_nonneg.real (complex.abs (L1 (complex.mk sigma t))) (complex.abs_nonneg (L1 (complex.mk sigma t))) 4
+  have hL2_nn : 0 ≤ complex.abs (L2 (complex.mk sigma (2t))) := complex.abs_nonneg (L2 (complex.mk sigma (2t)))
+  have hC1e_nn : 0 ≤ (C1 / eps)³ := pow_nonneg.real (C1 / eps) (div_nonneg.real C1 eps hC1 (by linarith)) 3
+  have hC2e_nn : 0 ≤ (C2 * eps)⁴ := pow_nonneg.real (C2 * eps) (mul_nonneg.real C2 eps hC2_nn (by linarith)) 4
+  have hprod1 : (complex.abs (zeta (complex.of_real sigma)))³ * (complex.abs (L1 (complex.mk sigma t)))⁴ ≤ (C1 / eps)³ * (C2 * eps)⁴
+    have ha := mul_le_mul_of_nonneg_right.real ((complex.abs (zeta (complex.of_real sigma)))³) ((C1 / eps)³) ((complex.abs (L1 (complex.mk sigma t)))⁴) hZ3 hL14_nn
+    have hb := mul_le_mul_of_nonneg_left.real ((complex.abs (L1 (complex.mk sigma t)))⁴) ((C2 * eps)⁴) ((C1 / eps)³) hL14 hC1e_nn
     linarith
-  have hprod2 : (complex.abs (zeta (complex.of_real sigma))) ^ 3 * (complex.abs (L1 (complex.mk sigma t))) ^ 4 * complex.abs (L2 (complex.mk sigma (2 * t))) ≤ (C1 / eps) ^ 3 * (C2 * eps) ^ 4 * C3
-    have ha := mul_le_mul_of_nonneg_right.real ((complex.abs (zeta (complex.of_real sigma))) ^ 3 * (complex.abs (L1 (complex.mk sigma t))) ^ 4) ((C1 / eps) ^ 3 * (C2 * eps) ^ 4) (complex.abs (L2 (complex.mk sigma (2 * t)))) hprod1 hL2_nn
-    have hb := mul_le_mul_of_nonneg_left.real (complex.abs (L2 (complex.mk sigma (2 * t)))) C3 ((C1 / eps) ^ 3 * (C2 * eps) ^ 4) hL2 (mul_nonneg.real ((C1 / eps) ^ 3) ((C2 * eps) ^ 4) hC1e_nn hC2e_nn)
+  have hprod2 : (complex.abs (zeta (complex.of_real sigma)))³ * (complex.abs (L1 (complex.mk sigma t)))⁴ * complex.abs (L2 (complex.mk sigma (2t))) ≤ (C1 / eps)³ * (C2 * eps)⁴C3
+    have ha := mul_le_mul_of_nonneg_right.real ((complex.abs (zeta (complex.of_real sigma)))³ * (complex.abs (L1 (complex.mk sigma t)))⁴) ((C1 / eps)³ * (C2 * eps)⁴) (complex.abs (L2 (complex.mk sigma (2t)))) hprod1 hL2_nn
+    have hb := mul_le_mul_of_nonneg_left.real (complex.abs (L2 (complex.mk sigma (2t)))) C3 ((C1 / eps)³ * (C2 * eps)⁴) hL2 (mul_nonneg.real ((C1 / eps)³) ((C2 * eps)⁴) hC1e_nn hC2e_nn)
     linarith
   -- Cancel eps^3 from (C1 / eps)^3 * (C2 * eps)^4 = C1^3 * C2^4 * eps!
-  have hcancel : (C1 / eps) ^ 3 * (C2 * eps) ^ 4 = C1 ^ 3 * C2 ^ 4 * eps
+  have hcancel : (C1 / eps)³ * (C2 * eps)⁴ = C1³ * C2⁴ * eps
     have hc := mul_inv_cancel.real eps (by linarith)
     have hd : C1 / eps = C1 * (1 / eps) := div_def.real C1 eps
     rw [hd]
-    have h3 : (C1 * (1 / eps)) ^ 3 = (C1 ^ 3) * ((1 / eps) * (1 / eps) * (1 / eps)) := by ring
-    have h4 : (C2 * eps) ^ 4 = (C2 ^ 4) * (eps * eps * eps * eps) := by ring
+    have h3 : (C1 * (1 / eps))³ = (C1³) * ((1 / eps) * (1 / eps) * (1 / eps)) := by ring
+    have h4 : (C2 * eps)⁴ = (C2⁴) * (eps * eps * eps * eps) := by ring
     rw [h3, h4]
-    calc (C1 ^ 3 * (1 / eps * (1 / eps) * (1 / eps))) * (C2 ^ 4 * (eps * eps * eps * eps))
-      = (C1 ^ 3 * C2 ^ 4 * eps) * ((eps * (1 / eps)) * (eps * (1 / eps)) * (eps * (1 / eps))) := by ring
-      _ = (C1 ^ 3 * C2 ^ 4 * eps) * (1 * 1 * 1) := by rw [hc]
-      _ = C1 ^ 3 * C2 ^ 4 * eps := by ring
+    calc (C1³ * (1 / eps * (1 / eps) * (1 / eps))) * (C2⁴ * (eps * eps * eps * eps))
+      = (C1³ * C2⁴ * eps) * ((eps * (1 / eps)) * (eps * (1 / eps)) * (eps * (1 / eps))) := by ring
+      _ = (C1³ * C2⁴ * eps) * (1 * 1 * 1) := by rw [hc]
+      _ = C1³ * C2⁴ * eps := by ring
   rw [hcancel] at hprod2
-  have hfinal_le : C1 ^ 3 * C2 ^ 4 * eps * C3 ≤ K * eps
-    have heq : C1 ^ 3 * C2 ^ 4 * eps * C3 = (C1 ^ 3 * C2 ^ 4 * C3) * eps := by ring
+  have hfinal_le : C1³ * C2⁴ * eps * C3 ≤ K * eps
+    have heq : C1³ * C2⁴ * eps * C3 = (C1³ * C2⁴ * C3) * eps := by ring
     rw [heq]
-    exact mul_le_mul_of_nonneg_right.real (C1 ^ 3 * C2 ^ 4 * C3) K eps (by rw [hK]; linarith) (by linarith)
+    exact mul_le_mul_of_nonneg_right.real (C1³ * C2⁴ * C3) K eps (by rw [hK]; linarith) (by linarith)
   have hKeps : K * eps ≤ 1 / 2
-    have hm := mul_le_mul_of_nonneg_left.real eps (1 / (2 * K)) K heps_le_K (by linarith)
-    have hkc : K * (1 / (2 * K)) = 1 / 2
-      have hne : 2 * K ≠ 0 := by linarith
-      have hc := mul_inv_cancel.real (2 * K) hne
+    have hm := mul_le_mul_of_nonneg_left.real eps (1 / (2K)) K heps_le_K (by linarith)
+    have hkc : K * (1 / (2K)) = 1 / 2
+      have hne : 2K ≠ 0 := by linarith
+      have hc := mul_inv_cancel.real (2K) hne
       have h2 := mul_inv_cancel.real 2 (by decide)
-      linear_combination (1 / 2) * hc - (1 / (2 * K)) * K * h2
+      linear_combination (1 / 2) * hc - (1 / (2K)) * K * h2
     linarith
   linarith
 
@@ -263,7 +263,7 @@ import limit_product
       ctends_to L_seq (zeta s))
     (heq1 : complex.re s = 1 → ∃ (delta C1 C3 : ℝ) (v : ℂ),
       0 < delta ∧ 0 ≤ C1 ∧ 0 ≤ C3 ∧
-      (∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → 1 ≤ (complex.abs (zeta (complex.of_real sigma))) ^ 3 * (complex.abs (zeta (complex.mk sigma (complex.im s)))) ^ 4 * complex.abs (zeta (complex.mk sigma (2 * complex.im s)))) ∧
+      (∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → 1 ≤ (complex.abs (zeta (complex.of_real sigma)))³ * (complex.abs (zeta (complex.mk sigma (complex.im s))))⁴ * complex.abs (zeta (complex.mk sigma (2 * complex.im s)))) ∧
       (∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → complex.abs (zeta (complex.of_real sigma)) ≤ C1 / (sigma - 1)) ∧
       has_cderiv_at zeta (complex.mk 1 (complex.im s)) v ∧
       (∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → complex.abs (zeta (complex.mk sigma (2 * complex.im s))) ≤ C3)) :

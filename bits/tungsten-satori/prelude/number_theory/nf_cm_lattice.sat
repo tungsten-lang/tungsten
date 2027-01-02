@@ -30,16 +30,16 @@ import number_theory.nf_integers
   csum n (fun i => complex.mul (c_of_int (m i)) (b i))
 
 prop_structure ccm_lattice (E : ℂ → Prop) (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (g : ℕ) (b : ℕ → ℂ) :=
-  nf : cnf E (2 * g)
+  nf : cnf E (2g)
   cm : ccm_type E r J phi
   count : g = ccm_count r J
   id_mem : ∃ j0 < r, J j0 ∧ ∀ x : ℂ, E x → phi j0 x = x
   distinct : ∀ i < r, ∀ j < r, J i → J j → i ≠ j → ∃ x : ℂ, E x ∧ phi i x ≠ phi j x
   distinct_conj : ∀ i < r, ∀ j < r, J i → J j → ∃ x : ℂ, E x ∧ phi i x ≠ complex.conj (phi j x)
   norm_rat : ∀ x : ℂ, E x → crat (complex.of_real (ccm_norm r J phi x))
-  basis_int : ∀ i < 2 * g, cnf_int E (b i)
-  basis_span : ∀ x : ℂ, cnf_int E x → ∃ m : ℕ → ℤ, x = cint_comb (2 * g) b m
-  basis_indep : ∀ m : ℕ → ℤ, cint_comb (2 * g) b m = complex.zero → ∀ i < 2 * g, m i = 0
+  basis_int : ∀ i < 2g, cnf_int E (b i)
+  basis_span : ∀ x : ℂ, cnf_int E x → ∃ m : ℕ → ℤ, x = cint_comb (2g) b m
+  basis_indep : ∀ m : ℕ → ℤ, cint_comb (2g) b m = complex.zero → ∀ i < 2g, m i = 0
 
 + ccm_norm.nonneg (r : ℕ) (J : ℕ → Prop) (phi : ℕ → ℂ → ℂ) (x : ℂ) : 0 ≤ ccm_norm r J phi x
   unfold ccm_norm

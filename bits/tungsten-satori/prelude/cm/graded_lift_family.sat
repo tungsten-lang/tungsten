@@ -10,10 +10,10 @@ prop_structure cuwa.lift_family (E : ℂ → Prop) (n b k m : ℕ) (A U X Y : �
   tails : ∀ i<n, b+k<i → ∀ j<m, X i j=complex.zero ∧ Y i j=complex.zero
   graph : ∀ i<b+1, ∀ j<m, cuwa.target_side b k X Y i j=cmat.mul (b+1) U (cuwa.other_side b k X Y) i j
 
-+ cuwa.lift.family (E : ℂ → Prop) (f : csubfield E) (n b k p : ℕ) (len : n=b+(2*k+1)) (le : p≤k)
++ cuwa.lift.family (E : ℂ → Prop) (f : csubfield E) (n b k p : ℕ) (len : n=b+(2k+1)) (le : p≤k)
     (H A D Q U : ℕ → ℕ → ℂ) (c : ℂ) (nz : c≠complex.zero)
     (herm : cmat.eq_on n (cmat.adj H) H) (unit : cmat.is_unitary n H A)
-    (fixed : ∀ i<k, ∀ t<n, H (b+i) t=cmat.id (b+2*k-i) t)
+    (fixed : ∀ i<k, ∀ t<n, H (b+i) t=cmat.id (b+2k-i) t)
     (mid : ∀ t<n, H (b+k) t=complex.mul c (cmat.id (b+k) t))
     (pair : cuwa.pair_coordinates E n b k p A D Q)
     (eq : cuwa.link E n b k A=cuwa.rotate b (cuwa.matrix_graph E (b+1) U))

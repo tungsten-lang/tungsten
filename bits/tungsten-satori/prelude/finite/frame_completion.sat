@@ -3,9 +3,9 @@
 import finite.frame_insertion
 import finite.frame_rigidity
 
-+ fqm.adjoin (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (z : a^2 = (k:ℝ)+2)
++ fqm.adjoin (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (z : a² = (k:ℝ)+2)
     (h : sqf.frame k n A A ((k:ℝ)+1) 1) (v : ℕ → ℝ) (r : finite_l2.dot k v v = a)
-    (w : ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1) :
+    (w : ∀ i < n, (finite_l2.dot k (A i) v)² = 1) :
     sqf.frame k (n+1) (fbi.more n A v) (fbi.more n A v) ((k:ℝ)+1) 1
   intro i hi j hj; unfold fbi.more; by_cases b : i = n
   · rw [if_pos b]; by_cases e : j = n
@@ -15,7 +15,7 @@ import finite.frame_rigidity
   · rw [if_pos e,w i (by omega),fp.unit,if_neg (by omega)]; ring
   · rw [if_neg e]; exact h i (by omega) j (by omega)
 
-+ fqm.complete_many (k : ℕ) (u : 3 ≤ k) (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2) (d : ℕ) :
++ fqm.complete_many (k : ℕ) (u : 3 ≤ k) (a : ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2) (d : ℕ) :
     ∀ n, 2*(n+d) = k*(k+1) → (d-1)*(d-1) < k+2 → ∀ A, sqf.frame k n A A ((k:ℝ)+1) 1 →
       ∃ B, fqm.data k (n+d) a B ∧ ∀ i < n, B i = A i
   induction d with n y b A h d ih n y b A h
@@ -38,11 +38,11 @@ import finite.frame_rigidity
     intro i hi; rw [e i (by omega),fbi.more,if_neg (by omega)]
 
 + fqm.recognize (k n d : ℕ) (u : 3 ≤ k) (y : 2*(n+d) = k*(k+1)) (b : (d-1)*(d-1) < k+2)
-    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2)
     (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
     ∃ B, fqm.data k (n+d) a B ∧ (∀ i < n, B i = A i) ∧
       ∀ x, finite_l2.dot k x x = a →
-        ((∀ i < n, (finite_l2.dot k (A i) x)^2 = 1) ↔ ∃ i < n+d, n ≤ i ∧ fqh.line k x (B i))
+        ((∀ i < n, (finite_l2.dot k (A i) x)² = 1) ↔ ∃ i < n+d, n ≤ i ∧ fqh.line k x (B i))
   obtain ⟨B,t,e⟩ := fqm.complete_many k u a p z d n y b A h
   have l : d ≤ k
     by_cases r : d = 0

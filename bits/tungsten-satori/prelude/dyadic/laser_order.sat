@@ -4,13 +4,13 @@ import dyadic.three_face
 import dyadic.triangle_arity
 
 -> lzr.request (a b c k : ℕ) : db.Old :=
-  db.old.mul (dit.local k) (db.old.mul (seg.power db.old (dsa.edge 1 2) (4*a))
-    (dit.combine (dsa.edge 0 2) (dsa.edge 0 1) (4*b) (4*c)))
+  db.old.mul (dit.local k) (db.old.mul (seg.power db.old (dsa.edge 1 2) (4a))
+    (dit.combine (dsa.edge 0 2) (dsa.edge 0 1) (4b) (4c)))
 
 + lzr.four (i j a : ℕ) (p : i < 3) (q : j < 3) :
-    da.Iso (dp.form 1 (seg.power db.old (dsa.edge i j) (4*a))) (dj.diag (16^a) (dj.ends i j))
-  have t := dsa.bundle i j (4*a) p q
-  have e : (2:ℕ)^4 = 16 := by decide
+    da.Iso (dp.form 1 (seg.power db.old (dsa.edge i j) (4a))) (dj.diag (16^a) (dj.ends i j))
+  have t := dsa.bundle i j (4a) p q
+  have e : (2:ℕ)⁴ = 16 := by decide
   rw [pow_mul.nat,e] at t; exact t
 
 + lzr.local (k : ℕ) (p : 0 < k) :
@@ -22,15 +22,15 @@ import dyadic.triangle_arity
   have i := lzr.four 1 2 a (by decide) (by decide)
   have j := lzr.four 0 2 b (by decide) (by decide)
   have l := lzr.four 0 1 c (by decide) (by decide)
-  have q : da.Iso (dp.form 1 (dit.combine (dsa.edge 0 2) (dsa.edge 0 1) (4*b) (4*c))) (da.product (dj.diag (16^b) (dj.ends 0 2)) (dj.diag (16^c) (dj.ends 0 1))) := da.trans _ _ _ (dp.mul 1 (seg.power db.old (dsa.edge 0 2) (4*b)) (seg.power db.old (dsa.edge 0 1) (4*c))) (da.congr _ _ _ _ j l)
-  have v := da.trans _ _ _ (dp.mul 1 (seg.power db.old (dsa.edge 1 2) (4*a)) (dit.combine (dsa.edge 0 2) (dsa.edge 0 1) (4*b) (4*c))) (da.congr _ _ _ _ i q)
-  exact da.trans _ _ _ (dp.mul 1 (dit.local k) (db.old.mul (seg.power db.old (dsa.edge 1 2) (4*a)) (dit.combine (dsa.edge 0 2) (dsa.edge 0 1) (4*b) (4*c)))) (da.congr _ _ _ _ (lzr.local k p) v)
+  have q : da.Iso (dp.form 1 (dit.combine (dsa.edge 0 2) (dsa.edge 0 1) (4b) (4c))) (da.product (dj.diag (16^b) (dj.ends 0 2)) (dj.diag (16^c) (dj.ends 0 1))) := da.trans _ _ _ (dp.mul 1 (seg.power db.old (dsa.edge 0 2) (4b)) (seg.power db.old (dsa.edge 0 1) (4c))) (da.congr _ _ _ _ j l)
+  have v := da.trans _ _ _ (dp.mul 1 (seg.power db.old (dsa.edge 1 2) (4a)) (dit.combine (dsa.edge 0 2) (dsa.edge 0 1) (4b) (4c))) (da.congr _ _ _ _ i q)
+  exact da.trans _ _ _ (dp.mul 1 (dit.local k) (db.old.mul (seg.power db.old (dsa.edge 1 2) (4a)) (dit.combine (dsa.edge 0 2) (dsa.edge 0 1) (4b) (4c)))) (da.congr _ _ _ _ (lzr.local k p) v)
 
 + lzr.stable (a b c k : ℕ) (p : 0 < k) : idle.stable 1 (lzr.request a b c k)
   have r : ∀ i < 3, ∀ j < 3, idle.stable 1 (dsa.edge i j)
     intro i u j v; apply idle.diagonal; intro t h; unfold dj.ends at h; obtain m | n := h <;> omega
   have t : idle.stable 1 (dit.local k) := idle.alphabet 1 _ lzr.full p (by intro i h; exact h)
-  exact idle.product 1 _ _ t (idle.product 1 _ _ (idle.power 1 _ (r 1 (by decide) 2 (by decide)) (4*a)) (dit.stable _ _ (4*b) (4*c) (r 0 (by decide) 2 (by decide)) (r 0 (by decide) 1 (by decide))))
+  exact idle.product 1 _ _ t (idle.product 1 _ _ (idle.power 1 _ (r 1 (by decide) 2 (by decide)) (4a)) (dit.stable _ _ (4b) (4c) (r 0 (by decide) 2 (by decide)) (r 0 (by decide) 1 (by decide))))
 
 + db.laser_order (n a b c k : ℕ) (e : a+b+c = n) (p : 0 < k)
     (t : ∃ f h, trw.Family n a b c k f h) (d : ℕ) (hd : 1 ≤ d) :

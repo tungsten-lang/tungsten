@@ -15,7 +15,7 @@ import frames.graded_projected_columns
 + cuwa.in_frame_box.product (n b p : ℕ) (room : b+p≤n) (H : ℕ → ℕ → ℂ) (R : ℝ)
     (X A : ℕ → ℕ → ℂ) (box : cuwa.in_frame_box n b p H R X)
     (other : cuwa.boxed_columns n b p R (cmat.mul n X A)) :
-    ∀ i<p, ∀ j<p, complex.abs (cuwa.frame_product n b H A i j)≤R^2
+    ∀ i<p, ∀ j<p, complex.abs (cuwa.frame_product n b H A i j)≤R²
   obtain ⟨first,⟨J,u,eq⟩,_⟩ := box
   intro i hi j hj
   have v := cmat.column_ball.unitary n J (cmat.mul n X A) (b+j) R u (other j hj)
@@ -29,7 +29,7 @@ import frames.graded_projected_columns
 
 + cuwa.in_frame_box.readings (n b p : ℕ) (room : b+p≤n) (H : ℕ → ℕ → ℂ) (R : ℝ)
     (s : ℂ → ℂ) (aut : cfield_aut s) (X A : ℕ → ℕ → ℂ) (box : cuwa.in_frame_box n b p H R X)
-    (other : cuwa.boxed_columns n b p R (cmat.mul n X (cmat.map s A))) (B : ℝ) (le : R^2≤B) :
+    (other : cuwa.boxed_columns n b p R (cmat.mul n X (cmat.map s A))) (B : ℝ) (le : R²≤B) :
     cuwa.bounded_readings n b p B s A
   obtain ⟨first,_,⟨K,k,unit⟩⟩ := box
   apply cuwa.bounded_readings.project n b p room B s aut A (cmat.mul n (cmat.adj K) X) unit

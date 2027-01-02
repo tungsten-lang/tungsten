@@ -21,5 +21,5 @@ import arith
 + discount_loss (c t : ℝ) (hc : 0 ≤ c) (ht : 0 ≤ t) : c - c/(1+t) ≤ c*t
   auto
 
-+ square_over_bound (a r : ℝ) (ha : 0 ≤ a) (hr : 0 ≤ r) (hra : r ≤ a) : r^2/a ≤ r
++ square_over_bound (a r : ℝ) (ha : 0 ≤ a) (hr : 0 ≤ r) (hra : r ≤ a) : r²/a ≤ r
   auto

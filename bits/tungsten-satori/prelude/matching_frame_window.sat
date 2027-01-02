@@ -2,10 +2,10 @@
 -- construction. A decomposition is a hypothesis in both directions.
 import matching_frame_23
 
-+ fr23.inner : ∀ k < 31, 24 ≤ k → (mfl.cost (k:ℝ))^120 < (k:ℝ)^221
++ fr23.inner : ∀ k < 31, 24 ≤ k → (mfl.cost (k:ℝ))¹²⁰ < (k:ℝ)²²¹
   decide
 
-+ fr23.outer : ∀ k < 33, 31 ≤ k → (k:ℝ)^698 < (mfl.cost (k:ℝ))^379
++ fr23.outer : ∀ k < 33, 31 ≤ k → (k:ℝ)⁶⁹⁸ < (mfl.cost (k:ℝ))³⁷⁹
   decide
 
 + fr23.left : ((221:ℕ):ℝ)/((120:ℕ):ℝ) < mxp.score 23 322
@@ -36,7 +36,7 @@ import matching_frame_23
 + sfm.beats_frame (x y : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 1 < k)
     (U V A B C D : ℕ → ℕ → ℝ) (t : sfm.simple x y k r U V A B C D) :
     mxp.score (k:ℝ) (mfl.charge k r) < mxp.score 23 322 ↔
-      24 ≤ k ∧ k ≤ 30 ∧ k*(k+1) = 2*r ∧ x = y
+      24 ≤ k ∧ k ≤ 30 ∧ k*(k+1) = 2r ∧ x = y
   constructor
   · intro h
     have i : mxp.score 23 322 < mkc.opt := fr23.improves

@@ -30,11 +30,11 @@ import dyadic.tensor_product
     rw [succ_eq_add_one.nat,e]; exact da.trans _ _ _ (da.congr _ _ _ _ (da.refl X) ih) (da.symm _ _ (da.assoc X (da.pow X j) (da.pow X t)))
 
 + dq.mul (X : da.Form) (j t : ℕ) :
-    da.Iso (da.pow (da.pow X j) t) (da.pow X (j*t))
+    da.Iso (da.pow (da.pow X j) t) (da.pow X (jt))
   induction t with t ih
   · rw [mul_zero.nat]; exact da.refl da.unit
-  · rw [succ_eq_add_one.nat,left_distrib.nat,mul_one.nat,add_comm.nat (j*t) j]
-    exact da.trans _ _ _ (da.congr _ _ _ _ (da.refl (da.pow X j)) ih) (da.symm _ _ (dq.add X j (j*t)))
+  · rw [succ_eq_add_one.nat,left_distrib.nat,mul_one.nat,add_comm.nat (jt) j]
+    exact da.trans _ _ _ (da.congr _ _ _ _ (da.refl (da.pow X j)) ih) (da.symm _ _ (dq.add X j (jt)))
 
 + dq.next (k : ℕ) (X : da.Form) :
     da.Iso (dq.copies (k+1) X) (da.cat (dq.copies k X) X)
@@ -73,12 +73,12 @@ import dyadic.tensor_product
     exact da.trans _ _ _ a (da.symm _ _ b)
 
 + dq.target (d : ℕ) (X : db.New) (j t : ℕ) :
-    da.Iso (da.pow (dq.form d (seg.power db.new X j)) t) (da.pow (dq.form d X) (j*t))
+    da.Iso (da.pow (dq.form d (seg.power db.new X j)) t) (da.pow (dq.form d X) (jt))
   exact da.trans _ _ _ (da.pow_iso _ _ (dq.power d X j) t) (dq.mul (dq.form d X) j t)
 
 + dq.supply (d : ℕ) (Y : db.New) (k j t : ℕ) (pk : 0 < k) :
     da.Iso (da.pow (dq.form d (seg.more db.new (seg.power db.new Y j) (k-1))) t)
-      (dq.copies (k^t) (da.pow (dq.form d Y) (j*t)))
+      (dq.copies (k^t) (da.pow (dq.form d Y) (jt)))
   have a := dq.more d (seg.power db.new Y j) (k-1)
   have e : k-1+1 = k := by omega
   rw [e] at a

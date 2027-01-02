@@ -11,7 +11,7 @@ import modular_partition_rank
 + mpdemo.bound (F : (ℕ → ℕ) → ℝ) (r : ℝ)
     (p : lam.cover 2 3 1 mpdemo.V (fun _ => True) F r)
     (e : ∀ x, seg.error 38 (da.value (2+2) (dj.diag 4096 (fun _ => True)) x) (F x)) :
-    4096 ≤ 300*r
+    4096 ≤ 300r
   have l : 2+3*12 = 38 := by decide
   rw [←l] at e
   have t := lam.partition_bound 2 3 4096 1 12 (by decide) mpdemo.V mpdemo.tree (fun _ => True) (by decide) F r p e

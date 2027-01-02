@@ -2,24 +2,24 @@
 -- most twelve powers of two per active complex entry.
 import frames.hua_volume_allowance
 
-+ hua.constants.exp (b p f d h : ℕ) (le : d≤2*p) (room : h≤b) :
++ hua.constants.exp (b p f d h : ℕ) (le : d≤2p) (room : h≤b) :
     d*f*(b+h)+p*(b+h)*f+6*(p*b*f)≤12*(p*b*f)
   have a := mul_le_mul_right.nat (f*(b+h)) _ _ le
   have c := mul_le_mul_left.nat (p*f) h b room
   nlinarith
 
-+ hua.constants (b p f d h : ℕ) (B : ℝ) (le : d≤2*p) (room : h≤b) (large : 4096≤B) :
-    ((2:ℝ)^(d*f))^(b+h)*2^(p*(b+h)*f)*64^(p*b*f)≤B^(p*b*f)
-  have x : (64:ℝ)=2^6 := by norm_num
-  have e : (2:ℝ)^12=4096 := by ring
-  have y : (2:ℝ)^12≤B := by rw [e]; exact large
++ hua.constants (b p f d h : ℕ) (B : ℝ) (le : d≤2p) (room : h≤b) (large : 4096≤B) :
+    ((2:ℝ)^(df))^(b+h)*2^(p*(b+h)*f)*64^(p*b*f)≤B^(p*b*f)
+  have x : (64:ℝ)=2⁶ := by norm_num
+  have e : (2:ℝ)¹²=4096 := by ring
+  have y : (2:ℝ)¹²≤B := by rw [e]; exact large
   have z := pow_le_pow_right.real 2 _ _ (by linarith) (hua.constants.exp b p f d h le room)
   rw [x,←pow_mul.real 2 (d*f) (b+h),←pow_mul.real 2 6 (p*b*f),←pow_add.real,←pow_add.real]
   apply le_trans.real _ _ _ z
   rw [pow_mul.real 2 12]; exact pow_le_pow_left.real _ _ _ (by rw [e]; linarith) y
 
-+ hua.center.power (m b f p : ℕ) (B : ℝ) (large : 1≤B) (size : 4*m+10≤9*p) :
-    ((((B^(2*m+5))^2)^f)^b)≤B^(9*(p*b*f))
++ hua.center.power (m b f p : ℕ) (B : ℝ) (large : 1≤B) (size : 4m+10≤9p) :
+    ((((B^(2m+5))²)^f)^b)≤B^(9*(p*b*f))
   have g := mul_le_mul_right.nat (b*f) _ _ size
-  rw [←pow_mul.real B (2*m+5) 2,←pow_mul.real B ((2*m+5)*2) f,←pow_mul.real B _ b]
+  rw [←pow_mul.real B (2m+5) 2,←pow_mul.real B ((2m+5)*2) f,←pow_mul.real B _ b]
   apply pow_le_pow_right.real _ _ _ large; nlinarith

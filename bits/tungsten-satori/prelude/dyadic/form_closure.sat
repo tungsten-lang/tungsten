@@ -5,7 +5,7 @@ import dyadic.strict_comparison
 
 + dq.form_blocks (n k j t m h b : ℕ) (X Y : da.Form) (x : da.Finite X) (y : da.Finite Y)
     (p : da.Cert n m (h*t) (b*t) (da.pow (da.pow X j) t) (da.pow (dq.copies k (da.pow Y j)) t)) :
-    da.Cert n (m*k^t) (h*t) (b*t) (da.pow X (j*t)) (da.pow Y (j*t))
+    da.Cert n (m*k^t) (h*t) (b*t) (da.pow X (jt)) (da.pow Y (jt))
   have a := dq.copy_pow k t _ (da.finite_pow Y y j)
   have b1 := dq.copy_iso (k^t) _ _ (dq.mul Y j t)
   have l := da.symm _ _ (dq.mul X j t)

@@ -4,8 +4,8 @@ import cm.compact_block_identity
 import cm.finite_rectangular_blocks
 import frames.finite_unitary_intertwiner
 
-+ cwct.columns.entry (m r : ℕ) (rp : 0<r) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (i : ℕ) (hi : i<m*r) :
-    clus.mv (m*r) (cwct.columns r A) x w i=
++ cwct.columns.entry (m r : ℕ) (rp : 0<r) (A : ((ℂ → ℝ) → ℕ → ℕ → ℂ)) (x : ((ℂ → ℝ) → ℕ → ℂ)) (w : ℂ → ℝ) (i : ℕ) (hi : i<mr) :
+    clus.mv (mr) (cwct.columns r A) x w i=
       csum r (fun k => complex.mul (complex.conj (A (cm_conj_place w) (i%r) k)) (x w (r*(i/r)+k)))
   have row := (div_lt_iff_lt_mul.nat i m r rp).mpr hi
   unfold clus.mv; rw [csum.split_mul]

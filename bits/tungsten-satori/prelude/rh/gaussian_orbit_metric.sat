@@ -10,7 +10,7 @@ import rh.gaussian_orbit_support
     (mu : go.measure D p g P r N d e) :
     oc.flag D N (go.space P V r) (go.path P V r d) (go.path P V r e)
   obtain ⟨L,metric⟩ := mu
-  have q : ∀ n, n≤N → ∀ i, (bp.len D (go.path P V r d n i))^2=(n:ℝ)*L
+  have q : ∀ n, n≤N → ∀ i, (bp.len D (go.path P V r d n i))²=(n:ℝ)*L
     intro n hn i
     rw [←bp.diag D m];exact (metric _ (gr.turn.uniform V _ g v i) n n hn hn).2 (by omega)
   refine ⟨?_,?_,?_, ?_,?_,?_⟩

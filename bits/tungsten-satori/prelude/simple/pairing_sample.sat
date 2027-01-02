@@ -9,11 +9,11 @@ import simple.walsh_anchor
     ∀ i < m, finite_l2.dot k (A (S i)) (B (S i)) = D i
 
 -> spn.pattern (k m : ℕ) (D : ℕ → ℝ) : Prop :=
-  (∃ u < k, k+2 = (2*u+1)^2) ∧ ∀ i < m, (D i)^2 = (k:ℝ)+2
+  (∃ u < k, k+2 = (2u+1)²) ∧ ∀ i < m, (D i)² = (k:ℝ)+2
 
 + spn.extend_values (k n m : ℕ) (S : ℕ → ℕ) (D : ℕ → ℝ) (h : sws.listing m n S)
-    (f : ∀ i < m, (D i)^2 = (k:ℝ)+2) :
-    ∃ X, (∀ i < m, X (S i) = D i) ∧ ∀ j < n, (X j)^2 = (k:ℝ)+2
+    (f : ∀ i < m, (D i)² = (k:ℝ)+2) :
+    ∃ X, (∀ i < m, X (S i) = D i) ∧ ∀ j < n, (X j)² = (k:ℝ)+2
   let X := fun j => if ∃ i < m, S i = j then (∑ i < m, if S i = j then D i else 0) else sqrt ((k:ℝ)+2)
   have v : ∀ i < m, X (S i) = D i
     intro i hi
@@ -28,7 +28,7 @@ import simple.walsh_anchor
   · obtain ⟨i,hi,t⟩ := a; rw [←t,v i hi,f i hi]
   · rw [X_def,if_neg a,pow_two.real]; exact (sqrt_spec _ (by linarith [cast_nonneg.real k])).2
 
-+ spn.sample_iff (k n m : ℕ) (a : 4 ≤ k) (tri : 2*n = k*(k+1))
++ spn.sample_iff (k n m : ℕ) (a : 4 ≤ k) (tri : 2n = k*(k+1))
     (S : ℕ → ℕ) (D : ℕ → ℝ) (h : sws.listing m n S) :
     spn.sample k n m S D ↔ sqf.exists_at k ∧ spn.pattern k m D
   constructor
@@ -41,13 +41,13 @@ import simple.walsh_anchor
     have f := (spn.prescribed k n a tri X).mpr ⟨g.1,t⟩
     exact spn.complete_sample k n m S D X f h.1 v
 
-+ spn.remaining (k n m : ℕ) (a : 4 ≤ k) (tri : 2*n = k*(k+1))
++ spn.remaining (k n m : ℕ) (a : 4 ≤ k) (tri : 2n = k*(k+1))
     (S : ℕ → ℕ) (D : ℕ → ℝ) (h : sws.listing m n S) (p : spn.pattern k m D) :
     spn.sample k n m S D ↔ sqf.exists_at k
   rw [spn.sample_iff k n m a tri S D h]
   exact ⟨by intro t; exact t.1,by intro t; exact ⟨t,p⟩⟩
 
-+ spn.refute (k n m : ℕ) (a : 4 ≤ k) (tri : 2*n = k*(k+1))
++ spn.refute (k n m : ℕ) (a : 4 ≤ k) (tri : 2n = k*(k+1))
     (S : ℕ → ℕ) (D : ℕ → ℝ) (h : sws.listing m n S) (p : ¬spn.pattern k m D) :
     ¬spn.sample k n m S D
   intro t; exact p ((spn.sample_iff k n m a tri S D h).mp t).2

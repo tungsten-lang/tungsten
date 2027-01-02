@@ -4,18 +4,18 @@
 import cubic_negative_root
 
 -> hc.det (a b c d : ℝ) : ℝ :=
-  4*a*c*c*c+4*b*b*b*d+27*a*a*d*d-(b*b*c*c+18*a*b*c*d)
+  4a*c*c*c+4b*b*b*d+27a*a*d*d-(b*b*c*c+18a*b*c*d)
 
 + hc.det_factor (a e f r : ℝ) :
-    hc.det a (e+a*r) (f+e*r) (f*r) = (a*r*r-e*r+f)^2*hc.delta a e f
+    hc.det a (e+ar) (f+er) (f*r) = (ar*r-e*r+f)²*hc.delta a e f
   unfold hc.det; unfold hc.delta; ring
 
 + hc.split (a e f r u v : ℝ) :
-    hc.form a (e+a*r) (f+e*r) (f*r) u v = (u+r*v)*hc.quad a e f u v
+    hc.form a (e+ar) (f+er) (f*r) u v = (u+r*v)*hc.quad a e f u v
   unfold hc.form; unfold hc.quad; ring
 
 + hc.split_ok (a e f r : ℝ) (pr : 0 < r) :
-    hc.ok a (e+a*r) (f+e*r) (f*r) ↔ hc.qok a e f
+    hc.ok a (e+ar) (f+er) (f*r) ↔ hc.qok a e f
   constructor
   · intro p u v i j
     have z := p u v i j; rw [hc.split] at z
@@ -31,7 +31,7 @@ import cubic_negative_root
     exact mul_nonneg.real _ _ (by linarith) (p u v i j)
 
 + hc.det_ok (a e f r : ℝ) (pa : 0 < a) (pf : 0 < f) (pr : 0 < r)
-    (q : 0 ≤ hc.det a (e+a*r) (f+e*r) (f*r)) : hc.qok a e f
+    (q : 0 ≤ hc.det a (e+ar) (f+er) (f*r)) : hc.qok a e f
   apply (hc.qsign a e f).mpr; refine ⟨by linarith,by linarith,?_⟩
   by_cases p : 0 ≤ e
   · left; exact p
@@ -39,7 +39,7 @@ import cubic_negative_root
     have m := mul_pos.real _ _ (mul_pos.real _ _ pa pr) pr
     have n := mul_pos.real (0-e) r (by linarith) pr
     have z : 0 < a*r*r-e*r+f := by nlinarith
-    have pos : 0 < (a*r*r-e*r+f)^2 := by nlinarith [mul_pos.real _ _ z z]
+    have pos : 0 < (a*r*r-e*r+f)² := by nlinarith [mul_pos.real _ _ z z]
     exact hc.unscale _ _ pos q
 
 + hc.mixed (a b c d : ℝ) (pa : 0 < a) (pd : 0 < d) :

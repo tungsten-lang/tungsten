@@ -5,7 +5,7 @@ import cm.divided_kernel_cosets
     let N := cm_N1 N0 t in let E := cm_field d N in let n := B.large+B.small in let r := B.columns in
     let field := fun A => ∀ k<V.count, ∀ i<n, ∀ j<r, E (A (V.place k) i j) in V.at_split d N piG →
     field X → field Y → V.chosen_matrix_integral n r X → V.chosen_matrix_integral n r Y → V.half_column_sample B X=V.half_column_sample B Y →
-    ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (X (V.place k) i j) (Y (V.place k) i j))≤(1/(V.prime k : ℝ))^2
+    ∀ k<V.count, ∀ i<n, ∀ j<r, V.place k (complex.sub (X (V.place k) i j) (Y (V.place k) i j))≤(1/(V.prime k : ℝ))²
   intro split fx fy ix iy same; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE; set n := B.large+B.small with hn; set r := B.columns with hr
   set half := fun (A : (ℂ → ℝ) → ℕ → ℕ → ℂ) k => cm_adelic.half_matrix A (V.place k) with hh
   have ok := ctf.field_ok_of_params N0 d t par; rw [←hN] at ok; have field := cm_field.subfield d N ok.prime ok.d4 ok.N1_pos ok.not_dvd; rw [←hE] at field
@@ -22,7 +22,7 @@ import cm.divided_kernel_cosets
   unfold SplitPrincipalPlaces.half_column_sample at same; simp only [←hn,←hr] at same
   have eq : V.matrix_code n r (half X)=V.matrix_code n r (half Y) := by rw [←lx,←ly,hh,same]
   intro k kk i ii j jj; have ax := cx.2 k kk i ii j jj; have ay := cy.2 k kk i ii j jj; rw [←eq] at ay
-  have delta := nfres.sub_le _ _ (split.valid k kk) _ _ ((1/(V.prime k : ℝ))^2) ax ay
+  have delta := nfres.sub_le _ _ (split.valid k kk) _ _ ((1/(V.prime k : ℝ))²) ax ay
   have cancel : ∀ a b c : ℂ, complex.sub (complex.sub a c) (complex.sub b c)=complex.sub a b := by intro a b c; ring
   rw [cancel,hh] at delta; unfold cm_adelic.half_matrix cmat.scalar_multiple at delta
   set radius := (1/(V.prime k : ℝ))^2 with hv; set w := V.place k with hw; set p := V.prime k with hp
@@ -108,7 +108,7 @@ import cm.divided_kernel_cosets
       set t0 := 1/(V.prime k : ℝ) with ht; have pp := pk.1.1
       have val := cm_prime_ideal.val_p_eq (V.prime k) (V.place k) pk; rw [←ht] at val
       have lo := cpadic_place.nonneg _ _ pk (cmat.nat_entry (V.prime k)); have hi := cpadic_place.nat_le_one _ _ pk (V.prime k)
-      have powle : t0^2≤t0 := by unfold cmat.nat_entry at lo; rw [val] at lo hi; nlinarith
+      have powle : t0²≤t0 := by unfold cmat.nat_entry at lo; rw [val] at lo hi; nlinarith
       have v := near k kk i ii j jj; rw [←ht] at v; rw [gen,←rel _ ep,split.uniformizer,←ht,←vals]; linarith
     · unfold SplitDividedLattice.generator; rw [if_neg atw,cpadic_place.one p w pw]; exact ordinary w ⟨p,pw⟩ i ii j jj
 

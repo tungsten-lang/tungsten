@@ -168,7 +168,7 @@ import analysis.holomorphic_analytic
     (hf : ∀ z, 0 < complex.im z → is_canalytic_at f z)
     (hg : ∀ z, 0 < complex.im z → is_canalytic_at g z)
     (axis : ∀ t : ℝ, 0 < t → cpow_nat (f (complex.mk 0 (1/t))) 4 =
-      complex.smul (t^2) (cpow_nat (g (complex.mk 0 t)) 4))
+      complex.smul (t²) (cpow_nat (g (complex.mk 0 t)) 4))
     (z : ℂ) (hz : 0 < complex.im z) :
     cpow_nat (f (theta.S z)) 4 = complex.mul (theta.weight z) (cpow_nat (g z) 4)
   apply theta.axis_identity (fun w => cpow_nat (f (theta.S w)) 4)
@@ -325,14 +325,14 @@ import analysis.holomorphic_analytic
 
 + theta.t01_S_imag (t : ℝ) (ht : 0 < t) :
     cpow_nat (theta.t01 (complex.mk 0 (1/t))) 4 =
-    complex.smul (t^2) (cpow_nat (theta.t10 (complex.mk 0 t)) 4)
+    complex.smul (t²) (cpow_nat (theta.t10 (complex.mk 0 t)) 4)
   rw [theta.t01_imag _ (div_pos.real 1 t (by decide) ht), theta.t10_imag t ht,
       theta.of_real_power, theta.of_real_power, packing.theta01_fourth t ht]
   ring
 
 + theta.t10_S_imag (t : ℝ) (ht : 0 < t) :
     cpow_nat (theta.t10 (complex.mk 0 (1/t))) 4 =
-    complex.smul (t^2) (cpow_nat (theta.t01 (complex.mk 0 t)) 4)
+    complex.smul (t²) (cpow_nat (theta.t01 (complex.mk 0 t)) 4)
   rw [theta.t10_imag _ (div_pos.real 1 t (by decide) ht), theta.t01_imag t ht,
       theta.of_real_power, theta.of_real_power, packing.theta10_fourth t ht]
   ring

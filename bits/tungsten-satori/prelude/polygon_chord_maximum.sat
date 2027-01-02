@@ -3,28 +3,28 @@
 import polygon_feasibility
 import difference_pinning
 
--> dcb.height (L f r : ℝ) : ℝ := min L (min f (2*L+r))
+-> dcb.height (L f r : ℝ) : ℝ := min L (min f (2L+r))
 
 + dcb.ceiling (L f r t : ℝ) (a : -r ≤ t) (b : t ≤ f) :
-    min t (2*L-t) ≤ dcb.height L f r
-  have u := min_le_left.real t (2*L-t)
-  have v := min_le_right.real t (2*L-t)
+    min t (2L-t) ≤ dcb.height L f r
+  have u := min_le_left.real t (2L-t)
+  have v := min_le_right.real t (2L-t)
   unfold dcb.height; apply le_min.real
   · linarith
   · apply le_min.real <;> linarith
 
 + dcb.choose (L f r : ℝ) (p : 0 ≤ f+r) :
-    ∃ t, -r ≤ t ∧ t ≤ f ∧ min t (2*L-t) = dcb.height L f r
+    ∃ t, -r ≤ t ∧ t ≤ f ∧ min t (2L-t) = dcb.height L f r
   let z := dcb.height L f r
   have e : z ≤ L := by rw [z_def,dcb.height]; exact min_le_left.real _ _
-  have u : z ≤ min f (2*L+r) := by rw [z_def,dcb.height]; exact min_le_right.real _ _
+  have u : z ≤ min f (2L+r) := by rw [z_def,dcb.height]; exact min_le_right.real _ _
   obtain ⟨a,b⟩ := (le_min_iff.real _ _ _).mp u
-  let t := min f (2*L-z)
+  let t := min f (2L-z)
   have m : -r ≤ t := by rw [t_def]; exact le_min.real _ _ _ (by linarith) (by linarith)
   have k : t ≤ f := by rw [t_def]; exact min_le_left.real _ _
   have l : z ≤ t := by rw [t_def]; exact le_min.real _ _ _ a (by linarith)
-  have o : t ≤ 2*L-z := by rw [t_def]; exact min_le_right.real _ _
-  have g : z ≤ min t (2*L-t) := le_min.real _ _ _ l (by linarith)
+  have o : t ≤ 2L-z := by rw [t_def]; exact min_le_right.real _ _
+  have g : z ≤ min t (2L-t) := le_min.real _ _ _ l (by linarith)
   rw [z_def] at g
   exact ⟨t,m,k,by linarith [dcb.ceiling L f r t m k]⟩
 

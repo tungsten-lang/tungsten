@@ -389,7 +389,7 @@ import analysis.landau_gauss_hecke
     (hzeta_eq : ∀ s, ops.zeta_fn s = ops.l_fn dchar.trivial_one s)
     (hzeta0 : ops.zeta_fn complex.zero = complex.of_real (-1 / 2))
     (hgt1 : ∀ s, 1 < complex.re s → ∃ (w : ℕ → ℂ) (p : ℕ → ℝ) (B : ℝ) (L_seq : ℕ → ℂ), (∀ i, complex.norm_sq (w i) ≤ 1) ∧ (∀ k, (∑ i < k, rpow (p i) (-complex.re s)) ≤ B) ∧ (∀ k, complex.mul (cprod k (fun i => euler_factor (w i) (p i) s)) (L_seq k) = complex.one) ∧ ctends_to L_seq (ops.zeta_fn s))
-    (heq1 : ∀ s, complex.re s = 1 → s ≠ complex.one → ∃ (delta C1 C3 : ℝ) (v : ℂ), 0 < delta ∧ 0 ≤ C1 ∧ 0 ≤ C3 ∧ (∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → 1 ≤ (complex.abs (ops.zeta_fn (complex.of_real sigma))) ^ 3 * (complex.abs (ops.zeta_fn (complex.mk sigma (complex.im s)))) ^ 4 * complex.abs (ops.zeta_fn (complex.mk sigma (2 * complex.im s)))) ∧ (∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → complex.abs (ops.zeta_fn (complex.of_real sigma)) ≤ C1 / (sigma - 1)) ∧ has_cderiv_at ops.zeta_fn (complex.mk 1 (complex.im s)) v ∧ (∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → complex.abs (ops.zeta_fn (complex.mk sigma (2 * complex.im s))) ≤ C3))
+    (heq1 : ∀ s, complex.re s = 1 → s ≠ complex.one → ∃ (delta C1 C3 : ℝ) (v : ℂ), 0 < delta ∧ 0 ≤ C1 ∧ 0 ≤ C3 ∧ (∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → 1 ≤ (complex.abs (ops.zeta_fn (complex.of_real sigma)))³ * (complex.abs (ops.zeta_fn (complex.mk sigma (complex.im s))))⁴ * complex.abs (ops.zeta_fn (complex.mk sigma (2 * complex.im s)))) ∧ (∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → complex.abs (ops.zeta_fn (complex.of_real sigma)) ≤ C1 / (sigma - 1)) ∧ has_cderiv_at ops.zeta_fn (complex.mk 1 (complex.im s)) v ∧ (∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → complex.abs (ops.zeta_fn (complex.mk sigma (2 * complex.im s))) ≤ C3))
     (hleft : ∀ s, complex.re s ≤ 0 → ops.zeta_fn s = complex.zero → (¬ ∃ n : ℕ, s = neg_two_succ n) → ops.zeta_fn (complex.sub complex.one s) = complex.zero) :
     DirichletLLaws ops
   unfold DirichletLLaws
@@ -415,7 +415,7 @@ import analysis.landau_gauss_hecke
     simp at hre
   have h7 : ∀ s, 1 ≤ complex.re s → s ≠ complex.one → ops.zeta_fn s ≠ complex.zero
     intro s hs hne1
-    have heq1_s : complex.re s = 1 → ∃ (delta C1 C3 : ℝ) (v : ℂ), 0 < delta ∧ 0 ≤ C1 ∧ 0 ≤ C3 ∧ (∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → 1 ≤ (complex.abs (ops.zeta_fn (complex.of_real sigma))) ^ 3 * (complex.abs (ops.zeta_fn (complex.mk sigma (complex.im s)))) ^ 4 * complex.abs (ops.zeta_fn (complex.mk sigma (2 * complex.im s)))) ∧ (∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → complex.abs (ops.zeta_fn (complex.of_real sigma)) ≤ C1 / (sigma - 1)) ∧ has_cderiv_at ops.zeta_fn (complex.mk 1 (complex.im s)) v ∧ (∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → complex.abs (ops.zeta_fn (complex.mk sigma (2 * complex.im s))) ≤ C3)
+    have heq1_s : complex.re s = 1 → ∃ (delta C1 C3 : ℝ) (v : ℂ), 0 < delta ∧ 0 ≤ C1 ∧ 0 ≤ C3 ∧ (∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → 1 ≤ (complex.abs (ops.zeta_fn (complex.of_real sigma)))³ * (complex.abs (ops.zeta_fn (complex.mk sigma (complex.im s))))⁴ * complex.abs (ops.zeta_fn (complex.mk sigma (2 * complex.im s)))) ∧ (∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → complex.abs (ops.zeta_fn (complex.of_real sigma)) ≤ C1 / (sigma - 1)) ∧ has_cderiv_at ops.zeta_fn (complex.mk 1 (complex.im s)) v ∧ (∀ sigma : ℝ, 1 < sigma → sigma < 1 + delta → complex.abs (ops.zeta_fn (complex.mk sigma (2 * complex.im s))) ≤ C3)
       intro h1e
       exact heq1 s h1e hne1
     exact zeta.ne_zero_re_ge_one ops.zeta_fn s hs hne1 (hgt1 s) heq1_s

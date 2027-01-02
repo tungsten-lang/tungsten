@@ -4,7 +4,7 @@ import cm.finite_frame_row_scaling
 import frames.graded_chart_flat_bound
 
 + cuwa.chart_lifts.frame_solution (d N n b k h : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
-    (len : n=b+(2*k+1)) (H A U B : ℕ → ℕ → ℂ)
+    (len : n=b+(2k+1)) (H A U B : ℕ → ℕ → ℂ)
     (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
     (nz : cmat.det (b+1) U≠complex.zero) (fr : cmat.coordinate_frame (cm_field d N) b h B)
     (link : ∀ j<h, ∃ y, cuwa.rotate b (cuwa.matrix_graph (cm_field d N) (b+1) U) (cuwa.flat b (cmat.col B j)) (cuwa.flat b y))
@@ -29,7 +29,7 @@ import frames.graded_chart_flat_bound
   exact (good w fw j hj).2.2 i hi
 
 + cuwa.chart_lattice.frame_flat_bound (d N L n b k h : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
-    (len : n=b+(2*k+1)) (H A U B : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H)
+    (len : n=b+(2k+1)) (H A U B : ℕ → ℕ → ℂ) (herm : cmat.is_hermitian n H)
     (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
     (u : fgl.isometry (cm_field d N) (b+1) (cuwa.middle_metric b (complex.of_real (L:ℝ))) U)
     (fr : cmat.coordinate_frame (cm_field d N) b h B)

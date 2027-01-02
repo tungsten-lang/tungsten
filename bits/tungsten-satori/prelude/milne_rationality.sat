@@ -71,18 +71,18 @@ import power
   ring
 
 + milne_pf4_det (a b c d e f : ℚ) :
-    milne_det4_q 0 a b c (-a) 0 d e (-b) (-d) 0 f (-c) (-e) (-f) 0 = (milne_pf4 a b c d e f) ^ 2
+    milne_det4_q 0 a b c (-a) 0 d e (-b) (-d) 0 f (-c) (-e) (-f) 0 = (milne_pf4 a b c d e f)²
   unfold milne_det4_q
   unfold milne_det3_q
   unfold milne_pf4
   ring
 
 + milne_pf4_wedge_int (a b c d e f : ℤ) :
-    a * f + f * a - b * e - e * b + c * d + d * c = 2 * (a * f - b * e + c * d)
+    a * f + f * a - b * e - e * b + c * d + d * c = 2 * (af - b * e + c * d)
   ring
 
 + milne_pf4_det_int (a b c d e f : ℤ) :
-    milne_det4 0 a b c (-a) 0 d e (-b) (-d) 0 f (-c) (-e) (-f) 0 = (a * f - b * e + c * d) ^ 2
+    milne_det4 0 a b c (-a) 0 d e (-b) (-d) 0 f (-c) (-e) (-f) 0 = (af - b * e + c * d)²
   unfold milne_det4
   unfold milne_det3
   ring
@@ -124,13 +124,13 @@ import power
   A * x0 + B * x1
 
 -> milne_eval2 (A B x0 x1 x2 : ℤ) : ℤ :=
-  A ^ 2 * x0 + 2 * A * B * x1 + B ^ 2 * x2
+  A ^ 2 * x0 + 2A * B * x1 + B² * x2
 
 -> milne_eval3 (A B x0 x1 x2 x3 : ℤ) : ℤ :=
-  A ^ 3 * x0 + 3 * A ^ 2 * B * x1 + 3 * A * B ^ 2 * x2 + B ^ 3 * x3
+  A ^ 3 * x0 + 3A² * B * x1 + 3A * B² * x2 + B³ * x3
 
 -> milne_eval4 (A B x0 x1 x2 x3 x4 : ℤ) : ℤ :=
-  A ^ 4 * x0 + 4 * A ^ 3 * B * x1 + 6 * A ^ 2 * B ^ 2 * x2 + 4 * A * B ^ 3 * x3 + B ^ 4 * x4
+  A ^ 4 * x0 + 4A³ * B * x1 + 6A² * B² * x2 + 4A * B³ * x3 + B⁴ * x4
 
 -- s = 1: 2 a1 = x0, 2 a2 = -x1 (nodes (1,0), (0,2); denom = 4)
 + milne_extract_s1_real (x0 x1 : ℤ) :
@@ -150,12 +150,12 @@ import power
   ring
 
 + milne_extract_s2_imag (x0 x1 x2 : ℤ) :
-    12 * (-2 * x1) = 9 * milne_eval2 1 0 x0 x1 x2 + 4 * milne_eval2 0 2 x0 x1 x2 - milne_eval2 3 4 x0 x1 x2
+    12 * (-2x1) = 9 * milne_eval2 1 0 x0 x1 x2 + 4 * milne_eval2 0 2 x0 x1 x2 - milne_eval2 3 4 x0 x1 x2
   unfold milne_eval2
   ring
 
 + milne_extract_s2_nc_denom24 :
-    ¬ (∀ x0 x1 x2 : ℤ, 6 * (-2 * x1) = 9 * milne_eval2 1 0 x0 x1 x2 + 4 * milne_eval2 0 2 x0 x1 x2 - milne_eval2 3 4 x0 x1 x2)
+    ¬ (∀ x0 x1 x2 : ℤ, 6 * (-2x1) = 9 * milne_eval2 1 0 x0 x1 x2 + 4 * milne_eval2 0 2 x0 x1 x2 - milne_eval2 3 4 x0 x1 x2)
   intro h
   have h1 := h 0 1 0
   unfold milne_eval2 at h1
@@ -163,20 +163,20 @@ import power
 
 -- s = 3: 8 a1 = x0 - 3 x2, 8 a2 = -3 x1 + x3 (4 optimal-height nodes; denom 768 real, 576 imag, lcm 2304)
 + milne_extract_s3_real (x0 x1 x2 x3 : ℤ) :
-    96 * (x0 - 3 * x2) =
+    96 * (x0 - 3x2) =
       150 * milne_eval3 1 0 x0 x1 x2 x3 - milne_eval3 3 4 x0 x1 x2 x3 + milne_eval3 (-3) 4 x0 x1 x2 x3
   unfold milne_eval3
   ring
 
 + milne_extract_s3_imag (x0 x1 x2 x3 : ℤ) :
-    72 * (-3 * x1 + x3) =
+    72 * (-3x1 + x3) =
       25 * milne_eval3 0 2 x0 x1 x2 x3 - milne_eval3 3 4 x0 x1 x2 x3 - milne_eval3 (-3) 4 x0 x1 x2 x3
   unfold milne_eval3
   ring
 
 -- Fable 2B2 Theorem T2: 5-node identity achieving unrestricted D_3 = 768 (Im denom 192 | 768, adding b4 = 3 + i -> (8, 6))!
 + milne_extract_s3_5node_768_imag (x0 x1 x2 x3 : ℤ) :
-    24 * (-3 * x1 + x3) =
+    24 * (-3x1 + x3) =
       350 * milne_eval3 1 0 x0 x1 x2 x3
       - 50 * milne_eval3 0 2 x0 x1 x2 x3
       + 8 * milne_eval3 3 4 x0 x1 x2 x3
@@ -187,51 +187,51 @@ import power
 
 -- SATORI-FIX-1: True divisibility 96 | A*B*(B - 4*A) for ALL a, c : Z (Bézout 11*v - u from 3 | X and 32 | X!)
 + milne_dual_t2_poly (a c : ℤ) :
-    (a ^ 2 - c ^ 2) * (2 * a * c) * (2 * a * c - 4 * (a ^ 2 - c ^ 2)) =
-      4 * a * c * (a - c) * (a + c) * (a * c - 2 * a ^ 2 + 2 * c ^ 2)
+    (a² - c²) * (2a * c) * (2a * c - 4 * (a² - c²)) =
+      4a * c * (a - c) * (a + c) * (a * c - 2a² + 2c²)
   ring
 
-+ milne_mod3_cases (x : ℤ) : ∃ q : ℤ, x = 3 * q ∨ x = 3 * q + 1 ∨ x = 3 * q + 2
++ milne_mod3_cases (x : ℤ) : ∃ q : ℤ, x = 3q ∨ x = 3q + 1 ∨ x = 3q + 2
   use x / 3
   omega
 
-+ milne_mod2_cases (x : ℤ) : ∃ q : ℤ, x = 2 * q ∨ x = 2 * q + 1
++ milne_mod2_cases (x : ℤ) : ∃ q : ℤ, x = 2q ∨ x = 2q + 1
   use x / 2
   omega
 
 + milne_dual_t2_div3 (a c : ℤ) :
-    ∃ u : ℤ, (a ^ 2 - c ^ 2) * (2 * a * c) * (2 * a * c - 4 * (a ^ 2 - c ^ 2)) = 3 * u
+    ∃ u : ℤ, (a² - c²) * (2a * c) * (2a * c - 4 * (a² - c²)) = 3u
   obtain ⟨qa, ha⟩ := milne_mod3_cases a
   obtain ⟨qc, hc⟩ := milne_mod3_cases c
   by_cases ha0 : a = 3 * qa
   · rw [ha0]
-    use 4 * qa * c * (3 * qa - c) * (3 * qa + c) * (3 * qa * c - 18 * qa ^ 2 + 2 * c ^ 2)
+    use 4 * qa * c * (3 * qa - c) * (3 * qa + c) * (3 * qa * c - 18 * qa ^ 2 + 2c²)
     ring
   · by_cases hc0 : c = 3 * qc
     · rw [hc0]
-      use 4 * a * qc * (a - 3 * qc) * (a + 3 * qc) * (3 * a * qc - 2 * a ^ 2 + 18 * qc ^ 2)
+      use 4 * a * qc * (a - 3 * qc) * (a + 3 * qc) * (3a * qc - 2a² + 18 * qc ^ 2)
       ring
     · by_cases ha1 : a = 3 * qa + 1
       · by_cases hc1 : c = 3 * qc + 1
         · rw [ha1, hc1]
-          use 4 * (3 * qa + 1) * (3 * qc + 1) * (qa - qc) * (3 * qa + 3 * qc + 2) * ((3 * qa + 1) * (3 * qc + 1) - 2 * (3 * qa + 1) ^ 2 + 2 * (3 * qc + 1) ^ 2)
+          use 4 * (3 * qa + 1) * (3 * qc + 1) * (qa - qc) * (3 * qa + 3 * qc + 2) * ((3 * qa + 1) * (3 * qc + 1) - 2 * (3 * qa + 1)² + 2 * (3 * qc + 1)²)
           ring
         · have hc2 : c = 3 * qc + 2 := by omega
           rw [ha1, hc2]
-          use 4 * (3 * qa + 1) * (3 * qc + 2) * (3 * qa - 3 * qc - 1) * (qa + qc + 1) * ((3 * qa + 1) * (3 * qc + 2) - 2 * (3 * qa + 1) ^ 2 + 2 * (3 * qc + 2) ^ 2)
+          use 4 * (3 * qa + 1) * (3 * qc + 2) * (3 * qa - 3 * qc - 1) * (qa + qc + 1) * ((3 * qa + 1) * (3 * qc + 2) - 2 * (3 * qa + 1)² + 2 * (3 * qc + 2)²)
           ring
       · have ha2 : a = 3 * qa + 2 := by omega
         by_cases hc1 : c = 3 * qc + 1
         · rw [ha2, hc1]
-          use 4 * (3 * qa + 2) * (3 * qc + 1) * (3 * qa - 3 * qc + 1) * (qa + qc + 1) * ((3 * qa + 2) * (3 * qc + 1) - 2 * (3 * qa + 2) ^ 2 + 2 * (3 * qc + 1) ^ 2)
+          use 4 * (3 * qa + 2) * (3 * qc + 1) * (3 * qa - 3 * qc + 1) * (qa + qc + 1) * ((3 * qa + 2) * (3 * qc + 1) - 2 * (3 * qa + 2)² + 2 * (3 * qc + 1)²)
           ring
         · have hc2 : c = 3 * qc + 2 := by omega
           rw [ha2, hc2]
-          use 4 * (3 * qa + 2) * (3 * qc + 2) * (qa - qc) * (3 * qa + 3 * qc + 4) * ((3 * qa + 2) * (3 * qc + 2) - 2 * (3 * qa + 2) ^ 2 + 2 * (3 * qc + 2) ^ 2)
+          use 4 * (3 * qa + 2) * (3 * qc + 2) * (qa - qc) * (3 * qa + 3 * qc + 4) * ((3 * qa + 2) * (3 * qc + 2) - 2 * (3 * qa + 2)² + 2 * (3 * qc + 2)²)
           ring
 
 + milne_dual_t2_div32 (a c : ℤ) :
-    ∃ v : ℤ, (a ^ 2 - c ^ 2) * (2 * a * c) * (2 * a * c - 4 * (a ^ 2 - c ^ 2)) = 32 * v
+    ∃ v : ℤ, (a² - c²) * (2a * c) * (2a * c - 4 * (a² - c²)) = 32v
   obtain ⟨qa, ha⟩ := milne_mod2_cases a
   obtain ⟨qc, hc⟩ := milne_mod2_cases c
   by_cases ha0 : a = 2 * qa
@@ -243,37 +243,37 @@ import power
       obtain ⟨ka, hka⟩ := milne_mod2_cases qa
       by_cases hka0 : qa = 2 * ka
       · rw [ha0, hka0, hc1]
-        use ka * (2 * qc + 1) * (4 * ka - (2 * qc + 1)) * (4 * ka + (2 * qc + 1)) * (2 * ka * (2 * qc + 1) - 16 * ka ^ 2 + (2 * qc + 1) ^ 2)
+        use ka * (2 * qc + 1) * (4 * ka - (2 * qc + 1)) * (4 * ka + (2 * qc + 1)) * (2 * ka * (2 * qc + 1) - 16 * ka ^ 2 + (2 * qc + 1)²)
         ring
       · have hka1 : qa = 2 * ka + 1 := by omega
         rw [ha0, hka1, hc1]
-        use (2 * ka + 1) * (2 * qc + 1) * (4 * ka + 2 - (2 * qc + 1)) * (4 * ka + 2 + (2 * qc + 1)) * (2 * ka * qc + ka + 2 * qc ^ 2 + 3 * qc + 1 - 2 * (2 * ka + 1) ^ 2)
+        use (2 * ka + 1) * (2 * qc + 1) * (4 * ka + 2 - (2 * qc + 1)) * (4 * ka + 2 + (2 * qc + 1)) * (2 * ka * qc + ka + 2 * qc ^ 2 + 3 * qc + 1 - 2 * (2 * ka + 1)²)
         ring
   · have ha1 : a = 2 * qa + 1 := by omega
     by_cases hc0 : c = 2 * qc
     · obtain ⟨kc, hkc⟩ := milne_mod2_cases qc
       by_cases hkc0 : qc = 2 * kc
       · rw [ha1, hc0, hkc0]
-        use (2 * qa + 1) * kc * ((2 * qa + 1) - 4 * kc) * ((2 * qa + 1) + 4 * kc) * (2 * (2 * qa + 1) * kc - (2 * qa + 1) ^ 2 + 16 * kc ^ 2)
+        use (2 * qa + 1) * kc * ((2 * qa + 1) - 4 * kc) * ((2 * qa + 1) + 4 * kc) * (2 * (2 * qa + 1) * kc - (2 * qa + 1)² + 16 * kc ^ 2)
         ring
       · have hkc1 : qc = 2 * kc + 1 := by omega
         rw [ha1, hc0, hkc1]
-        use (2 * qa + 1) * (2 * kc + 1) * ((2 * qa + 1) - (4 * kc + 2)) * ((2 * qa + 1) + (4 * kc + 2)) * ((2 * qa + 1) * (kc - qa) + 2 * (2 * kc + 1) ^ 2)
+        use (2 * qa + 1) * (2 * kc + 1) * ((2 * qa + 1) - (4 * kc + 2)) * ((2 * qa + 1) + (4 * kc + 2)) * ((2 * qa + 1) * (kc - qa) + 2 * (2 * kc + 1)²)
         ring
     · have hc1 : c = 2 * qc + 1 := by omega
       obtain ⟨k, hk⟩ := milne_mod2_cases (qa + qc)
-      by_cases hk0 : qa + qc = 2 * k
-      · have hqc : qc = 2 * k - qa := by omega
+      by_cases hk0 : qa + qc = 2k
+      · have hqc : qc = 2k - qa := by omega
         rw [ha1, hc1, hqc]
-        use (2 * qa + 1) * (4 * k - 2 * qa + 1) * (qa - k) * (2 * k + 1) * ((2 * qa + 1) * (4 * k - 2 * qa + 1) - 2 * (2 * qa + 1) ^ 2 + 2 * (4 * k - 2 * qa + 1) ^ 2)
+        use (2 * qa + 1) * (4k - 2 * qa + 1) * (qa - k) * (2k + 1) * ((2 * qa + 1) * (4k - 2 * qa + 1) - 2 * (2 * qa + 1)² + 2 * (4k - 2 * qa + 1)²)
         ring
-      · have hqc : qc = 2 * k + 1 - qa := by omega
+      · have hqc : qc = 2k + 1 - qa := by omega
         rw [ha1, hc1, hqc]
-        use (2 * qa + 1) * (4 * k + 3 - 2 * qa) * (2 * qa - 2 * k - 1) * (k + 1) * ((2 * qa + 1) * (4 * k + 3 - 2 * qa) - 2 * (2 * qa + 1) ^ 2 + 2 * (4 * k + 3 - 2 * qa) ^ 2)
+        use (2 * qa + 1) * (4k + 3 - 2 * qa) * (2 * qa - 2k - 1) * (k + 1) * ((2 * qa + 1) * (4k + 3 - 2 * qa) - 2 * (2 * qa + 1)² + 2 * (4k + 3 - 2 * qa)²)
         ring
 
 + milne_dual_t2_div96 (a c : ℤ) :
-    ∃ k : ℤ, (a ^ 2 - c ^ 2) * (2 * a * c) * (2 * a * c - 4 * (a ^ 2 - c ^ 2)) = 96 * k
+    ∃ k : ℤ, (a² - c²) * (2a * c) * (2a * c - 4 * (a² - c²)) = 96k
   obtain ⟨u, hu⟩ := milne_dual_t2_div3 a c
   obtain ⟨v, hv⟩ := milne_dual_t2_div32 a c
   use 11 * v - u
@@ -281,62 +281,62 @@ import power
 
 -- SATORI-FIX-7: Fable 2B2 T4 ring-valid 4-node s=3 identities (5376 & 19200) over Z!
 + milne_extract_s3_t4_5376_real (x0 x1 x2 x3 : ℤ) :
-    672 * (x0 - 3 * x2) =
+    672 * (x0 - 3x2) =
       175 * milne_eval3 0 2 x0 x1 x2 x3 - 32 * milne_eval3 3 4 x0 x1 x2 x3 + 3 * milne_eval3 8 6 x0 x1 x2 x3
   unfold milne_eval3
   ring
 
 + milne_extract_s3_t4_5376_imag (x0 x1 x2 x3 : ℤ) :
-    168 * (-3 * x1 + x3) =
+    168 * (-3x1 + x3) =
       350 * milne_eval3 1 0 x0 x1 x2 x3 + 6 * milne_eval3 3 4 x0 x1 x2 x3 - milne_eval3 8 6 x0 x1 x2 x3
   unfold milne_eval3
   ring
 
 + milne_extract_s3_t4_19200_real (x0 x1 x2 x3 : ℤ) :
-    2400 * (x0 - 3 * x2) =
+    2400 * (x0 - 3x2) =
       4800 * milne_eval3 1 0 x0 x1 x2 x3 + 175 * milne_eval3 0 2 x0 x1 x2 x3
       - 32 * milne_eval3 3 4 x0 x1 x2 x3 + 3 * milne_eval3 (-8) 6 x0 x1 x2 x3
   unfold milne_eval3
   ring
 
 + milne_extract_s3_t4_19200_imag (x0 x1 x2 x3 : ℤ) :
-    600 * (-3 * x1 + x3) =
+    600 * (-3x1 + x3) =
       -350 * milne_eval3 1 0 x0 x1 x2 x3 + 150 * milne_eval3 0 2 x0 x1 x2 x3
       - 6 * milne_eval3 3 4 x0 x1 x2 x3 - milne_eval3 (-8) 6 x0 x1 x2 x3
   unfold milne_eval3
   ring
 
 -- SATORI-FIX-2: Fable 2B1 R1 & R2 exact quartic pencil & elliptic-curve identities over Z!
-+ milne_quartic_Rq_sq (q Aq Bq Cq : ℤ) (hq : q ^ 4 = Aq * q ^ 2 + Bq * q + Cq) :
-    (Aq - 2 * q ^ 2) ^ 2 = Aq ^ 2 + 4 * Cq + 4 * Bq * q
-  have h1 : (Aq - 2 * q ^ 2) ^ 2 = Aq ^ 2 - 4 * Aq * q ^ 2 + 4 * q ^ 4 := by ring
++ milne_quartic_Rq_sq (q Aq Bq Cq : ℤ) (hq : q⁴ = Aq * q² + Bq * q + Cq) :
+    (Aq - 2q²) ^ 2 = Aq ^ 2 + 4 * Cq + 4 * Bq * q
+  have h1 : (Aq - 2q²)² = Aq ^ 2 - 4 * Aq * q² + 4q⁴ := by ring
   rw [h1, hq]
   ring
 
 + milne_quartic_R1_square (t0 A eps : ℤ) :
-    (1 + 2 * eps * t0) ^ 2 = (1 + 2 * A * eps ^ 2) + 2 * eps * (2 * t0 + eps * (2 * t0 ^ 2 - A))
+    (1 + 2 * eps * t0) ^ 2 = (1 + 2A * eps ^ 2) + 2 * eps * (2t0 + eps * (2t0² - A))
   ring
 
-+ milne_quartic_R1_W_sq (t0 A C : ℤ) (ht0 : t0 ^ 4 = A * t0 ^ 2 + C) :
-    (2 * t0 ^ 2 - A) ^ 2 = A ^ 2 + 4 * C
-  have h1 : (2 * t0 ^ 2 - A) ^ 2 = 4 * t0 ^ 4 - 4 * A * t0 ^ 2 + A ^ 2 := by ring
++ milne_quartic_R1_W_sq (t0 A C : ℤ) (ht0 : t0⁴ = A * t0² + C) :
+    (2t0² - A) ^ 2 = A² + 4C
+  have h1 : (2t0² - A)² = 4t0⁴ - 4A * t0² + A² := by ring
   rw [h1, ht0]
   ring
 
 + milne_quartic_R2_cubic (X A C eps : ℤ) :
-    (X + (A ^ 2 + 4 * C) * eps ^ 2) * (X ^ 2 + 2 * A * X + (A ^ 2 + 4 * C)) =
-      X ^ 3 + (2 * A + (A ^ 2 + 4 * C) * eps ^ 2) * X ^ 2
-      + (A ^ 2 + 4 * C) * (1 + 2 * A * eps ^ 2) * X + ((A ^ 2 + 4 * C) * eps) ^ 2
+    (X + (A² + 4C) * eps ^ 2) * (X² + 2A * X + (A² + 4C)) =
+      X ^ 3 + (2A + (A² + 4C) * eps ^ 2) * X²
+      + (A² + 4C) * (1 + 2A * eps ^ 2) * X + ((A² + 4C) * eps)²
   ring
 
 + milne_quartic_R2_dup (A C eps : ℤ) :
-    ((A ^ 2 + 4 * C) * (1 + 2 * A * eps ^ 2)) ^ 2
-      - 4 * (2 * A + (A ^ 2 + 4 * C) * eps ^ 2) * ((A ^ 2 + 4 * C) * eps) ^ 2 =
-      (A ^ 2 + 4 * C) ^ 2 * (1 - 4 * A * eps ^ 2 - 16 * C * eps ^ 4)
+    ((A² + 4C) * (1 + 2A * eps ^ 2)) ^ 2
+      - 4 * (2A + (A² + 4C) * eps ^ 2) * ((A² + 4C) * eps)² =
+      (A² + 4C) ^ 2 * (1 - 4A * eps ^ 2 - 16C * eps ^ 4)
   ring
 
 + milne_extract_s3_nc_coeff24 :
-    ¬ (∀ x0 x1 x2 x3 : ℤ, 72 * (-3 * x1 + x3) =
+    ¬ (∀ x0 x1 x2 x3 : ℤ, 72 * (-3x1 + x3) =
       24 * milne_eval3 0 2 x0 x1 x2 x3 - milne_eval3 3 4 x0 x1 x2 x3 - milne_eval3 (-3) 4 x0 x1 x2 x3)
   intro h
   have h1 := h 0 0 0 1
@@ -345,7 +345,7 @@ import power
 
 -- s = 4: 16 a1 = x0 - 6 x2 + x4, 16 a2 = -4 x1 + 4 x3 (5 optimal-height nodes; denom 64512 = D_4!)
 + milne_extract_s4_real (x0 x1 x2 x3 x4 : ℤ) :
-    4032 * (x0 - 6 * x2 + x4) =
+    4032 * (x0 - 6x2 + x4) =
       6300 * milne_eval4 1 0 x0 x1 x2 x3 x4
       + 700 * milne_eval4 0 2 x0 x1 x2 x3 x4
       - 14 * milne_eval4 3 4 x0 x1 x2 x3 x4
@@ -354,7 +354,7 @@ import power
   ring
 
 + milne_extract_s4_imag (x0 x1 x2 x3 x4 : ℤ) :
-    4032 * (-4 * x1 + 4 * x3) =
+    4032 * (-4x1 + 4x3) =
       8400 * milne_eval4 1 0 x0 x1 x2 x3 x4
       - 525 * milne_eval4 0 2 x0 x1 x2 x3 x4
       + 48 * milne_eval4 3 4 x0 x1 x2 x3 x4
@@ -614,7 +614,7 @@ import power
 -- ============================================================================
 
 -> milne_qnorm (d p a b c e : ℤ) : ℤ :=
-  a ^ 2 + d * b ^ 2 + p * c ^ 2 + d * p * e ^ 2
+  a ^ 2 + d * b² + p * c² + d * p * e²
 
 -> milne_q0 (d p a b c e A B C E : ℤ) : ℤ :=
   a * A - d * b * B - p * c * C - d * p * e * E
@@ -657,14 +657,14 @@ import power
 
 -- Full 4x4 Frobenius Gram determinant = a^2 - 4p (self-contained, no missing import!)
 + milne_frobenius_gram4 (p a : ℤ) :
-    milne_det4 0 1 1 p  1 0 1 1  1 1 0 (p + 1 - a)  p 1 (p + 1 - a) 0 = a ^ 2 - 4 * p
+    milne_det4 0 1 1 p  1 0 1 1  1 1 0 (p + 1 - a)  p 1 (p + 1 - a) 0 = a² - 4p
   unfold milne_det4
   unfold milne_det3
   ring
 
 + milne_lefschetz_k2 (al be p : ℚ) (h : al * be = p) :
-    p ^ 2 + 1 - (al ^ 2 + be ^ 2) = p ^ 2 + 1 - ((al + be) ^ 2 - 2 * p)
-  have e : al ^ 2 + be ^ 2 = (al + be) ^ 2 - 2 * (al * be) := by ring
+    p ^ 2 + 1 - (al ^ 2 + be ^ 2) = p² + 1 - ((al + be)² - 2p)
+  have e : al ^ 2 + be ^ 2 = (al + be)² - 2 * (al * be) := by ring
   rw [e, h]
 
 -- Full 6x6 quadratic-order Gram determinant (Fable F5(a) fix!): det6(e1, e2, G_1, G_w, G_F, G_wF) = -Delta^2 p^2!
@@ -676,7 +676,7 @@ import power
       N 1 (1 + N - T) 0 (N + p) (N + p * N)
       p 1 (1 + p) (N + p) 0 (p + p * N - p * T)
       (p * N) 1 (1 + p * N) (N + p * N) (p + p * N - p * T) 0
-    = -((T ^ 2 - 4 * N) ^ 2 * p ^ 2)
+    = -((T² - 4N)²p²)
   unfold milne_det6
   unfold milne_det5
   unfold milne_det4
@@ -691,9 +691,9 @@ import power
       d 1 (1 + d) 0 (d + p) (d + p * d)
       p 1 (1 + p) (d + p) 0 (p + p * d)
       (p * d) 1 (1 + p * d) (d + p * d) (p + p * d) 0
-    = -16 * d ^ 2 * p ^ 2
+    = -16d² * p²
   have h := milne_order_gram6 0 d p
-  have hrhs : -((0 ^ 2 - 4 * d) ^ 2 * p ^ 2) = -16 * d ^ 2 * p ^ 2 := by ring
+  have hrhs : -((0² - 4d)²p²) = -16d² * p² := by ring
   have h1 : 1 + d - 0 = 1 + d := by ring
   have h2 : p + p * d - p * 0 = p + p * d := by ring
   rw [h1, h2, hrhs] at h
@@ -705,19 +705,19 @@ import power
       1 0 1 1 1 1
       1 1 0 2 (1 + p) (1 + p)
       1 1 2 0 (1 + p) (1 + p)
-      p 1 (1 + p) (1 + p) 0 (2 * p)
-      p 1 (1 + p) (1 + p) (2 * p) 0
-    = -16 * p ^ 2
+      p 1 (1 + p) (1 + p) 0 (2p)
+      p 1 (1 + p) (1 + p) (2p) 0
+    = -16p²
   have h := milne_sqrt_minus_d_gram6 1 p
   have h1 : p * 1 = p := by ring
   have h2 : 1 + 1 = (2 : ℤ) := by ring
-  have h3 : p + p = 2 * p := by ring
-  have h4 : -16 * (1 : ℤ) ^ 2 * p ^ 2 = -16 * p ^ 2 := by ring
+  have h3 : p + p = 2p := by ring
+  have h4 : -16 * (1 : ℤ)²p² = -16p² := by ring
   rw [h1, h2, h3, h4] at h
   exact h
 
 + milne_order_gram_conductor (D f p : ℤ) :
-    -((f ^ 2 * D) ^ 2 * p ^ 2) = -(f ^ 4 * D ^ 2 * p ^ 2)
+    -((f² * D)²p²) = -(f⁴ * D² * p²)
   ring
 
 + milne_graph_correction (qv qw cross : ℤ) :
@@ -727,15 +727,15 @@ import power
 -- Fable B01 p=5 arithmetic + SATORI-FIX-7 differential-inseparability check:
 -- F = -1 - 2*iota has Tr = -2, N = 5, a^2 - 4p = -16 != 0, and (-1 + 2*(-2)) % 5 = 0 (inseparable!) while (-1 + 2*2) % 5 != 0!
 + milne_b01_p5_check :
-    ((-2 : ℤ) ^ 2 - 4 * 5 = -16) ∧ ((-1 : ℤ) ^ 2 + (-2 : ℤ) ^ 2 = 5) ∧ (2 * (-1 : ℤ) = -2) ∧
+    ((-2 : ℤ)² - 4 * 5 = -16) ∧ ((-1 : ℤ)² + (-2 : ℤ)² = 5) ∧ (2 * (-1 : ℤ) = -2) ∧
     ((-1 + 2 * (-2) : ℤ) % 5 = 0) ∧ ((-1 + 2 * 2 : ℤ) % 5 ≠ 0)
   decide
 
-+ milne_gram_nc_minus_4p2 : ¬ (-16 * (3 : ℤ) ^ 2 = -4 * 3 ^ 2)
++ milne_gram_nc_minus_4p2 : ¬ (-16 * (3 : ℤ)² = -4 * 3²)
   omega
 
 + milne_gram_nc_unsquared_delta :
-    ¬ (∀ T N p : ℤ, -((T ^ 2 - 4 * N) ^ 2 * p ^ 2) = -((T ^ 2 - 4 * N) * p ^ 2))
+    ¬ (∀ T N p : ℤ, -((T² - 4N)²p²) = -((T² - 4N) * p²))
   intro h
   have h1 := h 0 1 3
   omega
@@ -876,7 +876,7 @@ import power
 + milne_wa_sum (h1 h2 n1 n2 : ℚ) (a : h1 ≤ n1) (b : h2 ≤ n2) : h1 + h2 ≤ n1 + n2
   linarith
 
-+ milne_wa_quotient_bound (m a q n : ℚ) (h1 : n + q = m) (h2 : q ≤ 2 * m - a) : a - m ≤ n
++ milne_wa_quotient_bound (m a q n : ℚ) (h1 : n + q = m) (h2 : q ≤ 2m - a) : a - m ≤ n
   linarith
 
 + milne_maximal_defect (x y z w a : ℚ) (hx : x = a) (hy : y = a) (hs : x + y ≤ z + w)
@@ -999,8 +999,8 @@ import power
     rfl
   exact milne_rationality_transfer (milne_wit_lp_q Q) (fun g => g = 0) (fun w => w = 2) (fun c => c = 1) (fun c k => c = 0 ∧ k = 1) (fun _ => 1) h_wd h_cp h_pp h_tr h_rd 0 rfl
 
-+ milne_transfer_witness_nonvacuous : milne_wit_lp_q ((-4 : ℤ) ^ 2 = 16) 0
-  exact milne_transfer_witness_param ((-4 : ℤ) ^ 2 = 16) (by decide)
++ milne_transfer_witness_nonvacuous : milne_wit_lp_q ((-4 : ℤ)² = 16) 0
+  exact milne_transfer_witness_param ((-4 : ℤ)² = 16) (by decide)
 
 -- All 5 individual necessity countermodels for milne_rationality_transfer_list (SATORI-FIX-5)!
 -- Universe: 0 = Hodge, 1 = CM, 2 = inner pullback of Weil, 3 = Weil.

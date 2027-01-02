@@ -17,10 +17,10 @@ import cm.residue_row_count
 
 + cuwa.hua_price_at.product (b d f e : ℕ) (K D : ℝ) (G : ℕ → ℕ → ℕ → ℂ) :
     (real_prod f (fun i => cuwa.hua_price_at b d K (G i))/D)^e=
-      (((2:ℝ)^d*K^2)^f/D)^e*real_prod f (fun i => cuwa.hua_kernel b d e (G i))
+      (((2:ℝ)^d*K²)^f/D)^e*real_prod f (fun i => cuwa.hua_kernel b d e (G i))
   have eq : (fun i => cuwa.hua_price_at b d K (G i))=
-      (fun i => ((2:ℝ)^d*K^2)*(1/cmat.hua_det b d (G i)))
-    funext i; unfold cuwa.hua_price_at; rw [div_def.real ((2:ℝ)^d*K^2) (cmat.hua_det b d (G i))]
+      (fun i => ((2:ℝ)^d*K²)*(1/cmat.hua_det b d (G i)))
+    funext i; unfold cuwa.hua_price_at; rw [div_def.real ((2:ℝ)^d*K²) (cmat.hua_det b d (G i))]
   have move : ∀ x y : ℝ, x*y/D=x/D*y
     intro x y; rw [div_def.real (x*y) D,div_def.real x D]; ring
   rw [eq,real_prod.mul,real_prod.const_eq_pow,move,mul_pow.real]

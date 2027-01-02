@@ -4,7 +4,7 @@
 import rh.parabolic_mean_conditions
 
 + hn.wide (p k : ℕ) (hp : 100≤p) :
-    3*(k:ℝ)^2≤((p^k:ℕ):ℝ)
+    3*(k:ℝ)²≤((p^k:ℕ):ℝ)
   have w : 100≤(p:ℝ) := (cast_le.real 100 p).mpr hp
   induction k with i ih
   · simp
@@ -19,6 +19,6 @@ import rh.parabolic_mean_conditions
   have l := div_nonneg.real 3 ((p^k:ℕ):ℝ) (by linarith) (by linarith [z])
   have d := mul_le_mul_of_nonneg_right.real _ _ _ u l
   have e : ((p^k:ℕ):ℝ)*(3/((p^k:ℕ):ℝ))=3 := by field_simp <;> linarith
-  have a : ((k:ℝ)*sqrt (3/((p^k:ℕ):ℝ)))^2≤1
+  have a : ((k:ℝ)*sqrt (3/((p^k:ℕ):ℝ)))²≤1
     rw [mul_pow.real,sq_sqrt _ l];linarith
   nlinarith

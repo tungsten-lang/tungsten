@@ -7,7 +7,7 @@ import rh.cone_split_inverse
 + ix.orth (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β)
     (A : α → β) (O : β → Prop) (f : ix.frame D Z p K A O)
     (n : ℕ) (P Q : ℕ → ℕ → Prop) (h : ix.grid n P Q) :
-    ∃ o, O o ∧ (K.len (K.join (A (Z.info n P)) (K.join (A (Z.info n Q)) o)))^2≤0
+    ∃ o, O o ∧ (K.len (K.join (A (Z.info n P)) (K.join (A (Z.info n Q)) o)))²≤0
   obtain ⟨_,_,off,sum⟩ := ix.product D Z p K A O f n P Q h
   have r := f.2.2.2.2.2
   obtain ⟨o,l,v⟩ := r.2.1 n (ix.meet P Q) h.2.2.1

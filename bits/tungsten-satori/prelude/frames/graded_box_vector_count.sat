@@ -26,14 +26,14 @@ import cm.cm_lattice_minimum
   exact count
 
 + cuwa.box_count.absorb (b f : ℕ) (H : ℝ) (big : 10000≤H) (dim : (b:ℝ)≤H) (pf : 1≤f) :
-    2*(2*((b:ℝ)+1))^(2*f*b)≤(H^5000)^(f*(b+1))
-  have le : 2*((b:ℝ)+1)≤H^2 := by nlinarith
+    2*(2*((b:ℝ)+1))^(2f*b)≤(H⁵⁰⁰⁰)^(f*(b+1))
+  have le : 2*((b:ℝ)+1)≤H² := by nlinarith
   have nn : 0≤2*((b:ℝ)+1) := by linarith [cast_nonneg.real b]
-  have a := pow_le_pow_left.real _ _ (2*f*b) nn le
+  have a := pow_le_pow_left.real _ _ (2f*b) nn le
   have lo := pow_le_pow_right.real H 1 (f*(b+1)) (by linarith) (by nlinarith)
   rw [pow_one.real] at lo
   have p : 2≤H^(f*(b+1)) := by linarith
-  have e : f*(b+1)+2*(2*f*b)≤5000*(f*(b+1)) := by nlinarith
+  have e : f*(b+1)+2*(2f*b)≤5000*(f*(b+1)) := by nlinarith
   have h := mul_le_mul.real _ _ _ _ p a (pow_nonneg.real _ _ nn) (by linarith)
   rw [←pow_mul.real,←pow_add.real] at h
   rw [←pow_mul.real]
@@ -41,7 +41,7 @@ import cm.cm_lattice_minimum
 
 + cuwa.vector_mass.prove (N0 d s b : ℕ) (par : cm_params N0 d) (H : ℝ)
     (big : 10000≤H) (dim : (b:ℝ)≤H) (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (ok : cwct.ok d (cm_N1 N0 s) b X) :
-    cuwa.vector_mass d (cm_N1 N0 s) b X ((H^5000)^(euler_totient (cm_N1 N0 s)*(b+1)))
+    cuwa.vector_mass d (cm_N1 N0 s) b X ((H⁵⁰⁰⁰)^(euler_totient (cm_N1 N0 s)*(b+1)))
   have pf := euler_totient.pos _ (cm_params.N1_pos N0 d s par)
   have nn : 0≤2*((b:ℝ)+1) := by linarith [cast_nonneg.real b]
   exact cuwa.vector_mass.of_count _ _ b X _ _ pf (pow_nonneg.real _ (2*euler_totient (cm_N1 N0 s)*b) nn) (cuwa.box_count.absorb b _ H big dim pf) (cuwa.box_count.prove N0 d s b par X ok)

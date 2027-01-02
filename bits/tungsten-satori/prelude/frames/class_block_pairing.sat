@@ -9,8 +9,8 @@ import cm.cm_stabilizer_period
   H (i*m+a) (j*m+b)
 
 + cmat.class_blocks.entry (n m : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (H : ℕ → ℕ → ℂ)
-    (x y : ℕ) (hx : x<n*m) (hy : y<n*m) :
-    cmat.pull_metric (n*m) (cmat.class_blocks m A) H x y=
+    (x y : ℕ) (hx : x<nm) (hy : y<nm) :
+    cmat.pull_metric (nm) (cmat.class_blocks m A) H x y=
       cmat.cross_pull m (A (x/m)) (A (y/m)) (cmat.class_slice m (x/m) (y/m) H) (x%m) (y%m)
   have a := cmat.block_range n m x hx
   have p : x/m*m+x%m=x := by nlinarith [div_add_mod.nat x m]
@@ -62,8 +62,8 @@ import cm.cm_stabilizer_period
   rw [h,complex.zero_mul]
 
 + cmat.class_blocks.live (n m : ℕ) (A : ℕ → ℕ → ℕ → ℂ) (H : ℕ → ℕ → ℂ)
-    (x y : ℕ) (hx : x<n*m) (hy : y<n*m)
-    (live : cmat.pull_metric (n*m) (cmat.class_blocks m A) H x y≠complex.zero) :
+    (x y : ℕ) (hx : x<nm) (hy : y<nm)
+    (live : cmat.pull_metric (nm) (cmat.class_blocks m A) H x y≠complex.zero) :
     ∃ a<n*m, ∃ b<n*m, a/m=x/m ∧ b/m=y/m ∧ H a b≠complex.zero
   by_contra no; apply live
   rw [cmat.class_blocks.entry n m A H x y hx hy]

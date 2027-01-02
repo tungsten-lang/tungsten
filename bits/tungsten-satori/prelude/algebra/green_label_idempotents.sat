@@ -6003,7 +6003,7 @@ private + gl_green_cuspidal_scale_of_roots (q : ℕ) (fadd : ℕ → ℕ → ℕ
             FinField.pow_q_sub_one q fadd fneg fmul finv hf a haq (by omega), hι.map_one]
       have hιa_pow_qd : ff.pow Kmul (ι a) (q ^ d - 1) = 1
         have hdvd := gl_pow_sub_one_dvd q 1 d hq2 (by omega) d hd1
-        have h1 : 1 * d = d := by omega; have h1p : q ^ 1 = q := pow_one.nat q
+        have h1 : 1 * d = d := by omega; have h1p : q¹ = q := pow_one.nat q
         rw [h1, h1p] at hdvd
         obtain ⟨hmp, _⟩ := dvd.iff_exists (q - 1) (q ^ d - 1) (by omega)
         obtain ⟨t, ht⟩ := hmp hdvd
@@ -6209,7 +6209,7 @@ private + gl_green_cuspidal_scale_of_roots (q : ℕ) (fadd : ℕ → ℕ → ℕ
   have hsr : ∀ (F : ℕ → ℕ → ℂ) (code : ℕ), hall.smul (hall.sign 1) (hall.rank_part 1 F) 1 code = complex.mul (hall.sign 1) (F 1 code)
     intro F code; unfold hall.smul hall.rank_part; trivial
   rw [green.tau_eq_of_root q fadd fneg fmul finv Q Kadd Kneg Kmul Kinv hf ι D R ⟨hK, hι, hD1, hQeq, hdiv⟩ T hT.1 P 1 hPir hR1 hP0 (ι a) (hι.map_lt a haq) hP_rt 1 A hA, hsr]
-  have hq1 : q ^ 1 = q := pow_one.nat q
+  have hq1 : q¹ = q := pow_one.nat q
   rw [hq1]
   -- Evaluate `green_cuspidal (theta_char T q (ι a)) 1 (encode A)` via `hall.green_cuspidal_of_ann_irred` on `X - A 0 0`!
   have hdet1 : fmat.det fadd fneg fmul 1 A = A 0 0
@@ -6248,7 +6248,7 @@ private + gl_green_cuspidal_scale_of_roots (q : ℕ) (fadd : ℕ → ℕ → ℕ
   have h11 : (1 * 1 : ℕ) = 1 := by omega
   have hgc := hall.green_cuspidal_of_ann_irred q fadd fneg fmul finv Q Kadd Kneg Kmul Kinv hf hK ι hι (green.theta_char T q (ι a)) Lx 1 hLx_ir 1 (by omega) A (by rw [h11]; exact hA) hann
   rw [h11] at hgc; rw [hgc]
-  have hnp0 : ff.nat_prod (1 - 1) (fun i => (q ^ 1) ^ (i + 1) - 1) = 1
+  have hnp0 : ff.nat_prod (1 - 1) (fun i => (q¹) ^ (i + 1) - 1) = 1
     have h0 : 1 - 1 = 0 := by omega; rw [h0, ff.nat_prod.zero]
   rw [hnp0]
   -- Compute `poly_root_sum (theta_char T q (ι a)) Lx 1 = theta_char T q (ι a) (ι x)`!
@@ -7987,7 +7987,7 @@ private + gl_dvd_three_pow_pred (e d : ℕ) (hd1 : 1 ≤ d) (hdlt : d < 3 ^ (e +
   set r := 3 ^ (e + 1) with hr_def
   set m := 3 ^ e with hm_def
   have hm1 : 1 ≤ m := by rw [hm_def]; have h := pow_pos.nat 3 e (by omega); omega
-  have hr_eq : r = 3 * m := by rw [hr_def, hm_def, pow_succ.nat]; ring
+  have hr_eq : r = 3m := by rw [hr_def, hm_def, pow_succ.nat]; ring
   have hr1 : 1 ≤ r := by omega
   have hqr2 := gl_pow_ge_two q r hq2 hr1
   have hqm2 := gl_pow_ge_two q m hq2 hm1
@@ -8109,7 +8109,7 @@ private + gl_dvd_three_pow_pred (e d : ℕ) (hd1 : 1 ≤ d) (hdlt : d < 3 ^ (e +
     set B := (q ^ m) * (q ^ m) + q ^ m + 1 with hB_def
     have hfac : q ^ r - 1 = B * (q ^ m - 1)
       have hqr : q ^ r = q ^ m * q ^ m * q ^ m
-        rw [hr_eq]; have h3 : 3 * m = m + m + m := by ring
+        rw [hr_eq]; have h3 : 3m = m + m + m := by ring
         rw [h3, pow_add.nat, pow_add.nat]
       have h1 : B * (q ^ m - 1) + 1 = q ^ m * q ^ m * q ^ m
         set t := q ^ m - 1 with ht_def
@@ -8129,22 +8129,22 @@ private + gl_dvd_three_pow_pred (e d : ℕ) (hd1 : 1 ≤ d) (hdlt : d < 3 ^ (e +
       exact (dvd.iff_exists 9 (q ^ m - 1) (by omega)).mpr ⟨u * v, by rw [hv, hu]; ring⟩
     obtain ⟨s, hs⟩ := (dvd.iff_exists 9 (q ^ m - 1) (by omega)).mp h9_qm
     have hs1 : 1 ≤ s := by omega
-    have hqm_s : q ^ m = 9 * s + 1 := by omega
-    have hB_eq : B = 3 * (27 * s * s + 9 * s + 1) := by rw [hB_def, hqm_s]; ring
+    have hqm_s : q ^ m = 9s + 1 := by omega
+    have hB_eq : B = 3 * (27s * s + 9s + 1) := by rw [hB_def, hqm_s]; ring
     -- Since `3 ∣ B ∣ l^a` and `l` is prime, `l = 3`!
     have h3_dvd_la : 3 ∣ l ^ a
       obtain ⟨w, hw⟩ := (dvd.iff_exists B (l ^ a) (by rw [hB_def]; omega)).mp hB_dvd
-      exact (dvd.iff_exists 3 (l ^ a) (by omega)).mpr ⟨(27 * s * s + 9 * s + 1) * w, by rw [hw, hB_eq]; ring⟩
+      exact (dvd.iff_exists 3 (l ^ a) (by omega)).mpr ⟨(27s * s + 9s + 1) * w, by rw [hw, hB_eq]; ring⟩
     have h3l : 3 ∣ l := prime_dvd_of_dvd_pow.nat 3 l a (is_prime_nat.to_prime_ci 3 gl_prime_three) h3_dvd_la
     have hl3 : l = 3 := (gl_prime_eq_of_dvd 3 l gl_prime_three hl h3l).symm
     -- Now `27 s^2 + 9 s + 1 ∣ 3^a` (and `≥ 37 ≥ 2`), so `3 ∣ 27 s^2 + 9 s + 1`, contradiction mod 3!
-    have hC_dvd : (27 * s * s + 9 * s + 1) ∣ 3 ^ a
+    have hC_dvd : (27s * s + 9s + 1) ∣ 3 ^ a
       obtain ⟨w, hw⟩ := (dvd.iff_exists B (l ^ a) (by rw [hB_def]; omega)).mp hB_dvd
       rw [hl3] at hw
-      exact (dvd.iff_exists (27 * s * s + 9 * s + 1) (3 ^ a) (by omega)).mpr ⟨3 * w, by rw [hw, hB_eq]; ring⟩
-    have h3C := gl_prime_dvd_of_dvd_pow (27 * s * s + 9 * s + 1) 3 a gl_prime_three (by nlinarith) hC_dvd
+      exact (dvd.iff_exists (27s * s + 9s + 1) (3 ^ a) (by omega)).mpr ⟨3 * w, by rw [hw, hB_eq]; ring⟩
+    have h3C := gl_prime_dvd_of_dvd_pow (27s * s + 9s + 1) 3 a gl_prime_three (by nlinarith) hC_dvd
     unfold dvd at h3C
-    have hre : 27 * s * s + 9 * s + 1 = 1 + 3 * (9 * s * s + 3 * s) := by ring
+    have hre : 27s * s + 9s + 1 = 1 + 3 * (9s * s + 3s) := by ring
     rw [hre, add_mul_mod.nat] at h3C
     have h13 : 1 % 3 = 1 := by decide
     omega
@@ -8337,7 +8337,7 @@ private + gl_dvd_three_pow_pred (e d : ℕ) (hd1 : 1 ≤ d) (hdlt : d < 3 ^ (e +
     obtain ⟨g0, hg0_1, hg0_q, hg0_ord, _⟩ := FinField.exists_primitive_root q fadd fneg fmul finv hf
     obtain ⟨q3, hq3⟩ := (dvd.iff_exists 9 (q - 1) (by omega)).mp hq9
     set t3 := 3 * q3 with ht3_def
-    have hqm1 : q - 1 = 3 * t3 := by rw [ht3_def, hq3]; ring
+    have hqm1 : q - 1 = 3t3 := by rw [ht3_def, hq3]; ring
     have ht3_pos : 1 ≤ t3 := by omega
     set ω := ff.pow fmul g0 t3 with hω_def
     have hωq : ω < q := by rw [hω_def]; exact FinField.pow_lt q fadd fneg fmul finv hf g0 hg0_q t3
@@ -8351,15 +8351,15 @@ private + gl_dvd_three_pow_pred (e d : ℕ) (hd1 : 1 ≤ d) (hdlt : d < 3 ^ (e +
     set ω2 := fmul ω ω with hω2_def
     have hω2q : ω2 < q := by rw [hω2_def]; exact hf.mul_lt ω hωq ω hωq
     have hω2nz : ω2 ≠ 0 := by rw [hω2_def]; exact FinField.mul_ne_zero q fadd fneg fmul finv hf ω ω hωq hωq hωnz hωnz
-    have hω2_pow : ω2 = ff.pow fmul g0 (2 * t3)
+    have hω2_pow : ω2 = ff.pow fmul g0 (2t3)
       rw [hω2_def, hω_def, ← FinField.pow_add q fadd fneg fmul finv hf g0 hg0_q t3 t3]
-      have h2 : t3 + t3 = 2 * t3 := by ring
+      have h2 : t3 + t3 = 2t3 := by ring
       rw [h2]
     have hω2_3 : ff.pow fmul ω2 3 = 1
       rw [hω2_def, FinField.mul_pow q fadd fneg fmul finv hf ω ω hωq hωq 3, hω3, hf.one_mul 1 h1lt]
     have hω2_ne1 : ω2 ≠ 1
       intro h1; rw [hω2_pow] at h1
-      exact hg0_ord.2.2 (2 * t3) (by omega) (by omega) h1
+      exact hg0_ord.2.2 (2t3) (by omega) (by omega) h1
     have hω_ne_ω2 : ω ≠ ω2
       intro heq
       have h1 : fmul ω (finv ω) = fmul ω2 (finv ω) := by rw [heq]
@@ -8396,8 +8396,8 @@ private + gl_dvd_three_pow_pred (e d : ℕ) (hd1 : 1 ≤ d) (hdlt : d < 3 ^ (e +
       obtain ⟨_, _, hcov, _⟩ := horb_u (Kmul (ι u) ξ) (hK.mul_lt _ hιu_lt _ hξQ) hrt_u
       obtain ⟨i, hir_lt, hi_eq⟩ := hcov (Kmul (ι v) ξ) (hK.mul_lt _ hιv_lt _ hξQ) hrt_v
       -- Raise `hi_eq : (ι u * ξ)^(q^i) = ι v * ξ` to the 3rd power ⇒ `(ξ^3)^(q^i) = (ξ^3)^(q^0)`!
-      have hcube : ff.pow Kmul (ff.pow Kmul ξ (3 ^ 1)) (q ^ i) = ff.pow Kmul (ff.pow Kmul ξ (3 ^ 1)) (q ^ 0)
-        have h31 : 3 ^ 1 = 3 := by decide
+      have hcube : ff.pow Kmul (ff.pow Kmul ξ (3¹)) (q ^ i) = ff.pow Kmul (ff.pow Kmul ξ (3¹)) (q⁰)
+        have h31 : 3¹ = 3 := by decide
         rw [h31, pow_zero.nat, FinField.pow_one Q Kadd Kneg Kmul Kinv hK _ (FinField.pow_lt Q Kadd Kneg Kmul Kinv hK ξ hξQ 3)]
         have h1 : ff.pow Kmul (ff.pow Kmul (Kmul (ι u) ξ) (q ^ i)) 3 = ff.pow Kmul (Kmul (ι v) ξ) 3 := by rw [hi_eq]
         rw [← FinField.pow_mul Q Kadd Kneg Kmul Kinv hK _ (hK.mul_lt _ hιu_lt _ hξQ) (q ^ i) 3,
@@ -9654,7 +9654,7 @@ private + gl_not_allowed_count_le (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg :
     apply gl_count_image_le (q ^ (r - 1)) (q ^ r) (fun u => u * q)
     intro code hcode hc0
     have h0 : green.monic_of_code q r code 0 = code % q
-      have h : green.monic_of_code q r code 0 = if 0 < r then (code / q ^ 0) % q else if 0 = r then 1 else 0 := rfl
+      have h : green.monic_of_code q r code 0 = if 0 < r then (code / q⁰) % q else if 0 = r then 1 else 0 := rfl
       rw [h, if_pos (by omega), pow_zero.nat]
       have hd1 : code / 1 = code
         have hdm := div_add_mod.nat code 1
@@ -9763,7 +9763,7 @@ private + gl_not_allowed_count_le (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg :
       have hc0_eq := FinField.add_right_cancel q fadd fneg fmul finv hf _ _ _ (green.monic_of_code_valid q r c1 hq2 0) (green.monic_of_code_valid q r c2 hq2 0) htail_lt heq_sum
       have hm0 : ∀ c : ℕ, green.monic_of_code q r c 0 = c % q
         intro c
-        have h : green.monic_of_code q r c 0 = if 0 < r then (c / q ^ 0) % q else if 0 = r then 1 else 0 := rfl
+        have h : green.monic_of_code q r c 0 = if 0 < r then (c / q⁰) % q else if 0 = r then 1 else 0 := rfl
         rw [h, if_pos (by omega), pow_zero.nat]
         have hd1 : c / 1 = c := by have hdm := div_add_mod.nat c 1; have hlt := mod_lt.nat c 1 (by decide); omega
         rw [hd1]
@@ -9784,10 +9784,10 @@ private + gl_not_allowed_count_le (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg :
       fpoly.dvd q fadd fmul (fpoly.mul fadd fmul P P) (green.monic_of_code q r code)) (q ^ r) ≤ r * q ^ (r - 1)
     have hsub : ∀ code < q ^ r,
         (∃ P d, fpoly.is_irred q fadd fmul P d ∧ fpoly.dvd q fadd fmul (fpoly.mul fadd fmul P P) (green.monic_of_code q r code)) →
-        ∃ d < r, (1 ≤ d ∧ 2 * d ≤ r) ∧ ∃ u < q ^ (r - d),
+        ∃ d < r, (1 ≤ d ∧ 2d ≤ r) ∧ ∃ u < q ^ (r - d),
           green.code_of_monic q r (fpoly.mul fadd fmul
-            (fpoly.mul fadd fmul (green.monic_of_code q d (u / q ^ (r - 2 * d))) (green.monic_of_code q d (u / q ^ (r - 2 * d))))
-            (green.monic_of_code q (r - 2 * d) (u % q ^ (r - 2 * d)))) = code
+            (fpoly.mul fadd fmul (green.monic_of_code q d (u / q ^ (r - 2d))) (green.monic_of_code q d (u / q ^ (r - 2d))))
+            (green.monic_of_code q (r - 2d) (u % q ^ (r - 2d)))) = code
       intro code hcode hex
       obtain ⟨P, d, hPir, H, nH, hHv, hHd, hceq⟩ := hex
       have hd1 : 1 ≤ d := hPir.1
@@ -9818,42 +9818,42 @@ private + gl_not_allowed_count_le (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg :
         ⟨by rw [(green.monic_of_code_monic q r code).1]; omega, (green.monic_of_code_monic q r code).2⟩
       rw [← hceq] at hprod_deg
       have hr_eq_sum : (d + d) + dH = r := fpoly.deg_unique (green.monic_of_code q r code) ((d + d) + dH) r hprod_deg hc_deg
-      have hHm : fpoly.is_monic H (r - 2 * d)
-        have hdH_eq : dH = r - 2 * d := by omega
+      have hHm : fpoly.is_monic H (r - 2d)
+        have hdH_eq : dH = r - 2d := by omega
         rw [← hdH_eq]; constructor
         · have htop := fpoly.mul_top_coeff q fadd fneg fmul finv hf (fpoly.mul fadd fmul P P) H (d + d) dH hP2v hHv hP2m.2 hHdeg.2
           rw [← hceq, hr_eq_sum, (green.monic_of_code_monic q r code).1, hP2m.1, hf.one_mul (H dH) (hHv dH)] at htop
           exact htop.symm
         · exact hHdeg.2
       set cP := green.code_of_monic q d P with hcP_def
-      set cH := green.code_of_monic q (r - 2 * d) H with hcH_def
+      set cH := green.code_of_monic q (r - 2d) H with hcH_def
       have hcP_lt : cP < q ^ d := by rw [hcP_def]; exact green.code_of_monic_lt q d P (by omega) (fun k _ => hPv k)
-      have hcH_lt : cH < q ^ (r - 2 * d) := by rw [hcH_def]; exact green.code_of_monic_lt q (r - 2 * d) H (by omega) (fun k _ => hHv k)
-      set u := cP * q ^ (r - 2 * d) + cH with hu_def
-      have hB_pos : 0 < q ^ (r - 2 * d) := pow_pos.nat q (r - 2 * d) (by omega)
+      have hcH_lt : cH < q ^ (r - 2d) := by rw [hcH_def]; exact green.code_of_monic_lt q (r - 2d) H (by omega) (fun k _ => hHv k)
+      set u := cP * q ^ (r - 2d) + cH with hu_def
+      have hB_pos : 0 < q ^ (r - 2d) := pow_pos.nat q (r - 2d) (by omega)
       have hu_lt : u < q ^ (r - d)
-        have hsp : r - d = d + (r - 2 * d) := by omega
+        have hsp : r - d = d + (r - 2d) := by omega
         rw [hsp, pow_add.nat, hu_def]
         have hle : cP + 1 ≤ q ^ d := by omega
-        have hm := mul_le_mul_of_nonneg_right.nat (cP + 1) (q ^ d) (q ^ (r - 2 * d)) hle (by omega)
+        have hm := mul_le_mul_of_nonneg_right.nat (cP + 1) (q ^ d) (q ^ (r - 2d)) hle (by omega)
         nlinarith
-      have hu_div : u / q ^ (r - 2 * d) = cP
-        have hrew : u = cH + cP * q ^ (r - 2 * d) := by rw [hu_def]; ring
-        rw [hrew, gl_div_add_mul cH cP (q ^ (r - 2 * d)) (by omega), (div_mod_of_lt.nat cH _ hcH_lt).1]; omega
-      have hu_mod : u % q ^ (r - 2 * d) = cH
-        have hdm := div_add_mod.nat u (q ^ (r - 2 * d))
-        have hcomm : q ^ (r - 2 * d) * cP = cP * q ^ (r - 2 * d) := by ring
+      have hu_div : u / q ^ (r - 2d) = cP
+        have hrew : u = cH + cP * q ^ (r - 2d) := by rw [hu_def]; ring
+        rw [hrew, gl_div_add_mul cH cP (q ^ (r - 2d)) (by omega), (div_mod_of_lt.nat cH _ hcH_lt).1]; omega
+      have hu_mod : u % q ^ (r - 2d) = cH
+        have hdm := div_add_mod.nat u (q ^ (r - 2d))
+        have hcomm : q ^ (r - 2d) * cP = cP * q ^ (r - 2d) := by ring
         rw [hu_div, hcomm] at hdm; omega
       refine ⟨d, by omega, ⟨hd1, by omega⟩, u, hu_lt, ?_⟩
       rw [hu_div, hu_mod, hcP_def, hcH_def,
           green.monic_of_code_left_inv q d P hq2 hPv hPm,
-          green.monic_of_code_left_inv q (r - 2 * d) H hq2 hHv hHm,
+          green.monic_of_code_left_inv q (r - 2d) H hq2 hHv hHm,
           ← hceq, green.code_of_monic_right_inv q r code hq2 hcode]
     have hle1 := gl_count_mono_pred (q ^ r) _ _ hsub
-    set Psq : ℕ → ℕ → Prop := fun d code => ∃ u < q ^ (r - d), green.code_of_monic q r (fpoly.mul fadd fmul (fpoly.mul fadd fmul (green.monic_of_code q d (u / q ^ (r - 2 * d))) (green.monic_of_code q d (u / q ^ (r - 2 * d)))) (green.monic_of_code q (r - 2 * d) (u % q ^ (r - 2 * d)))) = code with hPsq_def
-    have hbnd_sq : ∀ d < r, (1 ≤ d ∧ 2 * d ≤ r) → fin_filter.count (Psq d) (q ^ r) ≤ q ^ (r - 1)
+    set Psq : ℕ → ℕ → Prop := fun d code => ∃ u < q ^ (r - d), green.code_of_monic q r (fpoly.mul fadd fmul (fpoly.mul fadd fmul (green.monic_of_code q d (u / q ^ (r - 2d))) (green.monic_of_code q d (u / q ^ (r - 2d)))) (green.monic_of_code q (r - 2d) (u % q ^ (r - 2d)))) = code with hPsq_def
+    have hbnd_sq : ∀ d < r, (1 ≤ d ∧ 2d ≤ r) → fin_filter.count (Psq d) (q ^ r) ≤ q ^ (r - 1)
       intro d hd hdb
-      have him := gl_count_image_le (q ^ (r - d)) (q ^ r) (fun u => green.code_of_monic q r (fpoly.mul fadd fmul (fpoly.mul fadd fmul (green.monic_of_code q d (u / q ^ (r - 2 * d))) (green.monic_of_code q d (u / q ^ (r - 2 * d)))) (green.monic_of_code q (r - 2 * d) (u % q ^ (r - 2 * d))))) (Psq d) (fun y _ hy => by rw [hPsq_def] at hy; exact hy)
+      have him := gl_count_image_le (q ^ (r - d)) (q ^ r) (fun u => green.code_of_monic q r (fpoly.mul fadd fmul (fpoly.mul fadd fmul (green.monic_of_code q d (u / q ^ (r - 2d))) (green.monic_of_code q d (u / q ^ (r - 2d)))) (green.monic_of_code q (r - 2d) (u % q ^ (r - 2d))))) (Psq d) (fun y _ hy => by rw [hPsq_def] at hy; exact hy)
       have hpow_le : q ^ (r - d) ≤ q ^ (r - 1)
         set t1 := r - d with ht1_def
         set t2 := d - 1 with ht2_def
@@ -9863,10 +9863,10 @@ private + gl_not_allowed_count_le (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg :
         have h1 := mul_le_mul_of_nonneg_left.nat 1 (q ^ t2) (q ^ t1) (by omega) (by omega)
         rw [mul_one.nat] at h1; exact h1
       omega
-    have hle2 := gl_count_exists_le r (q ^ r) (fun d => 1 ≤ d ∧ 2 * d ≤ r) Psq (q ^ (r - 1)) hbnd_sq
+    have hle2 := gl_count_exists_le r (q ^ r) (fun d => 1 ≤ d ∧ 2d ≤ r) Psq (q ^ (r - 1)) hbnd_sq
     rw [hPsq_def] at hle2
-    have hcr := fin_filter.count_le (fun d => 1 ≤ d ∧ 2 * d ≤ r) r
-    have hmul := mul_le_mul_of_nonneg_right.nat (fin_filter.count (fun d => 1 ≤ d ∧ 2 * d ≤ r) r) r (q ^ (r - 1)) hcr (by omega)
+    have hcr := fin_filter.count_le (fun d => 1 ≤ d ∧ 2d ≤ r) r
+    have hmul := mul_le_mul_of_nonneg_right.nat (fin_filter.count (fun d => 1 ≤ d ∧ 2d ≤ r) r) r (q ^ (r - 1)) hcr (by omega)
     omega
   -- Combine Pieces 1, 2, 3!
   have hcov : ∀ code < q ^ r, ¬ green.is_allowed_label q fadd fmul M r (green.monic_of_code q r code) →
@@ -9912,7 +9912,7 @@ private + gl_prim_count_ge (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ �
   have hqr_ge4 : 4 ≤ q ^ r
     have hsp2 : r = 2 + (r - 2) := by omega
     rw [hsp2, pow_add.nat]
-    have h2 : q ^ 2 = q * q := by have h : (2 : ℕ) = 1 + 1 := by omega; rw [h, pow_succ.nat, pow_one.nat]
+    have h2 : q² = q * q := by have h : (2 : ℕ) = 1 + 1 := by omega; rw [h, pow_succ.nat, pow_one.nat]
     have hp := pow_pos.nat q (r - 2) (by omega)
     nlinarith
   have hN_ge3 : 3 ≤ N := by omega
@@ -10264,7 +10264,7 @@ private + gl_prim_count_ge (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ �
       have hF_ξ : fpoly.eval Kadd Kmul r (F_of a) ξ = 0
         rw [hFa_eq, fpoly.prod_linear_eval Q Kadd Kneg Kmul Kinv hK r (fun j => ff.pow Kmul ξ (q ^ j))
             (fun j _ => FinField.pow_lt Q Kadd Kneg Kmul Kinv hK ξ hξ_lt (q ^ j)) ξ hξ_lt]
-        have h0_in : ff.sub Kadd Kneg ξ (ff.pow Kmul ξ (q ^ 0)) = 0
+        have h0_in : ff.sub Kadd Kneg ξ (ff.pow Kmul ξ (q⁰)) = 0
           rw [pow_zero.nat, FinField.pow_one Q Kadd Kneg Kmul Kinv hK ξ hξ_lt]
           exact FinField.sub_self Q Kadd Kneg Kmul Kinv hK ξ hξ_lt
         have hzero_prod : ∀ t : ℕ, 1 ≤ t → ∀ G : ℕ → ℕ, (∀ i < t, G i < Q) → G 0 = 0 → ff.prod Kmul t G = 0
@@ -10312,7 +10312,7 @@ private + gl_prim_count_ge (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ �
     have hc_evξ : fpoly.eval Kadd Kmul r (fpoly.map_hom ι (c_of a)) ξ = 0
       rw [hc_map, hFa_eq, fpoly.prod_linear_eval Q Kadd Kneg Kmul Kinv hK r (fun j => ff.pow Kmul ξ (q ^ j))
           (fun j _ => FinField.pow_lt Q Kadd Kneg Kmul Kinv hK ξ hξ_lt (q ^ j)) ξ hξ_lt]
-      have h0_in : ff.sub Kadd Kneg ξ (ff.pow Kmul ξ (q ^ 0)) = 0
+      have h0_in : ff.sub Kadd Kneg ξ (ff.pow Kmul ξ (q⁰)) = 0
         rw [pow_zero.nat, FinField.pow_one Q Kadd Kneg Kmul Kinv hK ξ hξ_lt]
         exact FinField.sub_self Q Kadd Kneg Kmul Kinv hK ξ hξ_lt
       have hzero_prod : ∀ t : ℕ, 1 ≤ t → ∀ G : ℕ → ℕ, (∀ i < t, G i < Q) → G 0 = 0 → ff.prod Kmul t G = 0
@@ -10373,7 +10373,7 @@ private + gl_prim_count_ge (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ �
       rw [← heqP, hcmap, hFof_def, fpoly.prod_linear_eval Q Kadd Kneg Kmul Kinv hK r (fun j => ff.pow Kmul (ff.pow Kmul ζ a) (q ^ j))
           (fun j _ => FinField.pow_lt Q Kadd Kneg Kmul Kinv hK _ (FinField.pow_lt Q Kadd Kneg Kmul Kinv hK ζ hζ_lt a) (q ^ j))
           (ff.pow Kmul ζ a) (FinField.pow_lt Q Kadd Kneg Kmul Kinv hK ζ hζ_lt a)]
-      have h0_in : ff.sub Kadd Kneg (ff.pow Kmul ζ a) (ff.pow Kmul (ff.pow Kmul ζ a) (q ^ 0)) = 0
+      have h0_in : ff.sub Kadd Kneg (ff.pow Kmul ζ a) (ff.pow Kmul (ff.pow Kmul ζ a) (q⁰)) = 0
         rw [pow_zero.nat, FinField.pow_one Q Kadd Kneg Kmul Kinv hK _ (FinField.pow_lt Q Kadd Kneg Kmul Kinv hK ζ hζ_lt a)]
         exact FinField.sub_self Q Kadd Kneg Kmul Kinv hK _ (FinField.pow_lt Q Kadd Kneg Kmul Kinv hK ζ hζ_lt a)
       have hzero_prod : ∀ t : ℕ, 1 ≤ t → ∀ G : ℕ → ℕ, (∀ i < t, G i < Q) → G 0 = 0 → ff.prod Kmul t G = 0
@@ -10758,8 +10758,8 @@ private + gl_cast_nat_prod_mul_pow (F : ℕ → ℕ) (m : ℝ) :
           have hqr_ge4 : 4 ≤ q ^ r
             have hsp2 : r = 2 + (r - 2) := by omega
             rw [hsp2, pow_add.nat]
-            have h2 : q ^ 2 = q * q := by have h : (2 : ℕ) = 1 + 1 := by omega; rw [h, pow_succ.nat, pow_one.nat]
-            have hq2_ge : 4 ≤ q ^ 2 := by nlinarith
+            have h2 : q² = q * q := by have h : (2 : ℕ) = 1 + 1 := by omega; rw [h, pow_succ.nat, pow_one.nat]
+            have hq2_ge : 4 ≤ q² := by nlinarith
             have hp := pow_pos.nat q (r - 2) (by omega)
             nlinarith
           have htot_log := green.le_totient_mul_log (q ^ r - 1) (by omega)
@@ -11305,7 +11305,7 @@ private + gl_cm_G_mul_tensor (N0 s r g0 g1 : ℕ) (hg0 : is_prime_nat g0) (hg1 :
     have h1b := mul_le_mul_of_nonneg_right.real (1 - δ) (complex.re z0) (complex.re z1) (by linarith [hb0.2.2]) hb1.1
     linarith
   have hδ2 : 0 ≤ δ * δ := mul_nonneg.real δ δ (by rw [hδ_def]; have h := exp_pos (-(8 * logB)); linarith) (by rw [hδ_def]; have h := exp_pos (-(8 * logB)); linarith)
-  have hexp : (1 - δ) * (1 - δ) = 1 - 2 * δ + δ * δ := by ring
+  have hexp : (1 - δ) * (1 - δ) = 1 - 2δ + δ * δ := by ring
   refine ⟨mul_nonneg.real _ _ hb0.1 hb1.1, rfl, ?_⟩
   linarith
 

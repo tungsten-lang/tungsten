@@ -6,7 +6,7 @@ import algebra.highest_f4
     (shape : dyn.family t a b c) (ranks : dyn.ranks l t a b c)
     (D : dyn.Inventory l m t a b c) : l = 4 ∧ t = 2 ∧ a = 2 ∧ b = 2
   unfold dyn.family at shape
-  have norm : 2*l*l = 2*(l*l) := by ring
+  have norm : 2l*l = 2*(l*l) := by ring
   obtain ⟨simple,pos⟩ | ⟨pos,edge⟩ | ⟨branch,pos,arms⟩ := shape
   · have count := D.chain simple
     rw [dyn.linear] at count

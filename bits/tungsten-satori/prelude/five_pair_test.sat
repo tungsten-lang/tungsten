@@ -6,37 +6,37 @@ import five_frames
     (F : five.Frame q01 q02 q03 q04 q12 q13 q14 q23 q24 q34) (neg : q01 < 0)
     (p01 p02 p03 p04 p12 p13 p14 p23 p24 p34 : ℝ)
     (h01 : 0 ≤ p01) (h02 : 0 ≤ p02) (h03 : 0 ≤ p03) (h04 : 0 ≤ p04) (h12 : 0 ≤ p12) (h13 : 0 ≤ p13) (h14 : 0 ≤ p14) (h23 : 0 ≤ p23) (h24 : 0 ≤ p24) (h34 : 0 ≤ p34)
-    (cap : 3*p01 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34) :
+    (cap : 3p01 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34) :
     0 ≤ q01*p01+q02*p02+q03*p03+q04*p04+q12*p12+q13*p13+q14*p14+q23*p23+q24*p24+q34*p34
   obtain ⟨a,b,c,d,e⟩ := F
   have t := five.negative q01 q02 q03 q04 q12 q13 q14 q34 q24 q23 a b
     (five.perm2 _ _ _ _ _ _ _ _ _ _ c) d (five.perm2 _ _ _ _ _ _ _ _ _ _ e) neg
   obtain ⟨u02,u03,u04,u12,u13,u14,u34,u24,u23⟩ := t
   have lift := mul_le_mul_of_nonneg_left.real _ _ (0-q01) cap (by linarith)
-  have w02 := mul_nonneg.real (q01+2*q02) p02 u02 h02
-  have w03 := mul_nonneg.real (q01+2*q03) p03 u03 h03
-  have w04 := mul_nonneg.real (q01+2*q04) p04 u04 h04
-  have w12 := mul_nonneg.real (q01+2*q12) p12 u12 h12
-  have w13 := mul_nonneg.real (q01+2*q13) p13 u13 h13
-  have w14 := mul_nonneg.real (q01+2*q14) p14 u14 h14
-  have w23 := mul_nonneg.real (q01+2*q23) p23 (by linarith) h23
-  have w24 := mul_nonneg.real (q01+2*q24) p24 (by linarith) h24
-  have w34 := mul_nonneg.real (q01+2*q34) p34 (by linarith) h34
+  have w02 := mul_nonneg.real (q01+2q02) p02 u02 h02
+  have w03 := mul_nonneg.real (q01+2q03) p03 u03 h03
+  have w04 := mul_nonneg.real (q01+2q04) p04 u04 h04
+  have w12 := mul_nonneg.real (q01+2q12) p12 u12 h12
+  have w13 := mul_nonneg.real (q01+2q13) p13 u13 h13
+  have w14 := mul_nonneg.real (q01+2q14) p14 u14 h14
+  have w23 := mul_nonneg.real (q01+2q23) p23 (by linarith) h23
+  have w24 := mul_nonneg.real (q01+2q24) p24 (by linarith) h24
+  have w34 := mul_nonneg.real (q01+2q34) p34 (by linarith) h34
   linarith
 
 + five.pairs (q01 q02 q03 q04 q12 q13 q14 q23 q24 q34 : ℝ) (F : five.Frame q01 q02 q03 q04 q12 q13 q14 q23 q24 q34)
     (p01 p02 p03 p04 p12 p13 p14 p23 p24 p34 : ℝ)
     (h01 : 0 ≤ p01) (h02 : 0 ≤ p02) (h03 : 0 ≤ p03) (h04 : 0 ≤ p04) (h12 : 0 ≤ p12) (h13 : 0 ≤ p13) (h14 : 0 ≤ p14) (h23 : 0 ≤ p23) (h24 : 0 ≤ p24) (h34 : 0 ≤ p34)
-    (u01 : q01 < 0 → 3*p01 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
-    (u02 : q02 < 0 → 3*p02 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
-    (u03 : q03 < 0 → 3*p03 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
-    (u04 : q04 < 0 → 3*p04 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
-    (u12 : q12 < 0 → 3*p12 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
-    (u13 : q13 < 0 → 3*p13 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
-    (u14 : q14 < 0 → 3*p14 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
-    (u23 : q23 < 0 → 3*p23 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
-    (u24 : q24 < 0 → 3*p24 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
-    (u34 : q34 < 0 → 3*p34 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34) :
+    (u01 : q01 < 0 → 3p01 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
+    (u02 : q02 < 0 → 3p02 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
+    (u03 : q03 < 0 → 3p03 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
+    (u04 : q04 < 0 → 3p04 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
+    (u12 : q12 < 0 → 3p12 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
+    (u13 : q13 < 0 → 3p13 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
+    (u14 : q14 < 0 → 3p14 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
+    (u23 : q23 < 0 → 3p23 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
+    (u24 : q24 < 0 → 3p24 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34)
+    (u34 : q34 < 0 → 3p34 ≤ p01+p02+p03+p04+p12+p13+p14+p23+p24+p34) :
     0 ≤ q01*p01+q02*p02+q03*p03+q04*p04+q12*p12+q13*p13+q14*p14+q23*p23+q24*p24+q34*p34
   by_cases n01 : q01 < 0
   · have r := five.first _ _ _ _ _ _ _ _ _ _ F n01

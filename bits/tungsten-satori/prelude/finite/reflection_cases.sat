@@ -3,7 +3,7 @@
 import finite.reflection_constants
 
 + fjp.cases (d n : ℕ) (r a h : ℝ) (g : 22 ≤ d) (pr : 48 ≤ r) (p : 49 ≤ a*a)
-    (q : h ≤ (d:ℝ)) (t : h = (n:ℝ)) (b : (d:ℝ)*((d:ℝ)-1) < 11*r)
+    (q : h ≤ (d:ℝ)) (t : h = (n:ℝ)) (b : (d:ℝ)*((d:ℝ)-1) < 11r)
     (tr : ((d:ℝ)-h)*(r+(d:ℝ)) ≤ (d:ℝ)*((d:ℝ)-1))
     (val : r*(8*((d:ℝ)-h)+32) ≤ 9*(d:ℝ)*((d:ℝ)-1)) :
     fjp.ready d r a h

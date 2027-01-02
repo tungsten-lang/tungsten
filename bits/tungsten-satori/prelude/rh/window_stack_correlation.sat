@@ -38,11 +38,11 @@ import rh.continuous_correlation
   exact steps.local.stack _ h q y p n
 
 + mellin.stack_error (q y : ℝ) (p : 2≤q) (hy : 0<y) (n m : ℕ) :
-    |darboux.integral 1 (2*q) (mellin.stack_product q y n m)-(n:ℝ)*(m:ℝ)*mellin.bump q y|≤
-      ((n:ℝ)+(m:ℝ)+1)*(2*q-1)
-  obtain ⟨I,h⟩ := mellin.stack_integrable q y hy n m 1 (2*q) (by linarith)
+    |darboux.integral 1 (2q) (mellin.stack_product q y n m)-(n:ℝ)*(m:ℝ)*mellin.bump q y|≤
+      ((n:ℝ)+(m:ℝ)+1)*(2q-1)
+  obtain ⟨I,h⟩ := mellin.stack_integrable q y hy n m 1 (2q) (by linarith)
   have g := darboux.integral_agrees;unfold darboux.agrees at g
   rw [g _ _ _ _ h]
-  have w := darboux.agrees.continuous darboux.integral darboux.integral_agrees 1 (2*q) (mellin.product q y) (by linarith) (by intro x _ _;exact mellin.bump.cont q y x)
+  have w := darboux.agrees.continuous darboux.integral darboux.integral_agrees 1 (2q) (mellin.product q y) (by linarith) (by intro x _ _;exact mellin.bump.cont q y x)
   have d := darboux.sub _ _ _ _ _ _ h (darboux.scale _ _ _ _ ((n:ℝ)*(m:ℝ)) w)
   exact darboux.abs_le_const _ _ _ _ ((n:ℝ)+(m:ℝ)+1) d (by intro x a b;exact mellin.windows.product q n m (y*x) x)

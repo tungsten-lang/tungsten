@@ -41,7 +41,7 @@ if s.failures != 0 || th == nil || !th.hyps.empty?() || th.tags != ["axiom:hop",
 s.run_source("+ missing" + chain + "\n")
 s.run_source("+ gap (x y z : ℕ) (p : x ≤ y ∧ y ≤ z) (q : x ≠ 0 ∧ y ≠ 2 ∧ z ≠ 2) : 3 ≤ z := by omega\n")
 s.run_source("+ fractional (x y : ℚ) (h : 0 ≤ x ∧ x ≤ y) (q : x ≠ 0 ∧ y ≠ 1) : 2 ≤ y := by linarith\n")
-s.run_source("+ rounding (x y : ℤ) (h : -3 ≤ x ∧ 2*x ≤ 3*y + 1) (q : x ≠ -3 ∧ y ≠ -1) : 1 ≤ y := by omega\n")
+s.run_source("+ rounding (x y : ℤ) (h : -3 ≤ x ∧ 2x ≤ 3y + 1) (q : x ≠ -3 ∧ y ≠ -1) : 1 ≤ y := by omega\n")
 s.run_source("+ loop (x y : ℕ) (h : x ≤ y ∧ y ≤ x) (q : x ≠ 0 ∧ y ≠ 1) : 3 ≤ x := by omega\n")
 if s.failures != 5 || ["missing", "gap", "fractional", "rounding", "loop"].any?(-> (name) s.theorems[name] != nil)
   raise "invalid linked bound"

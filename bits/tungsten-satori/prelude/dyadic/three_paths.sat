@@ -14,7 +14,7 @@ import dyadic.bridge_frontier
 + db.linear_supply (r : ℕ) :
     db.oldBelow 3 (db.diagonal_wire (r+r) r) (dbr.network (r+5))
   have e : 32*2^r ≤ (2:ℕ)^(r+5)
-    rw [pow_add.nat]; have y : (2:ℕ)^5 = 32 := by decide
+    rw [pow_add.nat]; have y : (2:ℕ)⁵ = 32 := by decide
     rw [y,mul_comm.nat 32]; omega
   have t := dli.order (2^r) (2^(r+5)) e
   apply dp.below
@@ -35,7 +35,7 @@ import dyadic.bridge_frontier
   rw [l]; linarith [db.three_price 1 H h]
 
 + db.three_paths (k b q t : ℕ) :
-    db.oldBelow 3 (db.diagonal_wire q t) (db.book 3 k b) ↔ q ≤ 2*k ∧ q+t ≤ 3*k+b
+    db.oldBelow 3 (db.diagonal_wire q t) (db.book 3 k b) ↔ q ≤ 2k ∧ q+t ≤ 3k+b
   rw [(db.book_universal 3 (by decide)).mp db.three_tight k b q t,←dbr.cut_iff]
   exact ⟨by intro p; exact p,by intro p; exact p⟩
 
@@ -45,5 +45,5 @@ import dyadic.bridge_frontier
   linarith [log_pos 2 (by decide)]
 
 + db.three_improves (n : ℕ) (hn : 0 < n) :
-    db.oldBelow 3 (db.diagonal_wire (5*n+1) (3*n)) (db.book 3 (3*n) 0)
+    db.oldBelow 3 (db.diagonal_wire (5n+1) (3n)) (db.book 3 (3n) 0)
   rw [db.three_paths]; exact ⟨by omega,by omega⟩

@@ -13,7 +13,7 @@ import finite.subfield_solution
   obtain ⟨m,n,h⟩ := a
   obtain ⟨d,u,z⟩ := b
   have r : fpar.rem 0 1
-    refine ⟨m+u+2*m*u-d*(n-m),?_⟩
+    refine ⟨m+u+2m*u-d*(n-m),?_⟩
     have t : ((2:ℤ):ℝ) = 2 := by decide
     rw [int_cast_sub.real,int_cast_add.real,int_cast_add.real,int_cast_mul.real,int_cast_mul.real,int_cast_mul.real,int_cast_sub.real,t]
     linear_combination (1+2*(m:ℝ))*z-(d:ℝ)*h

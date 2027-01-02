@@ -46,7 +46,7 @@ import matching_frame_window
     exact ⟨xy.Plan.mk 23 fr23.unit fr23.unit 322 z N,t,by decide,by decide,by decide,by decide⟩
 
 + db.frame_budget (z N : ℕ) (h : fr23.accepted z N) (t : z ≤ 378) :
-    477*z ≤ 259*N
+    477z ≤ 259N
   exact farey.ceiling 221 120 477 259 N z _ (by decide) (by decide) (by linarith [fr23.left]) (db.frame_barrier z N h) (by omega)
 
 + db.frame_rungs : fr23.accepted 259 477 ∧ fr23.accepted 379 698 ∧ 698*259 < 477*379

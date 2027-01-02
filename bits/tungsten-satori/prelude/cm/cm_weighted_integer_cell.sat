@@ -6,9 +6,9 @@ import cm.cm_integer_cell_selection
     nfmk.jprod N (zmod.is_unit N) (fun j => R/W j*(R/W j))*nfmk.jprod N (zmod.is_unit N) (fun j => W j*W j)=
       R^(2*euler_totient N)
   have e : ccm_count N (zmod.is_unit N)=euler_totient N := by unfold ccm_count euler_totient; trivial
-  rw [←nfmk.jprod_mul,pow_mul.real,←e,←nfmk.jprod_const N (zmod.is_unit N) (R^2)]
+  rw [←nfmk.jprod_mul,pow_mul.real,←e,←nfmk.jprod_const N (zmod.is_unit N) (R²)]
   apply nfmk.jprod.congr; intro j hj a
-  have t : R/W j*(R/W j)*(W j*W j)=(R/W j*W j)^2 := by ring
+  have t : R/W j*(R/W j)*(W j*W j)=(R/W j*W j)² := by ring
   rw [t,mul_div_cancel.real R (W j) (by linarith [pos j hj a])]
 
 + csbe.weighted_cell (d N : ℕ) (F : ctp.field_ok d N) (B : ℝ) (comb : cscb.comb_ok d N B)
@@ -16,7 +16,7 @@ import cm.cm_integer_cell_selection
     ∃ r, ∃ x : ℕ → ℂ, (∀ i<r, cnf_int (cm_field d N) (x i)) ∧
       (∀ i<r, ∀ t<r, x i=x t → i=t) ∧
       (∀ i<r, ∀ t<r, ∀ j<N, zmod.is_unit N j → W j*complex.abs (cm_gal_aut d N j (complex.sub (x i) (x t)))≤R) ∧
-      R^(2*euler_totient N)≤(r:ℝ)*(5*B)^(2*euler_totient N)*nfmk.jprod N (zmod.is_unit N) (fun j => W j*W j)
+      R^(2*euler_totient N)≤(r:ℝ)*(5B)^(2*euler_totient N)*nfmk.jprod N (zmod.is_unit N) (fun j => W j*W j)
   have pc : ∀ j<N, zmod.is_unit N j → 0<R/W j
     intro j hj a; exact div_pos.real _ _ pr (pos j hj a)
   obtain ⟨r,x,h,inj,s,le⟩ := csbe.integer_cell d N F B comb (fun j => R/W j) pc

@@ -29,9 +29,9 @@ import number_theory.nf_integral_closure
 -- The absolute norm `∏_u |σ_u x|²` is the product of `σ_u x` and `conj (σ_u x)` over the units.
 + cm_full_gal.norm_prod (d N1 : ℕ) (x : ℂ) :
     complex.of_real (ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x)
-      = cprod_c (2 * N1) (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)
+      = cprod_c (2N1) (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)
   unfold ccm_norm
-  have h2 : 2 * N1 = N1 + N1 := by omega
+  have h2 : 2N1 = N1 + N1 := by omega
   have hsplit := cmh.cprod_split N1 N1
       (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one)
   have hreal := cprod_c.of_real N1 (fun j => if zmod.is_unit N1 j
@@ -57,7 +57,7 @@ import number_theory.nf_integral_closure
 + cm_field.norm_eq (d N1 : ℕ) (hprime : is_prime_nat d) (hd4 : d % 4 = 3) (hN1 : 1 ≤ N1)
     (hnd : ¬ (d ∣ N1)) (x : ℂ) (hx : cm_field d N1 x) :
     complex.of_real (ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x)
-      = cprod_c (2 * N1) (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one) :=
+      = cprod_c (2N1) (fun i => if zmod.is_unit N1 (i % N1) then cm_full_gal d N1 i x else complex.one) :=
   cm_full_gal.norm_prod d N1 x
 
 #axioms cm_field.norm_eq
@@ -80,7 +80,7 @@ import number_theory.nf_integral_closure
   rw [hm, cm_full_gal.lt d N1 i hi]
 
 -- From `N1` on the full family is the complex conjugate of the CM type.
-+ cm_field.embed_eq_conj (d N1 i : ℕ) (hi : N1 ≤ i) (hi2 : i < 2 * N1) (x : ℂ) :
++ cm_field.embed_eq_conj (d N1 i : ℕ) (hi : N1 ≤ i) (hi2 : i < 2N1) (x : ℂ) :
     cm_full_gal d N1 i x = complex.conj (cm_gal_aut d N1 (i % N1) x)
   have hex : ∃ k : ℕ, i = N1 + k := ⟨i - N1, by omega⟩
   obtain ⟨k, hk⟩ := hex
@@ -90,7 +90,7 @@ import number_theory.nf_integral_closure
   rw [← hm, hk, cm_full_gal.ge_apply d N1 k x]
 
 -- Every member of the full family is a member of the CM type or the conjugate of one.
-+ cm_field.embed_eq_or_conj (d N1 i : ℕ) (hi : i < 2 * N1) :
++ cm_field.embed_eq_or_conj (d N1 i : ℕ) (hi : i < 2N1) :
     (i < N1 ∧ ∀ x : ℂ, cm_full_gal d N1 i x = cm_gal_aut d N1 (i % N1) x) ∨
     (N1 ≤ i ∧ ∀ x : ℂ, cm_full_gal d N1 i x = complex.conj (cm_gal_aut d N1 (i % N1) x))
   by_cases hc : i < N1

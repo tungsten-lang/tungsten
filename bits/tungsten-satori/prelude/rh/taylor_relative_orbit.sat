@@ -3,10 +3,10 @@
 import rh.taylor_relative_alignment
 
 -> zz.frames (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
-  nz.initial A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
-  tx.action A.S A.P A.Q (q^2) A.F ∧ 0<A.d ∧
+  nz.initial A.P (q²) ∧ tx.problem A.Q (q²) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q²) A.F ∧ 0<A.d ∧
   (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
-    ∃ T, yx.distinct T ∧ (A.P.U.len (A.P.U.join T.down T.up))^2≤0 ∧
+    ∃ T, yx.distinct T ∧ (A.P.U.len (A.P.U.join T.down T.up))²≤0 ∧
       hn.gradient A.P.B A.P.X (yx.sum A.P T) A.w ∧
       A.P.X.contact T.lo (A.P.U.scale A.P.N (A.P.U.scale a A.v)) A.w≤
         A.P.U.inner (A.P.fibre A.w) (A.P.U.scale A.P.N (A.P.U.scale a A.v)) ∧
@@ -32,6 +32,6 @@ import rh.taylor_relative_alignment
 
 + zz.construct (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α)
     (hp : 0<p) (pa : 0<a) (r : zz.frames D A p u j q a x)
-    (mass : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j) :
+    (mass : (A.P.U.len A.v)²=wx.mass p u a (j+1)+wx.mass p u a j) :
     wx.orbit A p u j q a x
   exact tz.construct D A p u j q a x hp pa (zz.frames_of_marks D A p u j q a x hp pa r) mass

@@ -2,9 +2,9 @@
 -- upper bound for its norm use exactly the same selection.
 import frames.graded_marked_determinant
 
-+ cuwa.marked_volume.squeeze (a b c v : ℝ) (fin : 1≤a*v) (arch : a^2≤b*c) :
-    1≤b*(c*v^2)
-  have h := mul_le_mul_of_nonneg_right.real _ _ (v^2) arch (by nlinarith)
++ cuwa.marked_volume.squeeze (a b c v : ℝ) (fin : 1≤av) (arch : a²≤b*c) :
+    1≤b*(c*v²)
+  have h := mul_le_mul_of_nonneg_right.real _ _ (v²) arch (by nlinarith)
   have sq := mul_self_le_mul_self.real 1 (a*v) (by linarith) fin
   rw [pow_two.real,pow_two.real] at h; rw [pow_two.real]; linarith
 

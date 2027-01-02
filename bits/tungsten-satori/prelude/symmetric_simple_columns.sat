@@ -20,7 +20,7 @@ import matching_matrix
 
 + sfm.symmetric (k n : ℕ) (x : ℝ) (p : x ≠ 0)
     (X Y : ℕ → ℕ → ℕ → ℝ) (h : sfm.matrix k n x x X Y)
-    (b : 2*n ≤ k*(k+1)) (i j t : ℕ) (a : i < k) (u : j < k) (v : t < n) :
+    (b : 2n ≤ k*(k+1)) (i j t : ℕ) (a : i < k) (u : j < k) (v : t < n) :
     X i j t = X j i t
   have l : alt.null k n Y (fun s => X i j s-1*X j i s)
     intro c r d s; rw [fp.subtract,h _ a _ u _ r _ s,h _ u _ a _ r _ s,sfm.symmetric_kernel x i j c d]; ring
@@ -43,14 +43,14 @@ import matching_matrix
     (b : 2*(r+1) ≤ k*(k+1)) (A B C D : ℕ → ℕ → ℝ)
     (g : alt.split k r X A B) (e : alt.split k r Y C D)
     (t u : ℕ) (a : t < r) (v : u < r) :
-    finite_l2.dot k (C u) (A t)*finite_l2.dot k (D u) (B t) = (2*x)*fp.unit t u
+    finite_l2.dot k (C u) (A t)*finite_l2.dot k (D u) (B t) = (2x)*fp.unit t u
   have f := sfm.transpose _ _ _ _ _ _ h
-  have l : alt.null k (r+1) X (fun i => alt.eval k Y (A t) (B t) i-(2*x)*fp.unit t i)
+  have l : alt.null k (r+1) X (fun i => alt.eval k Y (A t) (B t) i-(2x)*fp.unit t i)
     intro i hi j hj
     rw [fp.subtract,sfm.contract _ _ _ _ _ _ f (A t) (B t) i j hi hj]
     rw [finite_l2.dot_comm (r+1) (fp.unit t) _,fp.read _ t _ (by omega),g t a i hi j hj]
     have s := sfm.twins _ _ _ p X Y h b A B g t a i hi j hj
     have m := congrArg (fun z => x*z) s; linarith
-  have y : alt.eval k Y (A t) (B t) u-(2*x)*fp.unit t u = 0 := sfm.full k (r+1) x x p (by linarith) Y X f b _ l u (by omega)
+  have y : alt.eval k Y (A t) (B t) u-(2x)*fp.unit t u = 0 := sfm.full k (r+1) x x p (by linarith) Y X f b _ l u (by omega)
   rw [alt.entry k r Y C D e (A t) (B t) u v] at y
   linarith

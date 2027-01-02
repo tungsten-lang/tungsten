@@ -2,7 +2,7 @@
 import finite.triad_budget
 
 + fjr.five (d : ℕ) (r a h : ℝ) (g : 24 ≤ d) (p : 49 ≤ a*a)
-    (q : h ≤ (d:ℝ)-2) (c : (d:ℝ)-h ≤ 5) (b : 2*((d:ℝ)*((d:ℝ)-1)) ≤ 23*r) :
+    (q : h ≤ (d:ℝ)-2) (c : (d:ℝ)-h ≤ 5) (b : 2*((d:ℝ)*((d:ℝ)-1)) ≤ 23r) :
     fjp.ready d r a h
   have y : 24 ≤ (d:ℝ)
     have z : ((24:ℕ):ℝ) = 24 := by decide
@@ -17,7 +17,7 @@ import finite.triad_budget
   nlinarith [sq_nonneg.real ((d:ℝ)-24)]
 
 + fjr.eight (d : ℕ) (r a h : ℝ) (g : 28 ≤ d) (p : 49 ≤ a*a)
-    (pr : 48 ≤ r) (c : (d:ℝ)-h = 8) (b : 2*((d:ℝ)*((d:ℝ)-1)) ≤ 23*r) :
+    (pr : 48 ≤ r) (c : (d:ℝ)-h = 8) (b : 2*((d:ℝ)*((d:ℝ)-1)) ≤ 23r) :
     fjp.ready d r a h
   have y : 28 ≤ (d:ℝ)
     have z : ((28:ℕ):ℝ) = 28 := by decide

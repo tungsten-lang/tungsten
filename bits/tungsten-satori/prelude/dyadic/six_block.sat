@@ -59,7 +59,7 @@ import dyadic.block_power
   · rw [if_pos r,if_neg (by omega)]
     by_cases u : t = q+1
     · rw [if_pos u]
-      have a := dlx.natural (12*q)
+      have a := dlx.natural (12q)
       have b : ((12:ℕ):ℝ) = 12 := by decide
       rw [cast_mul.real,b] at a; exact a
     · rw [if_neg u]; exact dsa.zero

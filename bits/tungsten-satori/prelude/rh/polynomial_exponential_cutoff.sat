@@ -5,7 +5,7 @@ import log.convex
 import realx
 
 + ux.log (p k d : ℝ) (hp : 2≤p) (hk : 1≤k) (hd : 0≤d)
-    (room : (4*(d+1))^2≤k) : d*log k≤k*log p
+    (room : (4*(d+1))²≤k) : d*log k≤k*log p
   have a := log_le_sub_one ((1:ℝ)/2) (by linarith)
   rw [log_div 1 2 (by linarith) (by linarith),log_one] at a
   have b := (log_le_log 2 p (by linarith) (by linarith)).mpr hp
@@ -15,7 +15,7 @@ import realx
   have l := mul_le_mul_of_nonneg_left.real _ _ (4*(d+1)) (log_le_sub_one _ u) (by linarith)
   linarith [log_nonneg k hk,mul_le_mul_of_nonneg_left.real _ _ k s (by linarith)]
 
-+ ux.power (p k d : ℕ) (hp : 2≤p) (pk : 0<k) (room : (4*((d:ℝ)+1))^2≤(k:ℝ)) : k^d≤p^k
++ ux.power (p k d : ℕ) (hp : 2≤p) (pk : 0<k) (room : (4*((d:ℝ)+1))²≤(k:ℝ)) : k^d≤p^k
   have h := (cast_le.real 2 p).mpr hp
   have l := (cast_pos.real k).mpr pk
   have w : 0<(p:ℝ) := by linarith

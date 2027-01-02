@@ -5,22 +5,22 @@ import rh.integer_line_ranges
 import rh.integer_box_marginals
 
 -> rd.tight (V : FiniteDraw ℤ) (q m : ℕ) : Prop :=
-  0<m ∧ m≤q^7 ∧ rd.uniform V m ∧
+  0<m ∧ m≤q⁷ ∧ rd.uniform V m ∧
   (draw.entropy V rd.exact-draw.entropy V (rd.hit m))*(q:ℝ)≤3
 
-+ rd.log_margin (M m q : ℝ) (p : 0<M) (s : 0<m) (t : 0<q) (h : M*q≤m*q+3*m) :
++ rd.log_margin (M m q : ℝ) (p : 0<M) (s : 0<m) (t : 0<q) (h : M*q≤m*q+3m) :
     (log M-log m)*q≤3
   have a := log_le_sub_one (M/m) (div_pos.real _ _ p s)
   rw [log_div _ _ p s] at a
   have l := mul_le_mul_of_nonneg_right.real _ _ q a (by linarith)
   have z : M/m*m=M := by field_simp <;> nlinarith
   have f : M/m*m*q=M*q := by rw [z]
-  have e : ((M/m-1)*q)*m≤3*m := by linarith
+  have e : ((M/m-1)*q)*m≤3m := by linarith
   nlinarith
 
 + rd.tight_of_range (V : FiniteDraw ℤ) (q m M : ℕ) (a : ℤ) (p : 0<q) (s : 0<m)
-    (t : 0<M) (small : m≤q^7) (flat : rd.uniform V m) (h : rd.range V a M)
-    (width : M*q≤m*q+3*m) : rd.tight V q m
+    (t : 0<M) (small : m≤q⁷) (flat : rd.uniform V m) (h : rd.range V a M)
+    (width : M*q≤m*q+3m) : rd.tight V q m
   have l := rd.interval V a M flat.1 t h
   have u := (cast_pos.real q).mpr p
   have e := (cast_le.real _ _).mpr width

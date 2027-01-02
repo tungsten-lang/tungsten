@@ -4,7 +4,7 @@
 import matching_simple_rank
 
 -> sdl.fit (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ) : Prop :=
-  x ≠ 0 ∧ 2*r = k*(k+1) ∧ sfm.matrix k (r+1) x x X Y
+  x ≠ 0 ∧ 2r = k*(k+1) ∧ sfm.matrix k (r+1) x x X Y
 
 + sdl.reverse (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
     (h : sdl.fit k r x X Y) : sdl.fit k r x Y X

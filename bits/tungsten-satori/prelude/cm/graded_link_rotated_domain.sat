@@ -16,7 +16,7 @@ import cm.graded_link_rotation
     apply csum.congr; intro j hj; rw [p.scale _ _ (a i hi j hj)]
   rw [eq,out i hi lt,p.fixed _ (rx i hi)]
 
-+ cuwa.rotate.domain (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.rotate.domain (E : ℂ → Prop) (field : csubfield E) (n b k : ℕ) (len : n=b+(2k+1))
     (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (N : ℝ) (pos : 0<N)
     (row : ∀ j<n, H (b+k) j=complex.mul (complex.neg (complex.of_real N)) (cmat.id (b+k) j))
     (hg : cmat.det n H≠complex.zero) (iso : fgl.isometry E n H A)

@@ -42,7 +42,7 @@ use proof_source
     th = session.theorems["marked_forcing"]
     if th == nil || th.hyps.size != 0 || th.tags != ["axiom:false_forcing_step", "oracle:ring"]
       raise "forcing recurrence lost its step assumption tag"
-    session.run_source("axiom false_sum_base : (1 : ℝ) = 0\n+ marked_geometric_sum : (1 - 2) * (1 : ℝ) = 1 - 2 ^ 0 := recurrence.geometric_sum.real (fun i => (2 : ℝ) ^ i) 2 false_sum_base (by intro i; rw \[pow_succ.real]; ring) 0\n")
+    session.run_source("axiom false_sum_base : (1 : ℝ) = 0\n+ marked_geometric_sum : (1 - 2) * (1 : ℝ) = 1 - 2⁰ := recurrence.geometric_sum.real (fun i => (2 : ℝ) ^ i) 2 false_sum_base (by intro i; rw \[pow_succ.real]; ring) 0\n")
     th = session.theorems["marked_geometric_sum"]
     if th == nil || th.hyps.size != 0 || th.tags != ["axiom:false_sum_base", "oracle:ring"]
       raise "geometric sum recognition lost its initial assumption tag"

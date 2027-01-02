@@ -119,7 +119,7 @@ prop_structure GlSemiInner (vzero : α) (vadd : α → α → α) (vsmul : ℂ �
     complex.norm_sq (ip u v) ≤ (ip u u).re * (ip v v).re
   have hu_nn := hB.ip_self_nonneg u
   have hv_nn := hB.ip_self_nonneg v
-  have hquad : ∀ t : ℝ, 0 ≤ (ip u u).re + 2 * t * complex.norm_sq (ip u v) + (t * t) * complex.norm_sq (ip u v) * (ip v v).re
+  have hquad : ∀ t : ℝ, 0 ≤ (ip u u).re + 2t * complex.norm_sq (ip u v) + (t * t) * complex.norm_sq (ip u v) * (ip v v).re
     intro t
     set c : ℂ := complex.mul (complex.of_real t) (ip v u) with hc_def
     have hnn := hB.ip_self_nonneg (vadd u (vsmul c v))

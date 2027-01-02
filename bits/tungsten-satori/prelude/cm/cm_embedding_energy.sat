@@ -18,7 +18,7 @@ import algebra.vandermonde_siegel
 
 + cmli.coefficient_bound (d f : ℕ) (hd : 1≤d) (z : ℕ → ℤ) (h : ℕ) :
     let a := ((z h : ℤ) : ℝ) in let b := ((z (f+h) : ℤ) : ℝ) in let w := complex.norm_sq (cmli.coef d f z h) in
-      a*a≤8*w ∧ b*b≤8*w
+      a*a≤8w ∧ b*b≤8w
   set a := ((z h : ℤ) : ℝ) with ha; set b := ((z (f+h) : ℤ) : ℝ) with hb
   have root : sqrt (d : ℝ)*sqrt (d : ℝ)=(d : ℝ) := by nlinarith [sq_sqrt (d : ℝ) (cast_nonneg.real d)]
   have one : (1 : ℝ)≤(d : ℝ) := by have v := (cast_le.real 1 d).mpr hd; simp at v; exact v
@@ -33,8 +33,8 @@ import algebra.vandermonde_siegel
 
 + cm_field.embedding_energy (d N : ℕ) (prime : is_prime_nat d) (d4 : d%4=3) (pos : 1≤N) (cop : ¬(d ∣ N))
     (place : ℕ → ℕ) (range : ∀ t<euler_totient N, place t<N) (inj : ∀ t<euler_totient N, ∀ u<euler_totient N, place t=place u → t=u) :
-    let f := euler_totient N in ∃ C : ℝ, 1≤C ∧ ∀ z : ℕ → ℤ, ∀ h<2*f,
-      let x := cint_comb (2*f) (cm_lattice_basis d N) z in
+    let f := euler_totient N in ∃ C : ℝ, 1≤C ∧ ∀ z : ℕ → ℤ, ∀ h<2f,
+      let x := cint_comb (2f) (cm_lattice_basis d N) z in
       ((z h : ℤ) : ℝ)*((z h : ℤ) : ℝ)≤C*(∑ t<f, complex.norm_sq (cm_gal d N (place t) x))
   set f := euler_totient N with hf; set roots := fun t => cpow_nat (zeta_q N) (place t) with hr
   set A := cmat.transpose (vander_T roots) with hA
@@ -45,8 +45,8 @@ import algebra.vandermonde_siegel
   have det : cmat.det f A≠complex.zero := by rw [hA,cmat.det_transpose]; exact cmat.det_vandermonde_ne_zero f roots distinct
   set B := cmat.hs_norm_sq f f (cmat.inv f A) with hB
   have nn : 0≤B := by rw [hB]; exact cmat.hs_norm_sq_nonneg f f _
-  use 1+8*B; refine ⟨by linarith,?_⟩; intro z h hh
-  set w := cmli.coef d f z with hw; set x := cint_comb (2*f) (cm_lattice_basis d N) z with hx
+  use 1+8B; refine ⟨by linarith,?_⟩; intro z h hh
+  set w := cmli.coef d f z with hw; set x := cint_comb (2f) (cm_lattice_basis d N) z with hx
   have val : ∀ t : ℕ, cmat.apply f A w t=cm_gal d N (place t) x
     intro t; have coeff : ∀ j<euler_totient N, quad_field d (cmli.coef d (euler_totient N) z j) := by intro j jj; exact quad_int.to_quad_field d _ (cmli.coef_int d (euler_totient N) z j)
     rw [hx,hf,cmli.comb_split,cm_gal.eval_poly d N (place t) prime d4 pos cop _ coeff]
@@ -78,8 +78,8 @@ private + cm_slice_le (f m q : ℕ) (qq : q<m) (a : ℕ → ℝ) (pos : ∀ i : 
     (scale : ℂ) (nz : scale≠complex.zero) (x : ℕ → ℕ → ℂ)
     (samples : ∀ k : ℕ, ∀ t<euler_totient N, ∀ q<m, x k (t*m+q)=complex.mul scale
       (cm_gal d N (place t) (ccm_box.entry (euler_totient N) (cm_lattice_basis d N) m k q))) :
-    let f := euler_totient N in ∃ C b : ℝ, fock.lattice_shells (f*m) (m*(2*f)) x C b
-  set f := euler_totient N with hf; set rank := m*(2*f) with hr; set A := ccm_box.entry f (cm_lattice_basis d N) m with hA
+    let f := euler_totient N in ∃ C b : ℝ, fock.lattice_shells (f*m) (m*(2f)) x C b
+  set f := euler_totient N with hf; set rank := m*(2f) with hr; set A := ccm_box.entry f (cm_lattice_basis d N) m with hA
   have ids : ∀ t<f, place t<N := by intro t tt; exact (labels t tt).1
   rw [hf] at ids inj
   have lat := cm_field.ccm_lattice_basis d N prime d4 pos cop
@@ -87,9 +87,9 @@ private + cm_slice_le (f m q : ℕ) (qq : q<m) (a : ℕ → ℝ) (pos : ∀ i : 
   obtain ⟨B,b1,lb⟩ := cm_field.embedding_energy d N prime d4 pos cop place ids inj
   have rows := ccm_lattice.integer_rows _ _ _ _ _ _ lat m
   set v := complex.norm_sq scale with hv; have vp : 0<v := by rw [hv]; exact complex.norm_sq_pos scale nz
-  set b := v/(2*B) with hb; have bp : 0<b := by rw [hb]; exact div_pos.real v (2*B) vp (by linarith)
-  have bn : 2*B≠0 := by linarith
-  have bval : b*(2*B)=v := by rw [hb]; field_simp [bn]
+  set b := v/(2B) with hb; have bp : 0<b := by rw [hb]; exact div_pos.real v (2B) vp (by linarith)
+  have bn : 2B≠0 := by linarith
+  have bval : b*(2B)=v := by rw [hb]; field_simp [bn]
   have sn := complex.abs_nonneg scale
   use 1+complex.abs scale*U; use b; refine ⟨by nlinarith,bp,?_,?_⟩
   · intro s j jj i ii; set k := gaussian.box_cut rank s+j with hk
@@ -108,17 +108,17 @@ private + cm_slice_le (f m q : ℕ) (qq : q<m) (a : ℕ → ℝ) (pos : ∀ i : 
     rw [at_i,complex.abs_mul]; simp at sc; nlinarith [cast_nonneg.real s]
   · intro s j jj; set k := gaussian.box_cut rank s+j with hk
     obtain ⟨p,pp,endpt⟩ := (integer_box.shell rank s j jj).2; rw [←hk] at endpt
-    have dp : 0<2*f := by by_contra no; have fz : f=0 := by omega; rw [hr,fz,mul_zero.nat,mul_zero.nat] at pp; omega
-    rw [hr] at pp; set q := p/(2*f) with hq; set h := p%(2*f) with hh
-    have qq : q<m := by rw [hq]; exact (div_lt_iff_lt_mul.nat p m (2*f) dp).mpr pp
-    have hi : h<2*f := by rw [hh]; exact mod_lt.nat p (2*f) dp
-    have ix : q*(2*f)+h=p := by rw [hq,hh]; have e := div_add_mod.nat p (2*f); nlinarith
-    set z := fun a => integer_box.point rank k (q*(2*f)+a) with hz
+    have dp : 0<2f := by by_contra no; have fz : f=0 := by omega; rw [hr,fz,mul_zero.nat,mul_zero.nat] at pp; omega
+    rw [hr] at pp; set q := p/(2f) with hq; set h := p%(2f) with hh
+    have qq : q<m := by rw [hq]; exact (div_lt_iff_lt_mul.nat p m (2f) dp).mpr pp
+    have hi : h<2f := by rw [hh]; exact mod_lt.nat p (2f) dp
+    have ix : q*(2f)+h=p := by rw [hq,hh]; have e := div_add_mod.nat p (2f); nlinarith
+    set z := fun a => integer_box.point rank k (q*(2f)+a) with hz
     have boundary : ((z h : ℤ) : ℝ)*((z h : ℤ) : ℝ)=((s : ℝ)+1)*((s : ℝ)+1)
       rw [hz,ix]; obtain l | r := endpt
       · rw [l]; simp; ring
       · rw [r]; simp
-    have ident : cint_comb (2*f) (cm_lattice_basis d N) z=A k q := by rw [hz,hr,hA]; rfl
+    have ident : cint_comb (2f) (cm_lattice_basis d N) z=A k q := by rw [hz,hr,hA]; rfl
     rw [←hf] at lb; have bound := lb z h hi; rw [ident,boundary] at bound
     set S := ∑ t<f, complex.norm_sq (cm_gal d N (place t) (A k q)) with hS
     have slice : (∑ t<f, complex.norm_sq (x k (t*m+q)))=v*S
@@ -126,9 +126,9 @@ private + cm_slice_le (f m q : ℕ) (qq : q<m) (a : ℕ → ℝ) (pos : ∀ i : 
       have e := samples k t tt q qq; rw [e,complex.norm_sq_mul,hv]
     have full := cm_slice_le f m q qq (fun i => complex.norm_sq (x k i)) (fun i => complex.norm_sq_nonneg (x k i))
     rw [slice,←cdot.self_re] at full
-    have sc := mul_le_mul_of_nonneg_left.real _ _ (2*b) bound (by linarith)
-    have eq : (2*b)*(B*S)=v*S := by
+    have sc := mul_le_mul_of_nonneg_left.real _ _ (2b) bound (by linarith)
+    have eq : (2b)*(B*S)=v*S := by
       calc
-        (2*b)*(B*S)=(b*(2*B))*S := by ring
+        (2b)*(B*S)=(b*(2B))*S := by ring
         _=v*S := by rw [bval]
     rw [eq] at sc; have small := mul_nonneg.real b (s : ℝ) (by linarith) (cast_nonneg.real s); nlinarith

@@ -3,10 +3,10 @@
 import dyadic.anchor_bound
 import dyadic.face_order
 
-+ dc4.variance (a b c t : ℕ) (h : a+b+c = 3*t) :
++ dc4.variance (a b c t : ℕ) (h : a+b+c = 3t) :
     3*(t*t) ≤ a*a+b*b+c*c ∧ (a*a+b*b+c*c = 3*(t*t) → a = t ∧ b = t ∧ c = t)
   have f : (a:ℝ)+(b:ℝ)+(c:ℝ) = 3*(t:ℝ)
-    have e : (((a+b+c):ℕ):ℝ) = (((3*t):ℕ):ℝ) := by rw [h]
+    have e : (((a+b+c):ℕ):ℝ) = (((3t):ℕ):ℝ) := by rw [h]
     have k : ((3:ℕ):ℝ) = 3 := by decide
     rw [cast_add.real,cast_add.real,cast_mul.real,k] at e; exact e
   have u := sq_nonneg.real ((a:ℝ)-(t:ℝ))
@@ -21,7 +21,7 @@ import dyadic.face_order
   · intro e
     have g : (((a*a+b*b+c*c):ℕ):ℝ) = (((3*(t*t)):ℕ):ℝ) := by rw [e]
     simp only [cast_add.real,cast_mul.real,k] at g
-    have same : ∀ i : ℕ, ((i:ℝ)-(t:ℝ))^2 ≤ 0 → i = t
+    have same : ∀ i : ℕ, ((i:ℝ)-(t:ℝ))² ≤ 0 → i = t
       intro i p
       have z : (i:ℝ) = (t:ℝ)
         by_contra bad
@@ -37,7 +37,7 @@ import dyadic.face_order
   da.pair (da.pair (dj.label (dj.ends 0 (d+1)) a) (dj.label (dj.ends 1 (d+1)) b))
     (da.pair (dj.label (dj.ends d 1) c) (dj.label (dj.ends d 0) e))
 
--> dc4.code (d u v : ℕ) : ℕ → ℕ := dc4.row d u (u+v) (u+2*v) (u+3*v)
+-> dc4.code (d u v : ℕ) : ℕ → ℕ := dc4.row d u (u+v) (u+2v) (u+3v)
 
 -> dc4.fits (d : ℕ) (x : ℕ → ℕ) (a b c e : ℕ) : Prop :=
   ∀ s < d+2, dc4.row d a b c e s = dc4.code d (db.fst (x s)) (db.snd (x s)) s

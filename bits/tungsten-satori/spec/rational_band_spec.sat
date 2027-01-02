@@ -44,7 +44,7 @@ import rational_band_complete
   have hi : sqrt 2 ≤ 2
     by_contra bad; have t := mul_pos.real (sqrt 2-2) (sqrt 2+2) (by linarith) (by linarith); nlinarith
   have a : 0 < ic.eval (sqrt 2) [4,0,-4,0,1] := (p.2 (sqrt 2) lo hi).1
-  have e : ic.eval (sqrt 2) [4,0,-4,0,1] = (sqrt 2*sqrt 2-2)^2 := by simp only [ic.eval]; ring
+  have e : ic.eval (sqrt 2) [4,0,-4,0,1] = (sqrt 2*sqrt 2-2)² := by simp only [ic.eval]; ring
   rw [e,sq] at a; nlinarith
 
 + band.safe (rs : list (list ℝ)) (n : ℕ) : rb.solve band.singular rs n = bi_more

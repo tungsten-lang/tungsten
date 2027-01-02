@@ -1,5 +1,5 @@
 + problem.chain_gain : ∃ f : ℚ → ℚ → ℚ,
-    (∀ a b x : ℚ, (1+7*a/3)*((1+7*b/3)*x) = x + 7*f a b*x/3) ∧
+    (∀ a b x : ℚ, (1+7a/3)*((1+7b/3)*x) = x + 7*f a b*x/3) ∧
     (∀ a b c : ℚ, f (f a b) c = f a (f b c))
 
 + problem.chain_affine : ∃ f g : ℝ → ℝ → ℝ → ℝ → ℝ,
@@ -13,7 +13,7 @@
 + problem.chain_mixed : ∃ f g : ℚ → ℚ → ℚ → ℚ → ℚ,
     ∀ a b c d x y : ℚ,
       (2*f a b c d-g a b c d)*x + (f a b c d+3*g a b c d)*y =
-      (2*a-b)*((2*c-d)*x+(c+3*d)*y)+(a+3*b)*(-(c+3*d)*x+(2*c-d)*y)
+      (2a-b)*((2c-d)*x+(c+3d)*y)+(a+3b)*(-(c+3d)*x+(2c-d)*y)
 
 + problem.chain_central : ∃ f g h : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
     ∀ a b c d e u x y z : ℝ,
@@ -23,5 +23,5 @@
 
 + problem.chain_cubic : ∃ f g h j : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
     ∀ a b c d e r s t x : ℝ,
-      e*x^3+r*x^2+s*x+t+a*(x+e)^3+b*(x+e)^2+c*(x+e)+d =
-        f a b c d e r s t*x^3 + g a b c d e r s t*x^2 + h a b c d e r s t*x + j a b c d e r s t
+      e*x³+r*x²+s*x+t+a*(x+e)³+b*(x+e)²+c*(x+e)+d =
+        f a b c d e r s t*x³ + g a b c d e r s t*x² + h a b c d e r s t*x + j a b c d e r s t

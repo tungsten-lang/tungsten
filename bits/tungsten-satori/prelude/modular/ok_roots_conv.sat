@@ -3,7 +3,7 @@
 import modular.ok_roots_prime
 
 + sernau.ppow_ok_eq_quad_conv (d p e : ℕ) (hd_pr : is_prime_nat d) (hd8 : d % 8 = 7) (hp : is_prime_nat p) :
-    ((∑ j < e / 2 + 1, sernau.ok_roots d (p ^ (e - 2 * j)) : ℕ) : ℤ) =
+    ((∑ j < e / 2 + 1, sernau.ok_roots d (p ^ (e - 2j)) : ℕ) : ℤ) =
     ∑ i < e + 1, legendre_sym d (p ^ i)
   have hp2 : 2 ≤ p := hp.1; have hd2 : 2 ≤ d := hd_pr.1
   have hd_odd : d % 2 = 1 := by have h := div_add_mod.nat d 8; omega
@@ -11,7 +11,7 @@ import modular.ok_roots_prime
     have h := div_add_mod.nat d 8
     have hm : (d + 1) % 4 = 0 := (div_mod_unique.nat (d + 1) 4 (2 * (d / 8) + 2) 0 (by omega) (by decide)).2.symm
     have h2 := div_add_mod.nat (d + 1) 4; omega
-  have hok_id : ∀ t : ℕ, 4 * sernau.ok_poly d t = (2 * t + 1) * (2 * t + 1) + d := by intro t; unfold sernau.ok_poly; linear_combination h4cd
+  have hok_id : ∀ t : ℕ, 4 * sernau.ok_poly d t = (2t + 1) * (2t + 1) + d := by intro t; unfold sernau.ok_poly; linear_combination h4cd
   have hzero_fn : ∀ (N : ℕ) (f : ℕ → ℕ), (∀ k < N, f k = 0) → (∑ k < N, f k) = 0 := by intro N f; induction N with _ k ihk hall; (rw [sum_below_zero]); (rw [succ_eq_add_one.nat, sum_below_succ, ihk (by intro j hj; exact hall j (by omega)), hall k (by omega)]; omega)
   have hsingle : ∀ (N a : ℕ) (f : ℕ → ℕ), a < N → (∀ k < N, k ≠ a → f k = 0) → (∑ k < N, f k) = f a
     intro N a f; induction N with _ _ k ihk ha hall; omega; rw [succ_eq_add_one.nat] at ha hall ⊢; rw [sum_below_succ]
@@ -31,12 +31,12 @@ import modular.ok_roots_prime
       unfold sernau.ok_roots
       set t0 := (d - 1) / 2 with ht0_def
       have ht0_lt : t0 < d := by have h := div_add_mod.nat (d - 1) 2; omega
-      have h2t0 : 2 * t0 + 1 = d := by have h := div_add_mod.nat d 8; have h2 := div_add_mod.nat (d - 1) 2; omega
+      have h2t0 : 2t0 + 1 = d := by have h := div_add_mod.nat d 8; have h2 := div_add_mod.nat (d - 1) 2; omega
       have ht0_ok : sernau.ok_poly d t0 % d = 0
         set c_d := (d + 1) / 4 with hcd_def
         have h4c : 4 * c_d = d + 1 := h4cd
         have h4 : 4 * sernau.ok_poly d t0 = 4 * (d * c_d)
-          calc 4 * sernau.ok_poly d t0 = (2 * t0 + 1) * (2 * t0 + 1) + d := hok_id t0
+          calc 4 * sernau.ok_poly d t0 = (2t0 + 1) * (2t0 + 1) + d := hok_id t0
             _ = d * (d + 1) := by rw [h2t0]; ring
             _ = d * (4 * c_d) := by rw [← h4c]
             _ = 4 * (d * c_d) := by ring
@@ -49,13 +49,13 @@ import modular.ok_roots_prime
           obtain ⟨qo, hqo⟩ := (dvd.iff_exists d (sernau.ok_poly d t) (by omega)).mp hmod
           have h4 := hok_id t; rw [hqo] at h4
           have hqo1 : 1 ≤ qo := by by_contra h0; have hz : qo = 0 := (by omega); rw [hz] at h4; omega
-          have hez : (((2 * t + 1) * (2 * t + 1) : ℕ) : ℤ) = ((d * (4 * qo - 1) : ℕ) : ℤ)
-            rw [cast_mul.int (2 * t + 1) (2 * t + 1), cast_mul.int d (4 * qo - 1), cast_sub.int (4 * qo) 1 (by omega)]
-            have hc4 : ((4 * (d * qo) : ℕ) : ℤ) = (((2 * t + 1) * (2 * t + 1) + d : ℕ) : ℤ) := by rw [h4]
+          have hez : (((2t + 1) * (2t + 1) : ℕ) : ℤ) = ((d * (4 * qo - 1) : ℕ) : ℤ)
+            rw [cast_mul.int (2t + 1) (2t + 1), cast_mul.int d (4 * qo - 1), cast_sub.int (4 * qo) 1 (by omega)]
+            have hc4 : ((4 * (d * qo) : ℕ) : ℤ) = (((2t + 1) * (2t + 1) + d : ℕ) : ℤ) := by rw [h4]
             simp [cast_mul.int, cast_add.int] at hc4 ⊢; linear_combination -hc4
-          have hd_sq : d ∣ ((2 * t + 1) * (2 * t + 1)) := (dvd.iff_exists d ((2 * t + 1) * (2 * t + 1)) (by omega)).mpr ⟨4 * qo - 1, (cast_inj.int _ _).mp hez⟩
-          have hd_lin : d ∣ (2 * t + 1) := by obtain h1 | h2 := hd_pr.2 (2 * t + 1) (2 * t + 1) hd_sq; exact h1; exact h2
-          obtain ⟨ql, hql⟩ := (dvd.iff_exists d (2 * t + 1) (by omega)).mp hd_lin
+          have hd_sq : d ∣ ((2t + 1) * (2t + 1)) := (dvd.iff_exists d ((2t + 1) * (2t + 1)) (by omega)).mpr ⟨4 * qo - 1, (cast_inj.int _ _).mp hez⟩
+          have hd_lin : d ∣ (2t + 1) := by obtain h1 | h2 := hd_pr.2 (2t + 1) (2t + 1) hd_sq; exact h1; exact h2
+          obtain ⟨ql, hql⟩ := (dvd.iff_exists d (2t + 1) (by omega)).mp hd_lin
           have hql1 : ql = 1 := by by_contra hnq; by_cases h0 : ql = 0; (rw [h0] at hql; omega); (have hm := mul_le_mul_of_nonneg_left.nat 2 ql d (by omega) (by omega); omega)
           rw [hql1] at hql; apply hne; omega
         exact if_neg hnot_m
@@ -66,22 +66,22 @@ import modular.ok_roots_prime
         intro hmod
         set km2 := k - 2
         have hk_sp : k = 2 + km2 := by omega
-        have hdk_eq : d ^ k = (d * d) * (d ^ km2) := by rw [hk_sp, pow_add.nat]; have hd2_eq : d ^ 2 = d * d := (by have e2 : (2 : ℕ) = (0 + 1) + 1 := (by rfl); rw [e2, pow_succ.nat, pow_succ.nat, pow_zero.nat]; ring); rw [hd2_eq]
+        have hdk_eq : d ^ k = (d * d) * (d ^ km2) := by rw [hk_sp, pow_add.nat]; have hd2_eq : d² = d * d := (by have e2 : (2 : ℕ) = (0 + 1) + 1 := (by rfl); rw [e2, pow_succ.nat, pow_succ.nat, pow_zero.nat]; ring); rw [hd2_eq]
         obtain ⟨qk, hqk⟩ := (dvd.iff_exists (d ^ k) (sernau.ok_poly d t) (pow_pos.nat d k (by omega))).mp hmod
         have hdd_ok : (d * d) ∣ sernau.ok_poly d t := (dvd.iff_exists (d * d) (sernau.ok_poly d t) (mul_pos.nat d d (by omega) (by omega))).mpr ⟨(d ^ km2) * qk, by rw [hqk, hdk_eq]; ring⟩
         obtain ⟨qo, hqo⟩ := (dvd.iff_exists (d * d) (sernau.ok_poly d t) (mul_pos.nat d d (by omega) (by omega))).mp hdd_ok
         have h4 := hok_id t
         have hqo1 : 1 ≤ qo := by by_contra h0; have hz : qo = 0 := (by omega); rw [hz] at hqo; rw [hqo] at h4; omega
-        have hez : (((2 * t + 1) * (2 * t + 1) : ℕ) : ℤ) = ((d * (4 * d * qo - 1) : ℕ) : ℤ)
-          have hm1 : 1 ≤ 4 * d * qo := by have hp0 := mul_pos.nat d qo (by omega) (by omega); omega
-          rw [cast_mul.int (2 * t + 1) (2 * t + 1), cast_mul.int d (4 * d * qo - 1), cast_sub.int (4 * d * qo) 1 hm1]
-          have hc4 : ((4 * ((d * d) * qo) : ℕ) : ℤ) = (((2 * t + 1) * (2 * t + 1) + d : ℕ) : ℤ) := by rw [← hqo, h4]
+        have hez : (((2t + 1) * (2t + 1) : ℕ) : ℤ) = ((d * (4d * qo - 1) : ℕ) : ℤ)
+          have hm1 : 1 ≤ 4d * qo := by have hp0 := mul_pos.nat d qo (by omega) (by omega); omega
+          rw [cast_mul.int (2t + 1) (2t + 1), cast_mul.int d (4d * qo - 1), cast_sub.int (4d * qo) 1 hm1]
+          have hc4 : ((4 * ((d * d) * qo) : ℕ) : ℤ) = (((2t + 1) * (2t + 1) + d : ℕ) : ℤ) := by rw [← hqo, h4]
           simp [cast_mul.int, cast_add.int] at hc4 ⊢; linear_combination -hc4
-        have hd_sq : d ∣ ((2 * t + 1) * (2 * t + 1)) := (dvd.iff_exists d ((2 * t + 1) * (2 * t + 1)) (by omega)).mpr ⟨4 * d * qo - 1, (cast_inj.int _ _).mp hez⟩
-        have hd_lin : d ∣ (2 * t + 1) := by obtain h1 | h2 := hd_pr.2 (2 * t + 1) (2 * t + 1) hd_sq; exact h1; exact h2
-        obtain ⟨ql, hql⟩ := (dvd.iff_exists d (2 * t + 1) (by omega)).mp hd_lin
+        have hd_sq : d ∣ ((2t + 1) * (2t + 1)) := (dvd.iff_exists d ((2t + 1) * (2t + 1)) (by omega)).mpr ⟨4 * d * qo - 1, (cast_inj.int _ _).mp hez⟩
+        have hd_lin : d ∣ (2t + 1) := by obtain h1 | h2 := hd_pr.2 (2t + 1) (2t + 1) hd_sq; exact h1; exact h2
+        obtain ⟨ql, hql⟩ := (dvd.iff_exists d (2t + 1) (by omega)).mp hd_lin
         have hid0 : (d * d) * (ql * ql) + d = (d * d) * (4 * qo)
-          calc (d * d) * (ql * ql) + d = (2 * t + 1) * (2 * t + 1) + d := by rw [hql]; ring
+          calc (d * d) * (ql * ql) + d = (2t + 1) * (2t + 1) + d := by rw [hql]; ring
             _ = 4 * sernau.ok_poly d t := (hok_id t).symm
             _ = (d * d) * (4 * qo) := by rw [hqo]; ring
         have hql_le : ql * ql < 4 * qo := by by_contra hge; have hm := mul_le_mul_of_nonneg_left.nat (4 * qo) (ql * ql) (d * d) (by omega) (by omega); omega
@@ -89,15 +89,15 @@ import modular.ok_roots_prime
         have hle := le_of_dvd.nat d (d * d) (by omega) hdd_d
         have hm := mul_le_mul_of_nonneg_left.nat 2 d d hd2 (by omega); omega
       exact if_neg hnot_m
-    have hlhs : (∑ j < e / 2 + 1, sernau.ok_roots d (d ^ (e - 2 * j))) = 1
-      rw [sum_below_succ, hzero_fn (e / 2) _ (by intro j hj; exact hok_d_ge2 (e - 2 * j) (by have h := div_add_mod.nat e 2; omega))]
+    have hlhs : (∑ j < e / 2 + 1, sernau.ok_roots d (d ^ (e - 2j))) = 1
+      rw [sum_below_succ, hzero_fn (e / 2) _ (by intro j hj; exact hok_d_ge2 (e - 2j) (by have h := div_add_mod.nat e 2; omega))]
       have hrem := mod_lt.nat e 2 (by decide); have hdm := div_add_mod.nat e 2
       have hsub : e - 2 * (e / 2) = e % 2 := by omega
       rw [hsub]
       by_cases hr0 : e % 2 = 0
       · rw [hr0, pow_zero.nat, hok_one]; omega
       · have hr1 : e % 2 = 1 := by omega
-        have hd1 : d ^ 1 = d := by have e1 : (1 : ℕ) = 0 + 1 := (by rfl); rw [e1, pow_succ.nat, pow_zero.nat]; ring
+        have hd1 : d¹ = d := by have e1 : (1 : ℕ) = 0 + 1 := (by rfl); rw [e1, pow_succ.nat, pow_zero.nat]; ring
         rw [hr1, hd1, hok_d1]; omega
     have hrhs : ∀ m : ℕ, (∑ i < m + 1, legendre_sym d (d ^ i)) = 1
       intro m; induction m with k ihk
@@ -122,12 +122,12 @@ import modular.ok_roots_prime
         intro m; induction m with k ihk
         · rw [sum_below_succ, sum_below_zero, hleg_pi 0]; decide
         · rw [succ_eq_add_one.nat, sum_below_succ, ihk, hleg_pi (k + 1), cast_add.int (k + 1) 1, cast_one.int]
-      have hlhs : (∑ j < e / 2 + 1, sernau.ok_roots d (p ^ (e - 2 * j))) = e + 1
+      have hlhs : (∑ j < e / 2 + 1, sernau.ok_roots d (p ^ (e - 2j))) = e + 1
         rw [sum_below_succ]
-        have hconst2 : ∀ m : ℕ, m ≤ e / 2 → (∑ j < m, sernau.ok_roots d (p ^ (e - 2 * j))) = 2 * m
+        have hconst2 : ∀ m : ℕ, m ≤ e / 2 → (∑ j < m, sernau.ok_roots d (p ^ (e - 2j))) = 2m
           intro m; induction m with _ k ihk hle
           · rw [sum_below_zero]; omega
-          · rw [succ_eq_add_one.nat] at hle ⊢; rw [sum_below_succ, ihk (by omega), hok_pk (e - 2 * k) (by have h := div_add_mod.nat e 2; omega), hok_p2]; omega
+          · rw [succ_eq_add_one.nat] at hle ⊢; rw [sum_below_succ, ihk (by omega), hok_pk (e - 2k) (by have h := div_add_mod.nat e 2; omega), hok_p2]; omega
         rw [hconst2 (e / 2) (by omega)]
         have hdm := div_add_mod.nat e 2; have hrem := mod_lt.nat e 2 (by decide)
         have hsub : e - 2 * (e / 2) = e % 2 := by omega
@@ -163,8 +163,8 @@ import modular.ok_roots_prime
             rw [if_pos hk0, if_neg hnk1, if_neg hnk1]; ring
           · have hk1 : (k + 1) % 2 = 0 := (div_mod_unique.nat (k + 1) 2 (k / 2 + 1) 0 (by omega) (by decide)).2.symm
             rw [if_neg hk0, if_pos hk1, if_pos hk1]; ring
-      have hlhs : (∑ j < e / 2 + 1, sernau.ok_roots d (p ^ (e - 2 * j))) = if e % 2 = 0 then 1 else 0
-        rw [sum_below_succ, hzero_fn (e / 2) _ (by intro j hj; rw [hok_pk (e - 2 * j) (by have h := div_add_mod.nat e 2; omega), hok_p0])]
+      have hlhs : (∑ j < e / 2 + 1, sernau.ok_roots d (p ^ (e - 2j))) = if e % 2 = 0 then 1 else 0
+        rw [sum_below_succ, hzero_fn (e / 2) _ (by intro j hj; rw [hok_pk (e - 2j) (by have h := div_add_mod.nat e 2; omega), hok_p0])]
         have hdm := div_add_mod.nat e 2; have hrem := mod_lt.nat e 2 (by decide)
         have hsub : e - 2 * (e / 2) = e % 2 := by omega
         rw [hsub]

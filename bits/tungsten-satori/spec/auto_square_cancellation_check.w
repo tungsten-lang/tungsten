@@ -42,7 +42,7 @@ use proof_source
     large = mk_apps(power, [fixes[0][1], mk_nat(32)])
     if prover.auto_square_arithmetic(goal.with_concl(k.eq_tm(large, large)), [2]) != nil
       raise "square cancellation ignored expansion limits"
-    session.run_source("axiom sq_nonneg.rat (a : ℚ) : 0 ≤ a^2\n")
+    session.run_source("axiom sq_nonneg.rat (a : ℚ) : 0 ≤ a²\n")
     if prover.auto_square_arithmetic(goal, [2]) != nil
       raise "square cancellation silently selected a named square axiom"
     if prover.goals.size != 1 || prover.goals[0] != ref || ref.thm != nil

@@ -21,14 +21,14 @@ import finite.reflected_normals
   rw [←s]
   exact fjp.loss k d U V P Q p q h a e S f R r b t l
 
-+ fjp.weight (x y t b L o : ℝ) (p : 0 < t) (q : 0 < b) (l : 0 ≤ L) (e : b+t = L^2)
-    (h : x+y ≤ -L) (m : y^2 ≤ t*(o-2)) : 3*b ≤ b*o+x^2
-  have u : b+t ≤ (x+y)^2 := by nlinarith
-  have v : b*t*(b+t) ≤ (b+t)*(t*x^2+b*(t*(o-2)))
-    have c : b*t*(x+y)^2 ≤ (b+t)*(t*x^2+b*y^2) := by nlinarith [sq_nonneg.real (t*x-b*y)]
++ fjp.weight (x y t b L o : ℝ) (p : 0 < t) (q : 0 < b) (l : 0 ≤ L) (e : b+t = L²)
+    (h : x+y ≤ -L) (m : y² ≤ t*(o-2)) : 3b ≤ b*o+x²
+  have u : b+t ≤ (x+y)² := by nlinarith
+  have v : b*t*(b+t) ≤ (b+t)*(t*x²+b*(t*(o-2)))
+    have c : b*t*(x+y)² ≤ (b+t)*(t*x²+b*y²) := by nlinarith [sq_nonneg.real (t*x-b*y)]
     linarith [mul_le_mul_of_nonneg_left.real _ _ _ u (mul_nonneg.real b t (by linarith) (by linarith)),
       mul_le_mul_of_nonneg_left.real _ _ ((b+t)*b) m (by nlinarith)]
   by_contra bad
-  have f : b*o+x^2 < 3*b := by linarith
+  have f : b*o+x² < 3b := by linarith
   have g := mul_lt_mul_of_pos_left.real _ _ (t*(b+t)) f (by nlinarith)
   linarith

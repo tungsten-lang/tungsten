@@ -77,14 +77,14 @@ import algebra.level_coordinate
 
 + cm_data.bessel_set.kernel (N0 s n p k x : ℕ) (h : cm_data.bessel_set N0 s n p k x) :
     cm_data.flag_set N0 s n p k x ↔
-      ∀ j<cm_data.f N0 s, fmat.eq_on (n-(2*k+1)) (cm_data.middle_block N0 s n p k j x) fmat.id
+      ∀ j<cm_data.f N0 s, fmat.eq_on (n-(2k+1)) (cm_data.middle_block N0 s n p k j x) fmat.id
   constructor
   · intro a j hj; exact (fmat.bessel.kernel n k _ (h j hj)).mp (a j hj)
   intro a j hj; exact (fmat.bessel.kernel n k _ (h j hj)).mpr (a j hj)
 
 + cm_data.middle_block.laws (N0 s n p k j : ℕ) (prime : is_prime_nat p) (hj : j<cm_data.f N0 s) :
     let B := cm_data.middle_block N0 s n p k j in
-    let d := n-(2*k+1) in
+    let d := n-(2k+1) in
     (∀ x<cm_data.G_factor_card N0 s n p, fmat.valid p d (B x)) ∧
       fmat.eq_on d (B (cm_data.G_factor_one N0 s n p)) fmat.id ∧
       ∀ x<cm_data.G_factor_card N0 s n p, cm_data.bessel_set N0 s n p k x →
@@ -92,12 +92,12 @@ import algebra.level_coordinate
         fmat.eq_on d (B (cm_data.G_factor_mul N0 s n p x y)) (fmat.mul (zmod.add p) (zmod.mul p) d (B x) (B y))
   have h := cm_data.level_matrix.action N0 s n p j prime hj
   refine ⟨?_,?_,?_⟩
-  · intro x hx u hu v hv; exact h.valid x hx (2*k+1+u) (by omega) (2*k+1+v) (by omega)
+  · intro x hx u hu v hv; exact h.valid x hx (2k+1+u) (by omega) (2k+1+v) (by omega)
   · intro u hu v hv; rw [←fmat.middle.id k u v]
-    exact h.one (2*k+1+u) (by omega) (2*k+1+v) (by omega)
+    exact h.one (2k+1+u) (by omega) (2k+1+v) (by omega)
   intro x hx a y hy b u hu v hv
   have e := fmat.bessel.middle_mul p (zmod.add p) (zmod.neg p) (zmod.mul p) (green.fp_inv p) (green.fp_is_field p prime) n k _ _ (h.valid x hx) (h.valid y hy) (a j hj) (b j hj) u hu v hv
-  have z := h.product x hx y hy (2*k+1+u) (by omega) (2*k+1+v) (by omega)
+  have z := h.product x hx y hy (2k+1+u) (by omega) (2k+1+v) (by omega)
   unfold fmat.middle at e
   rw [←z] at e
   exact e
@@ -108,7 +108,7 @@ import algebra.level_coordinate
 
 + cm_data.middle_inverse.laws (N0 s n p k : ℕ) (prime : is_prime_nat p)
     (H : FinSubgroup (cm_data.G_factor_card N0 s n p) (cm_data.G_factor_one N0 s n p) (cm_data.G_factor_mul N0 s n p) (cm_data.G_factor_inv N0 s n p) (cm_data.bessel_set N0 s n p k))
-    (m : ℕ) (rank : m=n-(2*k+1)) :
+    (m : ℕ) (rank : m=n-(2k+1)) :
     let T := (cm_data.middle_inverse N0 s n p k) in
     (∀ x<(cm_data.G_factor_card N0 s n p), (cm_data.bessel_set N0 s n p k) x → ∀ j<(cm_data.f N0 s), fmat.is_inv p (zmod.add p) (zmod.mul p) m (T x j)) ∧
     (∀ j<(cm_data.f N0 s), fmat.eq_on m (T (cm_data.G_factor_one N0 s n p) j) fmat.id) ∧
@@ -135,7 +135,7 @@ import algebra.level_coordinate
 + cm_data.middle_inverse.kernel (N0 s n p k : ℕ) (prime : is_prime_nat p)
     (H : FinSubgroup (cm_data.G_factor_card N0 s n p) (cm_data.G_factor_one N0 s n p) (cm_data.G_factor_mul N0 s n p) (cm_data.G_factor_inv N0 s n p) (cm_data.bessel_set N0 s n p k))
     (U : FinSubgroup (cm_data.G_factor_card N0 s n p) (cm_data.G_factor_one N0 s n p) (cm_data.G_factor_mul N0 s n p) (cm_data.G_factor_inv N0 s n p) (cm_data.flag_set N0 s n p k))
-    (m : ℕ) (rank : m=n-(2*k+1)) (x : ℕ) (hx : x<(cm_data.G_factor_card N0 s n p)) (mem : (cm_data.bessel_set N0 s n p k) x) :
+    (m : ℕ) (rank : m=n-(2k+1)) (x : ℕ) (hx : x<(cm_data.G_factor_card N0 s n p)) (mem : (cm_data.bessel_set N0 s n p k) x) :
     (cm_data.flag_set N0 s n p k) x ↔ ∀ j<(cm_data.f N0 s), fmat.eq_on m ((cm_data.middle_inverse N0 s n p k) x j) fmat.id
   have G := cm_data.G_factor_is_group N0 s n p prime
   have ker := cm_data.bessel_set.kernel N0 s n p k _ (H.inv_mem x hx mem)

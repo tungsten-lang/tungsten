@@ -20,7 +20,7 @@ import rh.integer_box_pair_loss
     ux.undo E H N (L.value (bx.bottom W) c) (T s)
 
 + ux.sum (V : FiniteDraw ℤ) (q : ℕ) :
-    ux.add (ux.copy V (q^4) (q^6)) (ux.word q)=(bx.sample V q).run
+    ux.add (ux.copy V (q⁴) (q⁶)) (ux.word q)=(bx.sample V q).run
   funext i
   change bx.start (V.run (bx.base q i)+bx.bump q i) (0+bx.last q i)=
     bx.start (V.run (bx.base q i)+bx.bump q i) (bx.last q i)
@@ -37,7 +37,7 @@ import rh.integer_box_pair_loss
   have flat := ix.first _ _ _ (ix.transpose _ _ _ grid)
   have seen : ∀ i j, bx.noise q i j → ux.word q i=ux.word q j
     intro i j p;unfold ux.word;rw [p.1,p.2]
-  have u := copy V (q^4) (q^6) hv (pow_pos.nat q 4 hq) (pow_pos.nat q 6 hq) rfl
+  have u := copy V (q⁴) (q⁶) hv (pow_pos.nat q 4 hq) (pow_pos.nat q 6 hq) rfl
   have v := info (bx.noise q) (ux.word q) flat seen
   have w := add _ _ _ _ u v;rw [ux.sum] at w
   exact ⟨test _ w,bottom⟩

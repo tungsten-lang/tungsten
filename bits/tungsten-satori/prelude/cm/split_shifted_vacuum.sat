@@ -100,8 +100,8 @@ import cm.split_vacuum_complement
 + cm_split.point_modulation_digit (N0 d t p : ℕ) (w : ℂ → ℝ) (par : cm_params N0 d) (pw : cpadic_place p w) (x xs : ℂ) (i a : ℕ) :
     let N := cm_N1 N0 t in let E := cm_field d N in let U := cm_split.weil_scale d N w in let half := complex.of_real (1/2) in
     p%(N*d)=1 → E x → E xs → w x≤1 →
-    w (complex.sub (cm_split.conjugate_coordinate U (p*p) xs) (cmat.nat_entry a))≤(1/(p : ℝ))^2 →
-    w (complex.sub (complex.mul half x) (cmat.nat_entry i))≤(1/(p : ℝ))^2 →
+    w (complex.sub (cm_split.conjugate_coordinate U (p*p) xs) (cmat.nat_entry a))≤(1/(p : ℝ))² →
+    w (complex.sub (complex.mul half x) (cmat.nat_entry i))≤(1/(p : ℝ))² →
     cm_split.point_modulation d N p w xs x=cpow_nat (zeta_q (p*p)) (i*a)
   intro sp ex es ix fr digit; set N := cm_N1 N0 t with hN; set E := cm_field d N with hE
   set U := cm_split.weil_scale d N w with hU; set half := complex.of_real (1/2) with hh; set K := cm_adelic.phase_scale d N complex.one w with hK

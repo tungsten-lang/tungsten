@@ -1,2 +1,2 @@
 -> quartic (a b c d e : ℚ) : ℚ :=
-    a*c*e + 2*b*c*d - a*d^2 - b^2*e - c^3
+    a*c*e + 2b*c*d - a*d² - b²*e - c³

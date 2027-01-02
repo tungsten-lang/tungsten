@@ -44,7 +44,7 @@ import segment_insertion
   apply seg.contract_error 3 2 4 _ _ (by decide)
   intro i hi; exact ⟨1,by decide⟩
 
-+ ins.too_large : ¬ (|(4 : ℝ)*(1/8)| ≤ 1/2^3) := by decide
++ ins.too_large : ¬ (|(4 : ℝ)*(1/8)| ≤ 1/2³) := by decide
 
 -- A fully specified one-slot contraction at every tensor power.
 -> ins.t : seg.Term ℕ := seg.Term.mk 1 [] 1 1
@@ -61,7 +61,7 @@ import segment_insertion
     (fun n h copies A => copies = 1 ∧ A = ins.frame n)
 
 + ins.pick : ∀ n row, ins.chart.pick n row < seg.slices ins.t n
-  intro n row; change 0 < (1 * 2^1 : ℕ)^n; exact pow_pos.nat _ _ (by decide)
+  intro n row; change 0 < (1 * 2¹ : ℕ)^n; exact pow_pos.nat _ _ (by decide)
 
 + ins.full : seg.full ins.chart ins.t
   intro eps pe c pc

@@ -8,7 +8,7 @@ import rh.parabolic_mark_descent
     (B : ResidueCone δ) (X : ParabolicBundle α δ) (H : ResidueCone γ) (J : α → γ)
     (T : GaussInt → γ) (W : FiniteDraw GaussInt) (p q n : ℕ) (a M η : ℝ)
     (C : DigitPairing) (b c : ℕ → ℝ → ℝ) : Prop :=
-  (∀ u, M^2*(M^2-(H.len (T (gi.nat u)))^2)≤η^2) ∧
+  (∀ u, M²*(M^2-(H.len (T (gi.nat u)))²)≤η²) ∧
   ∃ F : δ → ℕ → α, (∀ g u, bp.len D (F g u)≤B.len g) ∧
     ∀ m r Y g u, hn.outside m r u → hn.gradient B X (hn.objective X m r Y) g →
     ∀ l, (∀ i<m, tx.mark D Z H J T W p q a (r i) (l i)) →
@@ -30,7 +30,7 @@ import rh.parabolic_mark_descent
     (d : bp.radial D) (h : tx.space H) (j : nf.embedding D H J)
     (hp : 0<p) (pn : 0<n) (pa : 0<a) (nm : 0≤M) (ne : 0≤η)
     (fc : rd.period p r c) (fb : rd.period p (r+1) b)
-    (count : tx.integrals C p n a) (mass : M^2=rd.mass (p*n)+rd.mass n)
+    (count : tx.integrals C p n a) (mass : M²=rd.mass (p*n)+rd.mass n)
     (model : tx.model A D Z B X H J T W p q n a M η C b c) :
     hn.trace D B X H J T (hn.extend D M (hn.ray D Z H J T W p q n a M η)) (bx.fee (p:ℝ) a)
   obtain ⟨full,F,short,st⟩ := model

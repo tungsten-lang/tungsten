@@ -17,7 +17,7 @@ box = " (x y z w : ℤ) (a : 0 ≤ 3*x+1) (b : 3*x+1 ≤ 5) (c : 0 ≤ y) (d : y
 box += " (e : 0 ≤ z) (f : z ≤ 1) (g : 0 ≤ w) (i : w ≤ 1)"
 sum = "11*x-19*y+29*z+41*w"
 s.run_source("+ shifted" + box + " (h : " + sum + " = 16) : False := by omega\n")
-s.run_source("axiom supplied (x y z w : ℕ) : 11*x+19*y+29*z+41*w = 35\n")
+s.run_source("axiom supplied (x y z w : ℕ) : 11x+19y+29z+41w = 35\n")
 binary = " (x y z w : ℕ) (a : x ≤ 1) (b : y ≤ 1) (c : z ≤ 1) (d : w ≤ 1)"
 s.run_source("+ tagged" + binary + " : False := by omega \[supplied x y z w]\n")
 ["jump", "shifted", "tagged"].each -> (name)

@@ -17,7 +17,7 @@ import rh.finite_entropy_rare_event
   rw [e];unfold FiniteDraw.total at x y q;unfold FiniteDraw.total;linarith
 
 + vx.rare (D : FiniteDraw α) (P : α → Prop) (n : 0<D.size) (w : ℝ) (p : 0<w)
-    (rare : w^2*D.total (fun x => draw.ind (P x))≤(D.size:ℝ)) :
+    (rare : w²*D.total (fun x => draw.ind (P x))≤(D.size:ℝ)) :
     w*draw.entropy D (vx.event P)≤2
   have u := (cast_pos.real _).mpr n
   have b : 0≤D.total (fun x => draw.ind (P x))

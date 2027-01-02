@@ -263,11 +263,11 @@ private mutual
 private prop_structure qbox_inv (f : ℂ → ℝ) (R M : ℝ) (n : ℕ) :=
   x_le : qbox_xlo f R M n ≤ qbox_xhi f R M n
   y_le : qbox_ylo f R M n ≤ qbox_yhi f R M n
-  width_x : qbox_xhi f R M n - qbox_xlo f R M n = (2 * R) / ((2 : ℝ) ^ n)
-  width_y : qbox_yhi f R M n - qbox_ylo f R M n = (2 * R) / ((2 : ℝ) ^ n)
+  width_x : qbox_xhi f R M n - qbox_xlo f R M n = (2R) / ((2 : ℝ) ^ n)
+  width_y : qbox_yhi f R M n - qbox_ylo f R M n = (2R) / ((2 : ℝ) ^ n)
   has_inf : box_inf_le f (qbox_xlo f R M n) (qbox_xhi f R M n) (qbox_ylo f R M n) (qbox_yhi f R M n) M
 
-private + qbox.half_width (R : ℝ) (n : ℕ) : (2 * R) / ((2 : ℝ) ^ (n + 1)) = R / ((2 : ℝ) ^ n)
+private + qbox.half_width (R : ℝ) (n : ℕ) : (2R) / ((2 : ℝ) ^ (n + 1)) = R / ((2 : ℝ) ^ n)
   rw [pow_succ.real]
   have hp : (0 : ℝ) < (2 : ℝ) ^ n := pow_pos.real 2 (by linarith) n
   have hne : (2 : ℝ) ^ n ≠ 0 := by linarith
@@ -289,7 +289,7 @@ private + qbox.inv (f : ℂ → ℝ) (R M : ℝ) (hR : 0 ≤ R) (h0 : box_inf_le
     have hinf := ih.has_inf
     have hbi := box_inf_le.bisect f (qbox_xlo f R M k) (qbox_xhi f R M k) (qbox_ylo f R M k) (qbox_yhi f R M k) M hxle hyle hinf
     have hhw := qbox.half_width R k
-    have hhalf : ((2 * R) / ((2 : ℝ) ^ k)) / 2 = (2 * R) / ((2 : ℝ) ^ (k + 1))
+    have hhalf : ((2R) / ((2 : ℝ) ^ k)) / 2 = (2R) / ((2 : ℝ) ^ (k + 1))
       rw [hhw]
       have hp : (0 : ℝ) < (2 : ℝ) ^ k := pow_pos.real 2 (by linarith) k
       have hne : (2 : ℝ) ^ k ≠ 0 := by linarith
@@ -441,7 +441,7 @@ private + qbox.nested_le (f : ℂ → ℝ) (R M : ℝ) (hR : 0 ≤ R) (h0 : box_
     set eps := (f (complex.mk x0 y0) - M) / 2 with heps_def
     have heps_pos : 0 < eps := by linarith
     obtain ⟨d, hd_pos, hd⟩ := hcont (complex.mk x0 y0) eps heps_pos
-    obtain ⟨n, hn⟩ := exists_nat_gt.real (4 * R / d)
+    obtain ⟨n, hn⟩ := exists_nat_gt.real (4R / d)
     have hpow2_ge1 : ∀ m : ℕ, (1 : ℝ) ≤ (2 : ℝ) ^ m
       intro m; induction m with r ihr
       · rw [pow_zero.real]; linarith
@@ -452,14 +452,14 @@ private + qbox.nested_le (f : ℂ → ℝ) (R M : ℝ) (hR : 0 ≤ R) (h0 : box_
       · rw [succ_eq_add_one.nat, cast_succ.real, pow_succ.real]
         have h1 := hpow2_ge1 r; linarith
     have h2n_pos : (0 : ℝ) < (2 : ℝ) ^ n := pow_pos.real 2 (by linarith) n
-    have h2n_gt : 4 * R / d < (2 : ℝ) ^ n := by linarith [hpow2_gt n]
-    have hw_lt : (2 * R) / ((2 : ℝ) ^ n) < d / 2
-      have h1 : 4 * R < d * (2 : ℝ) ^ n
-        have h := mul_lt_mul_of_pos_right.real (4 * R / d) ((2 : ℝ) ^ n) d h2n_gt hd_pos
-        have hc : (4 * R / d) * d = 4 * R := by have hne : d ≠ 0 := by linarith; field_simp
+    have h2n_gt : 4R / d < (2 : ℝ) ^ n := by linarith [hpow2_gt n]
+    have hw_lt : (2R) / ((2 : ℝ) ^ n) < d / 2
+      have h1 : 4R < d * (2 : ℝ) ^ n
+        have h := mul_lt_mul_of_pos_right.real (4R / d) ((2 : ℝ) ^ n) d h2n_gt hd_pos
+        have hc : (4R / d) * d = 4R := by have hne : d ≠ 0 := by linarith; field_simp
         linarith
-      have h2 := mul_lt_mul_of_pos_right.real (4 * R) (d * (2 : ℝ) ^ n) (1 / (2 * (2 : ℝ) ^ n)) h1 (div_pos.real 1 (2 * (2 : ℝ) ^ n) (by linarith) (by linarith))
-      have hcL : (4 * R) * (1 / (2 * (2 : ℝ) ^ n)) = (2 * R) / ((2 : ℝ) ^ n) := by have hne : (2 : ℝ) ^ n ≠ 0 := by linarith; field_simp
+      have h2 := mul_lt_mul_of_pos_right.real (4R) (d * (2 : ℝ) ^ n) (1 / (2 * (2 : ℝ) ^ n)) h1 (div_pos.real 1 (2 * (2 : ℝ) ^ n) (by linarith) (by linarith))
+      have hcL : (4R) * (1 / (2 * (2 : ℝ) ^ n)) = (2R) / ((2 : ℝ) ^ n) := by have hne : (2 : ℝ) ^ n ≠ 0 := by linarith; field_simp
       have hcR : (d * (2 : ℝ) ^ n) * (1 / (2 * (2 : ℝ) ^ n)) = d / 2 := by have hne : (2 : ℝ) ^ n ≠ 0 := by linarith; field_simp
       linarith
     have hinv_n := qbox.inv f R M hR hbox0 n

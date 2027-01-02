@@ -17,7 +17,7 @@ import finite.crossing_factor
     simp only [mul_one.real]; rw [sum_const_mul.real,a]; ring
   rw [fbt.B,fbi.map,e,finite_l2.dot_comm,fp.read 2 i w hi]
 
-+ tvq.select_axis : ∃ v, (finite_l2.dot 2 (tvq.hadamard 0) v)^2 = 1 ∧
++ tvq.select_axis : ∃ v, (finite_l2.dot 2 (tvq.hadamard 0) v)² = 1 ∧
     (finite_l2.dot 2 (tvq.hadamard 1) v)^2 = 1 ∧ finite_l2.dot 2 v v = 1
   have s : ∀ i < 2, smq.sym (tvq.axes i) := by intro i hi j l; rw [tvq.axes,smq.dyad]; ring
   obtain ⟨w,v,q,f,t⟩ := fbt.factor 2 2 2 tvq.axes s (by decide) tvq.hadamard tvq.basis (tvq.hadamard 0) (by decide) tvq.surj (by decide)

@@ -3,7 +3,7 @@
 import dyadic.circular_placement
 
 -> darc.demand (d : ℕ) (v : ℕ → ℕ) (n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (k : ℕ) : db.Old :=
-  db.old.mul (db.placed_diagonals d v n P c) (seg.power db.old (db.subset_diagonal (fun i => i < d+2)) (2*k))
+  db.old.mul (db.placed_diagonals d v n P c) (seg.power db.old (db.subset_diagonal (fun i => i < d+2)) (2k))
 
 -> darc.supply (d : ℕ) (v : ℕ → ℕ) (m : ℕ) (Q : ℕ → ℕ → Prop) (b : ℕ → ℕ) (k : ℕ) : db.Old :=
   db.old.mul (db.placed_diagonals d v m Q b) (seg.power db.old (db.circular_rim d v) k)

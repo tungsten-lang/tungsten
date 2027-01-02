@@ -18,7 +18,7 @@ structure JetSpaces β :=
   dz.lattice H.B ∧ (∀ k, H.B.le (H.C k) (H.I k)) ∧
   (∀ k : ℕ, H.B.rank (H.I k)=(k:ℝ)*r) ∧
   (∀ k, H.O 0 k=H.Z 0 k ∧ H.B.le (H.C k) (H.Z 0 k) ∧ H.B.le (H.I k) (H.Z 0 k)) ∧
-  (∀ j k, H.B.le (H.O j k) (H.Z j k) ∧ H.B.le (H.Z (2*R+j) k) (H.O j k)) ∧
+  (∀ j k, H.B.le (H.O j k) (H.Z j k) ∧ H.B.le (H.Z (2R+j) k) (H.O j k)) ∧
   (∀ j k, k≤j → ∀ x, H.B.rank (H.B.cap x (H.O (j+1) k))=0) ∧
   ∀ x, H.B.rank (H.B.cap (H.C 0) x)=0
 
@@ -31,7 +31,7 @@ structure JetSpaces β :=
   constructor <;> rfl
 
 + dz.delay_of_steps (H : JetSpaces β) (R : ℕ) (r : ℝ) (a : dz.filtrations H R r) (k : ℕ) :
-    dz.delay (2*R) k
+    dz.delay (2R) k
       (dz.missing (dz.dim H.B H.I H.Z) (dz.dim H.B H.C H.Z) k)
       (dz.missing (dz.dim H.B H.I H.O) (dz.dim H.B H.C H.O) k)
       (dz.dim H.B H.I H.Z 0 k-dz.dim H.B H.C H.Z 0 k)
@@ -43,6 +43,6 @@ structure JetSpaces β :=
   · intro j
     exact ⟨dz.restrict H.B a.1 _ _ _ _ b (v (j+1) k).1,dz.quotient H.B a.1 _ _ _ b⟩
   · intro j
-    have t : 2*R+j+1=2*R+(j+1) := by omega
+    have t : 2R+j+1=2R+(j+1) := by omega
     rw [t];exact dz.restrict H.B a.1 _ _ _ _ b (v (j+1) k).2
   intro j l;rw [a.2.2.2.2.2.1 j k l,a.2.2.2.2.2.1 j k l];ring

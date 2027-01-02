@@ -4,7 +4,7 @@
 import rh.mellin_dilated_bump
 
 + mellin.bump.continuous (q t : ℝ) (p : 2≤q) : continuous_at (mellin.bump q) t
-  have h := darboux.integral.box_cont (mellin.product q) (fun _ => True) 1 (2*q) (by linarith) (by intro u hu x hx;exact mellin.product.joint q _ _ u x) t (by trivial)
+  have h := darboux.integral.box_cont (mellin.product q) (fun _ => True) 1 (2q) (by linarith) (by intro u hu x hx;exact mellin.product.joint q _ _ u x) t (by trivial)
   intro ε pe
   obtain ⟨d,pd,v⟩ := h ε pe
   exact ⟨d,pd,by intro x hx;exact v x (by trivial) hx⟩
@@ -28,12 +28,12 @@ import rh.mellin_dilated_bump
   unfold mellin.atom mellin.decay
   rw [complex.abs_smul,abs_of_nonneg.real _ (mellin.bump.nn q (m/x) (by linarith)),cpow_real.abs_neg_add_one,a,←cpow_real.of_real_exp];simp
 
-+ mellin.atom.error (q m X : ℝ) (s : ℂ) (p : 2≤q) (large : 2*q≤m) (px : 1≤X) :
++ mellin.atom.error (q m X : ℝ) (s : ℂ) (p : 2≤q) (large : 2q≤m) (px : 1≤X) :
     complex.abs (complex.sub (complex.mul (cpow_real m (complex.neg s)) (mellin.btransform q s)) (cint (mellin.atom q m s) 1 X))≤
       complex.abs (cpow_real m (complex.neg s))*complex.abs (mellin.btransform q (complex.of_real (complex.re s)))
-  set Y := max X (2*q*m) with eq
+  set Y := max X (2q*m) with eq
   have l : X≤Y := by rw [eq];exact le_max_left.real _ _
-  have r : 2*q*m≤Y := by rw [eq];exact le_max_right.real _ _
+  have r : 2q*m≤Y := by rw [eq];exact le_max_right.real _ _
   have split : ∀ z, complex.mul (cpow_real m (complex.neg z)) (mellin.btransform q z)=
       complex.add (cint (mellin.atom q m z) 1 X) (cint (mellin.atom q m z) X Y)
     intro z

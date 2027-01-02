@@ -4,8 +4,8 @@
 import rh.cone_distance_identities
 
 + bp.second (D : GaussianDigits α) (m : bp.radial D) (c : bp.cone D) (x z : α) :
-    (bp.len D (D.space.join (D.space.join x z) z))^2-2*(bp.len D (D.space.join x z))^2+
-      (bp.len D x)^2=2*(bp.len D z)^2
+    (bp.len D (D.space.join (D.space.join x z) z))^2-2*(bp.len D (D.space.join x z))²+
+      (bp.len D x)^2=2*(bp.len D z)²
   linarith [(c x z).2.2,(c (D.space.join x z) z).2.2,(bp.inner_join D m c x z).1,
     bp.sym D m z x,bp.sym D m z (D.space.join x z)]
 

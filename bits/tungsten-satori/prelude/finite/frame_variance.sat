@@ -10,7 +10,7 @@ import finite.frame_energy
 
 + ftd.expand (k : ℕ) (x : ℕ → ℝ) (r : ℝ) (i : ℕ) (hi : i < k) :
     finite_l2.dot k (fun j => x j-r*fp.unit i j) (fun j => x j-r*fp.unit i j) =
-      finite_l2.dot k x x-2*r*x i+r^2
+      finite_l2.dot k x x-2r*x i+r²
   have t : finite_l2.dot k (fp.unit i) (fp.unit i) = 1 := by rw [fp.id k i hi i hi,fp.unit,if_pos (by rfl)]
   have b : finite_l2.dot k (fp.unit i) (fun j => x j-r*fp.unit i j) = x i-r
     rw [finite_l2.dot_comm,fp.subtract,t,fp.read k i x hi]; ring
@@ -18,7 +18,7 @@ import finite.frame_energy
 
 + ftd.variance_value (k m : ℕ) (X : ℕ → ℕ → ℝ) (a r : ℝ)
     (p : ∀ i < m, finite_l2.dot k (X i) (X i) = a) :
-    ftd.variance k m X r = ftd.square k m X-2*r*((m:ℝ)*a)+(k:ℝ)*r^2
+    ftd.variance k m X r = ftd.square k m X-2r*((m:ℝ)*a)+(k:ℝ)*r²
   rw [ftd.axis,←ftd.trace k m X a p,←sum_const_mul.real,←sum_sub.real,←sum_const.real,←sum_add.real]
   unfold ftd.variance; apply sum_below.congr
   intro i hi; exact ftd.expand k (sqf.form m X i) r i hi

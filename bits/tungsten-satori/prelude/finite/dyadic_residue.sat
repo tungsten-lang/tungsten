@@ -9,7 +9,7 @@ import finite.odd_fraction
   ∃ t : ℤ, fpar.rem (((t:ℝ)*(1/2^l))*x) 1
 
 -> fwt.near (l : ℕ) (x : ℝ) : Prop :=
-  ∃ s : ℝ, s^2 = 1 ∧ fwt.divides l (x-s)
+  ∃ s : ℝ, s² = 1 ∧ fwt.divides l (x-s)
 
 + fwt.inv (l : ℕ) : 1/(2:ℝ)^l * 2^l = 1
   rw [mul_comm.real]; exact mul_inv_cancel.real _ (by linarith [pow_pos.real 2 l (by decide)])

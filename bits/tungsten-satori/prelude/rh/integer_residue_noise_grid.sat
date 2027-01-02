@@ -15,7 +15,7 @@ import rh.integer_shear_partitions
   intro i hi j hj
   obtain ⟨b,l,⟨a,g⟩,u⟩ := ix.last q n j (bx.last q i) p pn nd
   obtain ⟨r,hr,c,z⟩ := ix.choose V m v (V.run (bx.base q i)+bx.bump q i-bx.bump q j)
-  obtain ⟨k,hk,d,y,w⟩ := ix.pack V.size q r b _ p hr l (mod_lt.nat j (q^6) (pow_pos.nat q 6 p))
+  obtain ⟨k,hk,d,y,w⟩ := ix.pack V.size q r b _ p hr l (mod_lt.nat j (q⁶) (pow_pos.nat q 6 p))
   have ew : bx.bump q k=bx.bump q j := w
   refine ⟨k,hk,?_,ew.symm,by rw [y];exact u⟩
   unfold bx.event;rw [bx.value,bx.value];simp;rw [ew,d,y]
@@ -25,5 +25,5 @@ import rh.integer_shear_partitions
     (V : FiniteDraw ℤ) (q : ℕ) (h : 0<V.size) (p : 0<q) (P : ℕ → ℕ → Prop) (r : ix.rel P) :
     Z.info (bx.sample V q).size (ix.front P q)=Z.info V.size P
   have v := pow_pos.nat q 4 p;have u := pow_pos.nat q 6 p
-  have a : (bx.sample V q).size=V.size*q^4*q^6 := by rfl
-  unfold ix.front;rw [a,law.2.2 _ _ _ (mul_pos.nat _ _ h v) u (ix.pull.rel P (q^4) r),law.2.2 V.size _ P h v r]
+  have a : (bx.sample V q).size=V.size*q⁴*q⁶ := by rfl
+  unfold ix.front;rw [a,law.2.2 _ _ _ (mul_pos.nat _ _ h v) u (ix.pull.rel P (q⁴) r),law.2.2 V.size _ P h v r]

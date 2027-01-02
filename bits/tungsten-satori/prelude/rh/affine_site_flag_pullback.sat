@@ -8,7 +8,7 @@ import rh.affine_fixed_flag_fibres
     (p : ℕ) (g : hz.geometry P E p) (m : ℕ) :
     ∃ M, ∀ k, M≤k → ∀ n A, jz.flag P E n A → ∀ t,
       jz.steps P E (jz.stage P E n t A (p^fact k)) ∧
-      jz.eval E (jz.stage P E n t A (p^fact k)) (ez.quotient P E)≤((p^fact k:ℕ):ℝ)^2*jz.total P E n A ∧
+      jz.eval E (jz.stage P E n t A (p^fact k)) (ez.quotient P E)≤((p^fact k:ℕ):ℝ)²*jz.total P E n A ∧
       ∀ s, s≤m → ∀ j, ∀ i<p^fact k, ∀ v,
         gz.fibre P E r (jz.refine P E (p^fact k) A (j*p^fact k+i)) s v ↔ gz.fibre P E r (A j) s v
   have v := fz.ready P E r _ (gz.geometry P E b.1 r b.2.1 b.2.2.1)

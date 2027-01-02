@@ -13,11 +13,11 @@ import euclidean
   auto
 
 + triangle (a b c d : ℝ) :
-    sqrt ((a+c)^2 + (b+d)^2) ≤ sqrt (a^2+b^2) + sqrt (c^2+d^2)
+    sqrt ((a+c)² + (b+d)²) ≤ sqrt (a²+b²) + sqrt (c²+d²)
   auto
 
 + reverse_triangle (a b c d : ℝ) :
-    sqrt (a^2+b^2) - sqrt (c^2+d^2) ≤ sqrt ((a-c)^2 + (b-d)^2)
+    sqrt (a²+b²) - sqrt (c²+d²) ≤ sqrt ((a-c)² + (b-d)²)
   auto
 
 + weighted_triangle (n : ℕ) (w f g : ℕ → ℝ) (hw : ∀ i, 0 ≤ w i) :

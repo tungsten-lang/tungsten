@@ -325,7 +325,7 @@ import number_theory.hecke_twists
 -- `(1 - z)⁻¹` is within `2 r` of 1 when `|z| ≤ r ≤ 1/2`.
 + heuler.inv_near (z : ℂ) (r : ℝ) (hz : complex.abs z ≤ r) (hr : r ≤ 1 / 2) :
     complex.sub complex.one z ≠ complex.zero ∧
-    complex.abs (complex.sub (complex.inv (complex.sub complex.one z)) complex.one) ≤ 2 * r
+    complex.abs (complex.sub (complex.inv (complex.sub complex.one z)) complex.one) ≤ 2r
   have hz0 := complex.abs_nonneg z
   have htri := complex.abs_sub_abs_le complex.one z
   rw [complex.abs_one_eq] at htri

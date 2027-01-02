@@ -6,7 +6,7 @@ import dyadic.graph_orbit_solver
 -> db.graph_laser_decide (f g : ℕ → ℕ → ℕ) : dnet.Result :=
   dar.run f g (11*db.graph_peak f g ≤ 28*db.graph_margin f g)
 
-+ lzr.test (R B : ℕ) : dar.test 25 61 R B ↔ 11*R ≤ 28*B
++ lzr.test (R B : ℕ) : dar.test 25 61 R B ↔ 11R ≤ 28B
   have a : dar.a 25 61 = 11 := by decide
   have b : dar.b 25 61 = 28 := by decide
   unfold dar.test; rw [a,b]; constructor <;> intro h <;> omega

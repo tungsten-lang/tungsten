@@ -1491,23 +1491,23 @@ import cm.cm_lift_law
   rw [clrs.gfam_eq]
 
 -- The pair steps: stage 2p + 1 carries the vectors y (codes < nPS p), 𝐛_y at law 2p, 𝐜_y at law 2p + 1.
--> clrs.nPS (q : ℕ) (X : ℕ → ℕ) (nP p : ℕ) : ℕ := clrs.nY q (X (2 * p + 1)) nP
+-> clrs.nPS (q : ℕ) (X : ℕ → ℕ) (nP p : ℕ) : ℕ := clrs.nY q (X (2p + 1)) nP
 
--> clrs.goodS (q : ℕ) (X : ℕ → ℕ) (nP p y : ℕ) : Prop := clrs.gd q (X (2 * p + 1)) nP y
+-> clrs.goodS (q : ℕ) (X : ℕ → ℕ) (nP p y : ℕ) : Prop := clrs.gd q (X (2p + 1)) nP y
 
--> clrs.ByS (q : ℕ) (X : ℕ → ℕ) (nP p y : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : ℂ := cllw.ind (clrs.lcol q (X (2 * p)) (X (2 * p + 1)) nP T) y
+-> clrs.ByS (q : ℕ) (X : ℕ → ℕ) (nP p y : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : ℂ := cllw.ind (clrs.lcol q (X (2p)) (X (2p + 1)) nP T) y
 
 -> clrs.CyS (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (X : ℕ → ℕ) (nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (p y : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : ℂ :=
-  clrs.Cy q fadd fmul (X (2 * p + 1)) (X (2 * p + 1 + 1)) nP ψN y T
+  clrs.Cy q fadd fmul (X (2p + 1)) (X (2p + 1 + 1)) nP ψN y T
 
-+ clrs.nPS_eq (q : ℕ) (X : ℕ → ℕ) (nP p : ℕ) : clrs.nPS q X nP p = clrs.nY q (X (2 * p + 1)) nP := by rfl
++ clrs.nPS_eq (q : ℕ) (X : ℕ → ℕ) (nP p : ℕ) : clrs.nPS q X nP p = clrs.nY q (X (2p + 1)) nP := by rfl
 
-+ clrs.goodS_eq (q : ℕ) (X : ℕ → ℕ) (nP p y : ℕ) : clrs.goodS q X nP p y = clrs.gd q (X (2 * p + 1)) nP y := by rfl
++ clrs.goodS_eq (q : ℕ) (X : ℕ → ℕ) (nP p y : ℕ) : clrs.goodS q X nP p y = clrs.gd q (X (2p + 1)) nP y := by rfl
 
-+ clrs.ByS_eq (q : ℕ) (X : ℕ → ℕ) (nP p y : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : clrs.ByS q X nP p y T = cllw.ind (clrs.lcol q (X (2 * p)) (X (2 * p + 1)) nP T) y := by rfl
++ clrs.ByS_eq (q : ℕ) (X : ℕ → ℕ) (nP p y : ℕ) (T : ℕ → ℕ → ℕ → ℕ) : clrs.ByS q X nP p y T = cllw.ind (clrs.lcol q (X (2p)) (X (2p + 1)) nP T) y := by rfl
 
 + clrs.CyS_eq (q : ℕ) (fadd fmul : ℕ → ℕ → ℕ) (X : ℕ → ℕ) (nP : ℕ) (ψN : (ℕ → ℕ) → ℂ) (p y : ℕ) (T : ℕ → ℕ → ℕ → ℕ) :
-    clrs.CyS q fadd fmul X nP ψN p y T = clrs.Cy q fadd fmul (X (2 * p + 1)) (X (2 * p + 1 + 1)) nP ψN y T := by rfl
+    clrs.CyS q fadd fmul X nP ψN p y T = clrs.Cy q fadd fmul (X (2p + 1)) (X (2p + 1 + 1)) nP ψN y T := by rfl
 
 -- HEADLINE: the pair-step residue record `cllw.pres` (Lean `exists_GL_smul_single` for good y; a bad y vanishes at some w ∈ P, so 𝐛_y
 -- is invariant under the scalars at w).  Same residue inputs as `clrs.sys`.
@@ -1524,60 +1524,60 @@ import cm.cm_lift_law
   have hq0 := FinField.zero_lt q fadd fneg fmul finv hf
   constructor
   · intro p y hy hg
-    have hy2 : y < clrs.nY q (X (2 * p + 1)) nP
+    have hy2 : y < clrs.nY q (X (2p + 1)) nP
       rw [← clrs.nPS_eq]
       exact hy
     rw [clrs.goodS_eq, clrs.gd_eq] at hg
-    have hvy : ∀ w : ℕ, ∀ j < X (2 * p + 1) + 1, clrs.vdec q (X (2 * p + 1) + 1) y w j < q
+    have hvy : ∀ w : ℕ, ∀ j < X (2p + 1) + 1, clrs.vdec q (X (2p + 1) + 1) y w j < q
       intro w j hj
-      exact clrs.vdec_lt q (X (2 * p + 1) + 1) y w j hq0
-    have hinv : ∀ w < nP, fmat.is_inv q fadd fmul (X (2 * p + 1) + 1) (clrs.gfam q (X (2 * p + 1)) y w)
+      exact clrs.vdec_lt q (X (2p + 1) + 1) y w j hq0
+    have hinv : ∀ w < nP, fmat.is_inv q fadd fmul (X (2p + 1) + 1) (clrs.gfam q (X (2p + 1)) y w)
       intro w hw
-      have sp := clrs.nzi_spec (clrs.vdec q (X (2 * p + 1) + 1) y w) (X (2 * p + 1) + 1) (hg w hw)
+      have sp := clrs.nzi_spec (clrs.vdec q (X (2p + 1) + 1) y w) (X (2p + 1) + 1) (hg w hw)
       obtain ⟨s1, s2⟩ := sp
       rw [clrs.gfam_fun]
-      exact clrs.gmat_inv q fadd fneg fmul finv hf (X (2 * p + 1)) (clrs.vdec q (X (2 * p + 1) + 1) y w) (hvy w) (clrs.nzi (clrs.vdec q (X (2 * p + 1) + 1) y w) (X (2 * p + 1) + 1)) s1 s2
-    have hl := hlift (2 * p + 1) (clrs.gfam q (X (2 * p + 1)) y) hinv
+      exact clrs.gmat_inv q fadd fneg fmul finv hf (X (2p + 1)) (clrs.vdec q (X (2p + 1) + 1) y w) (hvy w) (clrs.nzi (clrs.vdec q (X (2p + 1) + 1) y w) (X (2p + 1) + 1)) s1 s2
+    have hl := hlift (2p + 1) (clrs.gfam q (X (2p + 1)) y) hinv
     obtain ⟨hk1, hk2⟩ := hl
-    have hGe : ∀ w < nP, ∀ i < X (2 * p + 1) + 1, fmat.apply fadd fmul (X (2 * p + 1) + 1) (clrs.gfam q (X (2 * p + 1)) y w) (fun j => if j = X (2 * p + 1) then 1 else 0) i = clrs.vdec q (X (2 * p + 1) + 1) y w i
+    have hGe : ∀ w < nP, ∀ i < X (2p + 1) + 1, fmat.apply fadd fmul (X (2p + 1) + 1) (clrs.gfam q (X (2p + 1)) y w) (fun j => if j = X (2p + 1) then 1 else 0) i = clrs.vdec q (X (2p + 1) + 1) y w i
       intro w hw i hi
       rw [clrs.gfam_fun]
-      exact clrs.gmat_e q fadd fneg fmul finv hf (X (2 * p + 1)) (clrs.vdec q (X (2 * p + 1) + 1) y w) (hvy w) (clrs.nzi (clrs.vdec q (X (2 * p + 1) + 1) y w) (X (2 * p + 1) + 1)) i hi
-    have hk : ∀ w < nP, ∀ l < X (2 * p + 1) + 1, red (lift (2 * p + 1) (clrs.gfam q (X (2 * p + 1)) y)) w l (X (2 * p + 1)) % q = clrs.vdec q (X (2 * p + 1) + 1) y w l
+      exact clrs.gmat_e q fadd fneg fmul finv hf (X (2p + 1)) (clrs.vdec q (X (2p + 1) + 1) y w) (hvy w) (clrs.nzi (clrs.vdec q (X (2p + 1) + 1) y w) (X (2p + 1) + 1)) i hi
+    have hk : ∀ w < nP, ∀ l < X (2p + 1) + 1, red (lift (2p + 1) (clrs.gfam q (X (2p + 1)) y)) w l (X (2p + 1)) % q = clrs.vdec q (X (2p + 1) + 1) y w l
       intro w hw l hl
-      rw [hk2 w hw l hl (X (2 * p + 1)) (by omega), clrs.gfam_eq, clrs.gmat_col]
-    have part1 : ∀ T : ℕ → ℕ → ℕ → ℕ, clrs.ByS q X nP p y (clrs.actS q fadd fmul X red (2 * p) one (lift (2 * p + 1) (clrs.gfam q (X (2 * p + 1)) y)) T) = clrs.BeS q X nP (2 * p) T
+      rw [hk2 w hw l hl (X (2p + 1)) (by omega), clrs.gfam_eq, clrs.gmat_col]
+    have part1 : ∀ T : ℕ → ℕ → ℕ → ℕ, clrs.ByS q X nP p y (clrs.actS q fadd fmul X red (2p) one (lift (2p + 1) (clrs.gfam q (X (2p + 1)) y)) T) = clrs.BeS q X nP (2p) T
       intro T
-      rw [clrs.ByS_eq, clrs.actS_eq q fadd fmul X red (2 * p), clrs.BeS_eq q X nP (2 * p), clrs.Be_eq, cllw.ind_eq, cllw.ind_eq]
-      have sh := clrs.col_shift_gen q fadd fneg fmul finv hf (X (2 * p)) (X (2 * p + 1)) nP red one (lift (2 * p + 1) (clrs.gfam q (X (2 * p + 1)) y)) y hy2 (clrs.gfam q (X (2 * p + 1)) y) hinv hGe hone hk2 T
-      by_cases h1 : clrs.lcol q (X (2 * p)) (X (2 * p + 1)) nP T = clrs.ecode q (X (2 * p + 1)) nP
+      rw [clrs.ByS_eq, clrs.actS_eq q fadd fmul X red (2p), clrs.BeS_eq q X nP (2p), clrs.Be_eq, cllw.ind_eq, cllw.ind_eq]
+      have sh := clrs.col_shift_gen q fadd fneg fmul finv hf (X (2p)) (X (2p + 1)) nP red one (lift (2p + 1) (clrs.gfam q (X (2p + 1)) y)) y hy2 (clrs.gfam q (X (2p + 1)) y) hinv hGe hone hk2 T
+      by_cases h1 : clrs.lcol q (X (2p)) (X (2p + 1)) nP T = clrs.ecode q (X (2p + 1)) nP
       · rw [if_pos h1, if_pos (sh.mpr h1)]
-      · have h2 : ¬ (clrs.lcol q (X (2 * p)) (X (2 * p + 1)) nP (clrs.act q fadd fmul (X (2 * p)) (X (2 * p + 1)) red one (lift (2 * p + 1) (clrs.gfam q (X (2 * p + 1)) y)) T) = y)
+      · have h2 : ¬ (clrs.lcol q (X (2p)) (X (2p + 1)) nP (clrs.act q fadd fmul (X (2p)) (X (2p + 1)) red one (lift (2p + 1) (clrs.gfam q (X (2p + 1)) y)) T) = y)
           intro h3
           exact h1 (sh.mp h3)
         rw [if_neg h1, if_neg h2]
-    have part2 : ∀ T : ℕ → ℕ → ℕ → ℕ, clrs.ChS q X nP ψN (2 * p + 1) (clrs.actS q fadd fmul X red (2 * p + 1) (lift (2 * p + 1) (clrs.gfam q (X (2 * p + 1)) y)) one T) = clrs.CyS q fadd fmul X nP ψN p y T
+    have part2 : ∀ T : ℕ → ℕ → ℕ → ℕ, clrs.ChS q X nP ψN (2p + 1) (clrs.actS q fadd fmul X red (2p + 1) (lift (2p + 1) (clrs.gfam q (X (2p + 1)) y)) one T) = clrs.CyS q fadd fmul X nP ψN p y T
       intro T
-      rw [clrs.ChS_eq q X nP ψN (2 * p + 1), clrs.actS_eq q fadd fmul X red (2 * p + 1), clrs.CyS_eq]
-      exact clrs.ch_shift q fadd fneg fmul finv hf (X (2 * p + 1)) (X (2 * p + 1 + 1)) nP red one (lift (2 * p + 1) (clrs.gfam q (X (2 * p + 1)) y)) ψN y hone hk T
-    exact ⟨lift (2 * p + 1) (clrs.gfam q (X (2 * p + 1)) y), hk1, part1, part2⟩
+      rw [clrs.ChS_eq q X nP ψN (2p + 1), clrs.actS_eq q fadd fmul X red (2p + 1), clrs.CyS_eq]
+      exact clrs.ch_shift q fadd fneg fmul finv hf (X (2p + 1)) (X (2p + 1 + 1)) nP red one (lift (2p + 1) (clrs.gfam q (X (2p + 1)) y)) ψN y hone hk T
+    exact ⟨lift (2p + 1) (clrs.gfam q (X (2p + 1)) y), hk1, part1, part2⟩
   · intro p y hy hng
-    have hy2 : y < clrs.nY q (X (2 * p + 1)) nP
+    have hy2 : y < clrs.nY q (X (2p + 1)) nP
       rw [← clrs.nPS_eq]
       exact hy
-    have hex : ∃ w : ℕ, w < nP ∧ ∀ i < X (2 * p + 1) + 1, clrs.vdec q (X (2 * p + 1) + 1) y w i = 0
-      by_cases hh : ∃ w : ℕ, w < nP ∧ ∀ i < X (2 * p + 1) + 1, clrs.vdec q (X (2 * p + 1) + 1) y w i = 0
+    have hex : ∃ w : ℕ, w < nP ∧ ∀ i < X (2p + 1) + 1, clrs.vdec q (X (2p + 1) + 1) y w i = 0
+      by_cases hh : ∃ w : ℕ, w < nP ∧ ∀ i < X (2p + 1) + 1, clrs.vdec q (X (2p + 1) + 1) y w i = 0
       · exact hh
       · exfalso
         apply hng
         rw [clrs.goodS_eq, clrs.gd_eq]
         intro w hw
-        by_cases hx : ∃ a : ℕ, a < X (2 * p + 1) + 1 ∧ clrs.vdec q (X (2 * p + 1) + 1) y w a ≠ 0
+        by_cases hx : ∃ a : ℕ, a < X (2p + 1) + 1 ∧ clrs.vdec q (X (2p + 1) + 1) y w a ≠ 0
         · exact hx
         · exfalso
-          have hall : ∀ i < X (2 * p + 1) + 1, clrs.vdec q (X (2 * p + 1) + 1) y w i = 0
+          have hall : ∀ i < X (2p + 1) + 1, clrs.vdec q (X (2p + 1) + 1) y w i = 0
             intro i hi
-            by_cases hz : clrs.vdec q (X (2 * p + 1) + 1) y w i = 0
+            by_cases hz : clrs.vdec q (X (2p + 1) + 1) y w i = 0
             · exact hz
             · exfalso
               apply hx
@@ -1585,10 +1585,10 @@ import cm.cm_lift_law
           apply hh
           exact ⟨w, hw, hall⟩
     obtain ⟨w, hw, hz⟩ := hex
-    have main : ∀ x : η, xw w x → ∀ T : ℕ → ℕ → ℕ → ℕ, clrs.ByS q X nP p y (clrs.actS q fadd fmul X red (2 * p) (sc (2 * p) x) one T) = clrs.ByS q X nP p y T
+    have main : ∀ x : η, xw w x → ∀ T : ℕ → ℕ → ℕ → ℕ, clrs.ByS q X nP p y (clrs.actS q fadd fmul X red (2p) (sc (2p) x) one T) = clrs.ByS q X nP p y T
       intro x hx T
-      rw [clrs.ByS_eq, clrs.ByS_eq, clrs.actS_eq q fadd fmul X red (2 * p)]
-      exact clrs.bad_inv q fadd fneg fmul finv hf (X (2 * p)) (X (2 * p + 1)) nP red one (sc (2 * p) x) (xr x) y hy2 hone (hsr (2 * p) x) (hxr x) (hxu x) w hw (hxw w hw x hx) hz T
+      rw [clrs.ByS_eq, clrs.ByS_eq, clrs.actS_eq q fadd fmul X red (2p)]
+      exact clrs.bad_inv q fadd fneg fmul finv hf (X (2p)) (X (2p + 1)) nP red one (sc (2p) x) (xr x) y hy2 hone (hsr (2p) x) (hxr x) (hxu x) w hw (hxw w hw x hx) hz T
     exact ⟨w, hw, main⟩
 
 -- ====================================================================================
@@ -1727,50 +1727,50 @@ import cm.cm_lift_law
 -- o_p = (q^(X(2p+1)+1) − 1)^|P|.
 + clrs.os_count (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
     (nP : ℕ) (X : ℕ → ℕ) (p : ℕ) :
-    cllw.os (clrs.nPS q X nP) (clrs.goodS q X nP) p = csum ((q ^ (X (2 * p + 1) + 1) - 1) ^ nP) (fun i => complex.one)
+    cllw.os (clrs.nPS q X nP) (clrs.goodS q X nP) p = csum ((q ^ (X (2p + 1) + 1) - 1) ^ nP) (fun i => complex.one)
   have hq1 := FinField.one_lt q fadd fneg fmul finv hf
   have hq0 : 0 < q := by omega
-  have hM : 1 < q ^ (X (2 * p + 1) + 1)
-    have h1 : q ^ (X (2 * p + 1) + 1) = q ^ (X (2 * p + 1)) * q := pow_succ.nat q (X (2 * p + 1))
-    have h2 := pow_pos.nat q (X (2 * p + 1)) hq0
+  have hM : 1 < q ^ (X (2p + 1) + 1)
+    have h1 : q ^ (X (2p + 1) + 1) = q ^ (X (2p + 1)) * q := pow_succ.nat q (X (2p + 1))
+    have h2 := pow_pos.nat q (X (2p + 1)) hq0
     rw [h1]
     nlinarith
   rw [cllw.os_eq, clrs.nPS_eq, clrs.nY_eq]
-  have pt : ∀ y < (q ^ (X (2 * p + 1) + 1)) ^ nP, (if clrs.goodS q X nP p y then complex.one else complex.zero) =
-      (if (∀ w < nP, ff.base_decode (q ^ (X (2 * p + 1) + 1)) y w ≠ 0) then complex.one else complex.zero)
+  have pt : ∀ y < (q ^ (X (2p + 1) + 1)) ^ nP, (if clrs.goodS q X nP p y then complex.one else complex.zero) =
+      (if (∀ w < nP, ff.base_decode (q ^ (X (2p + 1) + 1)) y w ≠ 0) then complex.one else complex.zero)
     intro y hy
-    have iffg : clrs.goodS q X nP p y ↔ (∀ w < nP, ff.base_decode (q ^ (X (2 * p + 1) + 1)) y w ≠ 0)
+    have iffg : clrs.goodS q X nP p y ↔ (∀ w < nP, ff.base_decode (q ^ (X (2p + 1) + 1)) y w ≠ 0)
       rw [clrs.goodS_eq, clrs.gd_eq]
       constructor
       · intro h w hw
-        have hb := ff.base_decode_lt (q ^ (X (2 * p + 1) + 1)) y w (by omega)
-        have bl := clrs.block_ne_zero q (X (2 * p + 1) + 1) (ff.base_decode (q ^ (X (2 * p + 1) + 1)) y w) hq1 (by omega) hb
+        have hb := ff.base_decode_lt (q ^ (X (2p + 1) + 1)) y w (by omega)
+        have bl := clrs.block_ne_zero q (X (2p + 1) + 1) (ff.base_decode (q ^ (X (2p + 1) + 1)) y w) hq1 (by omega) hb
         apply bl.mp
         have h2 := h w hw
         obtain ⟨a, ha, hne⟩ := h2
         rw [clrs.vdec_eq] at hne
         exact ⟨a, ha, hne⟩
       · intro h w hw
-        have hb := ff.base_decode_lt (q ^ (X (2 * p + 1) + 1)) y w (by omega)
-        have bl := clrs.block_ne_zero q (X (2 * p + 1) + 1) (ff.base_decode (q ^ (X (2 * p + 1) + 1)) y w) hq1 (by omega) hb
+        have hb := ff.base_decode_lt (q ^ (X (2p + 1) + 1)) y w (by omega)
+        have bl := clrs.block_ne_zero q (X (2p + 1) + 1) (ff.base_decode (q ^ (X (2p + 1) + 1)) y w) hq1 (by omega) hb
         have h3 := bl.mpr (h w hw)
         obtain ⟨a, ha, hne⟩ := h3
         rw [← clrs.vdec_eq] at hne
         exact ⟨a, ha, hne⟩
     by_cases hg : clrs.goodS q X nP p y
     · rw [if_pos hg, if_pos (iffg.mp hg)]
-    · have hn : ¬ (∀ w < nP, ff.base_decode (q ^ (X (2 * p + 1) + 1)) y w ≠ 0)
+    · have hn : ¬ (∀ w < nP, ff.base_decode (q ^ (X (2p + 1) + 1)) y w ≠ 0)
         intro h
         exact hg (iffg.mpr h)
       rw [if_neg hg, if_neg hn]
-  rw [csum.congr ((q ^ (X (2 * p + 1) + 1)) ^ nP) (fun y => if clrs.goodS q X nP p y then complex.one else complex.zero)
-    (fun y => if (∀ w < nP, ff.base_decode (q ^ (X (2 * p + 1) + 1)) y w ≠ 0) then complex.one else complex.zero) pt]
-  exact clrs.count_digits (q ^ (X (2 * p + 1) + 1)) hM nP
+  rw [csum.congr ((q ^ (X (2p + 1) + 1)) ^ nP) (fun y => if clrs.goodS q X nP p y then complex.one else complex.zero)
+    (fun y => if (∀ w < nP, ff.base_decode (q ^ (X (2p + 1) + 1)) y w ≠ 0) then complex.one else complex.zero) pt]
+  exact clrs.count_digits (q ^ (X (2p + 1) + 1)) hM nP
 
 -- The same as a real multiple of 1.
 + clrs.os_count_real (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv)
     (nP : ℕ) (X : ℕ → ℕ) (p : ℕ) :
-    cllw.os (clrs.nPS q X nP) (clrs.goodS q X nP) p = complex.smul (((q ^ (X (2 * p + 1) + 1) - 1) ^ nP : ℕ) : ℝ) complex.one
+    cllw.os (clrs.nPS q X nP) (clrs.goodS q X nP) p = complex.smul (((q ^ (X (2p + 1) + 1) - 1) ^ nP : ℕ) : ℝ) complex.one
   rw [clrs.os_count q fadd fneg fmul finv hf nP X p, csum.const]
 
 -- ====================================================================================
@@ -1790,9 +1790,9 @@ import cm.cm_lift_law
   exact key
 
 -- The closed form of the pair counts as a function of p.
--> clrs.ocnt (q : ℕ) (X : ℕ → ℕ) (nP p : ℕ) : ℂ := csum ((q ^ (X (2 * p + 1) + 1) - 1) ^ nP) (fun i => complex.one)
+-> clrs.ocnt (q : ℕ) (X : ℕ → ℕ) (nP p : ℕ) : ℂ := csum ((q ^ (X (2p + 1) + 1) - 1) ^ nP) (fun i => complex.one)
 
-+ clrs.ocnt_eq (q : ℕ) (X : ℕ → ℕ) (nP p : ℕ) : clrs.ocnt q X nP p = csum ((q ^ (X (2 * p + 1) + 1) - 1) ^ nP) (fun i => complex.one) := by rfl
++ clrs.ocnt_eq (q : ℕ) (X : ℕ → ℕ) (nP p : ℕ) : clrs.ocnt q X nP p = csum ((q ^ (X (2p + 1) + 1) - 1) ^ nP) (fun i => complex.one) := by rfl
 
 + clrs.os_fun (q : ℕ) (fadd : ℕ → ℕ → ℕ) (fneg : ℕ → ℕ) (fmul : ℕ → ℕ → ℕ) (finv : ℕ → ℕ) (hf : FinField q fadd fneg fmul finv) (nP : ℕ) (X : ℕ → ℕ) :
     cllw.os (clrs.nPS q X nP) (clrs.goodS q X nP) = clrs.ocnt q X nP
@@ -1818,7 +1818,7 @@ import cm.cm_lift_law
     (dq : ℕ → ℂ) (φ : ℕ → ℕ → ℂ) (hφ : cllw.rams π sc xw nP 0 φ) :
     ∀ p : ℕ, clpt.comp (cllw.Ps π u0 L dq (clrs.nPS q X nP) (clrs.CyS q fadd fmul X nP ψN) (clrs.ByS q X nP)) φ p =
       clpt.fsmul (clpt.pscal dq (clrs.ocnt q X nP) γ p)
-        (clpt.comp (cllw.Bs L (clrs.BeS q X nP)) (clpt.iterv (cllw.Fs π u0 (clrs.nYS q X nP) (clrs.cS q X nP ψN) (clrs.kS fadd fmul finv q X nP one lift) 0) p φ) (2 * p))
+        (clpt.comp (cllw.Bs L (clrs.BeS q X nP)) (clpt.iterv (cllw.Fs π u0 (clrs.nYS q X nP) (clrs.cS q X nP ψN) (clrs.kS fadd fmul finv q X nP one lift) 0) p φ) (2p))
   have hS := clrs.sys q fadd fneg fmul finv hf nP X π one Int red L u0 γ ψN lift sc xi xw xr reps laws hsc hInt1 hone hlift hsr hxr hxu hxw hxi
   have hP := clrs.pres q fadd fneg fmul finv hf nP X one Int red ψN lift sc xw xr hone hlift hsr hxr hxu hxw
   have key := cllw.pairs_eq_smul π one Int (clrs.actS q fadd fmul X red) L u0 (clrs.ES q X nP) (clrs.BeS q X nP) (clrs.ChS q X nP ψN) (clrs.gNS q X nP ψN) γ

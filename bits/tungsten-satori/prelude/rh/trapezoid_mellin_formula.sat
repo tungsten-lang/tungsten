@@ -5,14 +5,14 @@ import rh.complex_power_increment
 import rh.mellin_correlation
 
 + mellin.doubled (s : ℂ) (x : ℝ) (px : 0<x) :
-    complex.mul (complex.smul (2*x) s) (mellin.delta (mellin.shift s) x (2*x))=
-      complex.mul s (complex.sub (cpow_real (2*x) s) (complex.smul 2 (cpow_real x s)))
-  have two := mellin.step s (2*x) (by linarith)
+    complex.mul (complex.smul (2x) s) (mellin.delta (mellin.shift s) x (2x))=
+      complex.mul s (complex.sub (cpow_real (2x) s) (complex.smul 2 (cpow_real x s)))
+  have two := mellin.step s (2x) (by linarith)
   have one := mellin.step s x px
   unfold mellin.delta mellin.shift;rw [←two,←one];ring
 
 + mellin.join_blocks (s : ℂ) (q : ℝ) (pq : 0<q) :
-    complex.add (complex.add (mellin.block s 1 2 2 (-2)) (mellin.block s 2 q 1 0)) (mellin.block s q (2*q) (-1) (2*q))=
+    complex.add (complex.add (mellin.block s 1 2 2 (-2)) (mellin.block s 2 q 1 0)) (mellin.block s q (2q) (-1) (2q))=
       complex.mul (complex.sub (cpow_real q s) complex.one) (complex.sub (cpow_real 2 s) (complex.of_real 2))
   have start := mellin.doubled s 1 (by linarith)
   rw [mul_one.real,mellin.unit_base] at start
@@ -28,7 +28,7 @@ import rh.mellin_correlation
       complex.mul (complex.sub (cpow_real q s) complex.one) (complex.sub (cpow_real 2 s) (complex.of_real 2))
   have a := mellin.piece (mellin.window q) s 1 2 2 (-2) (by linarith) (by linarith) (by intro x l r;exact mellin.window.first q x p l r)
   have b := mellin.piece (mellin.window q) s 2 q 1 0 (by linarith) p (by intro x l r;exact mellin.window.middle q x l r)
-  have c := mellin.piece (mellin.window q) s q (2*q) (-1) (2*q) (by linarith) (by linarith) (by intro x l r;exact mellin.window.last q x p l r)
+  have c := mellin.piece (mellin.window q) s q (2q) (-1) (2q) (by linarith) (by linarith) (by intro x l r;exact mellin.window.last q x p l r)
   have h := c_has_integral.adjacent _ _ _ _ _ _ (c_has_integral.adjacent _ _ _ _ _ _ a b) c
   rw [mellin.join_blocks s q (by linarith)] at h
   exact c_has_integral.unique _ _ _ _ _ (c_has_integral.scale_complex _ _ _ (mellin.denom s) _ (mellin.wexists q s p)) h

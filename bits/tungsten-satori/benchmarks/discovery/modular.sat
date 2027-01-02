@@ -9,4 +9,4 @@ import packing_theta
 
 + problem.mixed (t : ℝ) (ht : 0 < t) :
     cpow_nat (theta.t01 (theta.translate (complex.mk 0 (1/t)))) 4 =
-    complex.smul (t^2) (cpow_nat (theta.t00 (complex.mk 0 t)) 4)
+    complex.smul (t²) (cpow_nat (theta.t00 (complex.mk 0 t)) 4)

@@ -2,7 +2,7 @@
 -- subgroup, including the order condition on the inverse.
 import cm.graded_fixed_frame_shape
 
-+ fgl.isometry.fixed (E : ℂ → Prop) (F : csubfield E) (n b k : ℕ) (len : n=b+(2*k+1))
++ fgl.isometry.fixed (E : ℂ → Prop) (F : csubfield E) (n b k : ℕ) (len : n=b+(2k+1))
     (H : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H)
     (J T : (ℂ → ℝ) → ℕ → ℕ → ℂ) (inv : ∀ w, cfin_place w → cmat.eq_on n (cmat.mul n (J w) (T w)) cmat.id)
     (A : ℕ → ℕ → ℂ) (a : fgl.isometry E n H A) (fix : cuwa.fixes_frame n b k A) :

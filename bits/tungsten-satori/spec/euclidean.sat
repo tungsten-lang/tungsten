@@ -28,12 +28,12 @@ import euclidean
 
 + range_zero_weights (n : ℕ) (f g : ℕ → ℝ) : sqrt (sum_below n (fun i => 0*((f i+g i)*(f i+g i)))) ≤ sqrt (sum_below n (fun i => 0*(f i*f i))) + sqrt (sum_below n (fun i => 0*(g i*g i))) := sum_below.weighted_minkowski.real n (fun i => 0) f g (by intro i hi; linarith)
 
-+ planar_triangle (a b c d : ℝ) : sqrt ((a+c)^2+(b+d)^2) ≤ sqrt (a^2+b^2)+sqrt (c^2+d^2) := norm2.add_le a b c d
++ planar_triangle (a b c d : ℝ) : sqrt ((a+c)²+(b+d)²) ≤ sqrt (a²+b²)+sqrt (c²+d²) := norm2.add_le a b c d
 
-+ planar_reverse (a b c d : ℝ) : sqrt (a^2+b^2)-sqrt (c^2+d^2) ≤ sqrt ((a-c)^2+(b-d)^2) := norm2.sub_le a b c d
++ planar_reverse (a b c d : ℝ) : sqrt (a²+b²)-sqrt (c²+d²) ≤ sqrt ((a-c)²+(b-d)²) := norm2.sub_le a b c d
 
 + empty_triangle (f g : ℕ → ℝ) : sqrt (sum_list ([] : list ℕ) (fun i => (f i+g i)*(f i+g i))) ≤ sqrt (sum_list ([] : list ℕ) (fun i => f i*f i))+sqrt (sum_list ([] : list ℕ) (fun i => g i*g i)) := list_sum.minkowski.real ([] : list ℕ) f g
 
 + repeated_triangle (x : α) (f g : α → ℝ) : sqrt (sum_list (x :: x :: []) (fun i => (f i+g i)*(f i+g i))) ≤ sqrt (sum_list (x :: x :: []) (fun i => f i*f i))+sqrt (sum_list (x :: x :: []) (fun i => g i*g i)) := list_sum.minkowski.real (x :: x :: []) f g
 
-+ scalar_bound (x a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (h : x^2 ≤ a*b) : |x| ≤ sqrt a * sqrt b := abs_le_sqrt_mul x a b ha hb h
++ scalar_bound (x a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (h : x² ≤ a*b) : |x| ≤ sqrt a * sqrt b := abs_le_sqrt_mul x a b ha hb h

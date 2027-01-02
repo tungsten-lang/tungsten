@@ -8,7 +8,7 @@ import finite.triad_completion
     (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 n A A 48 1) :
     ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < n, B i = A i) ∧
       ∀ x, finite_l2.dot 47 x x = 7 →
-        ((∀ i < n, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, n ≤ i ∧ fqh.line 47 x (B i))
+        ((∀ i < n, (finite_l2.dot 47 (A i) x)² = 1) ↔ ∃ i < 1128, n ≤ i ∧ fqh.line 47 x (B i))
   have r : ((47:ℕ):ℝ)+1 = 48 := by decide
   rw [←r] at h
   exact fxt.recognize 47 1128 1104 7 fjr.twenty_four_cut n l u (by left; omega) A h
@@ -16,5 +16,5 @@ import finite.triad_completion
 + fjr.twenty_four (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1104 A A 48 1) :
     ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1104, B i = A i) ∧
       ∀ x, finite_l2.dot 47 x x = 7 →
-        ((∀ i < 1104, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, 1104 ≤ i ∧ fqh.line 47 x (B i))
+        ((∀ i < 1104, (finite_l2.dot 47 (A i) x)² = 1) ↔ ∃ i < 1128, 1104 ≤ i ∧ fqh.line 47 x (B i))
   exact fjr.prefix 1104 (by decide) (by decide) A h

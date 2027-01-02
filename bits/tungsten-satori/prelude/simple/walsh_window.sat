@@ -25,7 +25,7 @@ import simple.rational_window
       unfold sel.hit; rw [if_neg (by intro q; rw [Q_def] at q; exact a (by rw [←q]; exact (g i hi).2))]
     rw [z]; omega
 
-+ spn.partial (k r D t : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
++ spn.partial (k r D t : ℕ) (l : 3 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B) (w : sws.gate k r D)
     (T : ℕ → ℕ) (g : ∀ i < t, T i < r ∧ fpar.exception (finite_l2.dot k (A (T i)) (B (T i))))
     (s : ∀ i < t, ∀ j < t, T i = T j → i = j) : t+1+D ≤ k
@@ -34,7 +34,7 @@ import simple.rational_window
 
 + spn.walsh_window :
     (∃ k r x z, 1 < k ∧ x ≠ 0 ∧ spn.beats k r x z) ↔
-      ∃ k r A B, 24 ≤ k ∧ k ≤ 30 ∧ 2*r = k*(k+1) ∧
+      ∃ k r A B, 24 ≤ k ∧ k ≤ 30 ∧ 2r = k*(k+1) ∧
         spn.rat k r A ∧ spn.rat k r B ∧ spn.frame k r A B ∧
         (∃ i < r, spn.gap k A B i ≠ spn.gap k A B 0) ∧
         r+1+sws.minimum k ≤ k + sel.count r (fun i => fpar.unit (finite_l2.dot k (A i) (B i)))

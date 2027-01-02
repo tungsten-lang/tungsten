@@ -3,9 +3,9 @@
 import cm.cm_lattice_minimum
 
 + csbe.modulus.exists (R : ℝ) (pos : 1≤R) :
-    ∃ Q : ℕ, 1≤Q ∧ 4*R≤(Q:ℝ) ∧ (Q:ℝ)≤5*R
-  obtain ⟨m,large⟩ := exists_nat_gt.real (4*R)
-  obtain ⟨Q,hi,least⟩ := nat.exists_least_of (fun i : ℕ => 4*R<(i:ℝ)) m large
+    ∃ Q : ℕ, 1≤Q ∧ 4R≤(Q:ℝ) ∧ (Q:ℝ)≤5R
+  obtain ⟨m,large⟩ := exists_nat_gt.real (4R)
+  obtain ⟨Q,hi,least⟩ := nat.exists_least_of (fun i : ℕ => 4R<(i:ℝ)) m large
   have q := (cast_pos.real Q).mp (by linarith)
   have a := least (Q-1) (by omega)
   rw [cast_sub.real Q 1 (by omega),cast_one.real] at a
@@ -13,7 +13,7 @@ import cm.cm_lattice_minimum
 
 + csbe.ints.separate (d N n Q : ℕ) (F : ctp.field_ok d N) (q : 1≤Q)
     (u v : ℕ → ℂ) (a : csbe.ints d N n u) (b : csbe.ints d N n v)
-    (R : ℝ) (size : 4*R≤(Q:ℝ)) (s : ∀ i<n, cscb.small d N R (u i)) (t : ∀ i<n, cscb.small d N R (v i))
+    (R : ℝ) (size : 4R≤(Q:ℝ)) (s : ∀ i<n, cscb.small d N R (u i)) (t : ∀ i<n, cscb.small d N R (v i))
     (int : ∀ w, cfin_place w → ∀ i<n, w (csbe.dq Q u v i)≤1) :
     ∀ i<n, u i=v i
   have L := cm_field.ccm_lattice_basis d N F.prime F.d4 F.N1_pos F.not_dvd

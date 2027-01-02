@@ -9,25 +9,25 @@ import real_completeness
 -> kz.mid (H : ResidueCone γ) (u w : γ) : γ := H.scale (1/2) (H.join u w)
 
 + kz.midpoint (H : ResidueCone γ) (h : nf.space H) (v u w : γ) :
-    (H.dist u w)^2+4*(H.dist v (kz.mid H u w))^2≤2*(H.dist v u)^2+2*(H.dist v w)^2
+    (H.dist u w)^2+4*(H.dist v (kz.mid H u w))²≤2*(H.dist v u)²+2*(H.dist v w)²
   have p : (0:ℝ)≤1/2 := by linarith
   unfold kz.mid
   rw [h.1.2.2.1,h.1.2.2.1,h.1.2.2.1,h.1.2.2.1,rc.norm_scaled H h.1 h.2.1 _ _ p,h.2.1.2.1,h.1.2.1 _ p]
   linarith [bx.super H h v u w]
 
 -> kz.cauchy (K : ResidueCone α) (s : ℕ → α) : Prop :=
-  ∀ e : ℝ, 0<e → ∃ n, ∀ i j, n≤i → n≤j → (K.dist (s i) (s j))^2≤e
+  ∀ e : ℝ, 0<e → ∃ n, ∀ i j, n≤i → n≤j → (K.dist (s i) (s j))²≤e
 
 -> kz.complete (K : ResidueCone α) : Prop :=
   ∀ s, kz.cauchy K s → ∃ x, ∀ e : ℝ, 0<e → ∃ n, ∀ i, n≤i → K.dist (s i) x≤e
 
 -> kz.floor (H : ResidueCone γ) (J : α → γ) (v : γ) (b : ℝ) : Prop :=
-  ∀ y, b≤(H.dist v (J y))^2
+  ∀ y, b≤(H.dist v (J y))²
 
 + kz.candidate (K : ResidueCone α) (H : ResidueCone γ) (J : α → γ)
     (k : nf.space K) (h : nf.space H) (j : kz.embedding K H J) (v : γ)
     (b : ℝ) (l : kz.floor H J v b) (s : ℕ → α)
-    (a : ∀ i, (H.dist v (J (s i)))^2≤b+hz.step i) : kz.cauchy K s
+    (a : ∀ i, (H.dist v (J (s i)))²≤b+hz.step i) : kz.cauchy K s
   intro e p
   obtain ⟨n,t⟩ := hz.small (e/4) (by linarith)
   refine ⟨n,?_⟩;intro i m x y

@@ -190,7 +190,7 @@ private + fh_int_cast_neg (z : ℤ) : ((-z : ℤ) : ℝ) = -((z : ℤ) : ℝ)
   have hlt : l j < l i := by omega
   have hi2 := orb.two_mul_lowest_k_type n ε l h hg i hi
   have hj2 := orb.two_mul_lowest_k_type n ε l h hg j hj
-  have hpar_even : ∀ r < n, ∀ s < n, ∃ k : ℤ, l r - l s = 2 * k
+  have hpar_even : ∀ r < n, ∀ s < n, ∃ k : ℤ, l r - l s = 2k
     intro r hr s hs; obtain ⟨kr, hkr⟩ := hg.2.1 r hr; obtain ⟨ks, hks⟩ := hg.2.1 s hs
     refine ⟨kr - ks, by omega⟩
   have hne_ge0 : (0 : ℤ) ≤ orb.two_rho n l (fun a b => ε a ≠ ε b) i - orb.two_rho n l (fun a b => ε a ≠ ε b) j

@@ -151,14 +151,14 @@
 -- 5. Palindromic balanced 4-shear exactness & l2^2 energy at q * q = l - 1 (no reciprocal qi needed).
 + sl2_shears.four_shears_palindromic_exact (l m q r s : ℝ)
     (hlm : l * m = 1) (hq2 : q * q = l - 1) :
-    sl2_shears.xyxy_s2 (0 - q * m) q r s = q * r + m * s ∧
-    sl2_shears.xyxy_r3 (0 - q * m) q q r s = l * r ∧
-    sl2_shears.xyxy_s4 (0 - q * m) q q (0 - q * m) r s = m * s ∧
+    sl2_shears.xyxy_s2 (0 - q * m) q r s = q * r + ms ∧
+    sl2_shears.xyxy_r3 (0 - q * m) q q r s = lr ∧
+    sl2_shears.xyxy_s4 (0 - q * m) q q (0 - q * m) r s = ms ∧
     (0 - q * m) * (0 - q * m) + q * q + q * q + (0 - q * m) * (0 - q * m) = 2 * (l - 1) * (1 + m * m)
-  have hs2 : sl2_shears.xyxy_s2 (0 - q * m) q r s = q * r + m * s
+  have hs2 : sl2_shears.xyxy_s2 (0 - q * m) q r s = q * r + ms
     unfold sl2_shears.xyxy_s2
     unfold sl2_shears.xyxy_r1
-    have e : s + q * (r + (0 - q * m) * s) - (q * r + m * s) =
+    have e : s + q * (r + (0 - q * m) * s) - (q * r + ms) =
         (1 - l * m) * s - m * s * (q * q - (l - 1)) := by ring
     rw [hlm] at e
     rw [hq2] at e
@@ -367,7 +367,7 @@
 -- 12. Tighter intermediate sub-box at balanced q* = sqrt(l - 1): |r1|, |s2| <= (1 + q) * m * h.
 + sl2_shears.balanced_intermediate_excursion (l m q r s h : ℝ)
     (hl : 1 ≤ l) (hlm : l * m = 1) (hq0 : 0 ≤ q) (hq2 : q * q = l - 1)
-    (hr1 : 0 - h ≤ l * r) (hr2 : l * r ≤ h)
+    (hr1 : 0 - h ≤ lr) (hr2 : lr ≤ h)
     (hs1 : 0 - h ≤ s) (hs2 : s ≤ h) :
     (0 - (1 + q) * m * h ≤ sl2_shears.xyxy_r1 (0 - q * m) r s ∧ sl2_shears.xyxy_r1 (0 - q * m) r s ≤ (1 + q) * m * h) ∧
     (0 - (1 + q) * m * h ≤ sl2_shears.xyxy_s2 (0 - q * m) q r s ∧ sl2_shears.xyxy_s2 (0 - q * m) q r s ≤ (1 + q) * m * h)
@@ -521,7 +521,7 @@
     (h12 : c + e * (1 + c * d) + a * ((1 + b * c) + e * (b + d + b * c * d)) = 0)
     (h21 : b + d + b * c * d = 0)
     (h22 : (1 + c * d) + a * (b + d + b * c * d) = m) :
-    (1 + b * c = l) ∧ (1 + c * d = m) ∧ (d * l + b = 0) ∧ (l * a + m * e = 0 - c)
+    (1 + b * c = l) ∧ (1 + c * d = m) ∧ (d * l + b = 0) ∧ (l * a + me = 0 - c)
   rw [h21] at h11
   rw [h21] at h12
   rw [h21] at h22
@@ -544,10 +544,10 @@
 
 -- 16. Type A 6-shear Y(f) X(e) Y(d) X(c) Y(b) X(a) = diag(l, m): exact (1,1) entry and repaired off-diagonal relation.
 + sl2_shears.six_shears_typeA_entry (l a b c d e f : ℝ)
-    (h11 : (1 + b * c) * (1 + d * e) + b * e = l)
-    (h12 : a * ((1 + b * c) * (1 + d * e) + b * e) + (c + e + c * d * e) = 0)
-    (h21 : f * ((1 + b * c) * (1 + d * e) + b * e) + (b + d + b * c * d) = 0) :
-    ((1 + b * c) * (1 + d * e) + b * e = l) ∧
+    (h11 : (1 + b * c) * (1 + de) + b * e = l)
+    (h12 : a * ((1 + b * c) * (1 + de) + b * e) + (c + e + c * d * e) = 0)
+    (h21 : f * ((1 + b * c) * (1 + de) + b * e) + (b + d + b * c * d) = 0) :
+    ((1 + b * c) * (1 + de) + b * e = l) ∧
     (0 - l * (a + f) = b + c + e * (1 + c * d) + d * (1 + b * c))
   rw [h11] at h12
   rw [h11] at h21
@@ -560,15 +560,15 @@
 -- 17. Global Type A 6-shear SOS identity and unconditional strict positivity (all symmetric & asymmetric tuples!).
 + sl2_shears.six_shears_global_sos_identity (b c d e : ℝ) :
     ((b * b + c * c + d * d + e * e + 6) * (b * b + c * c + d * d + e * e + 6) -
-        16 * ((1 + b * c) * (1 + d * e) + b * e + 1) =
+        16 * ((1 + b * c) * (1 + de) + b * e + 1) =
       (b * b + e * e - c * c - d * d - 2) * (b * b + e * e - c * c - d * d - 2) +
         4 * (b * c - d * e) * (b * c - d * e) + 4 * (b * d - c * e) * (b * d - c * e) +
         8 * (b - c) * (b - c) + 8 * (d - e) * (d - e) + 8 * (b - e) * (b - e)) ∧
     (0 < (b * b + c * c + d * d + e * e + 6) * (b * b + c * c + d * d + e * e + 6) -
-        16 * ((1 + b * c) * (1 + d * e) + b * e + 1))
+        16 * ((1 + b * c) * (1 + de) + b * e + 1))
   have hid :
       (b * b + c * c + d * d + e * e + 6) * (b * b + c * c + d * d + e * e + 6) -
-        16 * ((1 + b * c) * (1 + d * e) + b * e + 1) =
+        16 * ((1 + b * c) * (1 + de) + b * e + 1) =
       (b * b + e * e - c * c - d * d - 2) * (b * b + e * e - c * c - d * d - 2) +
         4 * (b * c - d * e) * (b * c - d * e) + 4 * (b * d - c * e) * (b * d - c * e) +
         8 * (b - c) * (b - c) + 8 * (d - e) * (d - e) + 8 * (b - e) * (b - e) := by ring
@@ -602,7 +602,7 @@
 
 -- 18. Type B 6-shear X(f) Y(e) X(d) Y(c) X(b) Y(a) = diag(l, m): unconditional lower bound (zero sign assumption on a*f).
 + sl2_shears.six_shears_typeB_lower (l m a c d f : ℝ)
-    (hl : 1 ≤ l) (hlm : l * m = 1) (h11 : 1 + c * d = l + a * f * m) :
+    (hl : 1 ≤ l) (hlm : l * m = 1) (h11 : 1 + c * d = l + af * m) :
     (2 * (l - 1) ≤ a * a + c * c + d * d + f * f) ∧
     (16 * (l + 1) < (2 * (l - 1) + 6) * (2 * (l - 1) + 6))
   have hm_pos : 0 < m
@@ -747,7 +747,7 @@
     ((1 + t * t) * t + t * 1 = (2 + t * t) * t) ∧
     (t * t + 1 * 1 = (2 + t * t) * 1 - 1) ∧
     (a * p11 + p12 = 0) ∧
-    (a * a * p11 + 2 * a * p12 + p22 = m)
+    (a * a * p11 + 2a * p12 + p22 = m)
   have g1 : (1 + t * t) * (1 + t * t) + t * t = (2 + t * t) * (1 + t * t) - 1 := by ring
   have g2 : (1 + t * t) * t + t * 1 = (2 + t * t) * t := by ring
   have g3 : t * t + 1 * 1 = (2 + t * t) * 1 - 1 := by ring
@@ -758,7 +758,7 @@
     rw [hlm] at e
     have z : p12 * ((1 : ℝ) - 1) = 0 := by ring
     linarith
-  have g5 : a * a * p11 + 2 * a * p12 + p22 = m
+  have g5 : a * a * p11 + 2a * p12 + p22 = m
     rw [ha]
     rw [hp11]
     rw [hp11] at hdet
@@ -815,9 +815,9 @@
     linarith
   have g3 : (1 + eps * eps) * c + eps = c * c * c
     rw [heps]
-    have e : (1 + (c - ci) * (c - ci)) * c + (c - ci) - c * c * c = (2 * c - ci) * (1 - c * ci) := by ring
+    have e : (1 + (c - ci) * (c - ci)) * c + (c - ci) - c * c * c = (2c - ci) * (1 - c * ci) := by ring
     rw [hc] at e
-    have z : (2 * c - ci) * ((1 : ℝ) - 1) = 0 := by ring
+    have z : (2c - ci) * ((1 : ℝ) - 1) = 0 := by ring
     linarith
   have g4 : eps * c + 1 = c * c
     rw [heps]
@@ -910,10 +910,10 @@
 
 -- 29. Exact 3-planar-shear diagonal factorization Y(-(1-m)) S(l-1) X(1-m) = diag(l, m) under l * m = 1.
 + sl2_shears.diag3_exact (l m r s : ℝ) (hlm : l * m = 1) :
-    ((r + (1 - m) * s) + (l - 1) * ((r + (1 - m) * s) - s) = l * r) ∧
-    (s + (l - 1) * ((r + (1 - m) * s) - s) = (l - 1) * r + m * s) ∧
-    ((s + (l - 1) * ((r + (1 - m) * s) - s)) - (1 - m) * ((r + (1 - m) * s) + (l - 1) * ((r + (1 - m) * s) - s)) = m * s)
-  have g1 : (r + (1 - m) * s) + (l - 1) * ((r + (1 - m) * s) - s) = l * r
+    ((r + (1 - m) * s) + (l - 1) * ((r + (1 - m) * s) - s) = lr) ∧
+    (s + (l - 1) * ((r + (1 - m) * s) - s) = (l - 1) * r + ms) ∧
+    ((s + (l - 1) * ((r + (1 - m) * s) - s)) - (1 - m) * ((r + (1 - m) * s) + (l - 1) * ((r + (1 - m) * s) - s)) = ms)
+  have g1 : (r + (1 - m) * s) + (l - 1) * ((r + (1 - m) * s) - s) = lr
     have e : ((r + (1 - m) * s) + (l - 1) * ((r + (1 - m) * s) - s)) - l * r =
         (1 - l * m) * s := by ring
     rw [hlm] at e
@@ -937,11 +937,11 @@
 -- 30. All-stage box safety & transverse radius bound for the 5-stage diagonal (1,1) shear (valid for ALL l >= 1!).
 + sl2_shears.diag3_box (l m r s h : ℝ)
     (hl : 1 ≤ l) (hlm : l * m = 1)
-    (hr1 : 0 - h ≤ l * r) (hr2 : l * r ≤ h)
+    (hr1 : 0 - h ≤ lr) (hr2 : lr ≤ h)
     (hs1 : 0 - h ≤ s) (hs2 : s ≤ h) :
     (0 - h ≤ r + (1 - m) * s ∧ r + (1 - m) * s ≤ h) ∧
-    (0 - h ≤ (l - 1) * r + m * s ∧ (l - 1) * r + m * s ≤ h) ∧
-    (0 - 2 * m * h ≤ r - m * s ∧ r - m * s ≤ 2 * m * h)
+    (0 - h ≤ (l - 1) * r + ms ∧ (l - 1) * r + ms ≤ h) ∧
+    (0 - 2m * h ≤ r - m * s ∧ r - m * s ≤ 2m * h)
   have hm_pos : 0 < m
     by_contra hc
     have p : 0 ≤ l * (0 - m) := mul_nonneg.real l (0 - m) (by linarith) (by linarith)
@@ -981,7 +981,7 @@
     have e3 : m * (h - s) = m * h - m * s := by ring
     have e4 : m * (s + h) = m * s + m * h := by ring
     exact ⟨by linarith, by linarith⟩
-  have g3 : 0 - 2 * m * h ≤ r - m * s ∧ r - m * s ≤ 2 * m * h
+  have g3 : 0 - 2m * h ≤ r - m * s ∧ r - m * s ≤ 2m * h
     have p1 : 0 ≤ m * (h - s) := mul_nonneg.real m (h - s) (by linarith) (by linarith)
     have p2 : 0 ≤ m * (s + h) := mul_nonneg.real m (s + h) (by linarith) (by linarith)
     have e1 : m * (h - s) = m * h - m * s := by ring
@@ -998,8 +998,8 @@
 
 -- 32. Pure-ring SOS identity clearing denominators for the negative-c stage 2/3 peak bound.
 + sl2_shears.six_pal_sos_identity (l m x c : ℝ) :
-    ((l + 1) * x - (1 - m)) * ((l + 1) * x - (1 - m)) - 4 * c * c =
-    ((l - 1) * x - (1 + m)) * ((l - 1) * x - (1 + m)) + 4 * (1 - 2 * m) +
+    ((l + 1) * x - (1 - m)) * ((l + 1) * x - (1 - m)) - 4c * c =
+    ((l - 1) * x - (1 + m)) * ((l - 1) * x - (1 + m)) + 4 * (1 - 2m) +
       4 * (l * m - 1) * x + 4 * (l * x * x - 1 + m - c * c) := by ring
 
 -- 33. Positivity of denominator c + l * x across BOTH central-sign branches (including c < 0).
@@ -1035,38 +1035,38 @@
 + sl2_shears.six_pal_negc_stage23 (l m x c : ℝ)
     (hl : 2 ≤ l) (hlm : l * m = 1) (hmx : m ≤ x) (hc0 : c ≤ 0)
     (hc2 : c * c = l * x * x - 1 + m) :
-    0 - 2 * c ≤ (l + 1) * x - (1 - m)
+    0 - 2c ≤ (l + 1) * x - (1 - m)
   have hm_pos : 0 < m
     by_contra hc
     have p : 0 ≤ l * (0 - m) := mul_nonneg.real l (0 - m) (by linarith) (by linarith)
     have e : l * (0 - m) = 0 - l * m := by ring
     linarith
-  have h2m : 2 * m ≤ 1
+  have h2m : 2m ≤ 1
     have p : 0 ≤ (l - 2) * m := mul_nonneg.real (l - 2) m (by linarith) (by linarith)
-    have e : (l - 2) * m = l * m - 2 * m := by ring
+    have e : (l - 2) * m = l * m - 2m := by ring
     linarith
   have hlhs_nn : 0 ≤ (l + 1) * x - (1 - m)
     have p : 0 ≤ (l + 1) * (x - m) := mul_nonneg.real (l + 1) (x - m) (by linarith) (by linarith)
-    have e : (l + 1) * (x - m) = ((l + 1) * x - (1 - m)) - (l * m - 1 + 2 * m) := by ring
+    have e : (l + 1) * (x - m) = ((l + 1) * x - (1 - m)) - (l * m - 1 + 2m) := by ring
     rw [hlm] at e
-    have z : (1 : ℝ) - 1 + 2 * m = 2 * m := by ring
+    have z : (1 : ℝ) - 1 + 2m = 2m := by ring
     linarith
-  have hsq : 0 ≤ ((l + 1) * x - (1 - m)) * ((l + 1) * x - (1 - m)) - (0 - 2 * c) * (0 - 2 * c)
+  have hsq : 0 ≤ ((l + 1) * x - (1 - m)) * ((l + 1) * x - (1 - m)) - (0 - 2c) * (0 - 2c)
     have id := sl2_shears.six_pal_sos_identity l m x c
     have s1 := sl2_shears.sq_nonneg ((l - 1) * x - (1 + m))
-    have e2 : (0 - 2 * c) * (0 - 2 * c) = 4 * c * c := by ring
+    have e2 : (0 - 2c) * (0 - 2c) = 4c * c := by ring
     rw [hlm] at id
     rw [hc2] at id
     have z1 : 4 * ((1 : ℝ) - 1) * x = 0 := by ring
     have z2 : 4 * (l * x * x - 1 + m - (l * x * x - 1 + m)) = 0 := by ring
     linarith
   by_contra hlt
-  have hsum : 0 < ((l + 1) * x - (1 - m)) + (0 - 2 * c) := by linarith
-  have hdif : 0 < (0 - 2 * c) - ((l + 1) * x - (1 - m)) := by linarith
-  have hp : 0 < (((l + 1) * x - (1 - m)) + (0 - 2 * c)) * ((0 - 2 * c) - ((l + 1) * x - (1 - m))) :=
-    mul_pos.real (((l + 1) * x - (1 - m)) + (0 - 2 * c)) ((0 - 2 * c) - ((l + 1) * x - (1 - m))) hsum hdif
-  have e : (((l + 1) * x - (1 - m)) + (0 - 2 * c)) * ((0 - 2 * c) - ((l + 1) * x - (1 - m))) =
-      (0 - 2 * c) * (0 - 2 * c) - ((l + 1) * x - (1 - m)) * ((l + 1) * x - (1 - m)) := by ring
+  have hsum : 0 < ((l + 1) * x - (1 - m)) + (0 - 2c) := by linarith
+  have hdif : 0 < (0 - 2c) - ((l + 1) * x - (1 - m)) := by linarith
+  have hp : 0 < (((l + 1) * x - (1 - m)) + (0 - 2c)) * ((0 - 2c) - ((l + 1) * x - (1 - m))) :=
+    mul_pos.real (((l + 1) * x - (1 - m)) + (0 - 2c)) ((0 - 2c) - ((l + 1) * x - (1 - m))) hsum hdif
+  have e : (((l + 1) * x - (1 - m)) + (0 - 2c)) * ((0 - 2c) - ((l + 1) * x - (1 - m))) =
+      (0 - 2c) * (0 - 2c) - ((l + 1) * x - (1 - m)) * ((l + 1) * x - (1 - m)) := by ring
   linarith
 
 -- 35. Unified ALL-6-stage box safety for palindromic k = 6 across BOTH signs of c (upgrades Carbon S2 + Astra §6.3!).
@@ -1123,9 +1123,9 @@
     · have hneg := sl2_shears.six_pal_negc_stage23 l m x c hl hlm hmx hc0 hc2
       linarith
     · have h1 : 0 ≤ (l + 1) * (x - m) := mul_nonneg.real (l + 1) (x - m) (by linarith) (by linarith)
-      have e : (l + 1) * (x - m) = ((l + 1) * x - (1 - m)) - (l * m - 1 + 2 * m) := by ring
+      have e : (l + 1) * (x - m) = ((l + 1) * x - (1 - m)) - (l * m - 1 + 2m) := by ring
       rw [hlm] at e
-      have z : (1 : ℝ) - 1 + 2 * m = 2 * m := by ring
+      have z : (1 : ℝ) - 1 + 2m = 2m := by ring
       linarith
   -- Stage 1: r1 = r - x * s in [-h, h]
   have g1 : 0 - h ≤ r - x * s ∧ r - x * s ≤ h
@@ -1284,12 +1284,12 @@
 
 -- 37. Pure-ring polynomial identity for the palindromic 2m box-safety phase boundary.
 + sl2_shears.pal_box_identity (l r p t : ℝ) :
-    (l - 1 - p) * (l + 1 + p) - p * (t * l - 2) = l * ((l - r) - t * p) + (l * r - p * p - 1) := by ring
+    (l - 1 - p) * (l + 1 + p) - p * (t * l - 2) = l * ((l - r) - t * p) + (lr - p * p - 1) := by ring
 
 -- 38. Exact iff characterization of palindromic 2m box safety: p <= l - 1 <=> 2 <= t * l.
 + sl2_shears.pal_box_iff (l r p t : ℝ)
     (hp : 0 < p) (hl : 0 < l)
-    (hdiff : l - r = t * p) (hdet : l * r - p * p = 1) :
+    (hdiff : l - r = t * p) (hdet : lr - p * p = 1) :
     (p ≤ l - 1 → 2 ≤ t * l) ∧ (2 ≤ t * l → p ≤ l - 1)
   have id := sl2_shears.pal_box_identity l r p t
   have heq : (l - 1 - p) * (l + 1 + p) = p * (t * l - 2)
@@ -1342,44 +1342,44 @@
     (hb2 : b * b = 2) (hb1 : 1 ≤ b) (hb4 : b ≤ 4)
     (hr1 : 1 ≤ r) (hq0 : 0 ≤ q) (ht0 : 0 ≤ t)
     (hpr : p - r = t * q) :
-    (p + 2 * b * q + 2 * r = 3 * r + (t + 2 * b) * q) ∧
-    (3 * (q + b * r) ≤ b * (3 * r + (t + 2 * b) * q)) ∧
-    ((3 * r + (t + 2 * b) * q) - (b + t) * (q + b * r) = r + b * (q - t * r)) ∧
-    (3 * (b + t) * (q + b * r - 1) - (2 - b) * (3 * r + (t + 2 * b) * q) =
+    (p + 2b * q + 2r = 3r + (t + 2b) * q) ∧
+    (3 * (q + b * r) ≤ b * (3r + (t + 2b) * q)) ∧
+    ((3r + (t + 2b) * q) - (b + t) * (q + b * r) = r + b * (q - t * r)) ∧
+    (3 * (b + t) * (q + b * r - 1) - (2 - b) * (3r + (t + 2b) * q) =
       (4 - b + (1 + b) * t) * q + 3 * (b + b * t) * r - 3 * (b + t)) ∧
     (0 ≤ (4 - b + (1 + b) * t) * q + 3 * (b + b * t) * r - 3 * (b + t))
-  have g1 : p + 2 * b * q + 2 * r = 3 * r + (t + 2 * b) * q
-    have e : (p + 2 * b * q + 2 * r) - (3 * r + (t + 2 * b) * q) = (p - r) - t * q := by ring
+  have g1 : p + 2b * q + 2r = 3r + (t + 2b) * q
+    have e : (p + 2b * q + 2r) - (3r + (t + 2b) * q) = (p - r) - t * q := by ring
     linarith
-  have g2 : 3 * (q + b * r) ≤ b * (3 * r + (t + 2 * b) * q)
-    have e : b * (3 * r + (t + 2 * b) * q) - 3 * (q + b * r) = (b * t + (2 * (b * b) - 3)) * q := by ring
+  have g2 : 3 * (q + b * r) ≤ b * (3r + (t + 2b) * q)
+    have e : b * (3r + (t + 2b) * q) - 3 * (q + b * r) = (b * t + (2 * (b * b) - 3)) * q := by ring
     rw [hb2] at e
     have bt_nn : 0 ≤ b * t := mul_nonneg.real b t (by linarith) ht0
     have p1 : 0 ≤ (b * t + (2 * (2 : ℝ) - 3)) * q := mul_nonneg.real (b * t + (2 * (2 : ℝ) - 3)) q (by linarith) hq0
     linarith
-  have g3 : (3 * r + (t + 2 * b) * q) - (b + t) * (q + b * r) = r + b * (q - t * r)
-    have e : ((3 * r + (t + 2 * b) * q) - (b + t) * (q + b * r)) - (r + b * (q - t * r)) = (2 - b * b) * r := by ring
+  have g3 : (3r + (t + 2b) * q) - (b + t) * (q + b * r) = r + b * (q - t * r)
+    have e : ((3r + (t + 2b) * q) - (b + t) * (q + b * r)) - (r + b * (q - t * r)) = (2 - b * b) * r := by ring
     rw [hb2] at e
     have z : ((2 : ℝ) - 2) * r = 0 := by ring
     linarith
-  have g4 : 3 * (b + t) * (q + b * r - 1) - (2 - b) * (3 * r + (t + 2 * b) * q) =
+  have g4 : 3 * (b + t) * (q + b * r - 1) - (2 - b) * (3r + (t + 2b) * q) =
       (4 - b + (1 + b) * t) * q + 3 * (b + b * t) * r - 3 * (b + t)
-    have e : (3 * (b + t) * (q + b * r - 1) - (2 - b) * (3 * r + (t + 2 * b) * q)) -
+    have e : (3 * (b + t) * (q + b * r - 1) - (2 - b) * (3r + (t + 2b) * q)) -
         ((4 - b + (1 + b) * t) * q + 3 * (b + b * t) * r - 3 * (b + t)) =
-        (b * b - 2) * (3 * r + 2 * q) := by ring
+        (b * b - 2) * (3r + 2q) := by ring
     rw [hb2] at e
-    have z : ((2 : ℝ) - 2) * (3 * r + 2 * q) = 0 := by ring
+    have z : ((2 : ℝ) - 2) * (3r + 2q) = 0 := by ring
     linarith
   have g5 : 0 ≤ (4 - b + (1 + b) * t) * q + 3 * (b + b * t) * r - 3 * (b + t)
     have p_bt : 0 ≤ (1 + b) * t := mul_nonneg.real (1 + b) t (by linarith) ht0
     have p1 : 0 ≤ (4 - b + (1 + b) * t) * q := mul_nonneg.real (4 - b + (1 + b) * t) q (by linarith) hq0
-    have p2 : 0 ≤ 3 * b * (r - 1) := mul_nonneg.real (3 * b) (r - 1) (by linarith) (by linarith)
+    have p2 : 0 ≤ 3b * (r - 1) := mul_nonneg.real (3b) (r - 1) (by linarith) (by linarith)
     have p3 : 0 ≤ 3 * (b * r - 1) * t
       have pbr : 0 ≤ (b - 1) * r := mul_nonneg.real (b - 1) r (by linarith) (by linarith)
       have ebr : (b - 1) * r = b * r - r := by ring
       exact mul_nonneg.real (3 * (b * r - 1)) t (by linarith) ht0
     have e : (4 - b + (1 + b) * t) * q + 3 * (b + b * t) * r - 3 * (b + t) =
-        (4 - b + (1 + b) * t) * q + 3 * b * (r - 1) + 3 * (b * r - 1) * t := by ring
+        (4 - b + (1 + b) * t) * q + 3b * (r - 1) + 3 * (b * r - 1) * t := by ring
     linarith
   exact ⟨g1, g2, g3, g4, g5⟩
 
@@ -1388,7 +1388,7 @@
     (hrec : wp + wm = (2 + t * t) * w) (h1 : wp ≤ w) (h2 : wm ≤ w) :
     t * t * w ≤ 0
   have e : t * t * w = (wp - w) + (wm - w)
-    have k : (wp + wm) - 2 * w = t * t * w
+    have k : (wp + wm) - 2w = t * t * w
       rw [hrec]
       ring
     linarith
@@ -1397,23 +1397,23 @@
 -- 42. Exact 5-piece sub-Finsler extremal matrix core Y(-a) X(b) [[c,s],[s,c]] Y(b) X(-a) = diag(l, m).
 + sl2_shears.five_piece_core (c s b l m a : ℝ)
     (hcs : c * c - s * s = 1) (hb2 : b * b = 2)
-    (hl : l = 3 * c + 2 * b * s) (ha : a * l = s + b * c) (hlm : l * m = 1) :
-    ((3 * c + 2 * b * s) * c - (s + b * c) * (s + b * c) = 1) ∧
-    ((s + b * c) - a * (3 * c + 2 * b * s) = 0) ∧
+    (hl : l = 3c + 2b * s) (ha : a * l = s + b * c) (hlm : l * m = 1) :
+    ((3c + 2b * s) * c - (s + b * c) * (s + b * c) = 1) ∧
+    ((s + b * c) - a * (3c + 2b * s) = 0) ∧
     (c - a * (s + b * c) = m)
-  have g1 : (3 * c + 2 * b * s) * c - (s + b * c) * (s + b * c) = 1
-    have e : ((3 * c + 2 * b * s) * c - (s + b * c) * (s + b * c)) - (c * c - s * s) =
+  have g1 : (3c + 2b * s) * c - (s + b * c) * (s + b * c) = 1
+    have e : ((3c + 2b * s) * c - (s + b * c) * (s + b * c)) - (c * c - s * s) =
         (2 - b * b) * c * c := by ring
     rw [hb2] at e
     have z : ((2 : ℝ) - 2) * c * c = 0 := by ring
     linarith
-  have g2 : (s + b * c) - a * (3 * c + 2 * b * s) = 0
+  have g2 : (s + b * c) - a * (3c + 2b * s) = 0
     rw [hl] at ha
     linarith
   have g3 : c - a * (s + b * c) = m
-    have e1 : (3 * c + 2 * b * s) * (c - a * (s + b * c)) - 1 =
-        ((3 * c + 2 * b * s) * c - (s + b * c) * (s + b * c) - 1) +
-        (s + b * c) * ((s + b * c) - a * (3 * c + 2 * b * s)) := by ring
+    have e1 : (3c + 2b * s) * (c - a * (s + b * c)) - 1 =
+        ((3c + 2b * s) * c - (s + b * c) * (s + b * c) - 1) +
+        (s + b * c) * ((s + b * c) - a * (3c + 2b * s)) := by ring
     rw [g1] at e1
     rw [g2] at e1
     have z1 : ((1 : ℝ) - 1) + (s + b * c) * (0 : ℝ) = 0 := by ring
@@ -1454,9 +1454,9 @@
 -- With W = w1 + w2, p = w1 * w2, A = W + 4 * eta (so W + A = 2 * (W + 2 * eta)):
 --   (W^2/p + 3*A^2/(W^2 - 3*p)) * W^2 - 3*(W + A)^2 = ((W^2 - 3*p)*W - 3*p*A)^2 / (p*(W^2 - 3*p)) >= 0.
 + sl2_shears.zi_asym_el_sos (W p A : ℝ) :
-    (W * W * (W * W - 3 * p) + 3 * p * A * A) * (W * W) -
-      3 * (W + A) * (W + A) * p * (W * W - 3 * p) =
-    ((W * W - 3 * p) * W - 3 * p * A) * ((W * W - 3 * p) * W - 3 * p * A) := by ring
+    (W * W * (W * W - 3p) + 3p * A * A) * (W * W) -
+      3 * (W + A) * (W + A) * p * (W * W - 3p) =
+    ((W * W - 3p) * W - 3p * A) * ((W * W - 3p) * W - 3p * A) := by ring
 
 -- 45. Exact strict gap between symmetric Z_i EL energy and asymmetric Z_i EL floor (4x asymptotic penalty).
 + sl2_shears.zi_sym_minus_asym_gap (W eta : ℝ) :
@@ -1483,10 +1483,10 @@
 -- 47. First-shear box containment iff (sufficiency + corner witness): |r - x*s| <= h iff x <= 1 - m.
 + sl2_shears.box_containment_first_shear (l m x r s h : ℝ)
     (hl : 1 ≤ l) (hlm : l * m = 1) (hx0 : 0 ≤ x) (hx1 : x ≤ 1 - m)
-    (hr1 : 0 - h ≤ l * r) (hr2 : l * r ≤ h)
+    (hr1 : 0 - h ≤ lr) (hr2 : lr ≤ h)
     (hs1 : 0 - h ≤ s) (hs2 : s ≤ h) :
     (0 - h ≤ r - x * s ∧ r - x * s ≤ h) ∧
-    (m * h - x * (0 - h) = (m + x) * h)
+    (mh - x * (0 - h) = (m + x) * h)
   have hh0 : 0 ≤ h := by linarith
   have hm_pos : 0 < m
     by_contra hc

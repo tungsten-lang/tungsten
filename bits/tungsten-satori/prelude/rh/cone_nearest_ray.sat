@@ -4,7 +4,7 @@
 import rh.residue_projection_bound
 
 + rc.minimum (v w : ℝ) (nw : 0≤w)
-    (h : ∀ t : ℝ, 0≤t → w-2*v≤t^2*w-2*t*v) : v=w
+    (h : ∀ t : ℝ, 0≤t → w-2v≤t²*w-2t*v) : v=w
   have lo := h 0 (by linarith)
   by_cases z : w=0
   · linarith [h 2 (by linarith)]
@@ -16,14 +16,14 @@ import rh.residue_projection_bound
   rw [←eq] at r
   have n : t=1
     by_contra bad
-    have b : 0<(t-1)^2 := by nlinarith
+    have b : 0<(t-1)² := by nlinarith
     linarith [mul_pos.real _ _ b p]
   rw [n] at eq;linarith
 
 + rc.nearest (K : ResidueCone β) (k : rc.metric K) (c : rc.cone K) (x z : β)
-    (h : ∀ t : ℝ, 0≤t → (K.dist x z)^2≤(K.dist x (K.scale t z))^2) :
-    K.inner x z=(K.len z)^2
-  apply rc.minimum (K.inner x z) ((K.len z)^2) (sq_nonneg.real (K.len z))
+    (h : ∀ t : ℝ, 0≤t → (K.dist x z)²≤(K.dist x (K.scale t z))²) :
+    K.inner x z=(K.len z)²
+  apply rc.minimum (K.inner x z) ((K.len z)²) (sq_nonneg.real (K.len z))
   intro t ht
   have e := h t ht
   rw [k.2.2.1 x z,k.2.2.1 x (K.scale t z),←rc.diag K k c (K.scale t z),

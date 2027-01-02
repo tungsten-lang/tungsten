@@ -253,7 +253,7 @@ import padic.mvps_subst
   have hv_pos : 0 < v_abs varpi := by rw [hvarpi]; exact rpow.pos (p : ℝ) (-sernau.nonsplit_weight d p)
   have hex_Q : ∃ Q_b : ℕ, 1 ≤ Q_b ∧ (q0 ^ Q_b) * C_rem < v_abs varpi
     by_cases hq_z : q0 = 0
-    · use 1; constructor; decide; have hz1 : (0 : ℝ) ^ 1 = 0 := (by ring); rw [hq_z, hz1]; linarith
+    · use 1; constructor; decide; have hz1 : (0 : ℝ)¹ = 0 := (by ring); rw [hq_z, hz1]; linarith
     · have hq_pos : 0 < q0 := by linarith
       set del := (1 - q0) / q0 with hdel_def
       have hdel_pos : 0 < del := by rw [hdel_def]; exact div_pos.real (1 - q0) q0 (by linarith) hq_pos

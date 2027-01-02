@@ -40,16 +40,16 @@ import etg_geometry
          etg_word_free_prod 3 3 3 12 12 etg_f12 etg_f12 (by omega) etg_words12_free etg_words12_free⟩
 
 + etg_spec_f30_certificate :
-    etg_word_free 4 3 30 etg_f30 ∧ etg_distinct_words 3 30 etg_f30 ∧ 3 ^ 3 < 30
+    etg_word_free 4 3 30 etg_f30 ∧ etg_distinct_words 3 30 etg_f30 ∧ 3³ < 30
   exact ⟨etg_words30_free, etg_words30_distinct, etg_nc_f30_beats_cube⟩
 
 + etg_spec_f72_certificate :
-    etg_word_free 5 3 72 etg_f72 ∧ etg_distinct_words 3 72 etg_f72 ∧ 4 ^ 3 < 72
+    etg_word_free 5 3 72 etg_f72 ∧ etg_distinct_words 3 72 etg_f72 ∧ 4³ < 72
   exact ⟨etg_words72_free, etg_words72_distinct, etg_nc_f72_beats_cube4⟩
 
 + etg_spec_f25_and_f135 :
     etg_word_free 3 4 25 etg_f25 ∧ etg_distinct_words 4 25 etg_f25 ∧
-    etg_word_free 6 3 135 etg_f135 ∧ etg_distinct_words 3 135 etg_f135 ∧ 5 ^ 3 < 135
+    etg_word_free 6 3 135 etg_f135 ∧ etg_distinct_words 3 135 etg_f135 ∧ 5³ < 135
   exact ⟨etg_words25_free, etg_words25_distinct, etg_words135_free, etg_words135_distinct, etg_nc_f135_beats_cube5⟩
 
 + etg_spec_omega_3d_subadd :
@@ -60,7 +60,7 @@ import etg_geometry
 
 -- [SATORI-FIX-3]: Non-vacuous Fourier instantiations calling etg_fourier_one_bit_sq & etg_fourier_one_bit_sq_l2!
 + etg_spec_fourier_m4_and_m10 :
-    (4 * (5 / 4 : ℝ)) ^ 2 = (4 + 1) ^ 2 ∧ (10 * (11 / 10 : ℝ)) ^ 2 = (10 + 1) ^ 2
+    (4 * (5 / 4 : ℝ)) ^ 2 = (4 + 1)² ∧ (10 * (11 / 10 : ℝ))² = (10 + 1)²
   exact ⟨etg_fourier_one_bit_sq 4 (3 / 4) (5 / 4) (by norm_num) (by norm_num) (by norm_num) (by norm_num),
          etg_fourier_one_bit_sq_l2 10 (21 / 100) (11 / 10) (by norm_num) (by norm_num)⟩
 

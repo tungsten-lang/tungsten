@@ -23,7 +23,7 @@
 
 + problem.weighted_tree :
     ∃ f g : ℚ → ℚ → ℚ → ℚ → ℚ, ∀ a b c d : ℚ,
-      f a b c d * g a b c d = 6*a*c-3*a*d+2*b*c-b*d
+      f a b c d * g a b c d = 6a*c-3a*d+2b*c-b*d
 
 + problem.effective_bond : ∃ d : ℕ, ∃ f : ℝ → ℝ, f 1 = 1 ∧
     (∀ t : ℝ, f t = t^d) ∧

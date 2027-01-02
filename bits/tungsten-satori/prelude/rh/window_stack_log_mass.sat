@@ -28,14 +28,14 @@ import rh.window_total_length
   apply (le_div_iff.real _ _ _ (by linarith [cast_nonneg.real i])).mpr;nlinarith
 
 + ladder.stack.log_mass (q s : ℝ) (n : ℕ) (p : 0<s) (h : 2≤q) :
-    darboux.has_integral (fun t => mellin.windows q n (t/s)*(1/t)) s (2*q*s) ((n:ℝ)*log q)
+    darboux.has_integral (fun t => mellin.windows q n (t/s)*(1/t)) s (2q*s) ((n:ℝ)*log q)
   have aux : ∀ k : ℕ, k≤n → darboux.has_integral
       (fun t => (∑ i<k, ladder.interval (ladder.start n i s) (q*ladder.start n i s) t)*(1/t))
-      s (2*q*s) ((k:ℝ)*log q)
+      s (2q*s) ((k:ℝ)*log q)
     intro k;induction k with l i ih l
     · simp only [sum_below_zero,cast_zero.real,zero_mul.real]
-      have v := darboux.const s (2*q*s) 0 (by nlinarith);rw [zero_mul.real] at v;exact v
-    have w := ladder.interval.log_mass s (ladder.start n i s) q (2*q*s) p
+      have v := darboux.const s (2q*s) 0 (by nlinarith);rw [zero_mul.real] at v;exact v
+    have w := ladder.interval.log_mass s (ladder.start n i s) q (2q*s) p
       (ladder.start.low n i s p (by omega)) h (by nlinarith [(ladder.start.range n i s p).2])
     have v := darboux.add _ _ _ _ _ _ (ih (by omega)) w
     simp only [succ_eq_add_one.nat,sum_below_succ,cast_succ.real,right_distrib.real,one_mul.real]

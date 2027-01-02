@@ -3,9 +3,9 @@
 import simple.walsh_energy
 
 -> sws.gate (k r D : ℕ) : Prop :=
-  D ≤ 1 ∨ (2*k+13 < r ∧ ∀ d < D, 0 < d → ¬sws.possible k r d)
+  D ≤ 1 ∨ (2k+13 < r ∧ ∀ d < D, 0 < d → ¬sws.possible k r d)
 
-+ spn.limit (k r D : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
++ spn.limit (k r D : ℕ) (l : 3 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B) (g : sws.gate k r D) :
     sel.count r (sws.bad k A B)+1+D ≤ k
   let n := sel.count r (sws.bad k A B)
@@ -17,7 +17,7 @@ import simple.walsh_energy
       by_contra z; exact v.2 _ (by omega) (by omega) e
   rw [n_def] at t; exact t
 
-+ spn.odd_count (k r D : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
++ spn.odd_count (k r D : ℕ) (l : 3 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B) (g : sws.gate k r D) :
     r+1+D ≤ k + sel.count r (fun i => fpar.unit (finite_l2.dot k (A i) (B i)))
   have a := spn.limit k r D l y A B h g
@@ -30,7 +30,7 @@ import simple.walsh_energy
     sws.possible k (k*(k+1)/2) (sws.minimum k)
   decide
 
-+ spn.window_units (k r : ℕ) (a : 24 ≤ k) (b : k ≤ 30) (y : 2*r = k*(k+1))
++ spn.window_units (k r : ℕ) (a : 24 ≤ k) (b : k ≤ 30) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B) :
     r+1+sws.minimum k ≤ k + sel.count r (fun i => fpar.unit (finite_l2.dot k (A i) (B i)))
   have t := (sws.seven k (by omega) a).1

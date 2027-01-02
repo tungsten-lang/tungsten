@@ -4,11 +4,11 @@ import finite.equiangular_triple
 -> tvq.seed (x y : ℝ) (i j : ℕ) : ℝ := y-(-x)*fp.unit i j
 
 + tvq.dots (x y : ℝ) (i j : ℕ) (hi : i < 3) (hj : j < 3) :
-    finite_l2.dot 3 (tvq.seed x y i) (tvq.seed x y j) = 3*y^2+2*x*y+x^2*fp.unit i j
-  have f : finite_l2.dot 3 (fun l => y) (fun l => y) = 3*y^2
+    finite_l2.dot 3 (tvq.seed x y i) (tvq.seed x y j) = 3y²+2x*y+x²*fp.unit i j
+  have f : finite_l2.dot 3 (fun l => y) (fun l => y) = 3y²
     unfold finite_l2.dot; rw [sum_const.real]; have a : ((3:ℕ):ℝ) = 3 := by decide
     rw [a]; ring
-  change finite_l2.dot 3 (fun j => y-(-x)*fp.unit i j) (fun s => y-(-x)*fp.unit j s) = 3*y^2+2*x*y+x^2*fp.unit i j
+  change finite_l2.dot 3 (fun j => y-(-x)*fp.unit i j) (fun s => y-(-x)*fp.unit j s) = 3y²+2x*y+x²*fp.unit i j
   rw [fp.subtract 3 (fun l => y) (fp.unit i) _ (-x),finite_l2.dot_comm 3 (fp.unit i),fp.read 3 i _ hi]
   rw [finite_l2.dot_comm,fp.subtract 3 (fun l => y) (fp.unit j) _ (-x),finite_l2.dot_comm 3 (fp.unit j),fp.read 3 j _ hj,f,smq.unit j i]; ring
 
@@ -17,16 +17,16 @@ import finite.equiangular_triple
   let x := sqrt (a-1)
   let t := sqrt (a+2)
   let y := (t-x)/3
-  have s : a^2 = 5 := by rw [a_def,pow_two.real,(sqrt_spec 5 (by decide)).2]
+  have s : a² = 5 := by rw [a_def,pow_two.real,(sqrt_spec 5 (by decide)).2]
   have p : 1 < a
     have g : 0 ≤ a := by rw [a_def]; exact (sqrt_spec 5 (by decide)).1
     nlinarith
   have l : x*x = a-1 := by rw [x_def]; exact (sqrt_spec _ (by linarith)).2
   have u : t*t = a+2 := by rw [t_def]; exact (sqrt_spec _ (by linarith)).2
-  have z : a^2 = ((3:ℕ):ℝ)+2 := by rw [s]; decide
-  have f : t = x+3*y := by rw [y_def]; linarith
+  have z : a² = ((3:ℕ):ℝ)+2 := by rw [s]; decide
+  have f : t = x+3y := by rw [y_def]; linarith
   rw [f] at u
-  have b : 3*y^2+2*x*y = 1 := by linarith
+  have b : 3y²+2x*y = 1 := by linarith
   have h : sqf.frame 3 3 (tvq.seed x y) (tvq.seed x y) 4 1
     intro i hi j hj; rw [tvq.dots x y i j hi hj,b,pow_two.real x,l,fp.unit]
     by_cases e : j = i
@@ -44,7 +44,7 @@ import finite.equiangular_triple
 + tvq.recover7 (A : ℕ → ℕ → ℝ) (g : sqf.frame 47 1121 A A 48 1) :
     ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1121, B i = A i) ∧
       ∀ x, finite_l2.dot 47 x x = 7 →
-        ((∀ i < 1121, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, 1121 ≤ i ∧ fqh.line 47 x (B i))
+        ((∀ i < 1121, (finite_l2.dot 47 (A i) x)² = 1) ↔ ∃ i < 1128, 1121 ≤ i ∧ fqh.line 47 x (B i))
   have t := fqm.recognize 47 1121 7 (by decide) (by decide) (by decide) 7 A (by decide) (by decide) g
   have r : 1121+7 = 1128 := by decide
   rw [r] at t; exact t

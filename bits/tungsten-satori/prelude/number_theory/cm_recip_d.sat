@@ -682,7 +682,7 @@ import number_theory.nf_integral_closure
       cmrd.val_sqrt_lt d v hv, ?_⟩
   intro z hz hlt
   obtain ⟨a, t, ha, ht, hvt, e⟩ := cnf.local_frac (cm_field d N1) (2 * euler_totient N1) hnf
-      (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hGd d v hv z hz (by linarith)
+      (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hGd d v hv z hz (by linarith)
   have hai : cm_int d N1 a := (cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd a).mpr ha
   have hva : v a = v z
     rw [← e, cpadic_place.mul d v hv, hvt]; ring
@@ -727,7 +727,7 @@ import number_theory.nf_integral_closure
   have hnf := cm_field.cnf d N1 hprime hd4 hN1 hnd
   have hGd := cm_field.norm_data d N1 hprime hd4 hN1 hnd
   obtain ⟨a, t, ha, ht, hvt, e⟩ := cnf.local_frac (cm_field d N1) (2 * euler_totient N1) hnf
-      (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hGd d v hv y hy hy1
+      (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hGd d v hv y hy hy1
   have hai : cm_int d N1 a := (cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd a).mpr ha
   have hti : cm_int d N1 t := (cm_int.iff_cnf_int d N1 hprime hd4 hN1 hnd t).mpr ht
   obtain ⟨y1, hy1m, e1⟩ := hcong a hai
@@ -943,7 +943,7 @@ import number_theory.nf_integral_closure
 -- `x` lies in the orbit of `−u`.
 -> cmrd.norb (d N u x : ℕ) : Prop := ∃ i j : ℕ, cmrd.modeq N (d ^ i * u + d ^ j * x) 0
 
-+ cmrd.orb.refl (d N u : ℕ) : cmrd.orb d N u u := ⟨0, 0, cmrd.modeq.refl N (d ^ 0 * u)⟩
++ cmrd.orb.refl (d N u : ℕ) : cmrd.orb d N u u := ⟨0, 0, cmrd.modeq.refl N (d⁰ * u)⟩
 
 + cmrd.orb.shift (d N u u2 w : ℕ) (h1 : cmrd.orb d N u u2) (h2 : cmrd.orb d N u w) : cmrd.orb d N u2 w
   obtain ⟨i, j, e1⟩ := h1

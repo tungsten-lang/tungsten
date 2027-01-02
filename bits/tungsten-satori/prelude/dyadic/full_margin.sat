@@ -52,17 +52,17 @@ import dyadic.power_graph
     have v : 0 ≤ G (db.pair_expr a)-G (db.pair_expr b) := by linarith
     linarith [mul_nonneg.real _ _ (cast_nonneg.real m) v,log_pos 2 (by decide)]
 
--> db.full_index (a b : sc.Expr) (m : ℕ) : ℕ := 2*m*db.full_degree a b+1
+-> db.full_index (a b : sc.Expr) (m : ℕ) : ℕ := 2m*db.full_degree a b+1
 
-+ dfn.cost (m D n : ℕ) (h : n = 2*m*D+1) (B : ℝ) (l : 0 < B) :
-    (m:ℝ)*((D:ℝ)*(2*B/(n:ℝ))) < B
++ dfn.cost (m D n : ℕ) (h : n = 2m*D+1) (B : ℝ) (l : 0 < B) :
+    (m:ℝ)*((D:ℝ)*(2B/(n:ℝ))) < B
   have p : 0 < (n:ℝ) := (cast_pos.real n).mpr (by omega)
   have t : (n:ℝ) = 2*(m:ℝ)*(D:ℝ)+1
     have e : ((2:ℕ):ℝ) = 2 := by decide
     rw [h,cast_succ.real,cast_mul.real,cast_mul.real,e]
-  have v := mul_div_cancel.real (2*B) (n:ℝ) (by linarith)
-  have q := div_pos.real (2*B) (n:ℝ) (by linarith) p
-  have u : (2*B/(n:ℝ))*(2*(m:ℝ)*(D:ℝ)+1) = 2*B
+  have v := mul_div_cancel.real (2B) (n:ℝ) (by linarith)
+  have q := div_pos.real (2B) (n:ℝ) (by linarith) p
+  have u : (2B/(n:ℝ))*(2*(m:ℝ)*(D:ℝ)+1) = 2B
     rw [←t]; exact v
   linarith
 

@@ -2,12 +2,12 @@
 
 + grind_cutsat_nat_eq_2 (a b c : ℕ) : a = 0 → b = 0 → c ≥ a + b := by intros; omega
 + grind_cutsat_nat_eq_5 (a b c : ℕ) : a + b = 0 → a ≤ b + c + a → a ≤ c := by intros; omega
-+ grind_cutsat_nat_eq_8 (a b : ℕ) (hyp2 : 2*a + 3*b = 0) (hyp3 : 2 ∣ 3*b + 1) : False := by omega
-+ grind_cutsat_nat_eq_11 (a b c : ℕ) : a + 2*b = 0 → b + c + b = 0 → a = c := by intros; omega
++ grind_cutsat_nat_eq_8 (a b : ℕ) (hyp2 : 2a + 3b = 0) (hyp3 : 2 ∣ 3b + 1) : False := by omega
++ grind_cutsat_nat_eq_11 (a b c : ℕ) : a + 2b = 0 → b + c + b = 0 → a = c := by intros; omega
 + grind_cutsat_nat_eq_14 (a : ℕ) : a ≤ 2 → a ≠ 0 → a ≠ 1 → a ≠ 2 → False := by intros; omega
 + grind_cutsat_nat_eq_17 (x y : ℕ) : x / 2 + y = 3 → x = 5 → y = 1 := by intros; omega
 + grind_cutsat_nat_eq_20 (x y : ℕ) : x % 2 + y = 3 → x = 5 → y = 2 := by intros; omega
-+ grind_cutsat_nat_eq_23 (x y : ℕ) : x = y / 2 → y % 2 = 0 → y = 2*x := by intros; omega
++ grind_cutsat_nat_eq_23 (x y : ℕ) : x = y / 2 → y % 2 = 0 → y = 2x := by intros; omega
 + grind_cutsat_nat_eq_26 (x : ℕ) : x - 0 = x := by omega
 + grind_cutsat_nat_eq_29 (x : ℕ) : x - x = 0 := by omega
 + grind_cutsat_nat_eq_32 (x y : ℕ) : x ≤ y → x - y = 0 := by intros; omega
@@ -15,7 +15,7 @@
 + grind_cutsat_nat_eq_38 (x y : ℕ) : (x + y) - y = x := by omega
 + grind_cutsat_nat_eq_41 (x y z : ℕ) : (x + y) - (y + z) = x - z := by omega
 + grind_cutsat_nat_eq_44 (x y : ℕ) : x + y - x = y := by omega
-+ grind_cutsat_nat_eq_47 (x y : ℕ) : (x - y) - y = x - 2*y := by omega
++ grind_cutsat_nat_eq_47 (x y : ℕ) : (x - y) - y = x - 2y := by omega
 + grind_cutsat_nat_eq_50 (x : ℕ) : x / 0 = 0 := by simp
 + grind_cutsat_nat_eq_53 (x : ℕ) : x % 0 = x := by omega
 + grind_cutsat_nat_eq_56 (x : ℕ) : x % 4 - x % 8 = 0 := by omega
@@ -41,10 +41,10 @@
 + grind_cutsat_nat_eq_105 (x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 : ℕ) :
     x1 - x2 - x3 - x4 - x5 - x6 - x7 - x8 - x9 - x10 = 0 → x1 ≤ x2 + x3 + x4 + x5 + x6 + x7 + x8 + x9 + x10
   intro h; omega
-+ grind_cutsat_nat_eq_110 (x y : ℤ) : x ^ 1 - y = 0 → y = x := by intros; omega
-+ grind_cutsat_nat_eq_113 (x y : ℕ) : x ^ 1 - y = 0 → y ≤ x → y = x := by intros; omega
-+ grind_cutsat_nat_eq_116 (x y : ℤ) : x ^ 0 - y = 0 → y = 1 := by intros; omega
-+ grind_cutsat_nat_eq_119 (x y : ℕ) : x ^ 0 + y = 0 → False := by intros; omega
++ grind_cutsat_nat_eq_110 (x y : ℤ) : x¹ - y = 0 → y = x := by intros; omega
++ grind_cutsat_nat_eq_113 (x y : ℕ) : x¹ - y = 0 → y ≤ x → y = x := by intros; omega
++ grind_cutsat_nat_eq_116 (x y : ℤ) : x⁰ - y = 0 → y = 1 := by intros; omega
++ grind_cutsat_nat_eq_119 (x y : ℕ) : x⁰ + y = 0 → False := by intros; omega
 -- Counterexample to the source goal.
 + grind_cutsat_nat_eq_128 : ¬ (∀ x y : ℕ, x = y + 3 → y > 0 → False)
   intro h

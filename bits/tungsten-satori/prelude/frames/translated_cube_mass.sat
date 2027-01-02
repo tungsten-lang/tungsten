@@ -21,7 +21,7 @@ import frames.finite_translation_cube
     rw [z]; apply sum_nonneg.real; exact non
   apply le_trans.real _ _ _ h; apply sum_le.real; exact bound
 
-+ folner.mass (q d r : ℕ) (pos : 0<q) (wide : 2*d≤q) (W V : ℕ → ℕ → ℝ)
++ folner.mass (q d r : ℕ) (pos : 0<q) (wide : 2d≤q) (W V : ℕ → ℕ → ℝ)
     (nn : ∀ t<(q+1)^d, ∀ j<r, 0≤V t j)
     (bound : ∀ t<(q+1)^d, (∑ j<r, V t j)≤1)
     (move : ∀ j<r, (∃ t<q^d, W t j≠0) → ∃ i<d, ∀ t<q^d, W t j≤V (folner.shift q d i t) j) :
@@ -30,7 +30,7 @@ import frames.finite_translation_cube
   rw [sum_const.real] at h
   linarith [folner.volume q d wide]
 
-+ folner.mass.weighted (q d r : ℕ) (pos : 0<q) (wide : 2*d≤q) (W V K : ℕ → ℕ → ℝ)
++ folner.mass.weighted (q d r : ℕ) (pos : 0<q) (wide : 2d≤q) (W V K : ℕ → ℕ → ℝ)
     (wn : ∀ t<q^d, ∀ j<r, 0≤W t j)
     (nn : ∀ t<(q+1)^d, ∀ j<r, 0≤V t j)
     (bound : ∀ t<(q+1)^d, (∑ j<r, V t j)≤1)

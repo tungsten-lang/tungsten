@@ -26,7 +26,7 @@ import rh.section_interpolation_spaces
   · intro k;rw [(c k).1]
   · intro j k;rw [←o j k,t]
   intro j k e
-  have w := m (k+1) (2*R+1) (j+1) (by omega)
+  have w := m (k+1) (2R+1) (j+1) (by omega)
   have g := (u 1 (k+1)).2
   have p : H.B.le (dz.slice H (j+1) (k+1)) (H.O 1 (k+1))
     have d := b.2.2.1 _ _ (H.C (k+1)) w

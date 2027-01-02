@@ -15,7 +15,7 @@ import cubic_substitution
   · intro h; exact hc.unscale _ _ t h
   · intro h; exact mul_nonneg.real _ _ (by linarith) h
 
-+ bc.encode (p q r y : ℝ) (pr : 0 < r) (lo : q ≤ y*r) (hi : y*r ≤ p) :
++ bc.encode (p q r y : ℝ) (pr : 0 < r) (lo : q ≤ yr) (hi : yr ≤ p) :
     ∃ u v, 0 ≤ u ∧ 0 ≤ v ∧ 0 < r*(u+v) ∧ y*(r*(u+v)) = p*u+q*v
   by_cases z : p = q
   · refine ⟨0,1,by decide,by decide,by linarith,?_⟩; linarith

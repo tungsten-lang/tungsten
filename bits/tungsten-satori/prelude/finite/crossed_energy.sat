@@ -3,7 +3,7 @@
 import finite.crossed_pairing
 
 + fsv.diagonal (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (c : fbt.cross k d M) (X : ℕ → ℕ → ℝ) :
-    (∑ t < d, smq.inner k (M t) (fsv.sand k X (M t))) = ∑ t < d, (smq.inner k X (M t))^2
+    (∑ t < d, smq.inner k (M t) (fsv.sand k X (M t))) = ∑ t < d, (smq.inner k X (M t))²
   have a : ∀ i < k, ∀ j < k,
       (∑ t < d, M t i j*fsv.sand k X (M t) i j) =
         ∑ t < d, finite_l2.dot k (M t i) (X i)*finite_l2.dot k (M t j) (X j)
@@ -12,7 +12,7 @@ import finite.crossed_pairing
     change fsv.sand k X (fsv.block d M i j) i j = finite_l2.dot d (fbi.map k (fsv.slice M i) (X i)) (fbi.map k (fsv.slice M j) (X j)) at b
     rw [fsv.block,fsv.distribute,fov.combo,finite_l2.transform,finite_l2.dot,fbi.map,fsv.slice] at b
     exact b
-  have b : ∀ t, (smq.inner k X (M t))^2 =
+  have b : ∀ t, (smq.inner k X (M t))² =
       ∑ i < k, ∑ j < k, finite_l2.dot k (M t i) (X i)*finite_l2.dot k (M t j) (X j)
     intro t; rw [smq.swap,pow_two.real,smq.inner,←sum_mul_const.real]
     apply sum_below.congr; intro i hi; rw [←sum_const_mul.real]
@@ -45,7 +45,7 @@ import finite.crossed_pairing
     (c : fbt.cross k d M) (g : fsv.simplex k d M)
     (H P X : ℕ → ℕ → ℝ) (l : H = fbt.total d M) (h : fsv.inv k H P X) :
     smq.inner d (fsv.avg k M X) (fsv.avg k M X) =
-      48*(∑ t < d, (smq.inner k X (M t))^2)+smq.tr k P
+      48*(∑ t < d, (smq.inner k X (M t))²)+smq.tr k P
   rw [fsv.expand k d M s c X h.2.2.2.1,←fsv.diagonal k d M c X,←fsv.total k d M H P X l h,
     ←sum_const_mul.real,←sum_add.real]
   apply sum_below.congr; intro t ht

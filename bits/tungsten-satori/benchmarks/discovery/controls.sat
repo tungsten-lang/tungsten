@@ -18,7 +18,7 @@ import gaussian_eigen
 + reject.width (t : ℝ) (xi : ℕ → ℝ) :
     tends_to (gaussian.eigen_box 12 t 1 xi) (1 * gaussian.eigen 12 t 1 xi)
 
-+ reject.sign_unknown (a b : ℚ) (ha : a^2 = 3) (hb : b^2 = 12) : a*b = 6
++ reject.sign_unknown (a b : ℚ) (ha : a² = 3) (hb : b² = 12) : a*b = 6
 
 + reject.impossible :
     ∃ f : ℚ → ℚ, f 1 < 0 ∧ 0 ≤ f 1
@@ -31,21 +31,21 @@ import gaussian_eigen
 
 + reject.scaling :
     ∃ f : ℝ → ℝ → ℝ, f 1 0 = 2 ∧ f 2 0 = 32 ∧
-      (∀ a b s : ℝ, f (s*a) (s*b) = s^5 * f a b)
+      (∀ a b s : ℝ, f (s*a) (s*b) = s⁵ * f a b)
 
-+ reject.no_scale_sign (a b r : ℝ) (h : b ≤ 3*a) : r*(b - a^2) ≤ r*(9/4)
++ reject.no_scale_sign (a b r : ℝ) (h : b ≤ 3a) : r*(b - a²) ≤ r*(9/4)
 
-+ reject.tight_sum (x y p : ℚ) (h : p ≤ 3*x + 4*y) : p - x^2 - y^2 ≤ 6
++ reject.tight_sum (x y p : ℚ) (h : p ≤ 3x + 4y) : p - x² - y² ≤ 6
 
 + reject.narrow_dip :
-    ∃ f : ℝ → ℝ, (∀ x : ℝ, 0 ≤ f x) ∧ (∀ x : ℝ, f x ≤ (29*x-17)^2 - 1/100)
+    ∃ f : ℝ → ℝ, (∀ x : ℝ, 0 ≤ f x) ∧ (∀ x : ℝ, f x ≤ (29x-17)² - 1/100)
 
 + reject.strict_contact :
     ∃ f : ℚ → ℚ, f 3 = 0 ∧ (∀ x : ℚ, 0 < f x)
 
 + reject.conflicting_degrees :
     ∃ d : ℕ, ∃ f : ℚ → ℚ, f 1 = 1 ∧ (∀ x : ℚ, f x = x^d) ∧
-      (∀ x : ℚ, f (2*x) = 8*f x) ∧ (∀ x : ℚ, x^d = x^4)
+      (∀ x : ℚ, f (2x) = 8*f x) ∧ (∀ x : ℚ, x^d = x⁴)
 
 import packing_orders
 
@@ -56,10 +56,10 @@ import packing_orders
     ∃ f : ℚ → ℚ, ∀ x : ℚ, x*f x = 1
 
 + reject.odd_contact :
-    ∃ f g : ℚ → ℚ, ∀ x : ℚ, (f x)^2 + (g x)^2 = (x-1)*(x^2+1)
+    ∃ f g : ℚ → ℚ, ∀ x : ℚ, (f x)² + (g x)² = (x-1)*(x²+1)
 
 + reject.negative_norm :
-    ∃ d : ℚ, ∃ f g : ℚ → ℚ, 0 < d ∧ (∀ x : ℚ, (f x)^2 + d*(g x)^2 = x^2 - 2)
+    ∃ d : ℚ, ∃ f g : ℚ → ℚ, 0 < d ∧ (∀ x : ℚ, (f x)² + d*(g x)² = x² - 2)
 
 + reject.wrong_order :
     ∃ n : ℕ, ∃ c : ℝ, fps.initial (packing.D packing.A packing.B) n c ∧ n = 3
@@ -71,22 +71,22 @@ import packing_orders
 
 + reject.unknown_prefix (a : ℕ → ℝ) (ha : a 1 = 1) : fps.initial a 1 1
 
-+ reject.wrong_half_line (x : ℚ) (hx : x ≤ 0) : 0 ≤ x^3
++ reject.wrong_half_line (x : ℚ) (hx : x ≤ 0) : 0 ≤ x³
 
 + reject.no_center :
-    ∃ a : ℚ, ∃ f : ℚ → ℚ, ∀ x : ℚ, f ((x-a)^2) = x^4 + x
+    ∃ a : ℚ, ∃ f : ℚ → ℚ, ∀ x : ℚ, f ((x-a)²) = x⁴ + x
 
 + reject.incompatible_axis :
-    ∃ f g : ℚ → ℚ, (∀ x : ℚ, f (g x) = x^4 + 1) ∧ g 0 = 0 ∧ f 0 = 0
+    ∃ f g : ℚ → ℚ, (∀ x : ℚ, f (g x) = x⁴ + 1) ∧ g 0 = 0 ∧ f 0 = 0
 
 + reject.even_generator :
-    ∃ p q : ℚ → ℚ, ∀ x : ℚ, p (x^2) - x = q x * (x^2 - 2)
+    ∃ p q : ℚ → ℚ, ∀ x : ℚ, p (x²) - x = q x * (x² - 2)
 
 + reject.double_root :
-    ∃ p q : ℚ → ℚ, ∀ x : ℚ, p (x^2) - x = q x * x^2
+    ∃ p q : ℚ → ℚ, ∀ x : ℚ, p (x²) - x = q x * x²
 
 + reject.zero_relation :
-    ∃ p q : ℚ → ℚ, (∀ x : ℚ, p x = q x * x^3) ∧ p 0 ≠ 0
+    ∃ p q : ℚ → ℚ, (∀ x : ℚ, p x = q x * x³) ∧ p 0 ≠ 0
 
 + reject.indistinguishable :
     ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
@@ -97,7 +97,7 @@ import packing_orders
       (∀ x y : ℚ, p (x+k*y) - x = u x y * (x^2-2) + v x y * (y^2-2)) ∧ k = 1
 
 + reject.contradictory_origin :
-    ∃ f g : ℚ → ℚ, (∀ x : ℚ, f (g x) = x^4 + 6*x^2 + 9) ∧ g 0 = 3 ∧ f 3 = 0
+    ∃ f g : ℚ → ℚ, (∀ x : ℚ, f (g x) = x⁴ + 6x² + 9) ∧ g 0 = 3 ∧ f 3 = 0
 
 + reject.elimination_sign :
     ∃ u v : ℚ → ℚ → ℚ, ∀ x y : ℚ,
@@ -107,12 +107,12 @@ import packing_orders
     ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
       (∀ x y : ℚ, p y = u x y * (x+y-3) + v x y * (x*y)) ∧ p 0 ≠ 0
 
-+ reject.wrong_multiple (x y : ℝ) (hx : x^4 = y) (hy : x*y = 2) : 8*x + y^6 = y^4 + 15*y
++ reject.wrong_multiple (x y : ℝ) (hx : x⁴ = y) (hy : x*y = 2) : 8x + y⁶ = y⁴ + 15y
 
 + reject.no_power_basis :
     ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ, ∃ a b c d : ℚ → ℚ → ℚ, ∀ x y : ℚ,
-      (p (h x y) - x = a x y * x^2 + b x y * y^2) ∧
-      (q (h x y) - y = c x y * x^2 + d x y * y^2)
+      (p (h x y) - x = a x y * x² + b x y * y²) ∧
+      (q (h x y) - y = c x y * x² + d x y * y²)
 
 + reject.colliding_grid :
     ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ u v : ℚ → ℚ → ℚ,
@@ -120,18 +120,18 @@ import packing_orders
 
 + reject.wrong_four :
     ∃ a b c d : ℝ → ℝ → ℝ → ℝ → ℝ,
-      ∀ x y z w : ℝ, w^5 - 15 = a x y z w * (x^2-y) + b x y z w * (x*y-z) +
+      ∀ x y z w : ℝ, w⁵ - 15 = a x y z w * (x^2-y) + b x y z w * (x*y-z) +
           c x y z w * (x*z-w) + d x y z w * (x*w-2)
 
 + reject.wrong_six :
     ∃ a b c d e f : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
-      ∀ x y z w v u : ℝ, u^4 - 48 = a x y z w v u * (x-y) + b x y z w v u * (y-z) +
+      ∀ x y z w v u : ℝ, u⁴ - 48 = a x y z w v u * (x-y) + b x y z w v u * (y-z) +
           c x y z w v u * (z-w) + d x y z w v u * (w-v) +
           e x y z w v u * (v-u) + f x y z w v u * (x^2-7)
 
 + reject.lost_sign :
     ∃ p : ℚ → ℚ, ∃ a : ℚ → ℚ,
-      ∀ x : ℚ, p (x^2) - x = a x * (x^20-1)
+      ∀ x : ℚ, p (x²) - x = a x * (x^20-1)
 
 + reject.collapsed_axis :
     ∃ h : ℚ → ℚ → ℚ, ∃ p q : ℚ → ℚ,
@@ -151,28 +151,28 @@ import packing_orders
     ∃ h : ℚ → ℚ → ℚ → ℚ, ∃ p q r : ℚ → ℚ,
     ∃ a b c d e f g i j : ℚ → ℚ → ℚ → ℚ,
       ∀ x y z : ℚ,
-        (p (h x y z) - x = a x y z * (x^2) + b x y z * (y^2) +
-          c x y z * (z^3)) ∧
-        (q (h x y z) - y = d x y z * (x^2) + e x y z * (y^2) +
-          f x y z * (z^3)) ∧
-        (r (h x y z) - z = g x y z * (x^2) + i x y z * (y^2) +
-          j x y z * (z^3))
+        (p (h x y z) - x = a x y z * (x²) + b x y z * (y²) +
+          c x y z * (z³)) ∧
+        (q (h x y z) - y = d x y z * (x²) + e x y z * (y²) +
+          f x y z * (z³)) ∧
+        (r (h x y z) - z = g x y z * (x²) + i x y z * (y²) +
+          j x y z * (z³))
 
 + reject.grid_nine_collision :
     ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ a b : ℚ → ℚ → ℚ,
       (∀ x y : ℚ, p (x+k*y) - x = a x y * (x^3-x) + b x y * (y^3-y)) ∧ k = 2
 
-+ reject.false_chain (x y z w : ℚ) (a : x^2=y) (b : y^2=z) (c : z^2=w) (d : x*y=1) :
-    x+w^8 = 3*w^2
++ reject.false_chain (x y z w : ℚ) (a : x²=y) (b : y²=z) (c : z²=w) (d : x*y=1) :
+    x+w⁸ = 3w²
 
 + reject.broken_blocks :
     ∃ a b c d : ℚ → ℚ → ℚ → ℚ → ℚ,
-      ∀ x y z w : ℚ, y^3+w^3-3 = a x y z w * (x^2*y-1) + b x y z w * (x*y^2-1) +
-          c x y z w * (z^2*w-1) + d x y z w * (z*w^2-1)
+      ∀ x y z w : ℚ, y³+w^3-3 = a x y z w * (x²*y-1) + b x y z w * (x*y^2-1) +
+          c x y z w * (z²*w-1) + d x y z w * (z*w^2-1)
 
 + reject.bad_pivot :
     ∃ a b : ℚ → ℚ → ℚ,
-      ∀ x y : ℚ, x^6+1 = a x y * (x^5-y) + b x y * (x*y-1)
+      ∀ x y : ℚ, x⁶+1 = a x y * (x^5-y) + b x y * (x*y-1)
 
 + reject.collapsed_pitch :
     ∃ k : ℚ, ∃ p : ℚ → ℚ, ∃ a b : ℚ → ℚ → ℚ,
@@ -198,28 +198,28 @@ import packing_orders
 + reject.same_root :
     ∃ f : ℚ → ℚ → ℚ → ℚ, (∀ a b : ℚ, f a b (a+b) = 0 ∧ f a b (b+a) = 0) ∧ f 1 2 3 = 1
 
-+ reject.balance_unknown_sign (m t : ℝ) (h : m≠0) : 2*t ≤ m + t^2/m
++ reject.balance_unknown_sign (m t : ℝ) (h : m≠0) : 2t ≤ m + t²/m
 
 + reject.power_without_sum (a b c : ℤ) (n : ℕ) :
-    16*(a^n*b^n*(a^n+b^n))^2 = 16*((a*b*c)^n)^2
+    16*(a^n*b^n*(a^n+b^n))² = 16*((a*b*c)^n)²
 
 import weierstrass
 
 + reject.singular_cubic : ∃ E : WeierstrassCurve, wc.disc E = 0 ∧ wc.disc E ≠ 0
 
 + reject.wrong_invariant (a b : ℤ) :
-    ∃ E : WeierstrassCurve, wc.disc E = 16*(a*b*(a+b))^2 ∧
-    wc.c4 E = 16*(a^2+a*b+b^2) ∧ wc.c6 E = 0
+    ∃ E : WeierstrassCurve, wc.disc E = 16*(a*b*(a+b))² ∧
+    wc.c4 E = 16*(a²+a*b+b²) ∧ wc.c6 E = 0
 
 + reject.no_fermat_sum (a b c : ℤ) (p : ℕ) :
-    ∃ E : WeierstrassCurve, wc.disc E = 16*((a*b*c)^p)^2
+    ∃ E : WeierstrassCurve, wc.disc E = 16*((a*b*c)^p)²
 
 + reject.missing_inverse (act : α → β → β) (encode : β → γ) :
     ∃ rho : α → γ → γ, ∀ s : α, ∀ v : β, rho s (encode v) = encode (act s v)
 
 + reject.coupled_weights :
     ∃ f g : ℝ → ℝ → ℝ → ℝ → ℝ, (∀ a b c d : ℝ,
-    f a b c d * g a b c d = a*c + a*d + b*c + 2*b*d) ∧
+    f a b c d * g a b c d = a*c + a*d + b*c + 2b*d) ∧
     (∀ a b c d : ℝ, f a b c d = f a b 0 0 ∧ g a b c d = g 0 0 c d)
 
 + reject.broken_tree :
@@ -255,10 +255,10 @@ import weierstrass
     f 1 0 = 1 ∧ g 1 0 = 0 ∧ g 0 1 = -1
 
 + reject.bad_shift : ∃ f g : ℚ → ℚ → ℚ,
-    (∀ x y : ℚ, (f x y-3)^2 + (g x y+2)^2 = (x-3)^2 + (y+2)^2) ∧ f 3 (-2) = 0
+    (∀ x y : ℚ, (f x y-3)² + (g x y+2)² = (x-3)² + (y+2)²) ∧ f 3 (-2) = 0
 
 + reject.bad_generator : ∃ f g : ℝ → ℝ → ℝ,
-    (∀ x y : ℝ, 4*x*f x y + 9*y*g x y = 0) ∧ f 1 0 = 1
+    (∀ x y : ℝ, 4x*f x y + 9y*g x y = 0) ∧ f 1 0 = 1
 
 + reject.dependent_four_space : ∃ k : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
     ∀ x y z w a b c d e f g h : ℝ,
@@ -283,7 +283,7 @@ import ordered_exchange
     f 1 0 0 1 = 2
 
 + reject.fake_diagonal : ∃ f : ℝ → ℝ → ℝ → ℝ → ℝ,
-    ∀ x y a b c d : ℝ, (a*d-b*c)*(x*(b+d)-y*(a+c)) + (x*b-y*a)*c^2 =
+    ∀ x y a b c d : ℝ, (a*d-b*c)*(x*(b+d)-y*(a+c)) + (x*b-y*a)*c² =
       f x y a b * f (x+a) (y+b) c d - f x y c d * f (x+c) (y+d) a b
 
 + reject.changed_pair : ∃ f : ℝ → ℝ → ℝ → ℝ → ℝ,
@@ -291,7 +291,7 @@ import ordered_exchange
       f a b c d * f x y (a+c) (b-d)) ∧ f 1 0 0 1 = 1
 
 + reject.chain_residual : ∃ f g : ℝ → ℝ → ℝ → ℝ → ℝ,
-    ∀ a b c d x : ℝ, a*(c*x+d)+b+x^2 = f a b c d*x + g a b c d
+    ∀ a b c d x : ℝ, a*(c*x+d)+b+x² = f a b c d*x + g a b c d
 
 + reject.chain_order : ∃ f g : ℝ → ℝ → ℝ → ℝ → ℝ,
     (∀ a b c d x : ℝ, a*(c*x+d)+b = f a b c d*x + g a b c d) ∧
@@ -304,29 +304,29 @@ import ordered_exchange
 
 + reject.form_truncated : ∃ f g h : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
     ∀ x y z u v w : ℝ,
-      (f x y z u v w)^2 + (g x y z u v w)^2 + (h x y z u v w)^2 =
-        (x^2+y^2+z^2)*(u^2+v^2+w^2)
+      (f x y z u v w)^2 + (g x y z u v w)² + (h x y z u v w)² =
+        (x²+y²+z²)*(u²+v²+w²)
 
 + reject.form_shift : ∃ f g : ℝ → ℝ → ℝ → ℝ → ℝ,
-    ∀ x y u v : ℝ, (f x y u v)^2 + (g x y u v)^2 = (x^2+y^2)*(u^2-v^2)
+    ∀ x y u v : ℝ, (f x y u v)² + (g x y u v)² = (x²+y²)*(u^2-v²)
 
 + reject.form_extra : ∃ f g : ℚ → ℚ → ℚ → ℚ → ℚ,
-    (∀ x y u v : ℚ, (f x y u v)^2 + (g x y u v)^2 = (x^2+y^2)*(u^2+v^2)) ∧
+    (∀ x y u v : ℚ, (f x y u v)² + (g x y u v)² = (x²+y²)*(u²+v²)) ∧
     g 1 0 1 0 = 2
 
 + reject.product_norm : ∃ k1 k2 k3 k4 k5 k6 k7 k8 : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
     ∀ a b c d e u v w x y : ℝ,
-      (k1 a b c d e u v w x y)^2 + (k2 a b c d e u v w x y)^2 +
-      (k3 a b c d e u v w x y)^2 + (k4 a b c d e u v w x y)^2 +
-      (k5 a b c d e u v w x y)^2 + (k6 a b c d e u v w x y)^2 +
-      (k7 a b c d e u v w x y)^2 + (k8 a b c d e u v w x y)^2 =
-      (a^2+b^2+c^2+d^2+e^2)*(u^2+v^2+w^2+x^2-y^2)
+      (k1 a b c d e u v w x y)^2 + (k2 a b c d e u v w x y)² +
+      (k3 a b c d e u v w x y)^2 + (k4 a b c d e u v w x y)² +
+      (k5 a b c d e u v w x y)^2 + (k6 a b c d e u v w x y)² +
+      (k7 a b c d e u v w x y)^2 + (k8 a b c d e u v w x y)² =
+      (a²+b²+c²+d²+e²)*(u²+v²+w²+x^2-y²)
 
 + reject.product_axis : ∃ k1 k2 k3 k4 k5 k6 k7 k8 : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ,
     (∀ a b c d e f u v w x y z : ℚ,
-      (k1 a b c d e f u v w x y z)^2 + (k2 a b c d e f u v w x y z)^2 +
-      (k3 a b c d e f u v w x y z)^2 + (k4 a b c d e f u v w x y z)^2 +
-      (k5 a b c d e f u v w x y z)^2 + (k6 a b c d e f u v w x y z)^2 +
-      (k7 a b c d e f u v w x y z)^2 + (k8 a b c d e f u v w x y z)^2 =
-      (a^2+b^2+c^2+d^2+e^2+f^2)*(u^2+v^2+w^2+x^2+y^2+z^2)) ∧
+      (k1 a b c d e f u v w x y z)^2 + (k2 a b c d e f u v w x y z)² +
+      (k3 a b c d e f u v w x y z)^2 + (k4 a b c d e f u v w x y z)² +
+      (k5 a b c d e f u v w x y z)^2 + (k6 a b c d e f u v w x y z)² +
+      (k7 a b c d e f u v w x y z)^2 + (k8 a b c d e f u v w x y z)² =
+      (a²+b²+c²+d²+e²+f²)*(u²+v²+w²+x²+y²+z²)) ∧
     k4 0 1 0 0 0 0 0 0 1 0 0 0 = 2

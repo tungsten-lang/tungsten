@@ -3,9 +3,9 @@ import frames.cauchy_grid_sum
 
 -> hua.square (i j : ℕ) : ℂ := complex.mk (i:ℝ) (j:ℝ)
 
-+ hua.square.center (z α : ℂ) (k h : ℝ) (p : 0<complex.norm_sq α) (q : h^2=k*complex.norm_sq α) (i j : ℕ) :
++ hua.square.center (z α : ℂ) (k h : ℝ) (p : 0<complex.norm_sq α) (q : h²=k*complex.norm_sq α) (i j : ℕ) :
     k*complex.norm_sq (complex.add z (complex.mul α (hua.square i j)))=
-      (h*complex.re (complex.div z α)+(i:ℝ)*h)^2+(h*complex.im (complex.div z α)+(j:ℝ)*h)^2
+      (h*complex.re (complex.div z α)+(i:ℝ)*h)^2+(h*complex.im (complex.div z α)+(j:ℝ)*h)²
   have nz : α≠complex.zero
     intro e; have a := (complex.norm_sq_eq_zero α).mpr e; linarith
   have eq : complex.add z (complex.mul α (hua.square i j))=complex.mul α (complex.add (complex.div z α) (hua.square i j))
@@ -24,9 +24,9 @@ import frames.cauchy_grid_sum
   set h := sqrt (k*complex.norm_sq α) with hh
   have b := mul_pos.real _ _ pk pos
   have ph : 0<h := by rw [hh]; exact sqrt_pos _ b
-  have eq : h^2=k*complex.norm_sq α := by rw [hh]; exact sq_sqrt _ (by linarith)
+  have eq : h²=k*complex.norm_sq α := by rw [hh]; exact sq_sqrt _ (by linarith)
   have split : ∀ i j : ℕ, a+k*complex.norm_sq (complex.add z (complex.mul α (hua.square i j)))=
-      a+(h*complex.re (complex.div z α)+(i:ℝ)*h)^2+(h*complex.im (complex.div z α)+(j:ℝ)*h)^2
+      a+(h*complex.re (complex.div z α)+(i:ℝ)*h)²+(h*complex.im (complex.div z α)+(j:ℝ)*h)²
     intro i j; rw [hua.square.center z α k h pos eq i j]; ring
   simp only [split]
   have t := hua.cauchy.rectangle a h (h*complex.re (complex.div z α)) (h*complex.im (complex.div z α)) (by linarith) ph (by linarith) n m e

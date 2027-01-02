@@ -1,8 +1,8 @@
 import cover_window
 
 + window.application (a s e G L W : ℝ)
-    (strip : G-L+2*s ≤ W) (cap : W ≤ a+s+e)
-    (ends : G+L-W ≤ G-a) : G-a ≤ 2*e
+    (strip : G-L+2s ≤ W) (cap : W ≤ a+s+e)
+    (ends : G+L-W ≤ G-a) : G-a ≤ 2e
   linarith [window.tighten a s e G L W (G+L-W) strip cap (by linarith) ends]
 
 + window.single (n w c T R : ℝ)

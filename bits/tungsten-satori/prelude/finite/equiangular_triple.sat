@@ -3,7 +3,7 @@
 import finite.frame_completion
 
 + fqm.complete_three (k n : ℕ) (y : 2*(n+3) = k*(k+1)) (a : ℝ) (A : ℕ → ℕ → ℝ)
-    (p : 0 < a) (z : a^2 = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    (p : 0 < a) (z : a² = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
     ∃ B, fqm.data k (n+3) a B ∧ ∀ i < n, B i = A i
   by_cases g : 3 ≤ k
   · have t : (3-1)*(3-1) < k+2 := by omega
@@ -23,10 +23,10 @@ import finite.frame_completion
   exact ⟨fqm.append_pair 1 (fun i j => 1) u w,r,by intro i hi; omega⟩
 
 + fqm.three_iff (k n : ℕ) (u : 3 ≤ k) (y : 2*(n+3) = k*(k+1)) (a : ℝ) (A : ℕ → ℕ → ℝ)
-    (p : 0 < a) (z : a^2 = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    (p : 0 < a) (z : a² = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
     ∃ B, fqm.data k (n+3) a B ∧ (∀ i < n, B i = A i) ∧
       ∀ x, finite_l2.dot k x x = a →
-        ((∀ i < n, (finite_l2.dot k (A i) x)^2 = 1) ↔
+        ((∀ i < n, (finite_l2.dot k (A i) x)² = 1) ↔
           fqh.line k x (B n) ∨ fqh.line k x (B (n+1)) ∨ fqh.line k x (B (n+2)))
   obtain ⟨B,t,e,f⟩ := fqm.recognize k n 3 u y (by omega) a A p z h
   refine ⟨B,t,e,?_⟩; intro x q; rw [f x q]

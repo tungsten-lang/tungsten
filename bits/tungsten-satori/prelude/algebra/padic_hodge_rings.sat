@@ -245,7 +245,7 @@ private + phr_pow_dvd_pow_of_le (R : α → Prop) (r0 r1 : α) (radd : α → α
       ∀ n : ℕ, scr.pow r1 rmul (f n) (p ^ n) = f 0 := by
     intro f hf_mem hf_pow
     apply phr_nat_ind
-    · have h1 : p ^ 0 = 0 + 1 := by rw [pow_zero.nat]; omega
+    · have h1 : p⁰ = 0 + 1 := by rw [pow_zero.nat]; omega
       rw [h1, scr.pow_succ, scr.pow_zero, hR.one_mul (f 0) (hf_mem 0)]
     · intro n ihn
       rw [pow_succ.nat, mul_comm.nat (p ^ n) p,
@@ -793,7 +793,7 @@ private + phr_pow_dvd_pow_of_le (R : α → Prop) (r0 r1 : α) (radd : α → α
           scr.dvd K kmul (scr.pow k1 kmul d (p ^ n)) (c0 mu) := by
         apply phr_nat_ind
         · intro y d hyI hdK hyeq; rw [hI_def] at hyI
-          have h1 : p ^ 0 = 0 + 1 := by rw [pow_zero.nat]; omega
+          have h1 : p⁰ = 0 + 1 := by rw [pow_zero.nat]; omega
           rw [h1, scr.pow_succ, scr.pow_zero, hK.one_mul d hdK]
           exact ⟨c0 y, hc0.map_mem y hyI.1, by rw [hyeq, hK.mul_comm (c0 y) d (hc0.map_mem y hyI.1) hdK]⟩
         · intro n ihn y d hyI hdK hyeq; rw [hI_def] at hyI

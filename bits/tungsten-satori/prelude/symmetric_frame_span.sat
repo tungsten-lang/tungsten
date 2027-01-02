@@ -5,9 +5,9 @@ import symmetric_frame_identity
 -> sqf.span (k n : ℕ) (A : ℕ → ℕ → ℝ) (W : ℕ → ℕ → ℝ) : Prop :=
   ∀ i < k, ∀ j < k, finite_l2.transform n A (W i) j = fp.unit i j
 
-+ sqf.axes (k n : ℕ) (y : 2*n = k*(k+1))
++ sqf.axes (k n : ℕ) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (d e c : ℝ) (p : sqf.frame k n A B d e)
-    (u : c*e = d+(n:ℝ)*e) (v : c*d ≠ 0) :
+    (u : ce = d+(n:ℝ)*e) (v : c*d ≠ 0) :
     ∃ W, sqf.span k n A W
   refine ⟨fun i t => 1/(c*d)*(c*(B t i*B t i)-sqf.form n B i i)*A t i,?_⟩
   intro i a j b

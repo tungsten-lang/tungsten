@@ -263,84 +263,84 @@ import arith
 -- listed nonzero differences. The remaining locations may coincide.
 + moment3.mass.nat (a b c x y z u v w : ℕ) (ab : a ≠ b) (ac : a ≠ c)
     (mass : x+y+z=u+v+w)
-    (first : a*x+b*y+c*z=a*u+b*v+c*w)
+    (first : a*x+b*y+c*z=au+b*v+c*w)
     (square : a*a*x+b*b*y+c*c*z=a*a*u+b*b*v+c*c*w) : x=u
   auto
 
 + moment3.mass.int (a b c x y z u v w : ℤ) (ab : a ≠ b) (ac : a ≠ c)
     (mass : x+y+z=u+v+w)
-    (first : a*x+b*y+c*z=a*u+b*v+c*w)
+    (first : a*x+b*y+c*z=au+b*v+c*w)
     (square : a*a*x+b*b*y+c*c*z=a*a*u+b*b*v+c*c*w) : x=u
   auto
 
 + moment3.mass.rat (a b c x y z u v w : ℚ) (ab : a ≠ b) (ac : a ≠ c)
     (mass : x+y+z=u+v+w)
-    (first : a*x+b*y+c*z=a*u+b*v+c*w)
+    (first : a*x+b*y+c*z=au+b*v+c*w)
     (square : a*a*x+b*b*y+c*c*z=a*a*u+b*b*v+c*c*w) : x=u
   auto
 
 + moment3.mass.real (a b c x y z u v w : ℝ) (ab : a ≠ b) (ac : a ≠ c)
     (mass : x+y+z=u+v+w)
-    (first : a*x+b*y+c*z=a*u+b*v+c*w)
+    (first : a*x+b*y+c*z=au+b*v+c*w)
     (square : a*a*x+b*b*y+c*c*z=a*a*u+b*b*v+c*c*w) : x=u
   auto
 
 + moment4.mass.nat (a b c d x y z t u v w s : ℕ) (ab : a ≠ b) (ac : a ≠ c) (ad : a ≠ d)
     (mass : x+y+z+t=u+v+w+s)
-    (first : a*x+b*y+c*z+d*t=a*u+b*v+c*w+d*s)
-    (square : a^2*x+b^2*y+c^2*z+d^2*t=a^2*u+b^2*v+c^2*w+d^2*s)
-    (cube : a^3*x+b^3*y+c^3*z+d^3*t=a^3*u+b^3*v+c^3*w+d^3*s) : x=u
+    (first : a*x+b*y+c*z+d*t=au+b*v+c*w+ds)
+    (square : a²*x+b²*y+c²*z+d²*t=a²*u+b²*v+c²*w+d²*s)
+    (cube : a³*x+b³*y+c³*z+d³*t=a³*u+b³*v+c³*w+d³*s) : x=u
   auto
 
 + moment4.mass.int (a b c d x y z t u v w s : ℤ) (ab : a ≠ b) (ac : a ≠ c) (ad : a ≠ d)
     (mass : x+y+z+t=u+v+w+s)
-    (first : a*x+b*y+c*z+d*t=a*u+b*v+c*w+d*s)
-    (square : a^2*x+b^2*y+c^2*z+d^2*t=a^2*u+b^2*v+c^2*w+d^2*s)
-    (cube : a^3*x+b^3*y+c^3*z+d^3*t=a^3*u+b^3*v+c^3*w+d^3*s) : x=u
+    (first : a*x+b*y+c*z+d*t=au+b*v+c*w+ds)
+    (square : a²*x+b²*y+c²*z+d²*t=a²*u+b²*v+c²*w+d²*s)
+    (cube : a³*x+b³*y+c³*z+d³*t=a³*u+b³*v+c³*w+d³*s) : x=u
   auto
 
 + moment4.mass.rat (a b c d x y z t u v w s : ℚ) (ab : a ≠ b) (ac : a ≠ c) (ad : a ≠ d)
     (mass : x+y+z+t=u+v+w+s)
-    (first : a*x+b*y+c*z+d*t=a*u+b*v+c*w+d*s)
-    (square : a^2*x+b^2*y+c^2*z+d^2*t=a^2*u+b^2*v+c^2*w+d^2*s)
-    (cube : a^3*x+b^3*y+c^3*z+d^3*t=a^3*u+b^3*v+c^3*w+d^3*s) : x=u
+    (first : a*x+b*y+c*z+d*t=au+b*v+c*w+ds)
+    (square : a²*x+b²*y+c²*z+d²*t=a²*u+b²*v+c²*w+d²*s)
+    (cube : a³*x+b³*y+c³*z+d³*t=a³*u+b³*v+c³*w+d³*s) : x=u
   auto
 
 + moment4.mass.real (a b c d x y z t u v w s : ℝ) (ab : a ≠ b) (ac : a ≠ c) (ad : a ≠ d)
     (mass : x+y+z+t=u+v+w+s)
-    (first : a*x+b*y+c*z+d*t=a*u+b*v+c*w+d*s)
-    (square : a^2*x+b^2*y+c^2*z+d^2*t=a^2*u+b^2*v+c^2*w+d^2*s)
-    (cube : a^3*x+b^3*y+c^3*z+d^3*t=a^3*u+b^3*v+c^3*w+d^3*s) : x=u
+    (first : a*x+b*y+c*z+d*t=au+b*v+c*w+ds)
+    (square : a²*x+b²*y+c²*z+d²*t=a²*u+b²*v+c²*w+d²*s)
+    (cube : a³*x+b³*y+c³*z+d³*t=a³*u+b³*v+c³*w+d³*s) : x=u
   auto
 
 + moment5.mass.nat (a b c d e x y z t r u v w s j : ℕ) (ab : a ≠ b) (ac : a ≠ c) (ad : a ≠ d) (ae : a ≠ e)
     (mass : x+y+z+t+r=u+v+w+s+j)
-    (first : a*x+b*y+c*z+d*t+e*r=a*u+b*v+c*w+d*s+e*j)
-    (square : a^2*x+b^2*y+c^2*z+d^2*t+e^2*r=a^2*u+b^2*v+c^2*w+d^2*s+e^2*j)
-    (cube : a^3*x+b^3*y+c^3*z+d^3*t+e^3*r=a^3*u+b^3*v+c^3*w+d^3*s+e^3*j)
-    (fourth : a^4*x+b^4*y+c^4*z+d^4*t+e^4*r=a^4*u+b^4*v+c^4*w+d^4*s+e^4*j) : x=u
+    (first : a*x+b*y+c*z+d*t+er=au+b*v+c*w+ds+e*j)
+    (square : a²*x+b²*y+c²*z+d²*t+e²*r=a²*u+b²*v+c²*w+d²*s+e²*j)
+    (cube : a³*x+b³*y+c³*z+d³*t+e³*r=a³*u+b³*v+c³*w+d³*s+e³*j)
+    (fourth : a⁴*x+b⁴*y+c⁴*z+d⁴*t+e⁴*r=a⁴*u+b⁴*v+c⁴*w+d⁴*s+e⁴*j) : x=u
   auto
 
 + moment5.mass.int (a b c d e x y z t r u v w s j : ℤ) (ab : a ≠ b) (ac : a ≠ c) (ad : a ≠ d) (ae : a ≠ e)
     (mass : x+y+z+t+r=u+v+w+s+j)
-    (first : a*x+b*y+c*z+d*t+e*r=a*u+b*v+c*w+d*s+e*j)
-    (square : a^2*x+b^2*y+c^2*z+d^2*t+e^2*r=a^2*u+b^2*v+c^2*w+d^2*s+e^2*j)
-    (cube : a^3*x+b^3*y+c^3*z+d^3*t+e^3*r=a^3*u+b^3*v+c^3*w+d^3*s+e^3*j)
-    (fourth : a^4*x+b^4*y+c^4*z+d^4*t+e^4*r=a^4*u+b^4*v+c^4*w+d^4*s+e^4*j) : x=u
+    (first : a*x+b*y+c*z+d*t+er=au+b*v+c*w+ds+e*j)
+    (square : a²*x+b²*y+c²*z+d²*t+e²*r=a²*u+b²*v+c²*w+d²*s+e²*j)
+    (cube : a³*x+b³*y+c³*z+d³*t+e³*r=a³*u+b³*v+c³*w+d³*s+e³*j)
+    (fourth : a⁴*x+b⁴*y+c⁴*z+d⁴*t+e⁴*r=a⁴*u+b⁴*v+c⁴*w+d⁴*s+e⁴*j) : x=u
   auto
 
 + moment5.mass.rat (a b c d e x y z t r u v w s j : ℚ) (ab : a ≠ b) (ac : a ≠ c) (ad : a ≠ d) (ae : a ≠ e)
     (mass : x+y+z+t+r=u+v+w+s+j)
-    (first : a*x+b*y+c*z+d*t+e*r=a*u+b*v+c*w+d*s+e*j)
-    (square : a^2*x+b^2*y+c^2*z+d^2*t+e^2*r=a^2*u+b^2*v+c^2*w+d^2*s+e^2*j)
-    (cube : a^3*x+b^3*y+c^3*z+d^3*t+e^3*r=a^3*u+b^3*v+c^3*w+d^3*s+e^3*j)
-    (fourth : a^4*x+b^4*y+c^4*z+d^4*t+e^4*r=a^4*u+b^4*v+c^4*w+d^4*s+e^4*j) : x=u
+    (first : a*x+b*y+c*z+d*t+er=au+b*v+c*w+ds+e*j)
+    (square : a²*x+b²*y+c²*z+d²*t+e²*r=a²*u+b²*v+c²*w+d²*s+e²*j)
+    (cube : a³*x+b³*y+c³*z+d³*t+e³*r=a³*u+b³*v+c³*w+d³*s+e³*j)
+    (fourth : a⁴*x+b⁴*y+c⁴*z+d⁴*t+e⁴*r=a⁴*u+b⁴*v+c⁴*w+d⁴*s+e⁴*j) : x=u
   auto
 
 + moment5.mass.real (a b c d e x y z t r u v w s j : ℝ) (ab : a ≠ b) (ac : a ≠ c) (ad : a ≠ d) (ae : a ≠ e)
     (mass : x+y+z+t+r=u+v+w+s+j)
-    (first : a*x+b*y+c*z+d*t+e*r=a*u+b*v+c*w+d*s+e*j)
-    (square : a^2*x+b^2*y+c^2*z+d^2*t+e^2*r=a^2*u+b^2*v+c^2*w+d^2*s+e^2*j)
-    (cube : a^3*x+b^3*y+c^3*z+d^3*t+e^3*r=a^3*u+b^3*v+c^3*w+d^3*s+e^3*j)
-    (fourth : a^4*x+b^4*y+c^4*z+d^4*t+e^4*r=a^4*u+b^4*v+c^4*w+d^4*s+e^4*j) : x=u
+    (first : a*x+b*y+c*z+d*t+er=au+b*v+c*w+ds+e*j)
+    (square : a²*x+b²*y+c²*z+d²*t+e²*r=a²*u+b²*v+c²*w+d²*s+e²*j)
+    (cube : a³*x+b³*y+c³*z+d³*t+e³*r=a³*u+b³*v+c³*w+d³*s+e³*j)
+    (fourth : a⁴*x+b⁴*y+c⁴*z+d⁴*t+e⁴*r=a⁴*u+b⁴*v+c⁴*w+d⁴*s+e⁴*j) : x=u
   auto

@@ -31,7 +31,7 @@ import modular.ok_roots_crt
 
 + sernau.odd_half_inv_map (p : ℕ) (hp2 : 2 ≤ p) (hp_odd : p % 2 = 1) :
     (∀ x < p, (2 * ((((p + 1) / 2) * (x + p - 1)) % p) + 1) % p = x) ∧
-    (∀ t < p, (((p + 1) / 2) * (((2 * t + 1) % p) + p - 1)) % p = t)
+    (∀ t < p, (((p + 1) / 2) * (((2t + 1) % p) + p - 1)) % p = t)
   set inv2 := (p + 1) / 2 with hinv2_def
   have hinv2_eq : inv2 = p / 2 + 1 := by rw [hinv2_def]; exact (div_mod_unique.nat (p + 1) 2 (p / 2 + 1) 0 (by have h := div_add_mod.nat p 2; omega) (by decide)).1.symm
   have h2inv : 2 * inv2 = p + 1 := by have h := div_add_mod.nat p 2; omega
@@ -53,19 +53,19 @@ import modular.ok_roots_crt
     have hmd2 : (x + p * (x + p)) % p = x := by rw [add_mul_mod.nat, (div_mod_of_lt.nat x p hx).2]
     rw [hexp, hmd2] at hmd1; exact hmd1.symm
   · intro t ht
-    set x := (2 * t + 1) % p with hx_def; set qt := (2 * t + 1) / p with hqt_def
-    have hdm_x := div_add_mod.nat (2 * t + 1) p; rw [← hx_def, ← hqt_def] at hdm_x
+    set x := (2t + 1) % p with hx_def; set qt := (2t + 1) / p with hqt_def
+    have hdm_x := div_add_mod.nat (2t + 1) p; rw [← hx_def, ← hqt_def] at hdm_x
     have hqt_le : qt ≤ 1 := by by_contra hgt; have hm := mul_le_mul_of_nonneg_left.nat 2 qt p (by omega) (by omega); omega
     have hexp : inv2 * (x + p - 1) = t + p * (inv2 * (1 - qt) + t)
       by_cases hqt0 : qt = 0
-      · rw [hqt0] at hdm_x ⊢; have hxp : x + p - 1 = 2 * t + p := (by omega)
+      · rw [hqt0] at hdm_x ⊢; have hxp : x + p - 1 = 2t + p := (by omega)
         have h10 : 1 - 0 = 1 := by decide
-        calc inv2 * (x + p - 1) = inv2 * (2 * t + p) := by rw [hxp]
+        calc inv2 * (x + p - 1) = inv2 * (2t + p) := by rw [hxp]
           _ = (2 * inv2) * t + p * inv2 := by ring
           _ = (p + 1) * t + p * inv2 := by rw [h2inv]
           _ = t + p * (inv2 * (1 - 0) + t) := by rw [h10]; ring
       · have hqt1 : qt = 1 := by omega
-        rw [hqt1] at hdm_x ⊢; have hxp : x + p - 1 = 2 * t := (by omega)
+        rw [hqt1] at hdm_x ⊢; have hxp : x + p - 1 = 2t := (by omega)
         have h11 : 1 - 1 = 0 := by decide
         calc inv2 * (x + p - 1) = (2 * inv2) * t := by rw [hxp]; ring
           _ = (p + 1) * t := by rw [h2inv]
@@ -74,7 +74,7 @@ import modular.ok_roots_crt
 
 + sernau.ok_poly_mod_iff_sq (d p t : ℕ) (hd8 : d % 8 = 7) (hp : is_prime_nat p)
     (hp_odd : p % 2 = 1) (hd_p_pos : 1 ≤ d % p) :
-    sernau.ok_poly d t % p = 0 ↔ (((2 * t + 1) % p) * ((2 * t + 1) % p)) % p = p - d % p
+    sernau.ok_poly d t % p = 0 ↔ (((2t + 1) % p) * ((2t + 1) % p)) % p = p - d % p
   have hp2 : 2 ≤ p := hp.1
   have hp_eq2 : p ≠ 2 := by intro h2; rw [h2] at hp_odd; omega
   have hnd_p2 : ¬ (p ∣ 2) := not_dvd_of_pos_lt p 2 (by decide) (by omega)
@@ -82,23 +82,23 @@ import modular.ok_roots_crt
     have h := div_add_mod.nat d 8
     have hm : (d + 1) % 4 = 0 := (div_mod_unique.nat (d + 1) 4 (2 * (d / 8) + 2) 0 (by omega) (by decide)).2.symm
     have h2 := div_add_mod.nat (d + 1) 4; omega
-  have hok_id : 4 * sernau.ok_poly d t = (2 * t + 1) * (2 * t + 1) + d := by unfold sernau.ok_poly; linear_combination h4cd
+  have hok_id : 4 * sernau.ok_poly d t = (2t + 1) * (2t + 1) + d := by unfold sernau.ok_poly; linear_combination h4cd
   have h4_iff : sernau.ok_poly d t % p = 0 ↔ (4 * sernau.ok_poly d t) % p = 0
     constructor
     · intro hm; obtain ⟨q, hq⟩ := (dvd.iff_exists p (sernau.ok_poly d t) (by omega)).mp hm
-      exact (div_mod_unique.nat (4 * sernau.ok_poly d t) p (4 * q) 0 (by rw [hq]; ring) (by omega)).2.symm
+      exact (div_mod_unique.nat (4 * sernau.ok_poly d t) p (4q) 0 (by rw [hq]; ring) (by omega)).2.symm
     · intro hm4; have h22 : 4 * sernau.ok_poly d t = 2 * (2 * sernau.ok_poly d t) := (by ring); rw [h22] at hm4
       obtain h1 | h2 := hp.2 2 (2 * sernau.ok_poly d t) hm4; exfalso; exact hnd_p2 h1
       obtain h3 | h4 := hp.2 2 (sernau.ok_poly d t) h2; exfalso; exact hnd_p2 h3; exact h4
   rw [h4_iff, hok_id]
-  set x := (2 * t + 1) % p with hx_def
+  set x := (2t + 1) % p with hx_def
   set rd := d % p with hrd_def
   have hrd_lt : rd < p := by rw [hrd_def]; exact mod_lt.nat d p (by omega)
-  have hx_sq_mod : ((2 * t + 1) * (2 * t + 1) + d) % p = (x * x + rd) % p
-    have hdm1 := div_add_mod.nat (2 * t + 1) p; rw [← hx_def] at hdm1
+  have hx_sq_mod : ((2t + 1) * (2t + 1) + d) % p = (x * x + rd) % p
+    have hdm1 := div_add_mod.nat (2t + 1) p; rw [← hx_def] at hdm1
     have hdm2 := div_add_mod.nat d p; rw [← hrd_def] at hdm2
-    have qt_id : (2 * t + 1) * (2 * t + 1) + d = (x * x + rd) + p * (p * ((2 * t + 1) / p) * ((2 * t + 1) / p) + 2 * x * ((2 * t + 1) / p) + d / p)
-      set qt := (2 * t + 1) / p; set qd := d / p; rw [← hdm1, ← hdm2]; ring
+    have qt_id : (2t + 1) * (2t + 1) + d = (x * x + rd) + p * (p * ((2t + 1) / p) * ((2t + 1) / p) + 2x * ((2t + 1) / p) + d / p)
+      set qt := (2t + 1) / p; set qd := d / p; rw [← hdm1, ← hdm2]; ring
     rw [qt_id, add_mul_mod.nat]
   rw [hx_sq_mod]
   set rx := (x * x) % p with hrx_def
@@ -117,11 +117,11 @@ import modular.ok_roots_crt
 + sernau.neg_mod_sq_eq (p x0 : ℕ) (hp2 : 2 ≤ p) (hx0_pos : 1 ≤ x0) (hx0_lt : x0 < p) :
     ((p - x0) * (p - x0)) % p = (x0 * x0) % p
   set x1 := p - x0
-  by_cases h2x : 2 * x0 ≤ p
-  · set df2 := p - 2 * x0; have hp_s : p = df2 + 2 * x0 := (by omega); have hx1_s : x1 = df2 + x0 := by omega
+  by_cases h2x : 2x0 ≤ p
+  · set df2 := p - 2x0; have hp_s : p = df2 + 2x0 := (by omega); have hx1_s : x1 = df2 + x0 := by omega
     have hr : x1 * x1 = x0 * x0 + p * df2 := by rw [hx1_s, hp_s]; ring
     rw [hr, add_mul_mod.nat]
-  · set df2 := 2 * x0 - p; have hx0_s : x0 = x1 + df2 := (by omega); have hp_s : p = 2 * x1 + df2 := by omega
+  · set df2 := 2x0 - p; have hx0_s : x0 = x1 + df2 := (by omega); have hp_s : p = 2x1 + df2 := by omega
     have hr : x0 * x0 = x1 * x1 + p * df2 := by rw [hx0_s, hp_s]; ring
     rw [hr, add_mul_mod.nat]
 
@@ -134,7 +134,7 @@ import modular.ok_roots_crt
     have h := div_add_mod.nat d 8
     have hm : (d + 1) % 4 = 0 := (div_mod_unique.nat (d + 1) 4 (2 * (d / 8) + 2) 0 (by omega) (by decide)).2.symm
     have h2 := div_add_mod.nat (d + 1) 4; omega
-  have hok_id : ∀ t : ℕ, 4 * sernau.ok_poly d t = (2 * t + 1) * (2 * t + 1) + d := by intro t; unfold sernau.ok_poly; linear_combination h4cd
+  have hok_id : ∀ t : ℕ, 4 * sernau.ok_poly d t = (2t + 1) * (2t + 1) + d := by intro t; unfold sernau.ok_poly; linear_combination h4cd
   have hzero_fn : ∀ (N : ℕ) (f : ℕ → ℕ), (∀ u < N, f u = 0) → (∑ u < N, f u) = 0 := by intro N f; induction N with _ u ihu hall; (rw [sum_below_zero]); (rw [succ_eq_add_one.nat, sum_below_succ, ihu (by intro j hj; exact hall j (by omega)), hall u (by omega)]; omega)
   have hsingle : ∀ (N a : ℕ) (f : ℕ → ℕ), a < N → (∀ u < N, u ≠ a → f u = 0) → (∑ u < N, f u) = f a
     intro N a f; induction N with _ _ u ihu ha hall; omega; rw [succ_eq_add_one.nat] at ha hall ⊢; rw [sum_below_succ]
@@ -157,11 +157,11 @@ import modular.ok_roots_crt
     have hleg2 : legendre_sym d 2 = 1
       rw [qr.second_supplement d hd_pr hd_odd]
       set q8 := d / 8 with hq8_def
-      have hd_eq : d = 8 * q8 + 7 := by have h := div_add_mod.nat d 8; omega
-      have hdd8 : (d * d - 1) / 8 = 2 * (4 * q8 * q8 + 7 * q8 + 3)
-        have hsq : d * d = 8 * (2 * (4 * q8 * q8 + 7 * q8 + 3)) + 1 := by rw [hd_eq]; ring
-        exact (div_mod_unique.nat (d * d - 1) 8 (2 * (4 * q8 * q8 + 7 * q8 + 3)) 0 (by omega) (by decide)).1.symm
-      have hmod0 : ((d * d - 1) / 8) % 2 = 0 := by rw [hdd8]; exact (div_mod_unique.nat _ 2 (4 * q8 * q8 + 7 * q8 + 3) 0 (by ring) (by decide)).2.symm
+      have hd_eq : d = 8q8 + 7 := by have h := div_add_mod.nat d 8; omega
+      have hdd8 : (d * d - 1) / 8 = 2 * (4q8 * q8 + 7q8 + 3)
+        have hsq : d * d = 8 * (2 * (4q8 * q8 + 7q8 + 3)) + 1 := by rw [hd_eq]; ring
+        exact (div_mod_unique.nat (d * d - 1) 8 (2 * (4q8 * q8 + 7q8 + 3)) 0 (by omega) (by decide)).1.symm
+      have hmod0 : ((d * d - 1) / 8) % 2 = 0 := by rw [hdd8]; exact (div_mod_unique.nat _ 2 (4q8 * q8 + 7q8 + 3) 0 (by ring) (by decide)).2.symm
       rw [neg_one_pow.of_mod_eq _ 0 hmod0]; unfold neg_one_pow; decide
     rw [hok2, hleg2]; decide
   · have hp_odd : p % 2 = 1
@@ -196,7 +196,7 @@ import modular.ok_roots_crt
       rw [neg_one_pow.of_mod_eq _ ((p - 1) / 2) hpar_eq] at hqr
       have hsq1 : legendre_sym p d * legendre_sym p d = 1 := by unfold legendre_sym; rw [if_neg hnd_pd]; by_cases hq : is_qr p d; (rw [if_pos hq]; ring); (rw [if_neg hq]; ring)
       linear_combination -hqr * legendre_sym p d + legendre_sym d p * hsq1
-    have hok_iff_sq : ∀ t < p, sernau.ok_poly d t % p = 0 ↔ (((2 * t + 1) % p) * ((2 * t + 1) % p)) % p = a
+    have hok_iff_sq : ∀ t < p, sernau.ok_poly d t % p = 0 ↔ (((2t + 1) % p) * ((2t + 1) % p)) % p = a
       intro t _; rw [ha_def]; exact sernau.ok_poly_mod_iff_sq d p t hd8 hp hp_odd hd_p_pos
     by_cases hqr : is_qr p a
     · have hleg1 : legendre_sym d p = 1 := by rw [← hleg_pa_eq]; unfold legendre_sym; rw [if_neg hnd_pa, if_pos hqr]
@@ -205,23 +205,23 @@ import modular.ok_roots_crt
       have hx0_pos : 1 ≤ x0 := by by_contra h0; have hz : x0 = 0 := (by omega); rw [hz] at hx0_sq; simp [(div_mod_of_lt.nat 0 p (by omega)).2] at hx0_sq; omega
       set x1 := p - x0 with hx1_def
       have hx1_lt : x1 < p := by omega
-      have hx0_ne_x1 : x0 ≠ x1 := by intro he; have h2x : 2 * x0 = p := (by omega); have hm : p % 2 = 0 := (div_mod_unique.nat p 2 x0 0 (by omega) (by decide)).2.symm; omega
+      have hx0_ne_x1 : x0 ≠ x1 := by intro he; have h2x : 2x0 = p := (by omega); have hm : p % 2 = 0 := (div_mod_unique.nat p 2 x0 0 (by omega) (by decide)).2.symm; omega
       have hx1_sq : (x1 * x1) % p = a := by rw [hx1_def, sernau.neg_mod_sq_eq p x0 hp2 hx0_pos hx0_lt, hx0_sq]
       have hinv := sernau.odd_half_inv_map p hp2 hp_odd
       set t0 := (((p + 1) / 2) * (x0 + p - 1)) % p with ht0_def
       set t1 := (((p + 1) / 2) * (x1 + p - 1)) % p with ht1_def
       have ht0_lt : t0 < p := by rw [ht0_def]; exact mod_lt.nat _ p (by omega)
       have ht1_lt : t1 < p := by rw [ht1_def]; exact mod_lt.nat _ p (by omega)
-      have ht0_x : (2 * t0 + 1) % p = x0 := by rw [ht0_def]; exact hinv.1 x0 hx0_lt
-      have ht1_x : (2 * t1 + 1) % p = x1 := by rw [ht1_def]; exact hinv.1 x1 hx1_lt
+      have ht0_x : (2t0 + 1) % p = x0 := by rw [ht0_def]; exact hinv.1 x0 hx0_lt
+      have ht1_x : (2t1 + 1) % p = x1 := by rw [ht1_def]; exact hinv.1 x1 hx1_lt
       have ht0_ne_t1 : t0 ≠ t1 := by intro he; rw [he, ht1_x] at ht0_x; exact hx0_ne_x1 ht0_x.symm
       have ht0_ok : sernau.ok_poly d t0 % p = 0 := (hok_iff_sq t0 ht0_lt).mpr (by rw [ht0_x]; exact hx0_sq)
       have ht1_ok : sernau.ok_poly d t1 % p = 0 := (hok_iff_sq t1 ht1_lt).mpr (by rw [ht1_x]; exact hx1_sq)
       have honly_t : ∀ t < p, sernau.ok_poly d t % p = 0 → t = t0 ∨ t = t1
         intro t ht hok_t
         have hsq_t := (hok_iff_sq t ht).mp hok_t
-        have hx_lt : (2 * t + 1) % p < p := mod_lt.nat _ p (by omega)
-        have hx_cases := sernau.prime_sq_mod_eq_or p ((2 * t + 1) % p) x0 hp hx_lt hx0_lt (by rw [hsq_t, hx0_sq])
+        have hx_lt : (2t + 1) % p < p := mod_lt.nat _ p (by omega)
+        have hx_cases := sernau.prime_sq_mod_eq_or p ((2t + 1) % p) x0 hp hx_lt hx0_lt (by rw [hsq_t, hx0_sq])
         have ht_rec := hinv.2 t ht
         obtain hx0_e | hx1_e := hx_cases
         · left; rw [ht0_def, ← ht_rec, hx0_e]
@@ -250,5 +250,5 @@ import modular.ok_roots_crt
       rw [hleg_m1]
       have hok0 : sernau.ok_roots d p = 0
         unfold sernau.ok_roots; apply hzero_fn; intro t ht
-        exact if_neg (by intro hok; exact hqr ⟨(2 * t + 1) % p, mod_lt.nat _ p (by omega), by rw [(hok_iff_sq t ht).mp hok, (div_mod_of_lt.nat a p ha_lt).2]⟩)
+        exact if_neg (by intro hok; exact hqr ⟨(2t + 1) % p, mod_lt.nat _ p (by omega), by rw [(hok_iff_sq t ht).mp hok, (div_mod_of_lt.nat a p ha_lt).2]⟩)
       rw [hok0]; decide

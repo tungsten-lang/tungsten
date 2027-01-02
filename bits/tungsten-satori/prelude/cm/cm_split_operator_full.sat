@@ -2407,10 +2407,10 @@ import cm.cm_split_operator_transfer
     have S := nfres.add_le p (cm_conj_place w) pv0 _ _ 1 iX W
     have e : complex.add (complex.add (complex.mul (complex.of_real (p : ℝ)) (y (cm_conj_place w) 0)) (complex.mul (complex.sub (complex.of_real (p : ℝ)) complex.one) (y (cm_conj_place w) 1)))
         (complex.add (complex.mul (complex.of_real (p : ℝ)) (complex.add (complex.inv (complex.of_real (p : ℝ))) (complex.neg (y (cm_conj_place w) 0)))) (complex.mul (complex.sub (complex.of_real (p : ℝ)) complex.one) (complex.add (complex.inv (complex.of_real (p : ℝ))) (complex.neg (y (cm_conj_place w) 1))))) =
-        complex.mul (complex.of_real ((2 * p - 1 : ℕ) : ℝ)) (complex.inv (complex.of_real (p : ℝ)))
-      have c : complex.of_real ((2 * p - 1 : ℕ) : ℝ) = complex.sub (complex.mul (complex.of_real (2 : ℝ)) (complex.of_real (p : ℝ))) complex.one
-        have e3 : ((2 * p - 1 : ℕ) : ℝ) = 2 * (p : ℝ) - 1
-          rw [cast_sub.real (2 * p) 1 (by omega), cast_mul.real, cast_one.real]
+        complex.mul (complex.of_real ((2p - 1 : ℕ) : ℝ)) (complex.inv (complex.of_real (p : ℝ)))
+      have c : complex.of_real ((2p - 1 : ℕ) : ℝ) = complex.sub (complex.mul (complex.of_real (2 : ℝ)) (complex.of_real (p : ℝ))) complex.one
+        have e3 : ((2p - 1 : ℕ) : ℝ) = 2 * (p : ℝ) - 1
+          rw [cast_sub.real (2p) 1 (by omega), cast_mul.real, cast_one.real]
           norm_num
         rw [e3, complex.of_real_sub, complex.of_real_mul, complex.of_real_one]
       rw [c]
@@ -2428,12 +2428,12 @@ import cm.cm_split_operator_transfer
       rw [e6, cancel]
       ring
     rw [e, cpadic_place.mul p (cm_conj_place w) pv0] at S
-    have nd : ¬ (p ∣ (2 * p - 1))
+    have nd : ¬ (p ∣ (2p - 1))
       intro dv
-      have q := div_mod_unique.nat (2 * p - 1) p 1 (p - 1) (by omega) (by omega)
-      have m0 : (2 * p - 1) % p = 0 := dv
+      have q := div_mod_unique.nat (2p - 1) p 1 (p - 1) (by omega) (by omega)
+      have m0 : (2p - 1) % p = 0 := dv
       omega
-    have u := cpadic_place.nat_unit p (cm_conj_place w) pv0 (2 * p - 1) (by omega) nd
+    have u := cpadic_place.nat_unit p (cm_conj_place w) pv0 (2p - 1) (by omega) nd
     have vinv : (cm_conj_place w) (complex.inv (complex.of_real (p : ℝ))) * (cm_conj_place w) (complex.of_real (p : ℝ)) = 1
       rw [← cpadic_place.mul p (cm_conj_place w) pv0, complex.inv_mul_cancel (complex.of_real (p : ℝ)) pne, cpadic_place.one p (cm_conj_place w) pv0]
     rw [u, one_mul.real] at S

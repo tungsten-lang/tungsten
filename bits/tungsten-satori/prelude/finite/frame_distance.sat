@@ -6,7 +6,7 @@ import finite.frame_coordinates
   (∀ i < k, u i = v i) ∨ (∀ i < k, u i = -v i)
 
 + fqh.equal (k : ℕ) (u v : ℕ → ℝ) (a : ℝ) (p : finite_l2.dot k u u = a)
-    (q : finite_l2.dot k v v = a) (h : (finite_l2.dot k u v)^2 = a^2) : fqh.line k u v
+    (q : finite_l2.dot k v v = a) (h : (finite_l2.dot k u v)² = a²) : fqh.line k u v
   have b : ∀ s : ℝ, s*s = 1 → finite_l2.dot k u v = s*a → ∀ i < k, u i = s*v i
     intro s t g
     let w := fun i => u i-s*v i
@@ -22,7 +22,7 @@ import finite.frame_coordinates
   · right; intro i hi; linarith [b (-1) (by decide) (by linarith) i hi]
 
 + fqh.same (k : ℕ) (u v : ℕ → ℝ) (h : fqh.line k u v) (w : ℕ → ℝ) :
-    (finite_l2.dot k w u)^2 = (finite_l2.dot k w v)^2
+    (finite_l2.dot k w u)^2 = (finite_l2.dot k w v)²
   obtain e | e := h
   · have t : finite_l2.dot k w u = finite_l2.dot k w v
       unfold finite_l2.dot; apply sum_below.congr; intro i hi; rw [e i hi]
@@ -62,7 +62,7 @@ import finite.frame_coordinates
 
 + fqh.outside (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (h : fqm.data k n a A)
     (x : ℕ → ℝ) (e : finite_l2.dot k x x = a) (u : ∀ i < n, ¬fqh.line k x (A i)) :
-    k+1 ≤ fqh.distance k n A x ∧ (k+1 = fqh.distance k n A x → ∃ j : ℕ, k+2 = 2*j)
+    k+1 ≤ fqh.distance k n A x ∧ (k+1 = fqh.distance k n A x → ∃ j : ℕ, k+2 = 2j)
   have t : 1 < fqh.distance k n A x
     by_contra b
     obtain ⟨i,hi,w,_⟩ := fqh.member k n A a h x e (by omega)

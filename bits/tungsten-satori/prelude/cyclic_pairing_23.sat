@@ -30,7 +30,7 @@ import cyclic_frame_23
   decide
 
 + fr23.row (t : ℕ) (p : t < 12) (i : ℕ) (a : i < 23) :
-    ∀ j < 276, (finite_l2.dot 23 (fr23.a (t*23+i)) (fr23.b j))^2 = if t*23+i = j then 900 else 36
+    ∀ j < 276, (finite_l2.dot 23 (fr23.a (t*23+i)) (fr23.b j))² = if t*23+i = j then 900 else 36
   induction i with a j q i ih a j q
   · have e : t*23+0 = t*23 := by omega
     rw [e]; exact fr23.first t p j q

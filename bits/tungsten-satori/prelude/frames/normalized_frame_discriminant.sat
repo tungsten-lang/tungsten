@@ -23,10 +23,10 @@ import frames.frame_discriminant_places
     (center : complex.norm_sq (c k)*N=1) :
     cuwa.frame_disc k 1 (cuwa.scaled_gram c A)=
       (real_prod (k+1) (fun i => complex.norm_sq (c i)))^2*cuwa.frame_disc k N A
-  have e : complex.norm_sq (c k)^2*N^2=1 := by rw [←mul_pow.real,center];ring
+  have e : complex.norm_sq (c k)^2*N²=1 := by rw [←mul_pow.real,center];ring
   unfold cuwa.frame_disc
   rw [cuwa.scaled_gram.det,cuwa.scaled_gram.det,real_prod.succ]
-  have eq : (real_prod k (fun i => complex.norm_sq (c i))*complex.norm_sq (c k))^2*N^2=
+  have eq : (real_prod k (fun i => complex.norm_sq (c i))*complex.norm_sq (c k))²N²=
       (real_prod k (fun i => complex.norm_sq (c i)))^2
     rw [mul_pow.real,mul_assoc.real,e,mul_one.real]
-  rw [mul_sub.real,←mul_assoc.real _ (N^2),eq];ring
+  rw [mul_sub.real,←mul_assoc.real _ (N²),eq];ring

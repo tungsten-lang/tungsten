@@ -44,7 +44,7 @@ structure ScalarFibre α τ δ :=
 + lz.self (P : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
     (p : ℕ) (U : UnitPencil α δ) (A : ScalarFibre α τ δ) (z : lz.core P E r p U A)
     (x : δ) (W : ℕ → WeightedSteps τ) (u : lz.rep P E A x W) (e : ℝ) (a : 0<e) :
-    A.Z.F (fun i => (U.U.len (kz.at A.D W i))^2≤(U.B.len x)^2+e)
+    A.Z.F (fun i => (U.U.len (kz.at A.D W i))²≤(U.B.len x)²+e)
   obtain ⟨b,m,hp,k,h,c,f,t,l,d,g⟩ := z
   apply t.1.2.1 _ _ (l W W x x u.1 u.1 u.2 u.2 e a)
   intro i j
@@ -58,7 +58,7 @@ structure ScalarFibre α τ δ :=
     (p : ℕ) (U : UnitPencil α δ) (A : ScalarFibre α τ δ) (z : lz.core P E r p U A)
     (x y : δ) (W T : ℕ → WeightedSteps τ) (u : lz.rep P E A x W) (v : lz.rep P E A y T)
     (e : ℝ) (a : 0<e) :
-    A.Z.F (fun i => (U.U.dist (kz.at A.D W i) (kz.at A.D T i))^2≤(U.B.dist x y)^2+e)
+    A.Z.F (fun i => (U.U.dist (kz.at A.D W i) (kz.at A.D T i))²≤(U.B.dist x y)²+e)
   have p0 : 0<e/4 := by linarith
   have f := z.2.2.2.2.2.2.1.1
   have d := lz.cross P E r p U A z _ _ _ _ u v _ p0

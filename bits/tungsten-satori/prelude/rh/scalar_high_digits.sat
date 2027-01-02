@@ -10,7 +10,7 @@ import rh.scalar_draw_operations
   rw [sum_const.real] at a;exact a
 
 -> wx.identity (B : ScalarStage α β γ δ ε) (j n : ℕ) : Prop :=
-  ∃ v, (B.V.len v)^2=B.mass j ∧
+  ∃ v, (B.V.len v)²=B.mass j ∧
     ∀ z, B.accept j (vx.box n) z → B.V.inner v v≤B.V.inner v z
 
 + wx.whole (B : ScalarStage α β γ δ ε) (j n : ℕ) (s : tx.space B.V) (a : wx.identity B j n) :
@@ -21,7 +21,7 @@ import rh.scalar_draw_operations
   linarith [s.1.1.2.2.1 v z,sq_nonneg.real (B.V.dist v z)]
 
 + wx.remainder (B : ScalarStage α β γ δ ε) (j n m : ℕ) (s : tx.space B.V)
-    (a : vx.operations B j) (pn : 0<n) (pm : 0<m) (id : wx.identity B j (n*m))
+    (a : vx.operations B j) (pn : 0<n) (pm : 0<m) (id : wx.identity B j (nm))
     (high : ∀ g : ℕ → ℕ, ∃ w, B.V.len w=0 ∧
       B.accept j (vx.map (vx.box (n*m)) (fun x => m*g x)) w) :
     vx.uniform B j (vx.box m) 0

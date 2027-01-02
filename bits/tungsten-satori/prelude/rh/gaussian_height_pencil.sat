@@ -6,7 +6,7 @@ import rh.gaussian_prime_directions
 -> gi.pencil (D : GaussianDigits α) (T : ℝ) : Prop :=
   ∀ Q t : ℕ, T<(Q:ℝ) → 100≤Q → prime Q → Q≤t → ∀ R : ℝ, 0≤R → ∀ u : ℕ → α,
     (∀ p, Q≤p → p≤t → prime p → D.space.dist (u p) D.zero≤R) →
-      height.pencil D.space ((t:ℝ)^2*R)
+      height.pencil D.space ((t:ℝ)²R)
         (height.total (t+1) (ladder.weight Q) (fun p => D.pair p (u p)))
 
 + gi.directions (D : GaussianDigits α) (Q t : ℕ) (R G : ℝ) (f : ℕ → ℝ) (a b o : α)

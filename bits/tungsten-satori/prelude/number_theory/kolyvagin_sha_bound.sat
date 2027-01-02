@@ -276,15 +276,15 @@ prop_structure kolyv.IsPadicIntDVR (O : α → Prop) (o0 o1 : α) (oadd : α →
     have hw1 : 1 ≤ w := by by_contra h0; have : w = 0 := by omega; rw [this, mul_zero.nat] at hw; omega
     have hlt := kolyv.nat_pow_gt_self l hl X
     nlinarith
-  have hrec : ∀ m : ℕ, (l ^ 0) ∣ X → ¬ (l ^ m) ∣ X → ∃ k < m, (l ^ k) ∣ X ∧ ¬ (l ^ (k + 1)) ∣ X
-    apply nat.induct (fun m => (l ^ 0) ∣ X → ¬ (l ^ m) ∣ X → ∃ k < m, (l ^ k) ∣ X ∧ ¬ (l ^ (k + 1)) ∣ X)
+  have hrec : ∀ m : ℕ, (l⁰) ∣ X → ¬ (l ^ m) ∣ X → ∃ k < m, (l ^ k) ∣ X ∧ ¬ (l ^ (k + 1)) ∣ X
+    apply nat.induct (fun m => (l⁰) ∣ X → ¬ (l ^ m) ∣ X → ∃ k < m, (l ^ k) ∣ X ∧ ¬ (l ^ (k + 1)) ∣ X)
     · intro h0 hn0; exfalso; exact hn0 h0
     · intro m ihm h0 hnm1
       by_cases hdm : (l ^ m) ∣ X
       · exact ⟨m, by omega, hdm, hnm1⟩
       · obtain ⟨k, hkm, hdk, hndk⟩ := ihm h0 hdm
         exact ⟨k, by omega, hdk, hndk⟩
-  have h0 : (l ^ 0) ∣ X := (dvd.iff_exists (l ^ 0) X (by rw [pow_zero.nat]; omega)).mpr ⟨X, by rw [pow_zero.nat, one_mul.nat]⟩
+  have h0 : (l⁰) ∣ X := (dvd.iff_exists (l⁰) X (by rw [pow_zero.nat]; omega)).mpr ⟨X, by rw [pow_zero.nat, one_mul.nat]⟩
   obtain ⟨k, _, hdk, hndk⟩ := hrec X h0 hnotX
   exact ⟨k, hdk, hndk⟩
 
@@ -1411,7 +1411,7 @@ prop_structure kolyv.ChebotarevEnv (O : α → Prop) (o0 o1 : α) (oadd : α →
   rw [← hj_def] at hj_spec
   -- Step 2: Pick section `s : ℕ → Aut(ℂ)` of `cyc_mod (N * l)`!
   have hNl_pos : 1 ≤ N * l := by nlinarith
-  have hNl_eq : N * l ^ 1 = N * l := by rw [pow_one.nat]
+  have hNl_eq : N * l¹ = N * l := by rw [pow_one.nat]
   set s : ℕ → (ℂ → ℂ) := fun u => if zmod.is_unit (N * l) u then choice (fun g => cfield_aut g ∧ kolyv.cyc_mod (N * l) g = u % (N * l)) else kolyv.g_id with hs_def
   have hs_spec : ∀ u, zmod.is_unit (N * l) u → cfield_aut (s u) ∧ kolyv.cyc_mod (N * l) (s u) = u % (N * l)
     intro u hu; rw [hs_def, if_pos hu]
@@ -1427,7 +1427,7 @@ prop_structure kolyv.ChebotarevEnv (O : α → Prop) (o0 o1 : α) (oadd : α →
     have hkill_h : kolyv.mod_eq O o0 o1 oadd oneg omul l 1 (omul (scr.pow o1 omul (scr.nat o0 o1 oadd l) 1) (κ0 h)) o0
       rw [kolyv.dvr_mod_eq_zero_iff_dvd O o0 o1 oadd oneg omul hR l 1 _ (hR.mul_mem _ _ (scr.pow_mem O o0 o1 oadd oneg omul hR _ (scr.nat_mem O o0 o1 oadd oneg omul hR l) 1) (hκ0_sp h hh.1).1)]
       exact ⟨κ0 h, (hκ0_sp h hh.1).1, rfl⟩
-    have hg1 : kolyv.cyclo_gal (N * l ^ 1) g := by rw [hNl_eq]; exact hg
+    have hg1 : kolyv.cyclo_gal (N * l¹) g := by rw [hNl_eq]; exact hg
     have hfix := (kolyv.cyc_pow_dirichlet_smul_eq_self O o0 o1 oadd oneg omul hR N l 1 1 (e + 1) hN (by omega) cyc_l hcyc ψ hψ g hg1 (κ0 h) (hκ0_sp h hh.1).1 hkill_h).1
     have hadd := kolyv.mod_eq_add O o0 o1 oadd oneg omul hR l 1 (κ0 g) (κ0 g) _ (κ0 h)
       (hκ0_sp g hg.1).1 (hκ0_sp g hg.1).1
@@ -1464,7 +1464,7 @@ prop_structure kolyv.ChebotarevEnv (O : α → Prop) (o0 o1 : α) (oadd : α →
         else o0))
     intro i hi
     have hri_ne := (hrk_spec i hi).1
-    have hyi_fix : ∀ g, kolyv.cyclo_gal (N * l ^ 1) g → g (cpow_nat (rk i) l) = cpow_nat (rk i) l
+    have hyi_fix : ∀ g, kolyv.cyclo_gal (N * l¹) g → g (cpow_nat (rk i) l) = cpow_nat (rk i) l
       intro g hg; rw [hNl_eq] at hg
       have hact := (hrk_spec i hi).2 g hg
       have hgr : g (rk i) = complex.mul (cpow_nat (zeta_q l) (L_b i (κ0 g))) (rk i)
@@ -1472,8 +1472,8 @@ prop_structure kolyv.ChebotarevEnv (O : α → Prop) (o0 o1 : α) (oadd : α →
       rw [cmfr.aut_pow g hg.1 (rk i) l, hgr, cpow_nat.mul_dist, ← cpow_nat.mul, mul_comm.nat (L_b i (κ0 g)) l,
           cpow_nat.mul, zeta_q.pow_eq_one l (by omega), kolyv.cpow_nat_one, complex.one_mul]
     have hyi_loc : ∀ (q0 : ℕ) (A : ℂ → ℝ), is_prime_nat q0 → q0 ≠ l → q0 ≠ q → cpadic_place q0 A →
-        (∃ r0 : ℂ, r0 ≠ complex.zero ∧ A (complex.mul (cpow_nat (rk i) l) (complex.inv (cpow_nat r0 (l ^ 1)))) = 1 ∧
-          ∀ g, kolyv.cyclo_gal (N * l ^ 1) g → kolyv.inertia_group A g → g r0 = r0) ∨
+        (∃ r0 : ℂ, r0 ≠ complex.zero ∧ A (complex.mul (cpow_nat (rk i) l) (complex.inv (cpow_nat r0 (l¹)))) = 1 ∧
+          ∀ g, kolyv.cyclo_gal (N * l¹) g → kolyv.inertia_group A g → g r0 = r0) ∨
         (∀ g, kolyv.decomp_group A g → kolyv.mod_eq O o0 o1 oadd oneg omul l 1 (x0 g) o0)
       intro q0 A hq0 hq0l hq0q hA
       obtain hnotT | hkill_A := hT_loc0 q0 A hq0 hq0q hA
@@ -1501,8 +1501,8 @@ prop_structure kolyv.ChebotarevEnv (O : α → Prop) (o0 o1 : α) (oadd : α →
             rw [← hact, complex.mul_assoc, complex.inv_mul_cancel _ hri_ne, complex.mul_one]
           rw [complex.one_mul] at h1; exact h1
       · right; exact hkill_A
-    have hq_mod1 : q % (N * l ^ 1) = 1 % (N * l ^ 1) := by rw [hNl_eq]; exact hq_mod
-    have hs1 : ∀ u, zmod.is_unit (N * l ^ 1) u → cfield_aut (s u) ∧ kolyv.cyc_mod (N * l ^ 1) (s u) = u % (N * l ^ 1)
+    have hq_mod1 : q % (N * l¹) = 1 % (N * l¹) := by rw [hNl_eq]; exact hq_mod
+    have hs1 : ∀ u, zmod.is_unit (N * l¹) u → cfield_aut (s u) ∧ kolyv.cyc_mod (N * l¹) (s u) = u % (N * l¹)
       intro u hu; rw [hNl_eq] at hu ⊢; exact hs_spec u hu
     obtain ⟨m_i, hm_ord, hm_sum⟩ := kolyv.artin_law_component O o0 o1 oadd oneg omul hR N l 1 1 e q a hN hl
       loc_const hloc cyc_l hcyc ψ hψ hArtin ha_l ha_N hq hq_mod1 B hB φ hφ x0 hx0_comp hx0_kill
@@ -1663,7 +1663,7 @@ prop_structure kolyv.ChebotarevEnv (O : α → Prop) (o0 o1 : α) (oadd : α →
       rw [kolyv.dvr_mod_eq_zero_iff_dvd O o0 o1 oadd oneg omul hR l 1 _
         (hR.mul_mem _ _ (scr.pow_mem O o0 o1 oadd oneg omul hR _ (scr.nat_mem O o0 o1 oadd oneg omul hR l) 1) (hκ0_sp _ (kolyv.g_inv_aut _ hsui)).1)]
       exact ⟨κ0 (kolyv.g_inv (kolyv.g_inv (s u))), (hκ0_sp _ (kolyv.g_inv_aut _ hsui)).1, rfl⟩
-    have hτ1 : kolyv.cyclo_gal (N * l ^ 1) τ := by rw [hNl_eq]; exact hτ_cyc
+    have hτ1 : kolyv.cyclo_gal (N * l¹) τ := by rw [hNl_eq]; exact hτ_cyc
     have hfix := (kolyv.cyc_pow_dirichlet_smul_eq_self O o0 o1 oadd oneg omul hR N l 1 1 (e + 1) hN (by omega) cyc_l hcyc ψ hψ τ hτ1 _ (hκ0_sp _ (kolyv.g_inv_aut _ hsui)).1 hkill_κ0).1
     have hconj := kolyv.cocycle_conj_eq_smul O o0 o1 oadd oneg omul hR l 1
       (kolyv.cyc_pow_dirichlet o1 omul N cyc_l (e + 1) ψ)
@@ -1750,7 +1750,7 @@ prop_structure kolyv.ChebotarevEnv (O : α → Prop) (o0 o1 : α) (oadd : α →
     have hcon_su : kolyv.mod_eq O o0 o1 oadd oneg omul l 1
         (kolyv.cyc_pow_dirichlet o1 omul N cyc_l (e + 1) ψ (s u))
         (omul (scr.pow o1 omul (scr.nat o0 o1 oadd u) (e + 1)) (ψ u))
-      have hsu1 : kolyv.cyc_mod (N * l ^ 1) (s u) = u % (N * l ^ 1) := by rw [hNl_eq]; exact hsu.2
+      have hsu1 : kolyv.cyc_mod (N * l¹) (s u) = u % (N * l¹) := by rw [hNl_eq]; exact hsu.2
       exact kolyv.cyc_pow_dirichlet_congr O o0 o1 oadd oneg omul hR N l 1 hN (by omega) cyc_l hcyc (e + 1) ψ hψ (s u) hsu.1 u hsu1
     have hue1O := hR.mul_mem _ _ (scr.pow_mem O o0 o1 oadd oneg omul hR _ huO (e + 1)) (hψ.mem u)
     have hchsuO := kolyv.cyc_pow_dirichlet_mem O o0 o1 oadd oneg omul hR N l cyc_l hcyc (e + 1) ψ hψ (s u) hsu.1
@@ -2006,7 +2006,7 @@ prop_structure kolyv.ChebotarevEnv (O : α → Prop) (o0 o1 : α) (oadd : α →
     (hGK : kolyv.GaloisKummerEnv l loc_const_nat)
     (hCheb : kolyv.ChebotarevEnv O o0 o1 oadd oneg omul N l loc_const cyc_l)
     (z : (ℂ → ℂ) → α) (hz : kolyv.component O o0 o1 oadd oneg omul N l nu loc_const cyc_l e ψ z) :
-    ∀ g, cfield_aut g → kolyv.mod_eq O o0 o1 oadd oneg omul l nu (omul (scr.nat o0 o1 oadd (4 * X * X)) (z g)) o0
+    ∀ g, cfield_aut g → kolyv.mod_eq O o0 o1 oadd oneg omul l nu (omul (scr.nat o0 o1 oadd (4X * X)) (z g)) o0
   have hR := hP.dvr.val.dom.ring
   have hl2 : 2 ≤ l := hl.1
   have hln_pos : 1 ≤ l ^ nu := by have := pow_pos.nat l nu (by omega); omega
@@ -2028,8 +2028,8 @@ prop_structure kolyv.ChebotarevEnv (O : α → Prop) (o0 o1 : α) (oadd : α →
   intro g0 hg0; by_contra hnz
   obtain ⟨a, haN, hal, ha_dvd_X⟩ := hS.1 l hl
   -- Form `z1 := (2 * X * X) • z`: still a `component` cocycle!
-  set z1 : (ℂ → ℂ) → α := fun g => omul (scr.nat o0 o1 oadd (2 * X * X)) (z g) with hz1_def
-  have h2XXO := scr.nat_mem O o0 o1 oadd oneg omul hR (2 * X * X)
+  set z1 : (ℂ → ℂ) → α := fun g => omul (scr.nat o0 o1 oadd (2X * X)) (z g) with hz1_def
+  have h2XXO := scr.nat_mem O o0 o1 oadd oneg omul hR (2X * X)
   have hz1_loc : loc_const z1 := by rw [hz1_def]; exact hloc.of_smul _ h2XXO z hz.1
   have hz1_coc : kolyv.is_cocycle O o0 o1 oadd oneg omul l nu
       (kolyv.inv_char O o1 omul (kolyv.cyc_pow_dirichlet o1 omul N cyc_l e ψ)) z1
@@ -2063,12 +2063,12 @@ prop_structure kolyv.ChebotarevEnv (O : α → Prop) (o0 o1 : α) (oadd : α →
       rw [hR.zero_add o1 hR.one_mem, SubCommRing.neg_add_distrib O o0 o1 oadd oneg omul hR o1 o1 hR.one_mem hR.one_mem]
     rw [hsub2, SubCommRing.neg_mul O o0 o1 oadd oneg omul hR _ _ (scr.nat_mem O o0 o1 oadd oneg omul hR 2) (hR.mul_mem _ _ h2XXO (hz.2.1.1 g0 hg0)),
         ← hR.mul_assoc _ _ _ (scr.nat_mem O o0 o1 oadd oneg omul hR 2) h2XXO (hz.2.1.1 g0 hg0),
-        ← scr.nat_mul O o0 o1 oadd oneg omul hR 2 (2 * X * X)] at h0
-    have h4eq : 2 * (2 * X * X) = 4 * X * X := by ring
+        ← scr.nat_mul O o0 o1 oadd oneg omul hR 2 (2X * X)] at h0
+    have h4eq : 2 * (2X * X) = 4X * X := by ring
     rw [h4eq] at h0
     have hneg := kolyv.mod_eq_neg O o0 o1 oadd oneg omul hR l nu _ o0
-      (hR.neg_mem _ (hR.mul_mem _ _ (scr.nat_mem O o0 o1 oadd oneg omul hR (4 * X * X)) (hz.2.1.1 g0 hg0))) hR.zero_mem h0
-    rw [SubCommRing.neg_neg O o0 o1 oadd oneg omul hR _ (hR.mul_mem _ _ (scr.nat_mem O o0 o1 oadd oneg omul hR (4 * X * X)) (hz.2.1.1 g0 hg0)),
+      (hR.neg_mem _ (hR.mul_mem _ _ (scr.nat_mem O o0 o1 oadd oneg omul hR (4X * X)) (hz.2.1.1 g0 hg0))) hR.zero_mem h0
+    rw [SubCommRing.neg_neg O o0 o1 oadd oneg omul hR _ (hR.mul_mem _ _ (scr.nat_mem O o0 o1 oadd oneg omul hR (4X * X)) (hz.2.1.1 g0 hg0)),
         SubCommRing.neg_zero O o0 o1 oadd oneg omul hR] at hneg
     exact hneg
   have hnot_sub := kolyv.not_cyclo_gal_le_zero_subgp O o0 o1 oadd oneg omul hR l nu
@@ -2223,7 +2223,7 @@ prop_structure kolyv.ChebotarevEnv (O : α → Prop) (o0 o1 : α) (oadd : α →
     rw [SubCommRing.mul_zero O o0 o1 oadd oneg omul hR _ hqXO,
         ← hR.mul_assoc _ _ _ hqXO hprodO (hz.2.1.1 σ hσ.1.1),
         ← scr.nat_mul O o0 o1 oadd oneg omul hR] at hm
-    have heq : qX * (2 * ((a ^ e - 1) * (a ^ (e + 1) - 1)) * X) = 2 * X * X
+    have heq : qX * (2 * ((a ^ e - 1) * (a ^ (e + 1) - 1)) * X) = 2X * X
       rw [hqX]; ring
     rw [heq] at hm; exact hm
 
@@ -2748,7 +2748,7 @@ prop_structure kolyv.ChebotarevEnv (O : α → Prop) (o0 o1 : α) (oadd : α →
       funext z; exact hρ_eq z
     have hφB : kolyv.is_frob B r (kolyv.g_conj ρ σ)
       rw [hB_fn]; exact kolyv.is_frob_conj A r σ ρ hσ hρ
-    have hσ_cyc : kolyv.cyclo_gal (N * l ^ 1) σ
+    have hσ_cyc : kolyv.cyclo_gal (N * l¹) σ
       rw [pow_one.nat]; exact kolyv.decomp_le_cyclo_gal r hr_raw.1 A hA (N * l) hNl_pos hr_raw.2 σ hσ.1
     have hkill_ρi : kolyv.mod_eq O o0 o1 oadd oneg omul l nu (omul (scr.pow o1 omul (scr.nat o0 o1 oadd l) 1) (x (kolyv.g_inv ρ))) o0
       rw [scr.pow_one O o0 o1 oadd oneg omul hR _ (scr.nat_mem O o0 o1 oadd oneg omul hR l)]
@@ -3386,10 +3386,10 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
     (hE_sub : ∀ g, kolyv.cyclo_gal N g → kolyv.gal_E E g)
     (loc_const_E : ((ℂ → ℂ) → α) → Prop)
     (hloc_E_comp : ∀ (h : α → α) (f : (ℂ → ℂ) → α), loc_const_E f → loc_const_E (fun g => h (f g)))
-    (hRayM : kolyv.RayClassDetectM (N * l ^ 2) l loc_const_E) :
+    (hRayM : kolyv.RayClassDetectM (N * l²) l loc_const_E) :
     ∃ (m_s : ℕ) (pts : ℕ → (ℂ → ℂ)),
       (∀ i < m_s, kolyv.gal_E E (pts i)) ∧
-      (∀ y : ℕ, N ≤ y → l ≤ y ^ 2 → m_s ≤ y ^ 20) ∧
+      (∀ y : ℕ, N ≤ y → l ≤ y² → m_s ≤ y²⁰) ∧
       ∀ (O : α → Prop) (o0 o1 : α) (oadd : α → α → α) (oneg : α → α) (omul : α → α → α) (pi : α),
         kolyv.IsPadicIntDVR O o0 o1 oadd oneg omul pi l →
         ∀ (cyc_l : (ℂ → ℂ) → α), kolyv.is_cyc_char O o0 o1 oadd oneg omul l cyc_l →
@@ -3407,11 +3407,11 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
   set M : ℕ := N * l ^ 2 with hM_def
   obtain ⟨m_b, b, hb_mem, hcard_bound, hdetect_M⟩ := hRayM.exists_detect
   have hl2 : 2 ≤ l := hl.1
-  have hl2_pos : 1 ≤ l ^ 2 := by have := pow_pos.nat l 2 (by omega); omega
+  have hl2_pos : 1 ≤ l² := by have := pow_pos.nat l 2 (by omega); omega
   have hM_pos : 1 ≤ M := by rw [hM_def]; nlinarith
   have hN_dvd_M : N ∣ M := (dvd.iff_exists N M (by omega)).mpr ⟨l ^ 2, hM_def⟩
-  have hl_dvd_M : 1 * l ^ 1 ∣ M
-    have heq : 1 * l ^ 1 = l := by rw [one_mul.nat, pow_one.nat]
+  have hl_dvd_M : 1 * l¹ ∣ M
+    have heq : 1 * l¹ = l := by rw [one_mul.nat, pow_one.nat]
     rw [heq]; exact (dvd.iff_exists l M (by omega)).mpr ⟨N * l, by rw [hM_def, pow_two.nat]; ring⟩
   have hM_sub_E : ∀ g, kolyv.cyclo_gal M g → kolyv.gal_E E g :=
     fun g hg => hE_sub g (kolyv.cyclo_gal_of_dvd N M hN hM_pos hN_dvd_M g hg)
@@ -3448,41 +3448,41 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
     have hy2 : 2 ≤ y
       by_contra hlt
       have hy1 : y ≤ 1 := by omega
-      have hy2_le : y ^ 2 ≤ 1 := by rw [pow_two.nat]; nlinarith
+      have hy2_le : y² ≤ 1 := by rw [pow_two.nat]; nlinarith
       omega
-    have hM_le_y5 : M ≤ y ^ 5
-      have hl2_le : l ^ 2 ≤ y ^ 4
-        have h1 := kolyv.nat_pow_le_pow_base l (y ^ 2) 2 hly2
+    have hM_le_y5 : M ≤ y⁵
+      have hl2_le : l² ≤ y⁴
+        have h1 := kolyv.nat_pow_le_pow_base l (y²) 2 hly2
         rw [← pow_mul.nat] at h1; exact h1
-      have h2 : N * l ^ 2 ≤ y * y ^ 4 := by nlinarith
-      have h3 : y * y ^ 4 = y ^ 5
+      have h2 : N * l² ≤ y * y⁴ := by nlinarith
+      have h3 : y * y⁴ = y⁵
         have h4 : (5 : ℕ) = 1 + 4 := by omega
         rw [h4, pow_add.nat, pow_one.nat]
       rw [hM_def, ← h3]; exact h2
-    have hphi_le : euler_totient M ≤ y ^ 5 := by have := huM.2.1; omega
+    have hphi_le : euler_totient M ≤ y⁵ := by have := huM.2.1; omega
     -- `2 ^ m_b ≤ M ^ (4 * φ M) ≤ (2 ^ M) ^ (4 * φ M) = 2 ^ (4 * M * φ M)` ⇒ `m_b ≤ 4 * M * φ M`:
     have hM_le_2M : M ≤ 2 ^ M
       have h := kolyv.nat_pow_gt_self 2 (by omega) M; omega
-    have hpow_le : 2 ^ m_b ≤ 2 ^ (4 * M * euler_totient M)
+    have hpow_le : 2 ^ m_b ≤ 2 ^ (4M * euler_totient M)
       have h1 : 2 ^ m_b ≤ M ^ (4 * euler_totient M) := hcard_bound
       have h2 : M ^ (4 * euler_totient M) ≤ (2 ^ M) ^ (4 * euler_totient M) :=
         kolyv.nat_pow_le_pow_base M (2 ^ M) (4 * euler_totient M) hM_le_2M
       rw [← pow_mul.nat] at h2
-      have h3 : M * (4 * euler_totient M) = 4 * M * euler_totient M := by ring
+      have h3 : M * (4 * euler_totient M) = 4M * euler_totient M := by ring
       rw [h3] at h2; omega
-    have hmb_le : m_b ≤ 4 * M * euler_totient M := kolyv.nat_le_of_pow_two_le m_b (4 * M * euler_totient M) hpow_le
-    have hmb_y10 : m_b ≤ 4 * y ^ 10
-      have h1 : M * euler_totient M ≤ y ^ 5 * y ^ 5 := by nlinarith
-      have h2 : y ^ 5 * y ^ 5 = y ^ 10
+    have hmb_le : m_b ≤ 4M * euler_totient M := kolyv.nat_le_of_pow_two_le m_b (4M * euler_totient M) hpow_le
+    have hmb_y10 : m_b ≤ 4y¹⁰
+      have h1 : M * euler_totient M ≤ y⁵ * y⁵ := by nlinarith
+      have h2 : y⁵ * y⁵ = y¹⁰
         have h3 : (10 : ℕ) = 5 + 5 := by omega
         rw [h3, pow_add.nat]
       rw [h2] at h1; nlinarith
-    have hy5_le_y10 : y ^ 5 ≤ y ^ 10 := kolyv.nat_pow_le_pow_exp y 5 10 (by omega) (by omega)
-    have h5_le_y10 : 5 ≤ y ^ 10
-      have h1 : 2 ^ 10 ≤ y ^ 10 := kolyv.nat_pow_le_pow_base 2 y 10 hy2
-      have h2 : (2 : ℕ) ^ 10 = 1024 := by norm_num
+    have hy5_le_y10 : y⁵ ≤ y¹⁰ := kolyv.nat_pow_le_pow_exp y 5 10 (by omega) (by omega)
+    have h5_le_y10 : 5 ≤ y¹⁰
+      have h1 : 2¹⁰ ≤ y¹⁰ := kolyv.nat_pow_le_pow_base 2 y 10 hy2
+      have h2 : (2 : ℕ)¹⁰ = 1024 := by norm_num
       omega
-    have hy20 : y ^ 20 = y ^ 10 * y ^ 10
+    have hy20 : y²⁰ = y¹⁰ * y¹⁰
       have h1 : (20 : ℕ) = 10 + 10 := by omega
       rw [h1, pow_add.nat]
     rw [hms_def, hy20]; nlinarith
@@ -3566,8 +3566,8 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
           · intro g hg; exact hzO g (hM_sub_E g hg)
           · intro g h hg hh
             have hgE := hM_sub_E g hg; have hhE := hM_sub_E h hh
-            have hg_1l : kolyv.cyclo_gal (1 * l ^ 1) g :=
-              kolyv.cyclo_gal_of_dvd (1 * l ^ 1) M (by rw [one_mul.nat, pow_one.nat]; omega) hM_pos hl_dvd_M g hg
+            have hg_1l : kolyv.cyclo_gal (1 * l¹) g :=
+              kolyv.cyclo_gal_of_dvd (1 * l¹) M (by rw [one_mul.nat, pow_one.nat]; omega) hM_pos hl_dvd_M g hg
             have hkill1 : kolyv.mod_eq O o0 o1 oadd oneg omul l nu
                 (omul (scr.pow o1 omul (scr.nat o0 o1 oadd l) 1) (z h)) o0
               rw [scr.pow_one O o0 o1 oadd oneg omul hR _ hlO]
@@ -4550,19 +4550,19 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
     (hR.mul_mem _ _ hPO (scr.sub_mem O o0 o1 oadd oneg omul hR _ _ hxgcO hxgO))
     (hR.mul_mem _ _ hPO (scr.sub_mem O o0 o1 oadd oneg omul hR _ _ hxgcO hxgO))
     hR_eq (kolyv.mod_eq_refl O o0 o1 oadd oneg omul hR l nu _ (hR.mul_mem _ _ hPO (scr.sub_mem O o0 o1 oadd oneg omul hR _ _ hxgcO hxgO)))
-  have h2PO := scr.nat_mem O o0 o1 oadd oneg omul hR (2 * P)
+  have h2PO := scr.nat_mem O o0 o1 oadd oneg omul hR (2P)
   have hdiff_id : scr.sub oadd oneg
       (omul (scr.nat o0 o1 oadd P) (scr.sub oadd oneg (x g) (x (kolyv.g_conj kolyv.cm_conj g))))
       (omul (scr.nat o0 o1 oadd P) (scr.sub oadd oneg (x (kolyv.g_conj kolyv.cm_conj g)) (x g))) =
-      omul (scr.nat o0 o1 oadd (2 * P)) (scr.sub oadd oneg (x g) (x (kolyv.g_conj kolyv.cm_conj g)))
+      omul (scr.nat o0 o1 oadd (2P)) (scr.sub oadd oneg (x g) (x (kolyv.g_conj kolyv.cm_conj g)))
     have hneg_sub : oneg (scr.sub oadd oneg (x (kolyv.g_conj kolyv.cm_conj g)) (x g)) =
         scr.sub oadd oneg (x g) (x (kolyv.g_conj kolyv.cm_conj g))
       unfold scr.sub
       rw [SubCommRing.neg_add_distrib O o0 o1 oadd oneg omul hR _ _ hxgcO (hR.neg_mem _ hxgO),
           SubCommRing.neg_neg O o0 o1 oadd oneg omul hR _ hxgO,
           hR.add_comm _ _ (hR.neg_mem _ hxgcO) hxgO]
-    have h2P_eq : scr.nat o0 o1 oadd (2 * P) = oadd (scr.nat o0 o1 oadd P) (scr.nat o0 o1 oadd P)
-      have h1 : 2 * P = P + P := by omega
+    have h2P_eq : scr.nat o0 o1 oadd (2P) = oadd (scr.nat o0 o1 oadd P) (scr.nat o0 o1 oadd P)
+      have h1 : 2P = P + P := by omega
       rw [h1, scr.nat_add O o0 o1 oadd oneg omul hR P P]
     unfold scr.sub at hneg_sub ⊢
     rw [← SubCommRing.mul_neg O o0 o1 oadd oneg omul hR _ _ hPO (hR.add_mem _ _ hxgcO (hR.neg_mem _ hxgO)),
@@ -4584,9 +4584,9 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
     (hR.mul_mem _ _ h2PO (scr.sub_mem O o0 o1 oadd oneg omul hR _ _ hxgO hxgcO)) hR.zero_mem
     (hR.mul_mem _ _ h2PO (hR.add_mem _ _ hxgO hxgcO)) hR.zero_mem hdiff0 hodd_2P
   rw [hR.zero_add o0 hR.zero_mem] at hfin
-  have hcomb : oadd (omul (scr.nat o0 o1 oadd (2 * P)) (scr.sub oadd oneg (x g) (x (kolyv.g_conj kolyv.cm_conj g))))
-      (omul (scr.nat o0 o1 oadd (2 * P)) (oadd (x g) (x (kolyv.g_conj kolyv.cm_conj g)))) =
-      omul (scr.nat o0 o1 oadd (4 * P)) (x g)
+  have hcomb : oadd (omul (scr.nat o0 o1 oadd (2P)) (scr.sub oadd oneg (x g) (x (kolyv.g_conj kolyv.cm_conj g))))
+      (omul (scr.nat o0 o1 oadd (2P)) (oadd (x g) (x (kolyv.g_conj kolyv.cm_conj g)))) =
+      omul (scr.nat o0 o1 oadd (4P)) (x g)
     rw [← hR.left_distrib _ _ _ h2PO (scr.sub_mem O o0 o1 oadd oneg omul hR _ _ hxgO hxgcO) (hR.add_mem _ _ hxgO hxgcO)]
     have hinner : oadd (scr.sub oadd oneg (x g) (x (kolyv.g_conj kolyv.cm_conj g))) (oadd (x g) (x (kolyv.g_conj kolyv.cm_conj g))) =
         oadd (x g) (x g)
@@ -4598,8 +4598,8 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
           hR.neg_add _ hxgcO, SubCommRing.add_zero O o0 o1 oadd oneg omul hR _ hxgO]
     rw [hinner, hR.left_distrib _ _ _ h2PO hxgO hxgO,
         ← SubCommRing.right_distrib O o0 o1 oadd oneg omul hR _ _ _ h2PO h2PO hxgO,
-        ← scr.nat_add O o0 o1 oadd oneg omul hR (2 * P) (2 * P)]
-    have h4P : 2 * P + 2 * P = 4 * P := by omega
+        ← scr.nat_add O o0 o1 oadd oneg omul hR (2P) (2P)]
+    have h4P : 2P + 2P = 4P := by omega
     rw [h4P]
   rw [hcomb] at hfin; exact hfin
 
@@ -4610,7 +4610,7 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
 + kolyv.exists_length_sha_odd_le (N t : ℕ) (hN : 1 ≤ N) (E : ℂ → Prop) (h_E : ℕ) (hhE : 1 ≤ h_E)
     (hE_sub : ∀ g, kolyv.cyclo_gal N g → kolyv.gal_E E g)
     (hE_cm : ∀ g, kolyv.gal_E E g → kolyv.gal_E E (kolyv.g_conj kolyv.cm_conj g)) :
-    ∃ X : ℕ, 1 ≤ X ∧ X ≤ 2 ^ (4 * (N + t + 3) ^ 27) * h_E ∧
+    ∃ X : ℕ, 1 ≤ X ∧ X ≤ 2 ^ (4 * (N + t + 3)²⁷) * h_E ∧
       ∀ (l : ℕ), prime l →
         ∀ (O : α → Prop) (o0 o1 : α) (oadd : α → α → α) (oneg : α → α) (omul : α → α → α) (pi : α),
           kolyv.IsPadicIntDVR O o0 o1 oadd oneg omul pi l →
@@ -4625,7 +4625,7 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
             kolyv.GlobalArtinLaw O o0 o1 oadd oneg omul N l loc_const cyc_l →
             kolyv.GaloisKummerEnv l loc_const_nat →
             kolyv.ChebotarevEnv O o0 o1 oadd oneg omul N l loc_const cyc_l →
-            kolyv.RayClassDetectM (N * l ^ 2) l loc_const_E →
+            kolyv.RayClassDetectM (N * l²) l loc_const_E →
             kolyv.UnramifiedDetectE E h_E loc_const_E →
             ∀ (e : ℕ), e < t → ∀ (nu : ℕ),
               fitd.rel_length_le
@@ -4638,7 +4638,7 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
   have hphiN := kolyv.euler_totient_bounds N hN
   set Y : ℕ → ℕ := fun e => if 1 ≤ e then 4 * euler_totient N * (4 * vstick.stickelberger_int N e * vstick.stickelberger_int N e) else 1 with hY_def
   set prodY : ℕ := kolyv.nprod t Y with hprodY_def
-  set X_tot : ℕ := prodY ^ (y ^ 20) * h_E with hXtot_def
+  set X_tot : ℕ := prodY ^ (y²⁰) * h_E with hXtot_def
   have hY_pos : ∀ e, 1 ≤ Y e
     intro e; rw [hY_def]
     by_cases he : 1 ≤ e
@@ -4649,41 +4649,41 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
   have hprodY_pos : 1 ≤ prodY
     rw [hprodY_def]; exact kolyv.nprod_pos t Y (fun e _ => hY_pos e)
   have hXtot_pos : 1 ≤ X_tot
-    have hp : 1 ≤ prodY ^ (y ^ 20) := by have := pow_pos.nat prodY (y ^ 20) (by omega); omega
+    have hp : 1 ≤ prodY ^ (y²⁰) := by have := pow_pos.nat prodY (y²⁰) (by omega); omega
     rw [hXtot_def]; nlinarith
   -- Step 1: Unconditional upper bound `X_tot ≤ 2 ^ (4 * y ^ 27) * h_E`!
-  have hXtot_le : X_tot ≤ 2 ^ (4 * y ^ 27) * h_E
-    have hY_le : ∀ e < t, Y e ≤ 2 ^ (3 * y ^ 6)
+  have hXtot_le : X_tot ≤ 2 ^ (4y²⁷) * h_E
+    have hY_le : ∀ e < t, Y e ≤ 2 ^ (3y⁶)
       intro e het; rw [hY_def]
       by_cases he : 1 ≤ e
       · rw [if_pos he]
-        have hXe_le : vstick.stickelberger_int N e ≤ 2 ^ (y ^ 6)
+        have hXe_le : vstick.stickelberger_int N e ≤ 2 ^ (y⁶)
           have h1 := vstick.stickelberger_int_le N e hN he
-          have h2 : (N + e + 3) ^ 6 ≤ y ^ 6 := kolyv.nat_pow_le_pow_base (N + e + 3) y 6 (by rw [hy_def]; omega)
-          have h3 := kolyv.nat_pow_le_pow_exp 2 ((N + e + 3) ^ 6) (y ^ 6) (by omega) h2
+          have h2 : (N + e + 3)⁶ ≤ y⁶ := kolyv.nat_pow_le_pow_base (N + e + 3) y 6 (by rw [hy_def]; omega)
+          have h3 := kolyv.nat_pow_le_pow_exp 2 ((N + e + 3)⁶) (y⁶) (by omega) h2
           omega
-        have h16phi : 16 * euler_totient N ≤ 2 ^ (y ^ 6)
-          have h1 : 16 * euler_totient N ≤ 16 * y := by rw [hy_def]; omega
-          have h2 : 16 * y ≤ 2 ^ (4 + y)
+        have h16phi : 16 * euler_totient N ≤ 2 ^ (y⁶)
+          have h1 : 16 * euler_totient N ≤ 16y := by rw [hy_def]; omega
+          have h2 : 16y ≤ 2 ^ (4 + y)
             have hlt := kolyv.nat_pow_gt_self 2 (by omega) y
-            rw [pow_add.nat]; have h16 : (2 : ℕ) ^ 4 = 16 := by norm_num
+            rw [pow_add.nat]; have h16 : (2 : ℕ)⁴ = 16 := by norm_num
             rw [h16]; nlinarith
-          have h4y_le : 4 + y ≤ y ^ 6
-            have hy2 : 16 ≤ y ^ 2 := by rw [pow_two.nat]; nlinarith
-            have hy4' : y ^ 2 ≤ y ^ 6 := kolyv.nat_pow_le_pow_exp y 2 6 (by omega) (by omega)
-            have h4y : 4 + y ≤ y ^ 2 := by rw [pow_two.nat]; nlinarith
+          have h4y_le : 4 + y ≤ y⁶
+            have hy2 : 16 ≤ y² := by rw [pow_two.nat]; nlinarith
+            have hy4' : y² ≤ y⁶ := kolyv.nat_pow_le_pow_exp y 2 6 (by omega) (by omega)
+            have h4y : 4 + y ≤ y² := by rw [pow_two.nat]; nlinarith
             omega
-          have h3 := kolyv.nat_pow_le_pow_exp 2 (4 + y) (y ^ 6) (by omega) h4y_le
+          have h3 := kolyv.nat_pow_le_pow_exp 2 (4 + y) (y⁶) (by omega) h4y_le
           omega
         have hmul_eq : 4 * euler_totient N * (4 * vstick.stickelberger_int N e * vstick.stickelberger_int N e) =
             (16 * euler_totient N) * (vstick.stickelberger_int N e * vstick.stickelberger_int N e) := by ring
         rw [hmul_eq]
-        have hsq : vstick.stickelberger_int N e * vstick.stickelberger_int N e ≤ 2 ^ (y ^ 6) * 2 ^ (y ^ 6) := by nlinarith
+        have hsq : vstick.stickelberger_int N e * vstick.stickelberger_int N e ≤ 2 ^ (y⁶) * 2 ^ (y⁶) := by nlinarith
         have h3 : (16 * euler_totient N) * (vstick.stickelberger_int N e * vstick.stickelberger_int N e) ≤
-            2 ^ (y ^ 6) * (2 ^ (y ^ 6) * 2 ^ (y ^ 6))
+            2 ^ (y⁶) * (2 ^ (y⁶) * 2 ^ (y⁶))
           set A : ℕ := 16 * euler_totient N
           set B : ℕ := vstick.stickelberger_int N e * vstick.stickelberger_int N e
-          set C : ℕ := 2 ^ (y ^ 6)
+          set C : ℕ := 2 ^ (y⁶)
           set d1 : ℕ := C - A
           have hd1 : C = A + d1 := by omega
           have h1 : A * B ≤ C * B
@@ -4695,32 +4695,32 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
             rw [hd2]; have hexp : C * (B + d2) = C * B + C * d2 := by ring
             rw [hexp]; omega
           omega
-        have hexp : 2 ^ (y ^ 6) * (2 ^ (y ^ 6) * 2 ^ (y ^ 6)) = 2 ^ (3 * y ^ 6)
+        have hexp : 2 ^ (y⁶) * (2 ^ (y⁶) * 2 ^ (y⁶)) = 2 ^ (3y⁶)
           rw [← pow_add.nat, ← pow_add.nat]
-          have hsum : y ^ 6 + (y ^ 6 + y ^ 6) = 3 * y ^ 6 := by ring
+          have hsum : y⁶ + (y⁶ + y⁶) = 3y⁶ := by ring
           rw [hsum]
         rw [hexp] at h3; exact h3
-      · rw [if_neg he]; have := pow_pos.nat 2 (3 * y ^ 6) (by omega); omega
-    have hprod_le : prodY ≤ 2 ^ (3 * y ^ 7)
-      have h1 : prodY ≤ (2 ^ (3 * y ^ 6)) ^ t
-        rw [hprodY_def]; exact kolyv.nprod_le_pow t (2 ^ (3 * y ^ 6)) Y hY_le
+      · rw [if_neg he]; have := pow_pos.nat 2 (3y⁶) (by omega); omega
+    have hprod_le : prodY ≤ 2 ^ (3y⁷)
+      have h1 : prodY ≤ (2 ^ (3y⁶)) ^ t
+        rw [hprodY_def]; exact kolyv.nprod_le_pow t (2 ^ (3y⁶)) Y hY_le
       rw [← pow_mul.nat] at h1
-      have h2 : 3 * y ^ 6 * t ≤ 3 * y ^ 7
+      have h2 : 3y⁶ * t ≤ 3y⁷
         have ht_le : t ≤ y := by rw [hy_def]; omega
-        have hy7 : y ^ 7 = y ^ 6 * y := pow_succ.nat y 6
+        have hy7 : y⁷ = y⁶ * y := pow_succ.nat y 6
         rw [hy7]; nlinarith
-      have h3 := kolyv.nat_pow_le_pow_exp 2 (3 * y ^ 6 * t) (3 * y ^ 7) (by omega) h2
+      have h3 := kolyv.nat_pow_le_pow_exp 2 (3y⁶ * t) (3y⁷) (by omega) h2
       omega
-    have hpow20 : prodY ^ (y ^ 20) ≤ 2 ^ (4 * y ^ 27)
-      have h1 := kolyv.nat_pow_le_pow_base prodY (2 ^ (3 * y ^ 7)) (y ^ 20) hprod_le
+    have hpow20 : prodY ^ (y²⁰) ≤ 2 ^ (4y²⁷)
+      have h1 := kolyv.nat_pow_le_pow_base prodY (2 ^ (3y⁷)) (y²⁰) hprod_le
       rw [← pow_mul.nat] at h1
-      have h2 : 3 * y ^ 7 * y ^ 20 ≤ 4 * y ^ 27
-        have h27 : y ^ 7 * y ^ 20 = y ^ 27
+      have h2 : 3y⁷ * y²⁰ ≤ 4y²⁷
+        have h27 : y⁷ * y²⁰ = y²⁷
           have hsum : (27 : ℕ) = 7 + 20 := by omega
           rw [hsum, pow_add.nat]
-        have hr : 3 * y ^ 7 * y ^ 20 = 3 * (y ^ 7 * y ^ 20) := by ring
+        have hr : 3y⁷ * y²⁰ = 3 * (y⁷ * y²⁰) := by ring
         rw [hr, h27]; omega
-      have h3 := kolyv.nat_pow_le_pow_exp 2 (3 * y ^ 7 * y ^ 20) (4 * y ^ 27) (by omega) h2
+      have h3 := kolyv.nat_pow_le_pow_exp 2 (3y⁷ * y²⁰) (4y²⁷) (by omega) h2
       omega
     rw [hXtot_def]; nlinarith
   refine ⟨X_tot, hXtot_pos, hXtot_le, ?_⟩
@@ -4735,9 +4735,9 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
     have hd_dvd_X : kolyv.nprod m0 d0 ∣ X_tot
       have hp0 := kolyv.nprod_pos m0 d0 hd0_pos
       obtain ⟨q, hq⟩ := (dvd.iff_exists (kolyv.nprod m0 d0) h_E (by omega)).mp hd0_dvd
-      have heqX : X_tot = kolyv.nprod m0 d0 * (q * prodY ^ (y ^ 20))
+      have heqX : X_tot = kolyv.nprod m0 d0 * (q * prodY ^ (y²⁰))
         rw [hXtot_def, hq]; ring
-      exact (dvd.iff_exists (kolyv.nprod m0 d0) X_tot (by omega)).mpr ⟨q * prodY ^ (y ^ 20), heqX⟩
+      exact (dvd.iff_exists (kolyv.nprod m0 d0) X_tot (by omega)).mpr ⟨q * prodY ^ (y²⁰), heqX⟩
     have hdet_0 : ∀ x, kolyv.sha_odd_sub O o0 o1 oadd oneg omul E l 0 nu loc_const_E cyc_l x →
         (∀ i < m0, kolyv.mod_eq O o0 o1 oadd oneg omul l nu (omul (scr.nat o0 o1 oadd (d0 i)) (x (g0 i))) o0) ∧
         ((∀ i < m0, kolyv.mod_eq O o0 o1 oadd oneg omul l nu (x (g0 i)) o0) →
@@ -4767,7 +4767,7 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
     set X_e : ℕ := vstick.stickelberger_int N e with hXe_def
     have hXe_pos : 1 ≤ X_e
       rw [hXe_def]; exact vstick.stickelberger_int_pos N e hN he
-    have hXe_le : X_e ≤ 2 ^ ((N + e + 3) ^ 6)
+    have hXe_le : X_e ≤ 2 ^ ((N + e + 3)⁶)
       rw [hXe_def]; exact vstick.stickelberger_int_le N e hN he
     have hSe : vstick.IsStickelbergerBound N e X_e O o0 o1 oadd oneg omul
       rw [hXe_def]
@@ -4853,7 +4853,7 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
       exact h1
     -- Shared helper `hK`: ANY `m_pts ≤ y ^ 20` detecting points in `gal_E E` immediately yield the `X_tot` length bound!
     have hK : ∀ (m_pts : ℕ) (pts : ℕ → (ℂ → ℂ)),
-        m_pts ≤ y ^ 20 →
+        m_pts ≤ y²⁰ →
         (∀ i < m_pts, kolyv.gal_E E (pts i)) →
         (∀ x, kolyv.sha_odd_sub O o0 o1 oadd oneg omul E l e nu loc_const_E cyc_l x →
           (∀ i < m_pts, kolyv.mod_eq O o0 o1 oadd oneg omul l nu (x (pts i)) o0) →
@@ -4871,15 +4871,15 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
           · rw [scr.pow_zero, pow_zero.nat]
           · intro k ihk; rw [scr.pow_succ, pow_succ.nat, ihk]
         rw [hnp_eq]
-        have hd1 : Y e ^ m_pts ∣ Y e ^ (y ^ 20) := kolyv.nat_pow_dvd_pow_exp (Y e) m_pts (y ^ 20) (hY_pos e) hm_le
+        have hd1 : Y e ^ m_pts ∣ Y e ^ (y²⁰) := kolyv.nat_pow_dvd_pow_exp (Y e) m_pts (y²⁰) (hY_pos e) hm_le
         have hd_np : Y e ∣ prodY
           rw [hprodY_def]; exact kolyv.dvd_nprod t e Y he_lt (hY_pos e)
-        have hd2 : Y e ^ (y ^ 20) ∣ prodY ^ (y ^ 20) :=
-          kolyv.nat_pow_dvd_pow (Y e) prodY (y ^ 20) (hY_pos e) hd_np
+        have hd2 : Y e ^ (y²⁰) ∣ prodY ^ (y²⁰) :=
+          kolyv.nat_pow_dvd_pow (Y e) prodY (y²⁰) (hY_pos e) hd_np
         have hpos1 : 1 ≤ Y e ^ m_pts := by have := pow_pos.nat (Y e) m_pts (by have := hY_pos e; omega); omega
-        have hpos2 : 1 ≤ Y e ^ (y ^ 20) := by have := pow_pos.nat (Y e) (y ^ 20) (by have := hY_pos e; omega); omega
-        obtain ⟨q1, hq1⟩ := (dvd.iff_exists (Y e ^ m_pts) (Y e ^ (y ^ 20)) (by omega)).mp hd1
-        obtain ⟨q2, hq2⟩ := (dvd.iff_exists (Y e ^ (y ^ 20)) (prodY ^ (y ^ 20)) (by omega)).mp hd2
+        have hpos2 : 1 ≤ Y e ^ (y²⁰) := by have := pow_pos.nat (Y e) (y²⁰) (by have := hY_pos e; omega); omega
+        obtain ⟨q1, hq1⟩ := (dvd.iff_exists (Y e ^ m_pts) (Y e ^ (y²⁰)) (by omega)).mp hd1
+        obtain ⟨q2, hq2⟩ := (dvd.iff_exists (Y e ^ (y²⁰)) (prodY ^ (y²⁰)) (by omega)).mp hd2
         have heqX : X_tot = Y e ^ m_pts * (q1 * q2 * h_E)
           rw [hXtot_def, hq2, hq1]; ring
         exact (dvd.iff_exists (Y e ^ m_pts) X_tot (by omega)).mpr ⟨q1 * q2 * h_E, heqX⟩
@@ -4888,7 +4888,7 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
         (fun x hx i hi => hkill_Ye x hx (pts i) (hpts i hi)) hdet
       exact hresK
     -- Split `l ≤ y ^ 2` (ray-class bound) vs `y ^ 2 < l` (Kolyvagin-Rubin component bound)!
-    by_cases hly2 : l ≤ y ^ 2
+    by_cases hly2 : l ≤ y²
     · -- Small prime `l ≤ y ^ 2`: apply `kolyv.exists_detecting_points_cocycles`!
       obtain ⟨m_s, pts, hpts_E, hms_le, hdet_s⟩ :=
         kolyv.exists_detecting_points_cocycles N E l hN hl hE_sub loc_const_E hloc_E.of_comp hRayM
@@ -4897,18 +4897,18 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
       intro x hx hx_pts
       exact hdet_s O o0 o1 oadd oneg omul pi hP cyc_l hcyc nu e x hx.2.1 hx.2.2.1 hx.2.2.2.1 hx.2.2.2.2.1 hx_pts
     · -- Large prime `l > y ^ 2`: apply `kolyv.exists_detecting_points_component` to each odd `ψ_j`!
-      have hl_gt_y2 : y ^ 2 < l := by omega
+      have hl_gt_y2 : y² < l := by omega
       have hl_gt : N + e + 3 < l
         have h1 : N + e + 3 < y := by rw [hy_def]; omega
-        have h2 : y < y ^ 2 := by rw [pow_two.nat]; nlinarith
+        have h2 : y < y² := by rw [pow_two.nat]; nlinarith
         omega
       have h4phi_unit : scr.is_unit O o1 omul (scr.nat o0 o1 oadd (4 * euler_totient N))
         apply kolyv.dvr_unit_of_not_dvd_l O o0 o1 oadd oneg omul pi l hl hP (4 * euler_totient N)
         intro hdvd
         have hpos : 1 ≤ 4 * euler_totient N := by omega
         have hlt_l : 4 * euler_totient N < l
-          have h1 : 4 * euler_totient N ≤ 4 * y := by rw [hy_def]; omega
-          have h2 : 4 * y ≤ y ^ 2 := by rw [pow_two.nat]; nlinarith
+          have h1 : 4 * euler_totient N ≤ 4y := by rw [hy_def]; omega
+          have h2 : 4y ≤ y² := by rw [pow_two.nat]; nlinarith
           omega
         obtain ⟨q, hq⟩ := (dvd.iff_exists l (4 * euler_totient N) (by omega)).mp hdvd
         by_cases hq0 : q = 0
@@ -4965,22 +4965,22 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
           (γ ((idx % (P * m_comp)) / m_comp) ((idx % (P * m_comp)) % m_comp)) with hpts_def
       have huN := vstick.unit_enum_spec N hN
       rw [← hP_def] at huN
-      have hmbig_le : m_big ≤ y ^ 20
-        have hXe_pow : X_e ≤ l ^ (y ^ 6)
+      have hmbig_le : m_big ≤ y²⁰
+        have hXe_pow : X_e ≤ l ^ (y⁶)
           have hbase : N + e + 3 ≤ y := by rw [hy_def]; omega
-          have h1 : (N + e + 3) ^ 6 ≤ y ^ 6 := kolyv.nat_pow_le_pow_base (N + e + 3) y 6 hbase
-          have h2 : 2 ^ ((N + e + 3) ^ 6) ≤ 2 ^ (y ^ 6) := kolyv.nat_pow_le_pow_exp 2 ((N + e + 3) ^ 6) (y ^ 6) (by omega) h1
-          have h3 : 2 ^ (y ^ 6) ≤ l ^ (y ^ 6) := kolyv.nat_pow_le_pow_base 2 l (y ^ 6) hl2
+          have h1 : (N + e + 3)⁶ ≤ y⁶ := kolyv.nat_pow_le_pow_base (N + e + 3) y 6 hbase
+          have h2 : 2 ^ ((N + e + 3)⁶) ≤ 2 ^ (y⁶) := kolyv.nat_pow_le_pow_exp 2 ((N + e + 3)⁶) (y⁶) (by omega) h1
+          have h3 : 2 ^ (y⁶) ≤ l ^ (y⁶) := kolyv.nat_pow_le_pow_base 2 l (y⁶) hl2
           omega
-        have hval_le : kolyv.padic_val_nat l X_e ≤ y ^ 6 :=
-          kolyv.padic_val_nat_le_of_le_pow l X_e (y ^ 6) hl2 hXe_pos hXe_pow
+        have hval_le : kolyv.padic_val_nat l X_e ≤ y⁶ :=
+          kolyv.padic_val_nat_le_of_le_pow l X_e (y⁶) hl2 hXe_pos hXe_pow
         have hP_le : P ≤ y := by rw [hP_def, hy_def]; omega
-        have hmc_le : m_comp ≤ y ^ 6 + 1 := by rw [hmc_def]; omega
-        have h1 : P * m_comp ≤ y * (y ^ 6 + 1) := by nlinarith
-        have h2 : m_big ≤ y * (y * (y ^ 6 + 1))
+        have hmc_le : m_comp ≤ y⁶ + 1 := by rw [hmc_def]; omega
+        have h1 : P * m_comp ≤ y * (y⁶ + 1) := by nlinarith
+        have h2 : m_big ≤ y * (y * (y⁶ + 1))
           rw [hmbig_def]
           set U : ℕ := P * m_comp
-          set V : ℕ := y * (y ^ 6 + 1)
+          set V : ℕ := y * (y⁶ + 1)
           set d1 : ℕ := y - P
           have hd1 : y = P + d1 := by omega
           have h2a : P * U ≤ y * U
@@ -4992,17 +4992,17 @@ prop_structure kolyv.HasEnoughDChars (O : α → Prop) (o0 o1 : α) (oadd : α �
             rw [hd2]; have hx : y * (U + d2) = y * U + y * d2 := by ring
             rw [hx]; omega
           omega
-        have h3 : y * (y * (y ^ 6 + 1)) = y ^ 8 + y ^ 2
-          have h8 : y ^ 8 = y * (y * y ^ 6)
+        have h3 : y * (y * (y⁶ + 1)) = y⁸ + y²
+          have h8 : y⁸ = y * (y * y⁶)
             have h62 : (8 : ℕ) = 1 + (1 + 6) := by omega
             rw [h62, pow_add.nat, pow_add.nat, pow_one.nat]
           rw [pow_two.nat, h8]; ring
-        have hy8_le : y ^ 8 ≤ y ^ 19 := kolyv.nat_pow_le_pow_exp y 8 19 (by omega) (by omega)
-        have hy2_le : y ^ 2 ≤ y ^ 19 := kolyv.nat_pow_le_pow_exp y 2 19 (by omega) (by omega)
-        have hy20 : y ^ 20 = y ^ 19 * y := pow_succ.nat y 19
+        have hy8_le : y⁸ ≤ y¹⁹ := kolyv.nat_pow_le_pow_exp y 8 19 (by omega) (by omega)
+        have hy2_le : y² ≤ y¹⁹ := kolyv.nat_pow_le_pow_exp y 2 19 (by omega) (by omega)
+        have hy20 : y²⁰ = y¹⁹ * y := pow_succ.nat y 19
         set dy : ℕ := y - 2
         have hdy : y = 2 + dy := by omega
-        have hmul_y : y ^ 19 * y = y ^ 19 + y ^ 19 + y ^ 19 * dy
+        have hmul_y : y¹⁹ * y = y¹⁹ + y¹⁹ + y¹⁹ * dy
           rw [hdy]; ring
         rw [h3] at h2; rw [hy20, hmul_y]; omega
       have hpts_E : ∀ idx < m_big, kolyv.gal_E E (pts idx)

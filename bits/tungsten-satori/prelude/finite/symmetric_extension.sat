@@ -25,8 +25,8 @@ import finite.symmetric_insert
   · rw [o,l,u i (by omega),fp.unit,if_neg (by omega)]; ring
   · rw [f j (by omega)]; exact g.2.2 i (by omega) j (by omega)
 
-+ stq.extend (k N : ℕ) (a r c : ℝ) (y : 2*N = k*(k+1)) (z : 0 < r)
-    (w : 2*c^2 = (r+(N:ℝ))*r) (e : a*c = r+(N:ℝ)) (b : (N:ℝ)*a = (k:ℝ)*c) (l : ℕ) :
++ stq.extend (k N : ℕ) (a r c : ℝ) (y : 2N = k*(k+1)) (z : 0 < r)
+    (w : 2c² = (r+(N:ℝ))*r) (e : a*c = r+(N:ℝ)) (b : (N:ℝ)*a = (k:ℝ)*c) (l : ℕ) :
     ∀ n, n+l+1 = N → ∀ M, stq.list k n M a r →
       ∃ T, smq.data k N T r c ∧ (∀ i < N, smq.tr k (T i) = a) ∧ ∀ i < n, T i = M i
   induction l with n h M g l ih n h M g
@@ -47,7 +47,7 @@ import finite.symmetric_insert
     refine ⟨T,q,f,?_⟩; intro i hi; rw [x i (by omega),u i hi]
 
 + fqm.extend_matrices (k n l : ℕ) (y : 2*(n+l+1) = k*(k+1)) (a : ℝ) (A : ℕ → ℕ → ℝ)
-    (p : 0 < a) (z : a^2 = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    (p : 0 < a) (z : a² = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
     ∃ T, smq.data k (n+l+1) T ((k:ℝ)+1) (fqm.scale k a) ∧
       (∀ i < n+l+1, smq.tr k (T i) = a) ∧ ∀ i < n, T i = smq.dyad (A i)
   obtain ⟨e,w⟩ := fqm.parameters k (n+l+1) y a z

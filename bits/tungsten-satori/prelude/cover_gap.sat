@@ -11,9 +11,9 @@ import order
   linarith
 
 + cover.each (m T R H : ℝ)
-    (remaining : m-1 ≤ 48*R)
-    (cost : 1250*R-25*(m-1)+391*T ≤ 1250*H) :
-    25*(m-1)+9384*T ≤ 30000*H
+    (remaining : m-1 ≤ 48R)
+    (cost : 1250R-25*(m-1)+391T ≤ 1250H) :
+    25*(m-1)+9384T ≤ 30000H
   linarith
 
 + cover.joint (m k T R U c : ℝ)

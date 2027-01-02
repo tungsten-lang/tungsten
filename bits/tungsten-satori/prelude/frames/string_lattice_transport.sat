@@ -46,7 +46,7 @@ import frames.cubic_level_transfer
     (a : ∀ p w, cpadic_place p w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den N) (cmat.mul n (J w) (Y w))))
     (b : ∀ p w, cpadic_place p w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den N) L))
     (c : ∀ p w, cpadic_place p w → cmat.is_val_int w n (cmat.scalar_multiple (ccm_box.den N) (cmat.mul n (ccpa.ginv Y w) (T w)))) :
-    cuwa.lattice_transfer n (m*N^3) m (fun w => cmat.mul n (E w) (Y w))
+    cuwa.lattice_transfer n (m*N³) m (fun w => cmat.mul n (E w) (Y w))
       (fun w => cmat.mul n (J w) (ccpa.ginv E w)) (fun w => cmat.mul n (E w) (T w)) L
   intro A h w fw i hi j hj
   have u := cscb.G_right n (fun w => cmat.mul n (E w) (Y w)) (cwfc.prod_unitary n E Y e y) w

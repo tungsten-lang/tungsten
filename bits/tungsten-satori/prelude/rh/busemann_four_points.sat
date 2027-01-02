@@ -10,13 +10,13 @@ import rh.quadratic_scale_bound
   (∀ x y, 0≤D.space.dist x y) ∧ (∀ x, D.space.dist x x=0) ∧
   (∀ x y, D.space.dist x y=D.space.dist y x) ∧ (∀ x, D.scale 0 x=D.zero) ∧
   (∀ t : ℝ, 0≤t → ∀ x y, D.space.dist (D.scale t x) (D.scale t y)=t*D.space.dist x y) ∧
-  ∀ x y, (D.space.dist x y)^2=(bp.len D x)^2+(bp.len D y)^2-2*D.inner x y
+  ∀ x y, (D.space.dist x y)²=(bp.len D x)²+(bp.len D y)^2-2*D.inner x y
 
 -> bp.four (D : GaussianDigits α) (p : ℕ) : Prop :=
   (∀ x y, D.inner y x≤D.pair p x y) ∧
   (∀ t : ℝ, 0≤t → ∀ x y, D.pair p x (D.scale t y)=t*D.pair p x y) ∧
   ∀ a b x y, 2*(D.pair p b x-D.pair p b y-(D.pair p a x-D.pair p a y))≤
-    (D.space.dist x y)^2+((bp.len D a)^2+(bp.len D b)^2-2*D.pair p b a)
+    (D.space.dist x y)^2+((bp.len D a)²+(bp.len D b)^2-2*D.pair p b a)
 
 + bp.nonneg (D : GaussianDigits α) (m : bp.radial D) (x : α) : 0≤bp.len D x
   exact m.1 x D.zero
@@ -34,14 +34,14 @@ import rh.quadratic_scale_bound
   rw [m.2.2.2.1 x,zero_mul.real] at q;exact q
 
 + bp.young (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (f : bp.four D p) (a b : α) :
-    2*D.pair p b a≤(bp.len D a)^2+(bp.len D b)^2
+    2*D.pair p b a≤(bp.len D a)²+(bp.len D b)²
   have e := f.2.2 a b a a
   rw [m.2.1 a] at e;linarith
 
 + bp.scaled (D : GaussianDigits α) (p : ℕ) (m : bp.radial D) (f : bp.four D p)
     (a b x y : α) (t : ℝ) (ht : 0≤t) :
-    2*t*(D.pair p b x-D.pair p b y-(D.pair p a x-D.pair p a y))≤
-      (t*D.space.dist x y)^2+((bp.len D a)^2+(bp.len D b)^2-2*D.pair p b a)
+    2t*(D.pair p b x-D.pair p b y-(D.pair p a x-D.pair p a y))≤
+      (t*D.space.dist x y)^2+((bp.len D a)²+(bp.len D b)^2-2*D.pair p b a)
   have h := f.2.2 a b (D.scale t x) (D.scale t y)
   rw [m.2.2.2.2.1 t ht x y,f.2.1 t ht b x,f.2.1 t ht b y,f.2.1 t ht a x,f.2.1 t ht a y] at h
   linarith

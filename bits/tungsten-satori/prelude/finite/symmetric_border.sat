@@ -3,7 +3,7 @@
 import finite.symmetric_completion
 
 + smq.border (k n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (a r c : ℝ)
-    (y : 2*(n+1) = k*(k+1)) (z : 0 < r) (w : 2*c^2 = (r+((n+1:ℕ):ℝ))*r)
+    (y : 2*(n+1) = k*(k+1)) (z : 0 < r) (w : 2c² = (r+((n+1:ℕ):ℝ))*r)
     (s : ∀ i < n, smq.sym (M i)) (p : ∀ i < n, smq.tr k (M i) = a)
     (g : ∀ i < n, ∀ j < n, smq.inner k (M i) (M j) = r*fp.unit i j+1)
     (e : a*c = r+((n+1:ℕ):ℝ)) (b : ((n+1:ℕ):ℝ)*a = (k:ℝ)*c) :

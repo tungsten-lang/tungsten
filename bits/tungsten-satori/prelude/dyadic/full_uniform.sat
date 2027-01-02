@@ -3,17 +3,17 @@
 import dyadic.full_transfer
 
 + dfn.radius (B t : ℝ) (b : 0 < B) (p : 0 < t) (D : ℕ) :
-    ∃ e : ℝ, ∃ n : ℕ, ∃ r : ℝ, 0 < n ∧ 0 < r ∧ (D:ℝ)*e < t ∧ 2*B ≤ (n:ℝ)*e ∧
+    ∃ e : ℝ, ∃ n : ℕ, ∃ r : ℝ, 0 < n ∧ 0 < r ∧ (D:ℝ)*e < t ∧ 2B ≤ (n:ℝ)*e ∧
       ∀ x : ℝ, x ≤ r → (n:ℝ)*(((2^n:ℕ):ℝ)+1)*x ≤ B
   let e := t/((D:ℝ)+1)
   have l : 0 < (D:ℝ)+1 := by linarith [cast_nonneg.real D]
   have i : 0 < e := by rw [e_def]; exact div_pos.real _ _ p l
   have j : e*((D:ℝ)+1) = t := by rw [e_def]; exact mul_div_cancel.real t ((D:ℝ)+1) (by linarith)
-  obtain ⟨m,a⟩ := exists_nat_gt.real (2*B/e)
+  obtain ⟨m,a⟩ := exists_nat_gt.real (2B/e)
   have v := (div_lt_iff.real _ _ _ i).mp a
   let n := m+1
   have h : 0 < n := by rw [n_def]; omega
-  have c : 2*B ≤ (n:ℝ)*e := by rw [n_def,cast_succ.real]; linarith
+  have c : 2B ≤ (n:ℝ)*e := by rw [n_def,cast_succ.real]; linarith
   let K := (n:ℝ)*(((2^n:ℕ):ℝ)+1)
   have y : 0 < K
     rw [K_def]; exact mul_pos.real _ _ ((cast_pos.real n).mpr h) (by linarith [cast_nonneg.real (2^n)])

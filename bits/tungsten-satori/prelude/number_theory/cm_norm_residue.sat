@@ -1,7 +1,7 @@
 -- Residue solutions and integral norm-minus-one approximations in a CM order containing i.
 import number_theory.cm_local_norm_lift
 
-private + cm_mod_square_half (p K : ℕ) (prime : is_prime_nat p) (width : 2*K=p+1)
+private + cm_mod_square_half (p K : ℕ) (prime : is_prime_nat p) (width : 2K=p+1)
     (a b : ℕ) (aa : a<K) (bb : b<K) (same : (a*a)%p=(b*b)%p) : a=b
   have pp : 0<p := by have pos := prime.1; omega
   have strict : ∀ u v : ℕ, u<v → v<K → (u*u)%p≠(v*v)%p
@@ -29,7 +29,7 @@ private + cm_mod_square_half (p K : ℕ) (prime : is_prime_nat p) (width : 2*K=p
   set K := (p+1)/2 with hK
   have even : (p+1)%2=0 := by rw [add_mod.nat,odd_of_prime_ne_two p prime odd]; decide
   have width := div_add_mod.nat (p+1) 2; rw [←hK,even] at width
-  have wid : 2*K=p+1 := by omega
+  have wid : 2K=p+1 := by omega
   set f := fun a => (a*a)%p with hf; set g := fun b => (p-1)-(d*(b*b))%p with hg
   have fi : ∀ a<K, ∀ b<K, f a=f b → a=b := by intro a aa b bb eq; rw [hf] at eq; exact cm_mod_square_half p K prime wid a b aa bb eq
   have gi : ∀ a<K, ∀ b<K, g a=g b → a=b
@@ -38,11 +38,11 @@ private + cm_mod_square_half (p K : ℕ) (prime : is_prime_nat p) (width : 2*K=p
     have equal : (d*(a*a))%p=(d*(b*b))%p := by omega
     exact cm_mod_square_half p K prime wid a b aa bb (fp.cancel_left p d (a*a) (b*b) prime unit equal)
   set F := fun i => if i<K then f i else g (i-K) with hF
-  have less : ∀ i<2*K, F i<p
+  have less : ∀ i<2K, F i<p
     intro i ii; rw [hF]; by_cases low : i<K
     · rw [if_pos low,hf]; exact mod_lt.nat _ _ pp
     · rw [if_neg low,hg]; omega
-  obtain ⟨u,v,uv,vv,same⟩ := pigeonhole.nat_map p (2*K) (by omega) F less
+  obtain ⟨u,v,uv,vv,same⟩ := pigeonhole.nat_map p (2K) (by omega) F less
   rw [hF] at same
   have lo : u<K
     by_contra no; have no2 : ¬v<K := by omega; rw [if_neg no,if_neg no2] at same

@@ -4,7 +4,7 @@ import cm.cm_heisenberg_action
 import analysis.family_sum
 
 + gaussian.box_cut_mono (d s t : ℕ) (le : s≤t) : gaussian.box_cut d s≤gaussian.box_cut d t
-  unfold gaussian.box_cut; exact pow_le_pow_left.nat (2*s+1) (2*t+1) d (by omega) (by omega)
+  unfold gaussian.box_cut; exact pow_le_pow_left.nat (2s+1) (2t+1) d (by omega) (by omega)
 
 + gaussian.finite_box_cover (P : α → Prop) (d : ℕ) (a : ℕ → α)
     (covers : ∀ z : α, P z → ∃ s : ℕ, ∃ k<gaussian.box_cut d s, a k=z) (K : ℕ) (x : ℕ → α) (ls : cfam_list P K x) :

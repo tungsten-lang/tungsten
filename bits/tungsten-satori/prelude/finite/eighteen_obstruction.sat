@@ -38,7 +38,7 @@ import finite.seventeen_completion
   obtain ⟨T,e,t,g⟩ := fqm.extend_matrices 47 1110 17 (by decide) 7 A (by decide) (by decide) h
   have m : 1110+17+1 = 1110+18 := by decide
   rw [m,r,c] at e; rw [m] at t
-  have no : ¬∃ v, finite_l2.dot 47 v v = 7 ∧ ∀ i < 1110, (finite_l2.dot 47 (A i) v)^2 = 1
+  have no : ¬∃ v, finite_l2.dot 47 v v = 7 ∧ ∀ i < 1110, (finite_l2.dot 47 (A i) v)² = 1
     intro a; obtain ⟨v,x,y⟩ := a
     have frame := fqm.adjoin 47 1110 A 7 (by decide) h v x y
     rw [r] at frame

@@ -72,7 +72,7 @@ import cm.tame_vacuum_translation
   unfold FiniteVacuumPacket.schrodinger_modes; rw [num,dims,csum.congr (prod_below n R) (fun h => complex.mul (P.coefficient h) (cm_adelic.schrodinger_phase d N m (P.center h) z)) (fun h => cprod_c n (fun t => a t (nfmk.digit R n h t))) (by intro h hh; exact each h),nfmk.sum_tensor n R a rp]
   apply cprod_c.congr; intro t tt; rw [ha,hR,dim t tt]
 
-+ FiniteVacuumPacket.centers_cleared.mul (F : FiniteVacuumPacket) (d e : ℕ) (clear : F.centers_cleared d) : F.centers_cleared (d*e)
++ FiniteVacuumPacket.centers_cleared.mul (F : FiniteVacuumPacket) (d e : ℕ) (clear : F.centers_cleared d) : F.centers_cleared (de)
   intro h hh i ii p w ok; set y := F.center h w i with hy
   have eq : complex.mul (ccm_box.den (d*e)) y=complex.mul (ccm_box.den e) (complex.mul (ccm_box.den d) y) := by unfold ccm_box.den; rw [cast_mul.real,complex.of_real_mul]; ring
   rw [eq,hy]; exact nfres.mul_le_one p w ok (ccm_box.den e) _ (cpadic_place.nat_le_one p w ok e) (clear h hh i ii p w ok)

@@ -65,16 +65,16 @@ import nat
   rw [div_add_mod.nat] at h
   exact h
 
-@[auto] + parity_quotient.nat (n : ℕ) : ∃ q, n = 2*q ∨ n = 2*q+1
-  apply quotient_cases.nat 2 n (fun x => ∃ q, x = 2*q ∨ x = 2*q+1) (by decide)
+@[auto] + parity_quotient.nat (n : ℕ) : ∃ q, n = 2q ∨ n = 2q+1
+  apply quotient_cases.nat 2 n (fun x => ∃ q, x = 2q ∨ x = 2q+1) (by decide)
   intro q r hr
   use q
   by_cases z : r = 0
   · left; linarith
   · right; omega
 
-@[auto] + even_or_odd_quotient.nat (n : ℕ) : (∃ q, n = 2*q) ∨ ∃ q, n = 2*q+1
-  exact (exists_or (fun q => n = 2*q) (fun q => n = 2*q+1)).mp (parity_quotient.nat n)
+@[auto] + even_or_odd_quotient.nat (n : ℕ) : (∃ q, n = 2q) ∨ ∃ q, n = 2q+1
+  exact (exists_or (fun q => n = 2q) (fun q => n = 2q+1)).mp (parity_quotient.nat n)
 
 -- The exponent-zero guard is needed when the stable residue differs from 1 % k.
 + pow_mod_idempotent.nat (a k r n : ℕ) (base : a % k = r) (stable : r*r % k = r)
@@ -145,16 +145,16 @@ import nat
   rw [div_add_mod.int] at h
   exact h
 
-@[auto] + parity_quotient.int (n : ℤ) : ∃ q, n = 2*q ∨ n = 2*q+1
-  apply quotient_cases.int 2 n (fun x => ∃ q, x = 2*q ∨ x = 2*q+1) (by decide)
+@[auto] + parity_quotient.int (n : ℤ) : ∃ q, n = 2q ∨ n = 2q+1
+  apply quotient_cases.int 2 n (fun x => ∃ q, x = 2q ∨ x = 2q+1) (by decide)
   intro q r h0 hr
   use q
   by_cases z : r = 0
   · left; linarith
   · right; omega
 
-@[auto] + even_or_odd_quotient.int (n : ℤ) : (∃ q, n = 2*q) ∨ ∃ q, n = 2*q+1
-  exact (exists_or (fun q => n = 2*q) (fun q => n = 2*q+1)).mp (parity_quotient.int n)
+@[auto] + even_or_odd_quotient.int (n : ℤ) : (∃ q, n = 2q) ∨ ∃ q, n = 2q+1
+  exact (exists_or (fun q => n = 2q) (fun q => n = 2q+1)).mp (parity_quotient.int n)
 
 + pow_mod_idempotent.int (a k r : ℤ) (n : ℕ) (pos : 0 < k) (base : a % k = r) (stable : r*r % k = r)
     (initial : n = 0 → (1 : ℤ) % k = r) : a ^ n % k = r
@@ -196,7 +196,7 @@ import nat
   have u := div_mod_unique.nat (k * n) k n 0 (by linarith) hk
   exact u.1.symm
 
-+ mul_div_cancel_right.nat (a k : ℕ) (hk : 0 < k) : a*k/k = a
++ mul_div_cancel_right.nat (a k : ℕ) (hk : 0 < k) : ak/k = a
   rw [mul_comm.nat a k, mul_div_cancel_left.nat k a hk]
 
 + div_self.nat (k : ℕ) (hk : 0 < k) : k/k = 1
@@ -211,7 +211,7 @@ import nat
     decide
   · exact (div_mod_unique.nat 0 k 0 0 (by linarith) (by linarith)).2.symm
 
-+ mul_mod_left.nat (a k : ℕ) : a*k % k = 0
++ mul_mod_left.nat (a k : ℕ) : ak % k = 0
   rw [mul_comm.nat a k, mul_mod_right.nat]
 
 + mod_self.nat (k : ℕ) : k % k = 0
@@ -295,7 +295,7 @@ import nat
 + mul_div_cancel_left.int (k n : ℤ) (hk : 0 < k) : k * n / k = n
   exact (div_mod_unique.int (k * n) k n 0 (by linarith) (by linarith) hk).1.symm
 
-+ mul_div_cancel_right.int (a k : ℤ) (hk : 0 < k) : a*k/k = a
++ mul_div_cancel_right.int (a k : ℤ) (hk : 0 < k) : ak/k = a
   rw [mul_comm.int a k, mul_div_cancel_left.int k a hk]
 
 + div_self.int (k : ℤ) (hk : 0 < k) : k/k = 1
@@ -304,7 +304,7 @@ import nat
 + mul_mod_right.int (k n : ℤ) (hk : 0 < k) : k * n % k = 0
   exact (div_mod_unique.int (k * n) k n 0 (by linarith) (by linarith) hk).2.symm
 
-+ mul_mod_left.int (a k : ℤ) (hk : 0 < k) : a*k % k = 0
++ mul_mod_left.int (a k : ℤ) (hk : 0 < k) : ak % k = 0
   rw [mul_comm.int a k, mul_mod_right.int k a hk]
 
 + mod_self.int (k : ℤ) (hk : 0 < k) : k % k = 0

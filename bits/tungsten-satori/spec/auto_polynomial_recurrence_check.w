@@ -64,10 +64,10 @@ use proof_source
   if suffix == "rat"
     session.run_source("opaque marked_curve : ℕ → ℚ\naxiom marked_base : marked_curve 0 = 7\naxiom marked_step : ∀ i, marked_curve (i+1) = marked_curve i+2*(i : ℚ)+4\n")
     previous = session.failures
-    session.run_source("+ unsupplied (n : ℕ) : marked_curve n = (n : ℚ)^2+3*(n : ℚ)+7 := by auto\n")
+    session.run_source("+ unsupplied (n : ℕ) : marked_curve n = (n : ℚ)²+3*(n : ℚ)+7 := by auto\n")
     if session.failures != previous + 1 || session.theorems["unsupplied"] != nil
       raise "polynomial automation used an unsupplied axiom"
-    session.run_source("+ marked (n : ℕ) : marked_curve n = (n : ℚ)^2+3*(n : ℚ)+7 := by auto \[marked_base, marked_step]\n+ local_marked (n : ℕ) : marked_curve n = (n : ℚ)^2+3*(n : ℚ)+7\n  have base := marked_base\n  have step := marked_step\n  auto\n")
+    session.run_source("+ marked (n : ℕ) : marked_curve n = (n : ℚ)²+3*(n : ℚ)+7 := by auto \[marked_base, marked_step]\n+ local_marked (n : ℕ) : marked_curve n = (n : ℚ)²+3*(n : ℚ)+7\n  have base := marked_base\n  have step := marked_step\n  auto\n")
     ["marked", "local_marked"].each -> (name)
       th = session.theorems[name]
       if th == nil || th.hyps.size != 0 || th.tags != ["axiom:marked_base", "axiom:marked_step", "oracle:ring"]

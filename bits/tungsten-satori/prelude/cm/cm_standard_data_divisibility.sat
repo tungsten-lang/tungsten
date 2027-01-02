@@ -298,7 +298,7 @@ import analysis.cm_schur_minors
     v (mv_jet (euler_totient (cm_N1 N0 s) * (N * n)) (boxes (euler_totient (cm_N1 N0 s)) N κ)
         (minor_prod (euler_totient (cm_N1 N0 s)) N n κ T y) (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) f)) ≤
       rpow (p : ℝ) (-(predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) κ N -
-        (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+        (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
   have hnf := csdd.exists_normal_form_jet_series N0 d s (N * n) hP hNn p v hv hp u hu fs kp hD f hf c hc
   obtain ⟨vp, l, hvp, hl, hF⟩ := hnf
   exact cm_params.norm_jet_minor_prod_le_of_has_normal_form N0 d s hP p v hv hp vp hvp l hl N n
@@ -319,7 +319,7 @@ import analysis.cm_schur_minors
       rpow (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ w (schur.weyl_filling N κ i') : ℝ) -
         (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N +
           gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) -
-          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
   have hnf := csdd.exists_normal_form_jet_series N0 d s (N * n) hP hNn p v hv hp u hu fs kp hD f hf c hc
   obtain ⟨vp, l, hvp, hl, hF⟩ := hnf
   have hsel := exists_norm_schur_jet_le_norm_jet_minor_prod p v hv (euler_totient (cm_N1 N0 s)) N n κ hκ

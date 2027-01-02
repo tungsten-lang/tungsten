@@ -17,7 +17,7 @@ import rh.parabolic_triple_extension
     (x : α) (p u j : ℕ) (a d t : ℝ) (pd : 0<d) (pt : 0<t)
     (b : yx.translate P.U T x p u j a P.N d)
     (l : wx.gaps t (wx.row p u a (j+1)) (wx.row p u a j)) :
-    P.N*d*(t*(P.U.len x)^2)≤P.X.contact T.lo (P.U.scale P.N (P.U.scale t x)) g
+    P.N*d*(t*(P.U.len x)²)≤P.X.contact T.lo (P.U.scale P.N (P.U.scale t x)) g
   obtain ⟨v,c,e,_⟩ := h
   obtain ⟨gr,H,iso,y,stable⟩ := b
   have k := v.1;have n := v.2.2.1
@@ -34,7 +34,7 @@ import rh.parabolic_triple_extension
     (S : OrbitTriple α) (g : δ) (s : yx.recoverable P F S g)
     (i : ℕ) (x : α) (p u j : ℕ) (a d t : ℝ) (pd : 0<d) (pt : 0<t)
     (b : yx.move P F g i x p u j a d) (l : wx.gaps t (wx.row p u a (j+1)) (wx.row p u a j)) :
-    P.N*d*(t*(P.U.len x)^2)≤P.X.contact i (P.U.scale P.N (P.U.scale t x)) g
+    P.N*d*(t*(P.U.len x)²)≤P.X.contact i (P.U.scale P.N (P.U.scale t x)) g
   obtain ⟨T,w,v,same,q,act⟩ := b
   have eq := yx.rigid P F m h.1 h.2.2.2 h.2.2.1 S T g w s v same
   rw [eq,←q];exact yx.hit P m h T w v.2.1 x p u j a d t pd pt act l

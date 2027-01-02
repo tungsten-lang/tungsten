@@ -10,8 +10,8 @@ import dyadic.quadratic_complete
 
 -- The moving zero set is y = x²/2, away from the diagonal.
 + quad.identity (x y : ℝ) :
-    bi.at quad.right x y - bi.at quad.left x y = (x*x-2*y)^2
-  change x*x*(x*x)+(1+1)*(1+1)*(y*y)-(1+1)*(1+1)*(x*x*y) = (x*x-2*y)^2
+    bi.at quad.right x y - bi.at quad.left x y = (x*x-2y)²
+  change x*x*(x*x)+(1+1)*(1+1)*(y*y)-(1+1)*(1+1)*(x*x*y) = (x*x-2y)²
   ring
 
 + quad.interior : db.rate_region 0 (7/4) (49/32) ∧

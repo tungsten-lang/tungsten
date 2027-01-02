@@ -35,15 +35,15 @@ prop_structure dsnear.fixed (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (gap :
 prop_structure LaplacePair.fixed (P : LaplacePair α) (u a : ℕ) (l : ℕ → ℤ) :=
   H : btwo.is_two_factor P.one P.mul P.d P.r P.m P.sign P.sign2 P.w P.w2 P.j P.j2 P.tau P.B P.phase
   hB : 1≤P.B
-  hh : (10 : ℝ)^30*(P.T*P.T*P.T)≤(P.gap : ℝ)
+  hh : (10 : ℝ)³⁰*(P.T*P.T*P.T)≤(P.gap : ℝ)
   left : P.w=dsnear.lowest_k_type (P.d+P.r) P.sign l
   sign : P.sign2=(fun _ => 1)
   index : u<P.m
   weight : ∀ i<P.m, P.w2 i=if i=u then (a : ℤ) else 0
   formula : ∀ g, cmat.is_indef_unitary P.m P.sign2 g → P.psi2 g=complex.conj (cpow_nat (g u u) a)
   moments : dsnear.fixed (P.d+P.r) P.sign l P.gap P.T P.psi
-  count : P.N=(P.d+P.r+P.m)^2
-  big : (10 : ℝ)^12≤P.beta
+  count : P.N=(P.d+P.r+P.m)²
+  big : (10 : ℝ)¹²≤P.beta
   time : P.T=(P.N : ℝ)*log P.beta
   norm : ∀ a, P.decay a*cmat.radius (P.d+P.r) (P.j a)=2*sqrt ((P.d+P.r : ℕ) : ℝ)
 

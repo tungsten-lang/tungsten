@@ -21,8 +21,8 @@ import frames.graded_weight_pair
 
 + cuwa.codim_factor.compare (n f m c e : ℕ) (B g R D T x y : ℝ)
     (hb : 2≤B) (pg : 0<g) (r : 1≤R) (dim : c≤m+e)
-    (d : 0≤D) (p : 0<T) (nn : 0≤y) (bd : x≤T^4*D*R^c*((2/g)^(m*f))^n*y) :
-    x≤T^4*D*R^e*(cuwa.codim_factor n f B g R)^m*y
+    (d : 0≤D) (p : 0<T) (nn : 0≤y) (bd : x≤T⁴*D*R^c*((2/g)^(m*f))^n*y) :
+    x≤T⁴*D*R^e*(cuwa.codim_factor n f B g R)^m*y
   have h := cuwa.codim_factor.bound n f m c e B g R hb pg r dim
   have pos := mul_nonneg.real _ _ (mul_nonneg.real _ _ (pow_nonneg.real T 4 (by linarith)) d) nn
   have k := mul_le_mul_of_nonneg_right.real _ _ _ h pos

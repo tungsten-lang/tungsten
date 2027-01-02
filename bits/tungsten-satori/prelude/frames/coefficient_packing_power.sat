@@ -24,28 +24,28 @@ import frames.orbit_packing_cost
 
 + packing.axis_cost (N : ℕ) (D Q x y z : ℝ) (d : 1≤D) (p : 16≤Q)
     (c : 0≤x ∧ x≤sqrt D) (s : 0≤y ∧ y≤Q) (r : 0≤z ∧ z≤Q) :
-    let B := sqrt D*(x*y^(10*N)*(2*16^(8*N)*1)) in
-    0≤(2*16^(8*N))*(1+|B*2^(10*N)*z^(8*N)|) ∧
-    (2*16^(8*N))*(1+|B*2^(10*N)*z^(8*N)|)≤D*Q^(44*N+3)
+    let B := sqrt D*(x*y^(10N)*(2*16^(8N)*1)) in
+    0≤(2*16^(8N))*(1+|B*2^(10N)*z^(8N)|) ∧
+    (2*16^(8N))*(1+|B*2^(10N)*z^(8N)|)≤D*Q^(44N+3)
   have d0 : 0≤D := by linarith
   have p1 : 1≤Q := by linarith
-  have t : 0≤(2 : ℝ) ∧ (2 : ℝ)≤Q^1 := by rw [pow_one.real]; exact ⟨by linarith,by linarith⟩
-  have a := packing.power_base Q 16 (8*N) (by linarith) p
-  have b := packing.power_base Q 2 (10*N) (by linarith) (by linarith)
-  have h : 0≤sqrt D*x ∧ sqrt D*x≤D*Q^0
+  have t : 0≤(2 : ℝ) ∧ (2 : ℝ)≤Q¹ := by rw [pow_one.real]; exact ⟨by linarith,by linarith⟩
+  have a := packing.power_base Q 16 (8N) (by linarith) p
+  have b := packing.power_base Q 2 (10N) (by linarith) (by linarith)
+  have h : 0≤sqrt D*x ∧ sqrt D*x≤D*Q⁰
     have u := mul_le_mul_of_nonneg_left.real _ _ _ c.2 (sqrt_nonneg D)
     have e : sqrt D*sqrt D=D := by nlinarith [sq_sqrt D d0]
     rw [e] at u; rw [pow_zero.real,mul_one.real]; exact ⟨mul_nonneg.real _ _ (sqrt_nonneg D) c.1,u⟩
-  have k := packing.power_step D Q _ _ _ _ d0 p1 h (packing.power_base Q y (10*N) s.1 s.2)
+  have k := packing.power_step D Q _ _ _ _ d0 p1 h (packing.power_base Q y (10N) s.1 s.2)
   have l := packing.power_step D Q _ _ _ _ d0 p1 k t
   have m := packing.power_step D Q _ _ _ _ d0 p1 l a
   have n := packing.power_step D Q _ _ _ _ d0 p1 m b
-  have o := packing.power_step D Q _ _ _ _ d0 p1 n (packing.power_base Q z (8*N) r.1 r.2)
+  have o := packing.power_step D Q _ _ _ _ d0 p1 n (packing.power_base Q z (8N) r.1 r.2)
   have f := packing.power_close D Q _ _ d (by linarith) o
   have g := packing.power_step D Q _ _ _ _ d0 p1 f t
   have u := packing.power_step D Q _ _ _ _ d0 p1 g a
-  have e : 0+10*N+1+8*N+10*N+8*N+1+1+8*N=44*N+3 := by ring
+  have e : 0+10N+1+8N+10N+8N+1+1+8N=44N+3 := by ring
   rw [e] at u
-  have e1 : sqrt D*(x*y^(10*N)*(2*16^(8*N)*1))=sqrt D*x*y^(10*N)*2*16^(8*N) := by ring
-  rw [e1,mul_comm.real (2*16^(8*N)),←mul_assoc.real]
+  have e1 : sqrt D*(x*y^(10N)*(2*16^(8N)*1))=sqrt D*x*y^(10N)*2*16^(8N) := by ring
+  rw [e1,mul_comm.real (2*16^(8N)),←mul_assoc.real]
   exact u

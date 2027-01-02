@@ -3,12 +3,12 @@
 -- additional directions, even if the original kernel is smaller.
 import finite.plane_width
 
-+ fpl.margin (m t s : ℝ) (p : 0 < t) (q : 0 ≤ s) (h : (m-3)*s < t^2) :
-    (m-2)*(s+(s/t)*(s/t)) < (t+s/t)^2
++ fpl.margin (m t s : ℝ) (p : 0 < t) (q : 0 ≤ s) (h : (m-3)*s < t²) :
+    (m-2)*(s+(s/t)*(s/t)) < (t+s/t)²
   linarith [fhn.margin (m-1) t s p q (by linarith)]
 
 + fpl.repair (d : ℕ) (G : ℕ → ℕ → ℝ)
-    (p : 0 < smq.tr d G) (h : ((d:ℝ)-3)*smq.inner d G G < (smq.tr d G)^2) :
+    (p : 0 < smq.tr d G) (h : ((d:ℝ)-3)*smq.inner d G G < (smq.tr d G)²) :
     ∃ w c, 0 < smq.tr d (stq.mix 1 c G (smq.dyad w)) ∧
       ((d:ℝ)-2)*smq.inner d (stq.mix 1 c G (smq.dyad w)) (stq.mix 1 c G (smq.dyad w)) <
         (smq.tr d (stq.mix 1 c G (smq.dyad w)))^2 ∨ fsq.faithful d G
@@ -36,7 +36,7 @@ import finite.plane_width
   rw [e] at a; exact a
 
 + fpl.double (d : ℕ) (G : ℕ → ℕ → ℝ)
-    (p : 0 < smq.tr d G) (h : ((d:ℝ)-3)*smq.inner d G G < (smq.tr d G)^2) :
+    (p : 0 < smq.tr d G) (h : ((d:ℝ)-3)*smq.inner d G G < (smq.tr d G)²) :
     ∃ u v c e, fsq.faithful d (stq.mix 1 e (stq.mix 1 c G (smq.dyad u)) (smq.dyad v))
   obtain ⟨w,c,h0⟩ := fpl.repair d G p h
   obtain a | b := h0

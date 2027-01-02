@@ -218,14 +218,14 @@ import analysis.gaussian_fourier
     have h := pseries.partial_sum_le (1 + delta) (by linarith) (N + 1)
     have hsub : (1 + delta) - 1 = delta := by ring
     rw [hsub] at h; exact h
-  set M := 6 * B * (4 / (delta * delta)) * ((1 + delta) / delta) with hM
+  set M := 6B * (4 / (delta * delta)) * ((1 + delta) / delta) with hM
   have hM_nn : 0 ≤ M
     rw [hM]
-    have h1 : 0 ≤ 6 * B := by linarith
+    have h1 : 0 ≤ 6B := by linarith
     have h2 : 0 ≤ 4 / (delta * delta) := by linarith [div_pos.real 4 (delta * delta) (by decide) (by nlinarith)]
     have h3 : 0 ≤ (1 + delta) / delta := by linarith [div_pos.real (1 + delta) delta (by linarith) hdelta_pos]
-    have h12 := mul_nonneg.real (6 * B) (4 / (delta * delta)) h1 h2
-    exact mul_nonneg.real (6 * B * (4 / (delta * delta))) ((1 + delta) / delta) h12 h3
+    have h12 := mul_nonneg.real (6B) (4 / (delta * delta)) h1 h2
+    exact mul_nonneg.real (6B * (4 / (delta * delta))) ((1 + delta) / delta) h12 h3
   apply has_cderiv_at.of_uniform_quad_limit (fun (N : ℕ) (s : ℂ) => csum N (fun n => complex.mul (a (n + 1)) (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg s)))) (fun (N : ℕ) => csum N (fun n => complex.mul (a (n + 1)) (complex.mul (complex.of_real (-log ((n + 1 : ℕ) : ℝ))) (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg s0))))) F s0 V delta M hdelta_pos hM_nn
   · intro z hz
     have hre_z : 1 < complex.re z
@@ -243,7 +243,7 @@ import analysis.gaussian_fourier
       · rw [succ_eq_add_one.nat, csum.succ, csum.succ, csum.succ, csum.succ, ← ih]; ring
     rw [hcomb]
     have htri := csum.abs_le_sum N (fun n => complex.mul (a (n + 1)) (complex.sub (complex.sub (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg z)) (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg s0))) (complex.mul (complex.mul (complex.of_real (-log ((n + 1 : ℕ) : ℝ))) (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg s0))) (complex.sub z s0))))
-    set K := 6 * B * (4 / (delta * delta)) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0)) with hK
+    set K := 6B * (4 / (delta * delta)) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0)) with hK
     have hterm_le : ∀ n : ℕ, n < N → complex.abs (complex.mul (a (n + 1)) (complex.sub (complex.sub (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg z)) (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg s0))) (complex.mul (complex.mul (complex.of_real (-log ((n + 1 : ℕ) : ℝ))) (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg s0))) (complex.sub z s0)))) ≤ K * pseries.term (1 + delta) (n + 1)
       intro n _
       rw [complex.abs_mul]
@@ -260,13 +260,13 @@ import analysis.gaussian_fourier
       have hq_nn : 0 ≤ complex.abs (complex.sub (complex.sub (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg z)) (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg s0))) (complex.mul (complex.mul (complex.of_real (-log ((n + 1 : ℕ) : ℝ))) (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg s0))) (complex.sub z s0))) := complex.abs_nonneg (complex.sub (complex.sub (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg z)) (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg s0))) (complex.mul (complex.mul (complex.of_real (-log ((n + 1 : ℕ) : ℝ))) (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg s0))) (complex.sub z s0)))
       have hm1 := mul_le_mul_of_nonneg_right.real (complex.abs (a (n + 1))) B (complex.abs (complex.sub (complex.sub (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg z)) (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg s0))) (complex.mul (complex.mul (complex.of_real (-log ((n + 1 : ℕ) : ℝ))) (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg s0))) (complex.sub z s0)))) hba hq_nn
       have hm2 := mul_le_mul_of_nonneg_left.real (complex.abs (complex.sub (complex.sub (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg z)) (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg s0))) (complex.mul (complex.mul (complex.of_real (-log ((n + 1 : ℕ) : ℝ))) (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg s0))) (complex.sub z s0)))) (6 * (log ((n + 1 : ℕ) : ℝ) * log ((n + 1 : ℕ) : ℝ)) * rpow ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) B hq hB
-      have hfactor_nn : 0 ≤ 6 * B * rpow ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))
-        have h1 : 0 ≤ 6 * B := by linarith
-        have h2 := mul_nonneg.real (6 * B) (rpow ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta)) h1 (by linarith [rpow.pos ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta)])
-        exact mul_nonneg.real (6 * B * rpow ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta)) (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0)) h2 (by nlinarith [complex.abs_nonneg (complex.sub z s0)])
-      have hm3 := mul_le_mul_of_nonneg_right.real (log ((n + 1 : ℕ) : ℝ) * log ((n + 1 : ℕ) : ℝ)) ((4 / (delta * delta)) * rpow ((n + 1 : ℕ) : ℝ) delta) (6 * B * rpow ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) hlog hfactor_nn
-      have hl_eq : (log ((n + 1 : ℕ) : ℝ) * log ((n + 1 : ℕ) : ℝ)) * (6 * B * rpow ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) = B * (6 * (log ((n + 1 : ℕ) : ℝ) * log ((n + 1 : ℕ) : ℝ)) * rpow ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) := by ring
-      have hr_eq : (4 / (delta * delta)) * rpow ((n + 1 : ℕ) : ℝ) delta * (6 * B * rpow ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) = K * (rpow ((n + 1 : ℕ) : ℝ) delta * rpow ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta)) := by rw [hK]; ring
+      have hfactor_nn : 0 ≤ 6B * rpow ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))
+        have h1 : 0 ≤ 6B := by linarith
+        have h2 := mul_nonneg.real (6B) (rpow ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta)) h1 (by linarith [rpow.pos ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta)])
+        exact mul_nonneg.real (6B * rpow ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta)) (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0)) h2 (by nlinarith [complex.abs_nonneg (complex.sub z s0)])
+      have hm3 := mul_le_mul_of_nonneg_right.real (log ((n + 1 : ℕ) : ℝ) * log ((n + 1 : ℕ) : ℝ)) ((4 / (delta * delta)) * rpow ((n + 1 : ℕ) : ℝ) delta) (6B * rpow ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) hlog hfactor_nn
+      have hl_eq : (log ((n + 1 : ℕ) : ℝ) * log ((n + 1 : ℕ) : ℝ)) * (6B * rpow ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) = B * (6 * (log ((n + 1 : ℕ) : ℝ) * log ((n + 1 : ℕ) : ℝ)) * rpow ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) := by ring
+      have hr_eq : (4 / (delta * delta)) * rpow ((n + 1 : ℕ) : ℝ) delta * (6B * rpow ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta) * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0))) = K * (rpow ((n + 1 : ℕ) : ℝ) delta * rpow ((n + 1 : ℕ) : ℝ) (-complex.re s0 + delta)) := by rw [hK]; ring
       rw [hl_eq, hr_eq, hrpow_mul] at hm3
       linarith
     have hsum_le := sum_le.real (fun n => complex.abs (complex.mul (a (n + 1)) (complex.sub (complex.sub (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg z)) (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg s0))) (complex.mul (complex.mul (complex.of_real (-log ((n + 1 : ℕ) : ℝ))) (cpow_real ((n + 1 : ℕ) : ℝ) (complex.neg s0))) (complex.sub z s0))))) (fun n => K * pseries.term (1 + delta) (n + 1)) N hterm_le
@@ -279,10 +279,10 @@ import analysis.gaussian_fourier
     rw [hshift_eq] at hsum_le
     have hK_nn : 0 ≤ K
       rw [hK]
-      have h1 : 0 ≤ 6 * B := by linarith
+      have h1 : 0 ≤ 6B := by linarith
       have h2 : 0 ≤ 4 / (delta * delta) := by linarith [div_pos.real 4 (delta * delta) (by decide) (by nlinarith)]
-      have h12 := mul_nonneg.real (6 * B) (4 / (delta * delta)) h1 h2
-      exact mul_nonneg.real (6 * B * (4 / (delta * delta))) (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0)) h12 (by nlinarith [complex.abs_nonneg (complex.sub z s0)])
+      have h12 := mul_nonneg.real (6B) (4 / (delta * delta)) h1 h2
+      exact mul_nonneg.real (6B * (4 / (delta * delta))) (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0)) h12 (by nlinarith [complex.abs_nonneg (complex.sub z s0)])
     have hps_fin := mul_le_mul_of_nonneg_left.real (partial_sum (pseries.term (1 + delta)) (N + 1)) ((1 + delta) / delta) K (hps_ub N) hK_nn
     have hKM : K * ((1 + delta) / delta) = M * (complex.abs (complex.sub z s0) * complex.abs (complex.sub z s0)) := by rw [hK, hM]; ring
     linarith

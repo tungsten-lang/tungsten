@@ -1,23 +1,23 @@
-+ young (x y : ℚ) (hx : 0 ≤ x) (hy : 0 ≤ y) : 7*x^3*y^4 ≤ 3*x^7 + 4*y^7 := by nlinarith
++ young (x y : ℚ) (hx : 0 ≤ x) (hy : 0 ≤ y) : 7x³*y⁴ ≤ 3x⁷ + 4y⁷ := by nlinarith
 + cyclic_int (x y z : ℤ) (hx : 0 ≤ x) (hy : 0 ≤ y) (hz : 0 ≤ z) :
-    3*x*y*z ≤ x^2*y + y^2*z + z^2*x := by auto
+    3x*y*z ≤ x²*y + y²*z + z²*x := by auto
 + scaled (x y z : ℚ) (hx : 0 ≤ x) (hy : 0 ≤ y) (hz : 0 ≤ z) :
-    3*x*y*z/7 ≤ (x^3 + y^3 + z^3)/7 := by nlinarith
+    3x*y*z/7 ≤ (x³ + y³ + z³)/7 := by nlinarith
 + ordered (x y : ℝ) (hx : 0 ≤ x) (h : x < y) :
-    7*x^3*y^4 < 3*x^7 + 4*y^7 := by auto
+    7x³*y⁴ < 3x⁷ + 4y⁷ := by auto
 + strict (x y z : ℝ) (hx : 0 < x) (hy : 0 < y) (hz : 0 < z) :
-    2*x*y*z < x^3 + y^3 + z^3 := by nlinarith
+    2x*y*z < x³ + y³ + z³ := by nlinarith
 
 -- A fourth power of four terms has at most 35 distinct monomials.
 + mean_four (a b c d : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c) (hd : 0 ≤ d) :
-    256*a*b*c*d ≤ (a+b+c+d)^4 := by auto
+    256a*b*c*d ≤ (a+b+c+d)⁴ := by auto
 + mean_five (a b c d e : ℤ) (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c) (hd : 0 ≤ d) (he : 0 ≤ e) :
-    5*a*b*c*d*e ≤ e^5 + c^5 + b^5 + d^5 + a^5 := by nlinarith
+    5a*b*c*d*e ≤ e⁵ + c⁵ + b⁵ + d⁵ + a⁵ := by nlinarith
 
 -- Sign splits with a constant axis, unequal weights, and a strict margin.
-+ plus_sign (x y z : ℤ) : 0 ≤ 1 + x^2*y^2 + y^2*z^2 + z^2*x^2 + 4*x*y*z := by auto
-+ split_scaled (x y z t : ℚ) : 8*x*y*z*t/7 ≤ (4*x^2*y^2 + y^2*z^2 + 4*z^2*x^2 + t^4)/7 := by nlinarith
-+ split_strict (x y z t : ℝ) : 4*x*y*z*t < 1 + x^2*y^2 + y^2*z^2 + z^2*x^2 + t^4 := by auto
++ plus_sign (x y z : ℤ) : 0 ≤ 1 + x²*y² + y²*z² + z²*x² + 4x*y*z := by auto
++ split_scaled (x y z t : ℚ) : 8x*y*z*t/7 ≤ (4x²*y² + y²*z² + 4z²*x² + t⁴)/7 := by nlinarith
++ split_strict (x y z t : ℝ) : 4x*y*z*t < 1 + x²*y² + y²*z² + z²*x² + t⁴ := by auto
 
 -- The point (1,0) falsifies the conclusion but violates h.
-+ keep_premise (x y : ℝ) (h : x^4 ≤ 0) : x^4 ≤ y^2 := by auto
++ keep_premise (x y : ℝ) (h : x⁴ ≤ 0) : x⁴ ≤ y² := by auto

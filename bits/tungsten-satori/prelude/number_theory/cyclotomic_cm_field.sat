@@ -83,7 +83,7 @@ private + cm_coprime_of_prime_not_dvd (a p : ℕ) (ha : 1 ≤ a) (hp : is_prime_
     rw [cast_mul.int, cast_add.int, cast_mul.int, hg1, cast_one.int] at hc; linarith
 
 private + cm_div_mul (a b : ℝ) (hb : b ≠ 0) : a / b * b = a
-  have h1 : a / b * b = b * a / b := by rw [div_def.real a b, div_def.real (b * a) b]; ring
+  have h1 : a / b * b = ba / b := by rw [div_def.real a b, div_def.real (b * a) b]; ring
   rw [h1]; exact mul_div_cancel_left.real b a hb
 
 private + cm_rpow_zero (x : ℝ) : rpow x 0 = 1
@@ -110,7 +110,7 @@ private + cm_mod_mod_left (x a b : ℕ) (ha : 0 < a) (hb : 0 < b) : (x % (a * b)
   rw [h2, add_mul_mod.nat]
 
 private + cm_mod_mod_right (x a b : ℕ) (ha : 0 < a) (hb : 0 < b) : (x % (a * b)) % b = x % b
-  have hc : a * b = b * a := by ring
+  have hc : a * b = ba := by ring
   rw [hc]; exact cm_mod_mod_left x b a hb ha
 
 -- ====================================================================================
@@ -140,7 +140,7 @@ private + cm_mod_mod_right (x a b : ℕ) (ha : 0 < a) (hb : 0 < b) : (x % (a * b
     rw [cm_log3_aux.succ]
     by_cases hlt : n < 3
     · rw [if_pos hlt]
-      have h0 : 3 ^ 0 = 1 := by decide
+      have h0 : 3⁰ = 1 := by decide
       have h1 : 3 ^ (0 + 1) = 3 := by decide
       rw [h0, h1]; omega
     · rw [if_neg hlt]
@@ -171,7 +171,7 @@ private + cm_mod_mod_right (x a b : ℕ) (ha : 0 < a) (hb : 0 < b) : (x % (a * b
   · have hsp := (cm_log3.spec s (by omega)).1
     have hpow_gt : ∀ k : ℕ, k < 3 ^ k
       intro k; induction k with r ihr
-      · have h0 : 3 ^ 0 = 1 := by decide; omega
+      · have h0 : 3⁰ = 1 := by decide; omega
       · rw [succ_eq_add_one.nat, pow_succ.nat]
         have hp1 : 0 < 3 ^ r := pow_pos.nat 3 r (by decide)
         omega
@@ -179,18 +179,18 @@ private + cm_mod_mod_right (x a b : ℕ) (ha : 0 < a) (hb : 0 < b) : (x % (a * b
     omega
 
 + cm_log3.pow5_bounds (s : ℕ) (hs : 1 ≤ s) :
-    81 * s < 3 ^ (cm_log3 s + 5) ∧ 3 ^ (cm_log3 s + 5) ≤ 243 * s
+    81s < 3 ^ (cm_log3 s + 5) ∧ 3 ^ (cm_log3 s + 5) ≤ 243s
   have hsp := cm_log3.spec s hs
   set k := cm_log3 s with hk_def
   have h5 : 3 ^ (k + 5) = 3 ^ k * 243
-    rw [pow_add.nat]; have h35 : 3 ^ 5 = 243 := by decide; rw [h35]
+    rw [pow_add.nat]; have h35 : 3⁵ = 243 := by decide; rw [h35]
   have h4 : 3 ^ (k + 5) = 3 ^ (k + 1) * 81
     have ha : k + 5 = (k + 1) + 4 := by omega
-    rw [ha, pow_add.nat]; have h34 : 3 ^ 4 = 81 := by decide; rw [h34]
+    rw [ha, pow_add.nat]; have h34 : 3⁴ = 81 := by decide; rw [h34]
   constructor
   · rw [h4]
     have h1 := mul_le_mul_of_nonneg_right.nat (s + 1) (3 ^ (k + 1)) 81 (by omega) (by decide)
-    have hex : (s + 1) * 81 = 81 * s + 81 := by ring
+    have hex : (s + 1) * 81 = 81s + 81 := by ring
     omega
   · rw [h5]
     have h2 := mul_le_mul_of_nonneg_right.nat (3 ^ k) s 243 hsp.1 (by decide)
@@ -239,10 +239,10 @@ prop_structure cm_params (N0 d : ℕ) :=
 + cm_params.d_mod8 (N0 d : ℕ) (hP : cm_params N0 d) : d % 8 = 7
   obtain ⟨k1, hk1⟩ := (dvd.iff_exists 18480 N0 (by decide)).mp hP.dvd_N0
   obtain ⟨k2, hk2⟩ := (dvd.iff_exists N0 (2 * (d + 1)) (by have h := cm_params.N0_pos N0 d hP; omega)).mp hP.d_congr_dvd
-  have h8 : d + 1 = 8 * (1155 * k1 * k2)
-    have h2 : 2 * (d + 1) = 2 * (8 * (1155 * k1 * k2)) := by rw [hk2, hk1]; ring
+  have h8 : d + 1 = 8 * (1155k1 * k2)
+    have h2 : 2 * (d + 1) = 2 * (8 * (1155k1 * k2)) := by rw [hk2, hk1]; ring
     omega
-  set q := 1155 * k1 * k2 with hq_def
+  set q := 1155k1 * k2 with hq_def
   have hq_pos : 1 ≤ q := by by_contra h0; have hz : q = 0 := by omega; rw [hz] at h8; omega
   have hd_eq : d = 8 * (q - 1) + 7 := by omega
   exact (div_mod_unique.nat d 8 (q - 1) 7 hd_eq (by decide)).2.symm
@@ -318,7 +318,7 @@ prop_structure cm_params (N0 d : ℕ) :=
       rw [h1, hb, ha]; ring
     obtain h1 | h2 := hp.2 8 ((d + 1) / 4) hp8
     · exfalso
-      have h8pow : (8 : ℕ) = 2 ^ 3 := by decide
+      have h8pow : (8 : ℕ) = 2³ := by decide
       rw [h8pow] at h1
       have h2d := prime_dvd_of_dvd_pow.nat p 2 3 (is_prime_nat.to_prime_ci p hp) h1
       have hle := le_of_dvd.nat 2 p (by decide) h2d
@@ -335,15 +335,15 @@ prop_structure cm_params (N0 d : ℕ) :=
   by_cases hp2 : p = 2
   · rw [hp2, qr.second_supplement d hd_pr hd_odd]
     set q := d / 8 with hq_def
-    have hd_eq : d = 8 * q + 7 := by have hdm := div_add_mod.nat d 8; omega
-    have hsq : d * d - 1 = 8 * (8 * q * q + 14 * q + 6)
-      have h1 : d * d = 8 * (8 * q * q + 14 * q + 6) + 1 := by rw [hd_eq]; ring
+    have hd_eq : d = 8q + 7 := by have hdm := div_add_mod.nat d 8; omega
+    have hsq : d * d - 1 = 8 * (8q * q + 14q + 6)
+      have h1 : d * d = 8 * (8q * q + 14q + 6) + 1 := by rw [hd_eq]; ring
       omega
-    have hdiv8 : (d * d - 1) / 8 = 8 * q * q + 14 * q + 6 :=
-      (div_mod_unique.nat (d * d - 1) 8 (8 * q * q + 14 * q + 6) 0 hsq (by decide)).1.symm
+    have hdiv8 : (d * d - 1) / 8 = 8q * q + 14q + 6 :=
+      (div_mod_unique.nat (d * d - 1) 8 (8q * q + 14q + 6) 0 hsq (by decide)).1.symm
     rw [hdiv8]
-    have hev : (8 * q * q + 14 * q + 6) % 2 = 0 :=
-      (div_mod_unique.nat (8 * q * q + 14 * q + 6) 2 (4 * q * q + 7 * q + 3) 0 (by ring) (by decide)).2.symm
+    have hev : (8q * q + 14q + 6) % 2 = 0 :=
+      (div_mod_unique.nat (8q * q + 14q + 6) 2 (4q * q + 7q + 3) 0 (by ring) (by decide)).2.symm
     unfold neg_one_pow; rw [if_pos hev]
   · have hp_odd : p % 2 = 1 := by
       have hp2_lo := hp.1
@@ -445,7 +445,7 @@ prop_structure cm_params (N0 d : ℕ) :=
   set gap := s - cm_log3 s with hgap_def
   have hs_eq : cm_log3 s + 5 + gap = s + 5 := by omega
   apply (dvd.iff_exists (cm_N1 N0 s * d) (cm_M_omega N0 d s) hprod_pos).mpr
-  use 3 ^ gap * 2 ^ 5 * r ^ (s + 5)
+  use 3 ^ gap * 2⁵ * r ^ (s + 5)
   unfold cm_M_omega cm_N1 cm_tower_deg
   have hgrp : N0 * (3 ^ (cm_log3 s + 5) * 2 ^ s) * d = (N0 * d) * (3 ^ (cm_log3 s + 5) * 2 ^ s) := by ring
   have he1 : s + 6 = (s + 5) + 1 := by omega
@@ -453,7 +453,7 @@ prop_structure cm_params (N0 d : ℕ) :=
   have h6eq : (6 : ℕ) = 3 * 2 := by decide
   rw [h6eq, hpow_mul 3 2 (s + 5)]
   have h3sp : 3 ^ (s + 5) = 3 ^ (cm_log3 s + 5) * 3 ^ gap := by rw [← pow_add.nat, hs_eq]
-  have h2sp : 2 ^ (s + 5) = 2 ^ s * 2 ^ 5 := by rw [← pow_add.nat]
+  have h2sp : 2 ^ (s + 5) = 2 ^ s * 2⁵ := by rw [← pow_add.nat]
   rw [h3sp, h2sp]; ring
 
 -- No power `d^n` is congruent to `-1` mod `N0` (`Different.lean:212`).
@@ -462,10 +462,10 @@ prop_structure cm_params (N0 d : ℕ) :=
   have hN0 := cm_params.N0_ge N0 d hP
   obtain ⟨k0, hk0⟩ := (dvd.iff_exists 18480 N0 (by decide)).mp hP.dvd_N0
   set m := 4620 * k0 with hm_def
-  have hN0_4m : N0 = 4 * m := by rw [hm_def, hk0]; ring
+  have hN0_4m : N0 = 4m := by rw [hm_def, hk0]; ring
   have hm_pos : 1 ≤ m := by omega
   set h := 2 * m with hh_def
-  have hN0_2h : N0 = 2 * h := by rw [hh_def, hN0_4m]; ring
+  have hN0_2h : N0 = 2h := by rw [hh_def, hN0_4m]; ring
   -- `h ∣ (d + 1)` and `¬ (2*h ∣ (d + 1))` ⇒ `(d + 1) = h * (2 * q + 1)`, so `d % N0 = h - 1` and `(d * d) % N0 = 1`!
   obtain ⟨t, ht⟩ := (dvd.iff_exists N0 (2 * (d + 1)) (by omega)).mp hP.d_congr_dvd
   have hd1_ht : d + 1 = h * t
@@ -475,12 +475,12 @@ prop_structure cm_params (N0 d : ℕ) :=
     by_contra hev
     have hm2 := mod_lt.nat t 2 (by decide)
     set q2 := t / 2 with hq2_def
-    have ht2 : t = 2 * q2 := by have hdm := div_add_mod.nat t 2; omega
+    have ht2 : t = 2q2 := by have hdm := div_add_mod.nat t 2; omega
     apply hP.d_congr_not_dvd
     apply (dvd.iff_exists N0 (d + 1) (by omega)).mpr
     use q2; rw [hd1_ht, ht2, hN0_2h]; ring
   set q := t / 2 with hq_def
-  have ht_eq : t = 2 * q + 1 := by have hdm := div_add_mod.nat t 2; omega
+  have ht_eq : t = 2q + 1 := by have hdm := div_add_mod.nat t 2; omega
   have hd_mod : d % N0 = h - 1
     have heq : d = N0 * q + (h - 1)
       have h1 : d + 1 = N0 * q + h := by rw [hd1_ht, ht_eq, hN0_2h]; ring
@@ -496,10 +496,10 @@ prop_structure cm_params (N0 d : ℕ) :=
       have hsum : d + h - 1 = d + u := by omega
       rw [hsum, hdu]; ring
     have h2 : (h - 1) * (h - 1) = N0 * (m - 1) + 1
-      have h3 : (h - 1) * (h - 1) + 2 * h = h * h + 1 := by
+      have h3 : (h - 1) * (h - 1) + 2h = h * h + 1 := by
         set u := h - 1; have hu : h = u + 1 := by omega; rw [hu]; ring
       have h4 : h * h = N0 * m := by rw [hh_def, hN0_4m]; ring
-      have h5 : N0 * m = N0 * (m - 1) + 2 * h := by
+      have h5 : N0 * m = N0 * (m - 1) + 2h := by
         set m1 := m - 1 with hm1_def
         have hm1 : m = m1 + 1 := by omega
         rw [hm1, hN0_2h]; ring
@@ -1952,7 +1952,7 @@ prop_structure cm_params (N0 d : ℕ) :=
           have hsp_n := vp.spec p n hp2 (by omega); rw [← he_def] at hsp_n
           have he1 : 1 ≤ e := by
             rw [he_def]; apply (vp.le_iff_pow_dvd p n 1 hp2 (by omega)).mpr
-            have hp1 : p ^ 1 = p := by have h10 : (1 : ℕ) = 0 + 1 := rfl; rw [h10, pow_succ.nat, pow_zero.nat]; ring
+            have hp1 : p¹ = p := by have h10 : (1 : ℕ) = 0 + 1 := rfl; rw [h10, pow_succ.nat, pow_zero.nat]; ring
             rw [hp1]; exact hpn
           have hpe_pos : 0 < p ^ e := pow_pos.nat p e (by omega)
           obtain ⟨r, hr⟩ := (dvd.iff_exists (p ^ e) n hpe_pos).mp hsp_n.1
@@ -1960,7 +1960,7 @@ prop_structure cm_params (N0 d : ℕ) :=
           have hr_lt : r < n := by
             have hpe2 : 2 ≤ p ^ e := by
               have h1 := (vp.le_iff_pow_dvd p (p ^ e) 1 hp2 hpe_pos)
-              have hle : p ^ 1 ≤ p ^ e := by
+              have hle : p¹ ≤ p ^ e := by
                 have hrec : ∀ k : ℕ, 1 ≤ k → p ≤ p ^ k
                   intro k; induction k with h0 u ihu hs_k
                   · omega
@@ -2182,7 +2182,7 @@ prop_structure cm_params (N0 d : ℕ) :=
       by_cases hpN1 : p ∣ N1
       · have hphi_L : euler_totient L = p * euler_totient N1
           have h10 : (1 : ℕ) = 0 + 1 := rfl
-          have hp1 : p ^ 1 = p := by rw [h10, pow_succ.nat, pow_zero.nat]; ring
+          have hp1 : p¹ = p := by rw [h10, pow_succ.nat, pow_zero.nat]; ring
           rw [hL_def, ← hp1, euler_totient.mul_prime_pow_of_dvd N1 p 1 hN1 hp_pr hpN1, hp1]
         have hgt : euler_totient N1 < euler_totient L
           rw [hphi_L]
@@ -3005,7 +3005,7 @@ prop_structure cm_params (N0 d : ℕ) :=
   rw [hpow_exp (2 * pi / (N1 : ℝ)) k]
   have hangle : (k : ℝ) * (2 * pi / (N1 : ℝ)) = pi / 2
     have hN1_r : (N1 : ℝ) = 4 * (k : ℝ) := by
-      have hc : (N1 : ℝ) = ((4 * k : ℕ) : ℝ) := by rw [hk]
+      have hc : (N1 : ℝ) = ((4k : ℕ) : ℝ) := by rw [hk]
       rw [hc, cast_mul.real]; simp
     have hk_pos : (0 : ℝ) < (k : ℝ) := (cast_pos.real k).mpr (by by_contra h0; have hz : k = 0 := by omega; rw [hz] at hk; omega)
     have hN1_ne : (N1 : ℝ) ≠ 0 := by linarith
@@ -3115,7 +3115,7 @@ prop_structure cm_params (N0 d : ℕ) :=
       · rw [if_pos hcond, if_pos hcond]
         set k := u / 2 with hk_def
         have hu_odd := hodd_unit u hcond.1
-        have hu_eq : u = 2 * k + 1 := by have hdm := div_add_mod.nat u 2; omega
+        have hu_eq : u = 2k + 1 := by have hdm := div_add_mod.nat u 2; omega
         -- `c_fac u * (ζ - ζ^{2k+1}) = i * (conj ζ)^{k+1} * (ζ - ζ^{2k+1}) = i * ((conj ζ)^k - ζ^k)`!
         have hterm1 : complex.mul (cpow_nat (complex.conj (zeta_q N1)) (k + 1)) (zeta_q N1) =
             cpow_nat (complex.conj (zeta_q N1)) k
@@ -3546,7 +3546,7 @@ prop_structure cm_params (N0 d : ℕ) :=
           unfold padic.abs; rw [if_neg (by omega)]
           have hvp1 : 1 ≤ vp p b' := by
             apply (vp.le_iff_pow_dvd p b' 1 hp_pr.1 hb'_pos).mpr
-            have hp1 : p ^ 1 = p := by have h10 : (1 : ℕ) = 0 + 1 := rfl; rw [h10, pow_succ.nat, pow_zero.nat]; ring
+            have hp1 : p¹ = p := by have h10 : (1 : ℕ) = 0 + 1 := rfl; rw [h10, pow_succ.nat, pow_zero.nat]; ring
             rw [hp1]; exact hpb'
           have hp_pos : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr (by have h := hp_pr.1; omega)
           -- `rpow p (-e) * rpow p e = 1` and `rpow p e ≥ p ≥ 2 > 1`, so `rpow p (-e) < 1`!
@@ -3621,7 +3621,7 @@ prop_structure cm_params (N0 d : ℕ) :=
           unfold padic.abs; rw [if_neg (by omega)]
           have hvp1 : 1 ≤ vp p b' := by
             apply (vp.le_iff_pow_dvd p b' 1 hp_pr.1 hb'_pos).mpr
-            have hp1 : p ^ 1 = p := by have h10 : (1 : ℕ) = 0 + 1 := rfl; rw [h10, pow_succ.nat, pow_zero.nat]; ring
+            have hp1 : p¹ = p := by have h10 : (1 : ℕ) = 0 + 1 := rfl; rw [h10, pow_succ.nat, pow_zero.nat]; ring
             rw [hp1]; exact hpb'
           have hp_pos : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr (by have h := hp_pr.1; omega)
           have hprod1 : rpow (p : ℝ) (-((vp p b' : ℕ) : ℝ)) * rpow (p : ℝ) ((vp p b' : ℕ) : ℝ) = 1 := by
@@ -4409,7 +4409,7 @@ prop_structure cm_params (N0 d : ℕ) :=
     have hsp := vp.spec p n hp2 (by omega); rw [← hk_def] at hsp
     have hk1 : 1 ≤ k := by
       rw [hk_def]; apply (vp.le_iff_pow_dvd p n 1 hp2 (by omega)).mpr
-      have hp1 : p ^ 1 = p := by have h10 : (1 : ℕ) = 0 + 1 := rfl; rw [h10, pow_succ.nat, pow_zero.nat]; ring
+      have hp1 : p¹ = p := by have h10 : (1 : ℕ) = 0 + 1 := rfl; rw [h10, pow_succ.nat, pow_zero.nat]; ring
       rw [hp1]; exact hpn
     set n0 := p ^ k with hn0_def
     have hn0_pos : 1 ≤ n0 := by rw [hn0_def]; have h := pow_pos.nat p k (by omega); omega

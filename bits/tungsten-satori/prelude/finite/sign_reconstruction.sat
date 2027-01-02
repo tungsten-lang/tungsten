@@ -2,8 +2,8 @@
 -- prescribed ambient dimension. No rank hypothesis is required.
 import finite.sign_projection
 
-+ fpr.balance (k n : ℕ) (y : 2*n = k*(k+1)) (a c : ℝ) (p : 0 < a)
-    (z : a^2 = (k:ℝ)+2) (q : a*c = fpr.value k n) :
++ fpr.balance (k n : ℕ) (y : 2n = k*(k+1)) (a c : ℝ) (p : 0 < a)
+    (z : a² = (k:ℝ)+2) (q : a*c = fpr.value k n) :
     0 < c ∧ (n:ℝ)*a = (k:ℝ)*c
   unfold fpr.value at q
   constructor
@@ -15,8 +15,8 @@ import finite.sign_projection
       linear_combination (n:ℝ)*z - (k:ℝ)*q + u
     obtain r | r := (mul_eq_zero.real _ _).mp e <;> linarith
 
-+ fpr.decode (k n : ℕ) (y : 2*n = k*(k+1)) (a c : ℝ) (p : 0 < a)
-    (z : a^2 = (k:ℝ)+2) (q : a*c = fpr.value k n)
++ fpr.decode (k n : ℕ) (y : 2n = k*(k+1)) (a c : ℝ) (p : 0 < a)
+    (z : a² = (k:ℝ)+2) (q : a*c = fpr.value k n)
     (M : ℕ → ℕ → ℝ) (h : fpr.signs n a c M) :
     ∃ A, (∀ i < n, ∀ j < n, finite_l2.dot k (A i) (A j) = M i j) ∧ sqf.frame k n A A ((k:ℝ)+1) 1
   obtain ⟨b,v⟩ := fpr.balance k n y a c p z q

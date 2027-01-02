@@ -16,7 +16,7 @@ import sum_range
 + fqm.probe (k n d : ℕ) (a : ℝ) (A B : ℕ → ℕ → ℝ) (h : fqm.data k (n+d) a B)
     (g : ∀ i < n, B i = A i) (p : 0 < d) (x : ℕ → ℝ) (b : ℝ)
     (e : fqm.scale k a*finite_l2.dot k x x ≤ fop.form k n A x x+(d:ℝ)*b) :
-    ∃ w, finite_l2.dot k w w = a ∧ (∀ i < n, (finite_l2.dot k (A i) w)^2 = 1) ∧
+    ∃ w, finite_l2.dot k w w = a ∧ (∀ i < n, (finite_l2.dot k (A i) w)² = 1) ∧
       (finite_l2.dot k x w)^2 ≤ b
   have v : fop.form k (n+d) B x x = fqm.scale k a*finite_l2.dot k x x
     have t := fqm.second k (n+d) a B h x x

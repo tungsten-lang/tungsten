@@ -3,11 +3,11 @@
 import centered_frame_inverse
 import frame_level_separation
 
-+ sqf.criterion (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1))
++ sqf.criterion (k n : ℕ) (a : 1 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (c x : ℝ) (l : 0 < x) :
     sqf.centered k n A B c x ↔
       c = (n:ℝ)+(k:ℝ)+1 ∧
-      ∃ e : ℝ, 0 < e ∧ c*(((k:ℝ)+1)*e) = 2*x ∧ sqf.frame k n A B (((k:ℝ)+1)*e) e
+      ∃ e : ℝ, 0 < e ∧ c*(((k:ℝ)+1)*e) = 2x ∧ sqf.frame k n A B (((k:ℝ)+1)*e) e
   constructor
   · intro p
     have z := fsg.large k n a y
@@ -22,11 +22,11 @@ import frame_level_separation
     intro i hi j hj v hv w hw
     exact sqf.identity k n y A B _ e c x t (by rw [m]; ring) (by linarith) u i j v w hi hj hv hw
 
-+ sqf.characterize (k n : ℕ) (a : 2 < k) (y : 2*n = k*(k+1))
++ sqf.characterize (k n : ℕ) (a : 2 < k) (y : 2n = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (c x : ℝ) (l : x ≠ 0) :
     sqf.centered k n A B c x ↔
       0 < x ∧ c = (n:ℝ)+(k:ℝ)+1 ∧
-      ∃ e : ℝ, 0 < e ∧ c*(((k:ℝ)+1)*e) = 2*x ∧ sqf.frame k n A B (((k:ℝ)+1)*e) e
+      ∃ e : ℝ, 0 < e ∧ c*(((k:ℝ)+1)*e) = 2x ∧ sqf.frame k n A B (((k:ℝ)+1)*e) e
   constructor
   · intro p
     obtain ⟨d,e,f,m,s,u,v,t⟩ := sqf.inverse_levels k n y (fsg.large k n (by omega) y) A B c x l p

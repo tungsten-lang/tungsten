@@ -189,7 +189,7 @@ import number_theory.split_additive_character
     ∃ a : ℂ, cm_finite_phase.rep d N X a
   set E := cm_field d N with hE
   have nf := cm_field.cnf d N dp d4 hn nd
-  obtain ⟨M,l,w,places,cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) (cm_field.norm_data d N dp d4 hn nd) B
+  obtain ⟨M,l,w,places,cover⟩ := cnf.places_below (cm_field d N) (2*euler_totient N) nf (2N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) (cm_field.norm_data d N dp d4 hn nd) B
   rw [←hE] at nf cover
   obtain ⟨b,eb,approx⟩ := cnf.approx_residues E _ nf M l w places (fun i => X (w i)) (by intro i ii; exact mem (w i) ⟨l i,places i ii⟩) (by intro i ii j jj same; exact coherent _ _ same)
   obtain ⟨a,ea,parts⟩ := cnf.split_principal_parts E _ nf (fun p => B<p) b eb

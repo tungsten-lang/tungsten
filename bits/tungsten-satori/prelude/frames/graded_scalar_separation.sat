@@ -6,13 +6,13 @@ import frames.graded_scalar_frame_budget
 + cuwa.column_budget.block (B : ℝ) (big : 1≤B) (n f h : ℕ) (le : h≤n) :
     (cuwa.column_budget B n f)^h≤cuwa.block_budget B n f
   unfold cuwa.column_budget cuwa.block_budget; rw [←pow_mul.real]
-  have e : 400*n^5*f*n=400*n^6*f := by ring
-  have a := mul_le_mul_left.nat (400*n^5*f) h n le
+  have e : 400n⁵*f*n=400n⁶*f := by ring
+  have a := mul_le_mul_left.nat (400n⁵*f) h n le
   rw [e] at a; exact pow_le_pow_right.real B _ _ big a
 
 + cuwa.block_budget.separated (N0 d s n p h r : ℕ) (par : cm_params N0 d)
     (le : p≤n) (len : h≤n) (B : ℝ) (big : 1≤B) (z : ℂ) (mem : cnf_int (cm_field d (cm_N1 N0 s)) z)
-    (nz : z≠complex.zero) (small : cscb.small d (cm_N1 N0 s) (B^(45*n^4)) z)
+    (nz : z≠complex.zero) (small : cscb.small d (cm_N1 N0 s) (B^(45n⁴)) z)
     (A : ℕ → ℕ → ℕ → ℂ)
     (int : ∀ i<r, cmat.integral_rect (cm_field d (cm_N1 N0 s)) p h (A i))
     (sep : ∀ i<r, ∀ j<r, cmat.difference_multiple (cm_field d (cm_N1 N0 s)) p h z (A i) (A j) → i=j) :

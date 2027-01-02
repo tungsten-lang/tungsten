@@ -600,7 +600,7 @@ import analysis.series_functional_eq
     exact hn
 
 -- The powers of p² are the p^i with i even; the powers of p are the p^i with i arbitrary.
-+ prime_power_series.powers_sq (p n : ℕ) : (∃ j : ℕ, n = (p ^ 2) ^ j) ↔ ∃ i : ℕ, even i ∧ n = p ^ i
++ prime_power_series.powers_sq (p n : ℕ) : (∃ j : ℕ, n = (p²) ^ j) ↔ ∃ i : ℕ, even i ∧ n = p ^ i
   constructor
   · intro h
     obtain ⟨j, hj⟩ := h
@@ -799,7 +799,7 @@ import analysis.series_functional_eq
     (hw : v w ≤ 1) (hpw : complex.of_real (p : ℝ) = complex.mul pw w) :
     cv_dvd v pw (sernau.fps_sub (sernau.fps_pow (prime_power_series p even) p) (prime_power_series p odd))
   have h := prime_power_series.pow_shift l v hv p hp pw w hw hpw even 1
-  have e1 : p ^ 1 = p := pow_one.nat p
+  have e1 : p¹ = p := pow_one.nat p
   have e2 : prime_power_series p (fun i => 1 ≤ i ∧ even (i - 1)) = prime_power_series p odd
     apply prime_power_series.congr
     intro i
@@ -1024,7 +1024,7 @@ import analysis.series_functional_eq
     sernau.fps_mul (prime_power_series p odd) (prime_power_series p even) (p + 1) = complex.one
   have ho : (1 : ℕ) % 2 = 1 := by decide
   have h := prime_power_series.coeff_odd_mul_even p hp 1 ho 0
-  have e : (p ^ 1 + 1) * p ^ 0 = p + 1
+  have e : (p¹ + 1) * p⁰ = p + 1
     rw [pow_one.nat, pow_zero.nat]
     ring
   rw [e] at h
@@ -1049,7 +1049,7 @@ import analysis.series_functional_eq
 + prime_power_series.coeff_univ_sq_two (p : ℕ) (hp : 2 < p) :
     sernau.fps_pow (prime_power_series p (fun _ => True)) 2 2 = complex.one
   have h := prime_power_series.coeff_univ_sq p hp 0 0
-  have e : (p ^ 0 + 1) * p ^ 0 = 2
+  have e : (p⁰ + 1) * p⁰ = 2
     rw [pow_zero.nat]
     norm_num
   have h00 : (0 : ℕ) = 0 := by rfl
@@ -1328,7 +1328,7 @@ import analysis.series_functional_eq
             (sernau.fps_smul half (sernau.fps_pow sernau.fps_X 2)))
   have htwo : ∀ e j : ℕ, (p ^ e + 1) * p ^ j = 2 → e = 0 ∧ j = 0
     intro e j h
-    have h2 : (p ^ e + 1) * p ^ j = (p ^ 0 + 1) * p ^ 0
+    have h2 : (p ^ e + 1) * p ^ j = (p⁰ + 1) * p⁰
       rw [h, pow_zero.nat]
       norm_num
     exact pow_add_one_mul_pow.injective p hp e j 0 0 h2

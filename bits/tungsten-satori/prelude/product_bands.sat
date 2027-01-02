@@ -3,7 +3,7 @@
 import product_coordinates
 
 -> prd.cell (d : ℕ) (t x : ℝ) : Prop :=
-  1 ≤ x ∧ x ≤ 2 ∧ x ≤ t ∧ t ≤ 2*x ∧ (d = 0 → 2 ≤ t)
+  1 ≤ x ∧ x ≤ 2 ∧ x ≤ t ∧ t ≤ 2x ∧ (d = 0 → 2 ≤ t)
 
 -> prd.top (rs : list (list ℝ)) : Prop := bc.band rs [4] [0,1] [2] 2 4
 -> prd.bottom (rs : list (list ℝ)) : Prop := bc.band rs [0,1] [1] [1] 1 2

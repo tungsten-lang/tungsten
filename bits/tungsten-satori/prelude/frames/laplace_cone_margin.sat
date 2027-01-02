@@ -4,25 +4,25 @@ import cm.separated_graph_mass
 import frames.weighted_rule_limits
 
 + LaplacePair.margin (N : ℕ) (β A : ℝ) (n : 1≤N) (h : 16≤β) (pos : 0<A) :
-    256*(1/β)^(50*N)*(2*16^(8*N)*A)<A/β^(20*N)
-  have l := pow_le_pow_left.real 16 β (8*N) (by linarith) h
-  have m := pow_le_pow_right.real β 3 (22*N) (by linarith) (by omega)
-  have high : 512<β^(22*N)
+    256*(1/β)^(50N)*(2*16^(8N)*A)<A/β^(20N)
+  have l := pow_le_pow_left.real 16 β (8N) (by linarith) h
+  have m := pow_le_pow_right.real β 3 (22N) (by linarith) (by omega)
+  have high : 512<β^(22N)
     have lo := pow_le_pow_left.real 16 β 3 (by linarith) h
     linarith
-  have small := mul_lt_mul_of_pos_left.real _ _ (β^(8*N)) high (pow_pos.real β _ (by linarith))
-  have k : 512*16^(8*N)<β^(30*N)
-    have e : 30*N=8*N+22*N := by omega
+  have small := mul_lt_mul_of_pos_left.real _ _ (β^(8N)) high (pow_pos.real β _ (by linarith))
+  have k : 512*16^(8N)<β^(30N)
+    have e : 30N=8N+22N := by omega
     rw [e,pow_add.real]; linarith
-  have big := mul_lt_mul_of_pos_left.real _ _ (A*β^(20*N)) k (mul_pos.real _ _ pos (pow_pos.real β (20*N) (by linarith)))
-  have one : (1 : ℝ)^(50*N)=1
-    linarith [pow_le_one.real 1 (50*N) (by linarith) (by linarith),one_le_pow.real 1 (50*N) (by linarith)]
-  have r : 256*(1/β)^(50*N)*(2*16^(8*N)*A)=(512*16^(8*N)*A)/β^(50*N)
-    have e : (512 : ℝ)*16^(8*N)*A=(256*(2*16^(8*N)*A))*1 := by ring
+  have big := mul_lt_mul_of_pos_left.real _ _ (A*β^(20N)) k (mul_pos.real _ _ pos (pow_pos.real β (20N) (by linarith)))
+  have one : (1 : ℝ)^(50N)=1
+    linarith [pow_le_one.real 1 (50N) (by linarith) (by linarith),one_le_pow.real 1 (50N) (by linarith)]
+  have r : 256*(1/β)^(50N)*(2*16^(8N)*A)=(512*16^(8N)*A)/β^(50N)
+    have e : (512 : ℝ)*16^(8N)*A=(256*(2*16^(8N)*A))*1 := by ring
     rw [div_pow.real,one,e,mul_div_assoc.real]; ring
   rw [r]
-  apply (div_lt_div_iff.real _ _ _ _ (pow_pos.real β (50*N) (by linarith)) (pow_pos.real β (20*N) (by linarith))).mpr
-  have e : 50*N=20*N+30*N := by omega
+  apply (div_lt_div_iff.real _ _ _ _ (pow_pos.real β (50N) (by linarith)) (pow_pos.real β (20N) (by linarith))).mpr
+  have e : 50N=20N+30N := by omega
   rw [e,pow_add.real]; linarith
 
 + LaplacePair.rule_lower (P : LaplacePair α) (h : P.bounds) (n : 1≤P.N) (beta : 16≤P.beta)

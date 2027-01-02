@@ -16,7 +16,7 @@ import interval_strict
     · obtain ⟨lo,hi⟩ := ih _ _ b; constructor <;> linarith
 
 + mesh.thirds (x : ℝ) (n : ℕ) :
-    ∀ l h, l < h → (3*x = l+l+h ∨ 3*x = l+h+h) → mesh.inside x n l h
+    ∀ l h, l < h → (3x = l+l+h ∨ 3x = l+h+h) → mesh.inside x n l h
   induction n with l h ord p n ih l h ord p
   · change l < x ∧ x < h
     obtain a | b := p <;> constructor <;> linarith

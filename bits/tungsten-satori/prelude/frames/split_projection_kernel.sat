@@ -5,7 +5,7 @@ import complex_analysis
 -> cuwa.split_rows (n b k : ℕ) (H : ℕ → ℕ → ℂ) : Prop :=
   ∀ i, b≤i → i<n → i≠b+k → ∀ j<n, H i j=cmat.id (2*(b+k)-i) j
 
-+ cuwa.frame_projection.term (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.frame_projection.term (n b k : ℕ) (len : n=b+(2k+1))
     (H : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (rows : cuwa.split_rows n b k H)
     (R : ℕ → ℝ) (p : ∀ i<k, 0<R i) (x : ℕ → ℂ)
     (zero : ∀ i, b≤i → i<b+(k+1) → cmat.apply n (cuwa.frame_projection b k R) x i=complex.zero)
@@ -33,7 +33,7 @@ import complex_analysis
   apply cuwa.frame_projection.scalar _ _ _ (p (2*(b+k)-i-b) (by omega))
   right; exact e
 
-+ cuwa.frame_projection.kernel (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.frame_projection.kernel (n b k : ℕ) (len : n=b+(2k+1))
     (H : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H) (rows : cuwa.split_rows n b k H)
     (R : ℕ → ℝ) (p : ∀ i<k, 0<R i) (x : ℕ → ℂ)
     (zero : ∀ i, b≤i → i<b+(k+1) → cmat.apply n (cuwa.frame_projection b k R) x i=complex.zero)

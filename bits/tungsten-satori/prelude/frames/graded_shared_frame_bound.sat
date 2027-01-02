@@ -9,7 +9,7 @@ import frames.graded_cramer_radius
     ∀ u, cuwa.flag_span n b p u → cuwa.flag_span n b p (cmat.apply n A u) →
       ∀ i<p, cmat.apply p L (cuwa.flag_reading b s (cmat.apply n A u)) i=cmat.apply p T (cuwa.flag_reading b s u) i
 
-+ cuwa.bounded_readings.bound (n b k d j : ℕ) (len : n=b+(2*k+1)) (le : d≤k+1)
++ cuwa.bounded_readings.bound (n b k d j : ℕ) (len : n=b+(2k+1)) (le : d≤k+1)
     (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (hj : j<k+1) (lo : d≤j)
     (v : ℕ → ℂ) (supp : cuwa.flag_span n b d v)
     (eq : ∀ i<n, (i<b ∨ b+k<i) → cmat.apply n A v i=A i (b+j))

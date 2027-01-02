@@ -7,8 +7,8 @@
 -- T = |a|√(1 + |a|²) div(√(1 + |a|²) a/|a|) once the chain rule is applied (not formalized here). Hence a periodic planar
 -- gradient field cannot pass the test everywhere. (Harvested from the 350 nodal ladder, 2026-12-08.)
 
--> plane_form.rat (h11 h12 h22 x y : ℚ) : ℚ := h11 * x * x + 2 * h12 * x * y + h22 * y * y
--> plane_form.real (h11 h12 h22 x y : ℝ) : ℝ := h11 * x * x + 2 * h12 * x * y + h22 * y * y
+-> plane_form.rat (h11 h12 h22 x y : ℚ) : ℚ := h11 * x * x + 2h12 * x * y + h22 * y * y
+-> plane_form.real (h11 h12 h22 x y : ℝ) : ℝ := h11 * x * x + 2h12 * x * y + h22 * y * y
 
 + plane_form.quarter_turn_trace.rat (h11 h12 h22 a1 a2 : ℚ) :
     plane_form.rat h11 h12 h22 a1 a2 + plane_form.rat h11 h12 h22 (0 - a2) a1 = (a1 * a1 + a2 * a2) * (h11 + h22)

@@ -561,12 +561,12 @@ import cm.divided_weil_intertwining
     v (mv_jet (euler_totient (cm_N1 N0 s) * (N * n)) (boxes (euler_totient (cm_N1 N0 s)) N κ)
         (minor_prod (euler_totient (cm_N1 N0 s)) N n κ T y) (csd.jet_series d (cm_N1 N0 s) (N * n) (complex.mul c (ctf.jet_scale N0 d s u)) f)) ≤
       rpow (p : ℝ) (-(predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) κ N -
-        (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+        (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
   have hF := ctf.field_ok_of_params N0 d s hP
   have hcc : ∀ j < J, cti.common_charts d (cm_N1 N0 s) (N * n) (F j)
     intro j hj
     exact csdr.common_charts_of_int_datum N0 d s (N * n) (F j) (kp j) (hD j hj)
-  have h0 := rpow.pos (p : ℝ) (-(predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) κ N - (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+  have h0 := rpow.pos (p : ℝ) (-(predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) κ N - (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
   have h0' := le_of_lt.real _ _ h0
   apply csdr.jet_bound d (cm_N1 N0 s) (N * n) p hF v hv J F kp complex.one hcc f hf _ _ _ _ h0'
   intro j hj g hg
@@ -584,12 +584,12 @@ import cm.divided_weil_intertwining
       rpow (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ w (schur.weyl_filling N κ i') : ℝ) -
         (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N +
           gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) -
-          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+          (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
   have hF := ctf.field_ok_of_params N0 d s hP
   have hcc : ∀ j < J, cti.common_charts d (cm_N1 N0 s) (N * n) (F j)
     intro j hj
     exact csdr.common_charts_of_int_datum N0 d s (N * n) (F j) (kp j) (hD j hj)
-  have h0 := rpow.pos (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ w (schur.weyl_filling N κ i') : ℝ) - (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N + gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) - (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ) ^ 3 * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
+  have h0 := rpow.pos (p : ℝ) ((filling_charge (euler_totient (cm_N1 N0 s)) N κ w (schur.weyl_filling N κ i') : ℝ) - (predicted_divisibility d p (euler_totient (cm_N1 N0 s)) (ctp.pr (cm_N1 N0 s) p) (erase_height_one κ marked) N + gamma_prime d p * ((boxes (euler_totient (cm_N1 N0 s)) N κ : ℝ) - (boxes (euler_totient (cm_N1 N0 s)) N (erase_height_one κ marked) : ℝ)) - (euler_totient (cm_N1 N0 s) : ℝ) * (N : ℝ)³ * (1 + log ((max (boxes (euler_totient (cm_N1 N0 s)) N κ) 1 : ℕ) : ℝ) / log (p : ℝ))))
   have h0' := le_of_lt.real _ _ h0
   unfold schur_jet
   apply csdr.jet_bound d (cm_N1 N0 s) (N * n) p hF v hv J F kp complex.one hcc f hf _ _ _ _ h0'

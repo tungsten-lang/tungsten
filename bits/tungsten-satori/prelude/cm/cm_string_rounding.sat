@@ -2,13 +2,13 @@
 import cm.graded_string_radius
 
 + cuwa.band.choose (p N M n b k r : ℕ) (ok : ctp.field_ok p N) (pos : 1≤M)
-    (len : n=b+(2*k+1)) (B K : ℝ) (price : ((2*M : ℕ) : ℝ)*ctp.round_radius p N≤B)
+    (len : n=b+(2k+1)) (B K : ℝ) (price : ((2M : ℕ) : ℝ)*ctp.round_radius p N≤B)
     (S : ℕ → Mat n n) (bound : ∀ s<euler_totient N, cmat.radius n (S s)≤K) :
     ∃ z : ℕ → ℂ, (∀ j, cuwa.multiple (cm_field p N) M (z j)) ∧
       ∀ s<euler_totient N, (∀ j<k+1, complex.abs (ctp.emb p N s (z j))≤K+B) ∧
         ∀ j<k+1, r≤j → complex.abs (complex.sub (S s (b+(j-r)) (b+j)) (complex.add (ctp.emb p N s (z j)) (ctp.emb p N s (z j))))≤B
   set F := fun j a => cuwa.multiple (cm_field p N) M a ∧ ∀ s<euler_totient N,
-    complex.abs (complex.sub (S s (b+(j-r)) (b+j)) (complex.add (ctp.emb p N s a) (ctp.emb p N s a)))≤((2*M : ℕ) : ℝ)*ctp.round_radius p N with hF
+    complex.abs (complex.sub (S s (b+(j-r)) (b+j)) (complex.add (ctp.emb p N s a) (ctp.emb p N s a)))≤((2M : ℕ) : ℝ)*ctp.round_radius p N with hF
   have ex : ∀ j, ∃ a, F j a
     intro j;rw [hF];exact ctp.round.double p N M ok pos (fun s => S s (b+(j-r)) (b+j))
   set z := fun j => choice (F j) with hz

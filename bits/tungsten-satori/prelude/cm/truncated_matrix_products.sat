@@ -33,13 +33,13 @@ import cm.cm_hermitian_split
   have e := cmat.mul_eq_on n _ _ _ _ (cmat.eq_on_refl n Y) t
   intro i hi j hj; rw [cmat.mul_assoc,e i hi j hj,cmat.mul_id_right n Y i j hj]
 + bframe.read.trunc (d k : ℕ) (N : ℝ) (g : ℕ → ℕ → ℂ) (h : bframe.member d k N g) :
-    bframe.read d k N (chsp.trunc (d+(2*k+2)) g)=chsp.trunc (d+(2*k+2)) g
-  exact bframe.read.eq _ _ _ _ (bframe.member.transfer d k N _ g (chsp.trunc.eq (d+(2*k+2)) g) h)
+    bframe.read d k N (chsp.trunc (d+(2k+2)) g)=chsp.trunc (d+(2k+2)) g
+  exact bframe.read.eq _ _ _ _ (bframe.member.transfer d k N _ g (chsp.trunc.eq (d+(2k+2)) g) h)
 
 + bframe.product.cancel (d k : ℕ) (N : ℝ) (X Y : ℕ → ℕ → ℂ)
     (x : bframe.member d k N X) (y : bframe.member d k N Y) :
-    bframe.product d k N (chsp.trunc (d+(2*k+2)) (cmat.mul (d+(2*k+2)) Y (cmat.inv (d+(2*k+2)) X)))
-      (chsp.trunc (d+(2*k+2)) X)=chsp.trunc (d+(2*k+2)) Y
+    bframe.product d k N (chsp.trunc (d+(2k+2)) (cmat.mul (d+(2k+2)) Y (cmat.inv (d+(2k+2)) X)))
+      (chsp.trunc (d+(2k+2)) X)=chsp.trunc (d+(2k+2)) Y
   have t := bframe.member.mul d k N Y _ y (bframe.member.inv d k N X x)
   unfold bframe.product
   rw [bframe.read.trunc _ _ _ _ t,bframe.read.trunc _ _ _ _ x]; exact chsp.trunc.cancel _ X Y x.regular

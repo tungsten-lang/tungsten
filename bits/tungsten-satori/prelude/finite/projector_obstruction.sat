@@ -8,7 +8,7 @@ import finite.weighted_overlap
     (w : ℕ → ℝ) (u : ∀ i < n, 18 ≤ 5*w i ∧ 5*w i ≤ 29) (a : (∑ i < n, w i) = 5712)
     (S : ℕ → ℕ → ℝ) (s : 5*smq.inner d S S ≤ 2459)
     (h : fsv.synth d n R w (stq.mix 816 0 S S))
-    (Z : ℕ → ℕ → ℝ) (z : fsv.sym n Z) (e : smq.inner n Z Z = 1632^2*75)
+    (Z : ℕ → ℕ → ℝ) (z : fsv.sym n Z) (e : smq.inner n Z Z = 1632²*75)
     (f : ∀ i < n, (∑ j < n, Z i j) = 1632)
     (g : ∀ i < n, fsv.synth d n R (Z i) (stq.mix 1632 0 (R i) (R i))) :
     False
@@ -30,7 +30,7 @@ import finite.weighted_overlap
     fsv.sym n (fun i => fsv.row k T (fsv.lift Q (w i) (fp.apply k P (A i))))
   intro i hi j hj
   have u : ∀ i < n, ∀ j < n, fsv.row k T (fsv.lift Q (w i) (fp.apply k P (A i))) j =
-      34*(finite_l2.dot k (fp.apply k P (A i)) (fp.apply k P (A j)))^2+w i*w j-34
+      34*(finite_l2.dot k (fp.apply k P (A i)) (fp.apply k P (A j)))²+w i*w j-34
     intro l hl m hm; rw [fsv.row,fsv.lift,smq.swap,stq.linear,smq.swap k _ Q,←b m hm,a m hm,
       smq.swap,smq.dyad_inner,fp.pair k P p]
   rw [u i hi j hj,u j hj i hi,finite_l2.dot_comm]; ring

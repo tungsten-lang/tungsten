@@ -30,7 +30,7 @@ import cm.graded_isotropic_pair
   refine ⟨a,?_⟩; intro i hi
   rw [←hit i hi,cmat.apply_sub]; ring
 
-+ cuwa.partner_difference.read (n b k : ℕ) (len : n=b+(2*k+1)) (H Z : ℕ → ℕ → ℂ)
++ cuwa.partner_difference.read (n b k : ℕ) (len : n=b+(2k+1)) (H Z : ℕ → ℕ → ℂ)
     (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H Z)
     (x v : ℕ → ℂ) (cut : ∀ j<n, b+k≤j → v j=complex.zero) (i : ℕ) (hi : i<k+1) :
     cmat.apply n (cuwa.frame_head n b H Z) (fun t => complex.sub (cuwa.flat b x t) (cmat.apply n Z v t)) i=

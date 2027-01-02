@@ -110,7 +110,7 @@ import cm.inflated_frequency_support
     intro k kk; set w := V.place k with hw; set p := V.prime k with hp
     have ok := split.valid k kk; have rad := split.uniformizer k kk; rw [←hp,←hw] at ok rad
     have val := cm_prime_ideal.val_p_eq p w ok; have lt := nfres.val_l_lt_one p w ok; have nn := cpadic_place.nonneg p w ok (complex.of_real (p : ℝ)); rw [val] at lt nn
-    have small : (1/(p : ℝ))^2≤1/(p : ℝ) := by have le := mul_le_mul_of_nonneg_left.real (1/(p : ℝ)) 1 (1/(p : ℝ)) (by linarith) nn; nlinarith
+    have small : (1/(p : ℝ))²≤1/(p : ℝ) := by have le := mul_le_mul_of_nonneg_left.real (1/(p : ℝ)) 1 (1/(p : ℝ)) (by linarith) nn; nlinarith
     have same : ∀ i<n, ∀ j<r, w (complex.sub (X k i j) (B.inclusion i j))≤w (complex.conj piG) ↔ w (complex.sub (V.refined_matrix B b k i j) (B.inclusion i j))≤w (complex.conj piG)
       intro i ii j jj; have close := spec k kk i ii j jj; rw [←hw,←hp] at close
       have entry : V.refined_matrix B b k i j=cmat.nat_entry (V.square_digit n r b k i j) := by rw [hn,hr]; rfl

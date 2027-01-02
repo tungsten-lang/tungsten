@@ -42,7 +42,7 @@ import number_theory.nf_kronecker
   obtain ⟨j,integer⟩ := cmm.norm_nat d field.d4 _ (cm_norm_K.mem_quad_int d N field.prime field.d4 field.N1_pos field.not_dvd a ia)
   rw [←product] at integer; have jp : 1≤j := by by_contra no; have z : j=0 := by omega; rw [integer,z,cast_zero.real] at pos; linarith
   have whole := (cast_le.real 1 j).mpr jp; rw [cast_one.real,←integer] at whole
-  have le := (cast_le.real (2*g) f).mpr at_min; rw [cast_mul.real] at le; norm_num at le
+  have le := (cast_le.real (2g) f).mpr at_min; rw [cast_mul.real] at le; norm_num at le
   have all := cprod_c.unit_norms_of_trace_bound f v each whole (by rw [energy]; exact le)
   have big : 1<N := by have p := field.N1_pos; have lb := le_of_dvd.nat N 4 (by omega) four; omega
   have id := zmod.unit_one N (by omega); have ix := ctp.idx_lt_total N 1 id big

@@ -42,7 +42,7 @@ import cm.cm_kappa_character
     · rw [c1]; constructor <;> norm_num
     · rw [c2]; constructor <;> norm_num
 
-+ cucm.d3_of (x k : ℤ) (h : x = 3 * k) : x % 3 = 0
++ cucm.d3_of (x k : ℤ) (h : x = 3k) : x % 3 = 0
   rw [h]
   exact mul_mod_right.int 3 k (by norm_num)
 
@@ -198,9 +198,9 @@ import cm.cm_kappa_character
   rw [e] at h
   exact h
 
-+ cucm.z3_three (r : ℝ) (hr : cucm.i3 r) : cucm.z3 (3 * r)
++ cucm.z3_three (r : ℝ) (hr : cucm.i3 r) : cucm.z3 (3r)
   obtain ⟨A, D, n, e⟩ := hr
-  refine ⟨3 * A, D, n, cucm.d3_of (3 * A) A (by ring), ?_⟩
+  refine ⟨3 * A, D, n, cucm.d3_of (3A) A (by ring), ?_⟩
   simp
   linear_combination 3 * e
 
@@ -598,10 +598,10 @@ import cm.cm_kappa_character
       have r := ih (A / 3) (B / 3) (C / 3) (E / 3) (D / 3) pos0 le0 e0
       obtain ⟨A1, B1, C1, E1, D1, n1, p1, h1, h2, h3, h4⟩ := r
       refine ⟨A1, B1, C1, E1, D1, n1, p1, ?_, ?_, ?_, ?_⟩
-      · linear_combination D1 * wA + 3 * h1 - A1 * wD
-      · linear_combination D1 * wB + 3 * h2 - B1 * wD
-      · linear_combination D1 * wC + 3 * h3 - C1 * wD
-      · linear_combination D1 * wE + 3 * h4 - E1 * wD
+      · linear_combination D1 * wA + 3h1 - A1 * wD
+      · linear_combination D1 * wB + 3h2 - B1 * wD
+      · linear_combination D1 * wC + 3h3 - C1 * wD
+      · linear_combination D1 * wE + 3h4 - E1 * wD
     · exact ⟨A, B, C, E, D, h3, hD, by ring, by ring, by ring, by ring⟩
 
 + cucm.rescale (r t : ℝ) (A X X' D' Dz : ℤ) (D1 D2 : ℕ) (p1 : 0 < D1) (p2 : 0 < D2)

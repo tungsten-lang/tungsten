@@ -3,8 +3,8 @@
 import dyadic.price_bounds
 
 -> db.excess_profile (cs : list dwg.Cap) (L W E : ℝ) : Prop :=
-  0 ≤ W ∧ W ≤ L ∧ 0 ≤ E ∧ E+W ≤ 2*L ∧
-    ∀ c ∈ cs, dwg.bound c (E+2*W) W L ∧ dwg.bound c (E+2*W) ((E+W)/2) L
+  0 ≤ W ∧ W ≤ L ∧ 0 ≤ E ∧ E+W ≤ 2L ∧
+    ∀ c ∈ cs, dwg.bound c (E+2W) W L ∧ dwg.bound c (E+2W) ((E+W)/2) L
 
 + dwg.smaller (c : dwg.Cap) (S x y L : ℝ) (t : dwg.bound c S y L) (r : x ≤ y) :
     dwg.bound c S x L
@@ -18,7 +18,7 @@ import dyadic.price_bounds
     let x := (E+W)/2
     have a : 0 ≤ x := by rw [x_def]; linarith
     have b : x ≤ L := by rw [x_def]; linarith
-    have k : x+x+W = E+2*W := by rw [x_def]; ring
+    have k : x+x+W = E+2W := by rw [x_def]; ring
     refine ⟨i,x,x,?_,by linarith⟩
     by_cases t : x ≤ W
     · refine ⟨W,q,a,t,a,t,p,by linarith,?_⟩
@@ -28,7 +28,7 @@ import dyadic.price_bounds
   · intro v; obtain ⟨p,x,y,z,b⟩ := v
     obtain ⟨u,r,l,t,i,j,k,a,f⟩ := z
     refine ⟨k,by linarith,p,by linarith,?_⟩
-    intro c m; have e : E+2*W = x+y+W := by linarith
+    intro c m; have e : E+2W = x+y+W := by linarith
     rw [e]; exact ⟨dwg.smaller c _ W u L (f c m) a,dwg.smaller c _ _ u L (f c m) (by linarith)⟩
 
 + db.extension_profile (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (G : db.New → ℝ)

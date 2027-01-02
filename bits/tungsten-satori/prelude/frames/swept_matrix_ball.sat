@@ -26,11 +26,11 @@ import frames.rectangular_arch_cover
   exact cmat.swept_ball.bound n ((R t)^d) ((R t)^e) (Ω t) (size t ht) (z t) (hit t ht)
 
 + cuwa.open_radius.sweep (m n f e : ℕ) (large : 1≤m) (dim : 1≤n)
-    (h : 10000*f*(m^7*(n*n))≤n^5) (cost : e≤m^4) :
-    2*f+4*(39*m^3*f*e)≤n^5
-  have a : 1≤m^7 := by have s := pow_le_pow_left.nat 1 m 7 (by omega) large;omega
-  have b := mul_le_mul_left.nat (m^3) _ _ cost
-  have t := mul_le_mul_left.nat (m^7) 1 (n*n) (by nlinarith)
-  have v : 2+4*(39*m^3*e)≤10000*(m^7*(n*n)) := by nlinarith
+    (h : 10000f*(m⁷*(n*n))≤n⁵) (cost : e≤m⁴) :
+    2f+4*(39m³*f*e)≤n⁵
+  have a : 1≤m⁷ := by have s := pow_le_pow_left.nat 1 m 7 (by omega) large;omega
+  have b := mul_le_mul_left.nat (m³) _ _ cost
+  have t := mul_le_mul_left.nat (m⁷) 1 (n*n) (by nlinarith)
+  have v : 2+4*(39m³*e)≤10000*(m⁷*(n*n)) := by nlinarith
   have w := mul_le_mul_right.nat f _ _ v
   nlinarith

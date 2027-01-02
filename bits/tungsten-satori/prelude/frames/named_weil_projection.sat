@@ -13,7 +13,7 @@ import cm.prime_kernel_moments
     (∀ k<V.count, ∀ i<e, ∀ l<B.large, E (s (V.place k) i l)) → (∀ k<V.count, ∀ i<e, ∀ l<B.large, V.place k (s (V.place k) i l)≤1) →
     (∀ i<m, cm_finite_phase.represented E (fun w => cm_adelic.flatten r Z w i)) →
     V.indexed_spectrum B E e piG s → V.matched_block_spectrum B e piG s →
-    ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)^2 →
+    ((V.residue_index B (V.gamma_digits B e piG s) : ℕ) : ℝ)=(complex.abs beta)² →
     (V.divided_name_packet A Q B d N e piG beta s psi).act d N (cm_adelic.vacuum d N m) (cm_adelic.flatten r Z)=
       V.block_test_value B d N e s T Z beta
   intro split ep ec distinct chart apart rp marked rows ints rep indexed matched index

@@ -3,7 +3,7 @@ import cm.tensor_metric_basis
 
 -> cmat.kblock (n : ℕ) (T : ℕ → ℕ → ℂ) (i j a b : ℕ) : ℂ := T (n*i+a) (n*j+b)
 
-+ cmat.kblock.bound (m n i a : ℕ) (hi : i<m) (ha : a<n) : n*i+a<m*n
++ cmat.kblock.bound (m n i a : ℕ) (hi : i<m) (ha : a<n) : ni+a<m*n
   have h := mul_le_mul_left.nat n (i+1) m (by omega)
   rw [left_distrib.nat,mul_one.nat,mul_comm.nat n m] at h; omega
 

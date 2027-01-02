@@ -11,7 +11,7 @@ import finite.embedding
   ∀ i < m, ∀ j < m, i ≠ j → ¬(∀ t < n, A i t = A j t)
 
 + fbr.divide (m n : ℕ) (A : ℕ → ℕ → ℝ) (u : 1 < m) (h : fbr.rows m n A) :
-    ∃ i < m, ∃ p < 2*n, fbr.bit n p (A i) = 1 ∧ m ≤ 2*sel.count m (fun j => fbr.bit n p (A j) = 0)
+    ∃ i < m, ∃ p < 2n, fbr.bit n p (A i) = 1 ∧ m ≤ 2*sel.count m (fun j => fbr.bit n p (A j) = 0)
   have a : ∃ t < n, A 0 t ≠ A 1 t
     by_contra b; apply h.2 0 (by omega) 1 u (by decide)
     intro t ht; by_contra e; exact b ⟨t,ht,e⟩

@@ -22,8 +22,8 @@ import amortized
   induction xs with s x xs ih s
   · rfl
   · simp [original_total, ih]
-+ final_order : run.final (fun (s x : ℕ) => 10 * s + x) [1, 2, 3] 0 = 123 := by decide
-+ costs_before_step : run.total (fun (s x : ℕ) => 10 * s + x) (fun s x => s) [1, 2, 3] 0 = 13 := by decide
++ final_order : run.final (fun (s x : ℕ) => 10s + x) [1, 2, 3] 0 = 123 := by decide
++ costs_before_step : run.total (fun (s x : ℕ) => 10s + x) (fun s x => s) [1, 2, 3] 0 = 13 := by decide
 + pair_state : run.final (fun (s : ℤ × ℤ) (x : ℤ) => (x, fst s)) [4, 7] (0, 0) = (7, 4) := by decide
 
 -> finite_next (s r : ℕ) : ℕ := 1 - s
@@ -43,16 +43,16 @@ import amortized
   exact run.ratio_bound.rat finite_step finite_nonneg xs 1 (by decide) h
 
 -> real_advance (s x : ℝ) : ℝ := s + x
-+ real_step : ∀ s : ℝ, 0 ≤ s → ∀ x : ℝ, 0 ≤ x → 0 ≤ real_advance s x ∧ 2 * x + real_advance s x - s ≤ 3 * x
++ real_step : ∀ s : ℝ, 0 ≤ s → ∀ x : ℝ, 0 ≤ x → 0 ≤ real_advance s x ∧ 2x + real_advance s x - s ≤ 3x
   intro s hs x hx
   unfold real_advance
   constructor <;> linarith
-+ real_growth (xs : list ℝ) (h : all (fun x => 0 ≤ x) xs) : run.total real_advance (fun s x => 2 * x) xs 0 ≤ 3 * run.total real_advance (fun s x => x) xs 0
-  exact run.ratio_zero.real real_advance (fun s x => 2 * x) (fun s x => x) (fun s => s) 3 (fun s => 0 ≤ s) (fun x => 0 ≤ x) real_step (by intro s hs; exact hs) xs 0 (by decide) h (by rfl)
++ real_growth (xs : list ℝ) (h : all (fun x => 0 ≤ x) xs) : run.total real_advance (fun s x => 2x) xs 0 ≤ 3 * run.total real_advance (fun s x => x) xs 0
+  exact run.ratio_zero.real real_advance (fun s x => 2x) (fun s x => x) (fun s => s) 3 (fun s => 0 ≤ s) (fun x => 0 ≤ x) real_step (by intro s hs; exact hs) xs 0 (by decide) h (by rfl)
 + real_potential (xs : list ℝ) : ∀ s, True → all (fun x => True) xs → True ∧ run.total real_advance (fun s x => -x) xs s + run.final real_advance xs s ≤ s + run.total real_advance (fun s x => 0) xs s
   exact run.potential.real real_advance (fun s x => -x) (fun s x => 0) (fun s => s) (fun s => True) (fun x => True) (by intro s hs x hx; constructor; trivial; unfold real_advance; linarith) xs
-+ integer_signed (xs : list ℤ) (h : all (fun x => True) xs) : True ∧ run.total (fun (s : list ℕ) x => s) (fun s x => -2 * x) xs [] + (-3) ≤ (-3) + (-2) * run.total (fun (s : list ℕ) x => s) (fun s x => x) xs []
-  exact run.ratio.int (fun (s : list ℕ) (x : ℤ) => s) (fun s x => -2 * x) (fun s x => x) (fun s => -3) (-2) (fun s => True) (fun x => True) (by intro s hs x hx; constructor; trivial; linarith) xs [] (by trivial) h
++ integer_signed (xs : list ℤ) (h : all (fun x => True) xs) : True ∧ run.total (fun (s : list ℕ) x => s) (fun s x => -2x) xs [] + (-3) ≤ (-3) + (-2) * run.total (fun (s : list ℕ) x => s) (fun s x => x) xs []
+  exact run.ratio.int (fun (s : list ℕ) (x : ℤ) => s) (fun s x => -2x) (fun s x => x) (fun s => -3) (-2) (fun s => True) (fun x => True) (by intro s hs x hx; constructor; trivial; linarith) xs [] (by trivial) h
 + integer_refund : run.total (fun (s x : ℤ) => s + x) (fun s x => -x) [2, -5] 0 = 3 := by decide
 + rational_scaled (next : β → α → β) (cost : β → α → ℚ) (xs : list α) (s : β) : run.total next (fun s x => (-3) * cost s x) xs s = (-3) * run.total next cost xs s := run.total_scale.rat next cost (-3) xs s
 + real_scaled (next : β → α → β) (cost : β → α → ℝ) (xs : list α) (s : β) : run.total next (fun s x => 0 * cost s x) xs s = 0 * run.total next cost xs s := run.total_scale.real next cost 0 xs s

@@ -13,7 +13,7 @@ import rh.parabolic_mark_count
     (ap : pl.apart n s) (pole : pl.light D (hn.lift X S g) p q e R 0 y b)
     (marks : ∀ i<n, pl.light D (hn.lift X S g) p q e R (s i+1) (x i) (c i)) :
     b+(∑ i<n, c i)≤hn.bill S n s x y+((p:ℝ)+3)*e ∧
-    (hn.size D n x y)^2≤(((p:ℝ)+3)*R)^2
+    (hn.size D n x y)^2≤(((p:ℝ)+3)*R)²
   have l := hn.few p q n s ap (by intro i hi;exact (marks i hi).1)
   have le : (∑ i<n, c i)≤(∑ i<n, S (s i+1) (x i)+e)
     apply sum_le.real;intro i hi

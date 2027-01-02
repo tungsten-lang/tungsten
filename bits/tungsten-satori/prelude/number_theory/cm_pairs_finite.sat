@@ -153,7 +153,7 @@ import number_theory.hecke_twists
       ccm_norm N1 (zmod.is_unit N1) (cm_gal_aut d N1) x
         = (cdiv_norm (cm_field d N1) (cdiv_of (cm_field d N1) N0 x) : ℝ)
     intro x hx hx0 hxS
-    have hD := cdiv_of.eff (cm_field d N1) (2 * euler_totient N1) hnf N0 hN0' (2 * N1)
+    have hD := cdiv_of.eff (cm_field d N1) (2 * euler_totient N1) hnf N0 hN0' (2N1)
         (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG x hx hx0
     have hDf := hD.fin
     obtain ⟨M, w, hw⟩ := hDf
@@ -172,7 +172,7 @@ import number_theory.hecke_twists
     obtain ⟨i, hi, hs2⟩ := hcovx j hj hqj
     exact ⟨i, hi, cnf_same.trans (cm_field d N1) v (wQ j) (x i) hs hs2⟩
   exact checke_u1.finite_weight (cm_field d N1) N1 (zmod.is_unit N1) (cm_gal_aut d N1) (euler_totient N1)
-      (cm_lattice_basis d N1) hlat N0 hN0 (2 * N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG
+      (cm_lattice_basis d N1) hlat N0 hN0 (2N1) (fun i => zmod.is_unit N1 (i % N1)) (cm_full_gal d N1) hG
       hnormf Q hQs hQbad K x hl hxin hxcov e
 
 #axioms cm_field.finite_weight
@@ -278,7 +278,7 @@ import number_theory.hecke_twists
       ∀ (nu psi : (ℂ → ℝ) → ℂ → ℂ) (c : ℕ → ℕ) (z : ℕ), checke_pair E r J phi chosen t b nu psi c z →
         ∃ i < K0, checke_nu_eqv E nu (nus i) ∧ checke_psi_eqv E psi (psis i) ∧
           (∀ j < r, J j → c j = cs i j) ∧ z = zs i
-  have hBex : ∃ B : ℕ, B = t + 4 * b + 1 := ⟨t + 4 * b + 1, by rfl⟩
+  have hBex : ∃ B : ℕ, B = t + 4b + 1 := ⟨t + 4b + 1, by rfl⟩
   obtain ⟨B, hB⟩ := hBex
   -- the digits of a pair are below `B`
   have hdig : ∀ (nu psi : (ℂ → ℝ) → ℂ → ℂ) (c : ℕ → ℕ) (z : ℕ),

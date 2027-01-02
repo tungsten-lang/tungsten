@@ -15,8 +15,8 @@ import cm.right_matrix_patches
   have z : 2/L=1/L+1/L := by rw [div_def.real 2]; ring
   rw [z]; linarith
 
--> LaplacePair.inner_scale (P : LaplacePair α) : ℝ := 200*(2*P.beta)^5
--> LaplacePair.window (P : LaplacePair α) (j : β → α) (W : ℝ) (x : β) : Prop := (P.both j).size x≤2*W
+-> LaplacePair.inner_scale (P : LaplacePair α) : ℝ := 200*(2*P.beta)⁵
+-> LaplacePair.window (P : LaplacePair α) (j : β → α) (W : ℝ) (x : β) : Prop := (P.both j).size x≤2W
 
 + LaplacePair.inner_scale.bound (P : LaplacePair α) (b : 2400≤P.beta) :
     1≤P.inner_scale ∧ 2/P.inner_scale≤1/(200*P.beta^5)

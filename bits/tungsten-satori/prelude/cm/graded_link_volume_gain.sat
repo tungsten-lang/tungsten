@@ -37,7 +37,7 @@ import cm.graded_link_pivot_norm
 
 + cuwa.arch_weight.norm_le (b m f N : ℕ) (s t : ℕ → ℕ) (pos : 1≤N)
     (u : ℝ) (h : u*u≤cuwa.arch_weight b m f N s*cuwa.arch_weight b m f N t) :
-    u≤((2:ℝ)^m*(N:ℝ))^(2*f)
+    u≤((2:ℝ)^m*(N:ℝ))^(2f)
   have left := cuwa.arch_weight.bound b m f N s pos
   have right := cuwa.arch_weight.bound b m f N t pos
   have nn := le_trans.real _ _ _ left.1 left.2

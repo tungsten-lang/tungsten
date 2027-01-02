@@ -2,7 +2,7 @@
 import finite.schur_energy
 
 + fsg.count (f : ℕ → ℝ) (x : ℝ) (m : ℕ)
-    (h : ∀ i < m, (f i)^2 = x^2) :
+    (h : ∀ i < m, (f i)² = x²) :
     ∃ a b : ℕ, a+b = m ∧ (∑ i < m, f i) = ((a:ℝ)-(b:ℝ))*x
   induction m with h m ih h
   · exact ⟨0,0,by decide,by simp⟩
@@ -14,23 +14,23 @@ import finite.schur_energy
     · refine ⟨a,b+1,by omega,?_⟩; rw [cast_add.real,cast_one.real]; linarith
 
 + fsg.magnitude (a b : ℕ) :
-    ∃ m : ℕ, m ≤ a+b ∧ ((a:ℝ)-(b:ℝ))^2 = (m:ℝ)^2
+    ∃ m : ℕ, m ≤ a+b ∧ ((a:ℝ)-(b:ℝ))² = (m:ℝ)²
   by_cases h : b ≤ a
   · refine ⟨a-b,by omega,?_⟩; rw [cast_sub.real a b h]
   · refine ⟨b-a,by omega,?_⟩; rw [cast_sub.real b a (by omega)]; ring
 
 + fsg.off (n : ℕ) (S : ℕ → ℕ → ℝ) (R e : ℝ) (b : 1 < n)
     (p : S 0 0 = R) (q : S 1 1 = R) (s : S 1 0 = S 0 1)
-    (g : ∀ i < n, 2 ≤ i → (S 0 i)^2 = e ∧ (S 1 i)^2 = e) :
-    ∃ a c : ℕ, a+c+2 = n ∧ fse.gram n S 0 1 = 2*R*S 0 1+((a:ℝ)-(c:ℝ))*e
+    (g : ∀ i < n, 2 ≤ i → (S 0 i)² = e ∧ (S 1 i)² = e) :
+    ∃ a c : ℕ, a+c+2 = n ∧ fse.gram n S 0 1 = 2R*S 0 1+((a:ℝ)-(c:ℝ))*e
   let f := fun i => S 0 i*S 1 i
   have m : n = 2+(n-2) := by omega
-  have z : ∀ j < n-2, (f (2+j))^2 = e^2
+  have z : ∀ j < n-2, (f (2+j))² = e²
     intro j hj
     obtain ⟨l,r⟩ := g (2+j) (by omega) (by omega)
     rw [f_def,mul_pow.real,l,r]; ring
   obtain ⟨a,c,y,h⟩ := fsg.count (fun j => f (2+j)) e (n-2) z
-  have k : (∑ i < 2, f i) = 2*R*S 0 1
+  have k : (∑ i < 2, f i) = 2R*S 0 1
     have t : (2:ℕ) = 1+1 := by decide
     have j : (∑ i < 1, f i) = f 0
       have v : (1:ℕ) = 0+1 := by decide

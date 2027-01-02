@@ -31,12 +31,12 @@ import frames.open_frame_coordinates
     (eq : cmat.eq_on n (cmat.mul n F S) G)
     (M : ℝ) (big : (h:ℝ)≤M)
     (reg : cmat.det h (cuwa.frame_product n b H F)≠complex.zero)
-    (inv : cmat.entry_bound h h (cmat.inv h (cuwa.frame_product n b H F)) (M^2))
+    (inv : cmat.entry_bound h h (cmat.inv h (cuwa.frame_product n b H F)) (M²))
     (pair : cmat.entry_bound h h (cuwa.frame_product n b H G) M)
-    (small : cmat.entry_bound n h (cuwa.flag_cols b Y) (M^12)) :
-    cmat.entry_bound n h (cuwa.flag_cols b (cmat.mul n Y S)) (M^17)
+    (small : cmat.entry_bound n h (cuwa.flag_cols b Y) (M¹²)) :
+    cmat.entry_bound n h (cuwa.flag_cols b (cmat.mul n Y S)) (M¹⁷)
   have e := (cuwa.frame_product.transport n b k h room dim H F S G shape eq).1
-  have one : cmat.entry_bound h h (cuwa.frame_product n b H G) (M^1) := by rw [pow_one.real];exact pair
+  have one : cmat.entry_bound h h (cuwa.frame_product n b H G) (M¹) := by rw [pow_one.real];exact pair
   have t := cmat.entry_bound.power_mul n h h (cuwa.flag_cols b Y) (cmat.inv h (cuwa.frame_product n b H F)) M 12 2 big small inv
   have u := cmat.entry_bound.power_mul n h h _ (cuwa.frame_product n b H G) M 15 1 big t one
   intro i hi j hj

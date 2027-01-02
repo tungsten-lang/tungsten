@@ -12,7 +12,7 @@ import rh.period_constant_addition
     intro u;nlinarith [sq_nonneg.real (x-1)]
   intro f g F a b c l r
   obtain ⟨A,pa,v⟩ := a;obtain ⟨B,pb,w⟩ := b
-  use A+B+((F c)^2+1)
+  use A+B+((F c)²+1)
   constructor
   · nlinarith
   intro u
@@ -30,7 +30,7 @@ import rh.period_constant_addition
   · intro τ s d ns f g
     obtain ⟨A,pa,l⟩ := steps.finite.ceiling d f
     have q := mul_nonneg.real s _ ns (mul_nonneg.real 10 _ (by linarith) pa)
-    refine ⟨s*(10*A),q,?_⟩
+    refine ⟨s*(10A),q,?_⟩
     intro k u;refine ⟨pw.nonneg _ (pw.single τ s d ns f g) k u,?_⟩
     unfold pw.atom;by_cases e : k=τ ∧ 1<u ∧ u≤10
     · rw [if_pos e];apply mul_le_mul_of_nonneg_left.real _ _ _ _ ns

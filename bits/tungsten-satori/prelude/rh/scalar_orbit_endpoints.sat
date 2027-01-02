@@ -8,7 +8,7 @@ import rh.parabolic_orbit_test
 
 + yx.ends (K : ResidueCone α) (s : nf.space K) (up down v w : α)
     (N d L R a b : ℝ) (pn : 0<N) (pd : 0<d)
-    (opp : (K.len (K.join up down))^2≤0)
+    (opp : (K.len (K.join up down))²≤0)
     (zero : a≤K.inner (K.scale d v) (K.scale N down))
     (infty : b≤K.inner (K.scale d w) (K.scale N up))
     (x : K.inner v up=L) (y : K.inner w up=R) :
@@ -23,7 +23,7 @@ import rh.parabolic_orbit_test
 + yx.orbit (P : UnitPencil α δ) (v w up down : α) (z : δ) (d a b : ℝ)
     (p u j : ℕ) (l : ℝ) (s : tx.space P.U) (pn : 0<P.N) (pd : 0<d)
     (finite : P.X.finite z) (fibre : P.fibre z=P.U.scale d v)
-    (opp : (P.U.len (P.U.join up down))^2≤0) (degree : P.X.deg z≤a+b)
+    (opp : (P.U.len (P.U.join up down))²≤0) (degree : P.X.deg z≤a+b)
     (zero : a≤P.U.inner (P.U.scale d v) (P.U.scale P.N down))
     (infty : b≤P.U.inner (P.U.scale d w) (P.U.scale P.N up))
     (x : P.U.inner v up=wx.band p u l j (fun t => t))

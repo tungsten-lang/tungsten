@@ -275,10 +275,10 @@ import sl2_shears
   exact sl2_shears.apow_step 1 2 1 1 (by ring)
 
 + spec_disc_Q11_and_bounds (b : ℝ) (hb2 : b * b = 2) (hb1 : 1 ≤ b) (hb4 : b ≤ 4) :
-    (2 + 2 * b * 1 + 2 * 1 = 3 * 1 + (1 + 2 * b) * 1) ∧
-    (3 * (1 + b * 1) ≤ b * (3 * 1 + (1 + 2 * b) * 1)) ∧
-    ((3 * 1 + (1 + 2 * b) * 1) - (b + 1) * (1 + b * 1) = 1 + b * (1 - 1 * 1)) ∧
-    (3 * (b + 1) * (1 + b * 1 - 1) - (2 - b) * (3 * 1 + (1 + 2 * b) * 1) =
+    (2 + 2b * 1 + 2 * 1 = 3 * 1 + (1 + 2b) * 1) ∧
+    (3 * (1 + b * 1) ≤ b * (3 * 1 + (1 + 2b) * 1)) ∧
+    ((3 * 1 + (1 + 2b) * 1) - (b + 1) * (1 + b * 1) = 1 + b * (1 - 1 * 1)) ∧
+    (3 * (b + 1) * (1 + b * 1 - 1) - (2 - b) * (3 * 1 + (1 + 2b) * 1) =
       (4 - b + (1 + b) * 1) * 1 + 3 * (b + b * 1) * 1 - 3 * (b + 1)) ∧
     (0 ≤ (4 - b + (1 + b) * 1) * 1 + 3 * (b + b * 1) * 1 - 3 * (b + 1))
   exact sl2_shears.disc_Q11_and_bounds b 1 2 1 1 hb2 hb1 hb4 (by norm_num) (by norm_num) (by norm_num) (by ring)
@@ -287,9 +287,9 @@ import sl2_shears
   exact sl2_shears.disc_max_principle 1 0 0 0 (by ring) (by norm_num) (by norm_num)
 
 + spec_five_piece_core (b l m a : ℝ) (hb2 : b * b = 2)
-    (hl : l = 3 * (5 / 4) + 2 * b * (3 / 4)) (ha : a * l = (3 / 4) + b * (5 / 4)) (hlm : l * m = 1) :
-    ((3 * (5 / 4) + 2 * b * (3 / 4)) * (5 / 4) - ((3 / 4) + b * (5 / 4)) * ((3 / 4) + b * (5 / 4)) = 1) ∧
-    (((3 / 4) + b * (5 / 4)) - a * (3 * (5 / 4) + 2 * b * (3 / 4)) = 0) ∧
+    (hl : l = 3 * (5 / 4) + 2b * (3 / 4)) (ha : a * l = (3 / 4) + b * (5 / 4)) (hlm : l * m = 1) :
+    ((3 * (5 / 4) + 2b * (3 / 4)) * (5 / 4) - ((3 / 4) + b * (5 / 4)) * ((3 / 4) + b * (5 / 4)) = 1) ∧
+    (((3 / 4) + b * (5 / 4)) - a * (3 * (5 / 4) + 2b * (3 / 4)) = 0) ∧
     ((5 / 4) - a * ((3 / 4) + b * (5 / 4)) = m)
   exact sl2_shears.five_piece_core (5 / 4) (3 / 4) b l m a (by ring) hb2 hl ha hlm
 

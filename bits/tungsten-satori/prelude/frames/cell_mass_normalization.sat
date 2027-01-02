@@ -26,17 +26,17 @@ import cm.cm_weil_data
   rw [complex.abs_mul,←mul_assoc.real,←mul_assoc.real,cwd.abs_inv ν nz,one_mul.real] at d
   exact d
 + amp.cell_mass.product (r f : ℕ) (B : ℝ) (z : ℕ → ℂ)
-    (big : 1≤B) (rank : 100≤r) (places : f≤r^3)
+    (big : 1≤B) (rank : 100≤r) (places : f≤r³)
     (size : ∀ i<f, complex.abs (z i)≤B^(1000*(r*r))) :
-    complex.abs (cprod_c f z)*B^(200*r^5)≤B^(8*r^7)
+    complex.abs (cprod_c f z)*B^(200r⁵)≤B^(8r⁷)
   have h := real_prod.le_of_le f (fun i => complex.abs (z i)) (fun _ => B^(1000*(r*r))) (by intro i hi;exact complex.abs_nonneg _) size
   rw [real_prod.const_eq_pow,←pow_mul.real] at h
-  have k := mul_le_mul_of_nonneg_right.real _ _ _ h (pow_nonneg.real B (200*r^5) (by linarith))
+  have k := mul_le_mul_of_nonneg_right.real _ _ _ h (pow_nonneg.real B (200r⁵) (by linarith))
   rw [←pow_add.real] at k
-  have e : 1000*(r*r)*f+200*r^5≤8*r^7
+  have e : 1000*(r*r)*f+200r⁵≤8r⁷
     have t := mul_le_mul_of_nonneg_left.nat _ _ (1000*(r*r)) places (by omega)
     have p : 150≤r*r := by nlinarith
-    have u := mul_le_mul_of_nonneg_right.nat _ _ (r^5) p (by omega)
+    have u := mul_le_mul_of_nonneg_right.nat _ _ (r⁵) p (by omega)
     nlinarith
   rw [cwd.abs_cprod]
   exact le_trans.real _ _ _ k (pow_le_pow_right.real B _ _ big e)

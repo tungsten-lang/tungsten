@@ -35,7 +35,7 @@ import rh.parabolic_old_chart
   have u := h.2.2.1 (K.scale (1/3) x)
   apply u.mpr;refine ⟨b/3,?_⟩
   intro t v
-  have s := m.2.2.2 (3*t) (1/3) (by linarith) x v
-  have e : (1/3)*(3*t)=t := by ring
+  have s := m.2.2.2 (3t) (1/3) (by linarith) x v
+  have e : (1/3)*(3t)=t := by ring
   rw [e] at s
-  exact ⟨fun a => s.mpr ((q (3*t) v).1 (by linarith)),fun a j => (q (3*t) v).2 (by linarith) (s.mp j)⟩
+  exact ⟨fun a => s.mpr ((q (3t) v).1 (by linarith)),fun a j => (q (3t) v).2 (by linarith) (s.mp j)⟩

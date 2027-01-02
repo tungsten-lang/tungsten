@@ -4,7 +4,7 @@ import cm.bessel_matrix_actions
 
 + bframe.head_weight.bounds (d a : ℕ) (B : ℝ) :
     ∀ i<d+1, ∀ j<d+1, (0 : ℝ)≤(bframe.head_weight d (a : ℤ) i : ℝ) ∧
-      ((1 : ℝ)≠1 → (bframe.head_weight d (a : ℤ) i : ℝ)≤3*B)
+      ((1 : ℝ)≠1 → (bframe.head_weight d (a : ℤ) i : ℝ)≤3B)
   intro i hi j hj; constructor
   · unfold bframe.head_weight; by_cases e : i=d
     · rw [if_pos e]; exact int_cast_nonneg.real (a : ℤ) (by omega)
@@ -12,9 +12,9 @@ import cm.bessel_matrix_actions
   intro t; exfalso; apply t; rfl
 
 + bframe.basis.two_factor (d k : ℕ) (s : ℕ → ℝ) (w : ℕ → ℤ) (B : ℝ) (a : ℕ) (N : ℝ) (p : ℂ) (U : ℕ → ℕ → ℂ)
-    (steep : btwo.is_steep d (2*k+2) s w B)
+    (steep : btwo.is_steep d (2k+2) s w B)
     (basis : bframe.basis k (fun i => w (d+i)) (a : ℤ) N p U) (nz : complex.of_real N≠complex.zero) :
-    btwo.is_two_factor cmat.id (bframe.product d k N) d (2*k+2) (d+1) s (fun _ => 1)
+    btwo.is_two_factor cmat.id (bframe.product d k N) d (2k+2) (d+1) s (fun _ => 1)
       w (bframe.head_weight d (a : ℤ)) (bframe.first d k N U) (bframe.read d k N) (fun i => i) B (bframe.character d k N p)
   obtain ⟨reg,gram⟩ := bframe.basis.extend d k s w B (a : ℤ) N p U steep basis
   refine ⟨steep,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩

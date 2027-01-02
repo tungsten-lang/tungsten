@@ -7,7 +7,7 @@ import correlated_rounding
   exact joint.wrapped p 0 g len
 
 + joint_move_down (s Q T x : ℝ) :
-    s*(Q+2*x*(0-1)+(0-1)^2)-(T+(0-1))^2 - (s*Q-T^2) = s-1-2*(s*x-T)
+    s*(Q+2x*(0-1)+(0-1)²)-(T+(0-1))² - (s*Q-T²) = s-1-2*(s*x-T)
   rw [joint.move]
   ring
 
@@ -27,7 +27,7 @@ import correlated_rounding
 #axioms joint.edge
 
 + joint_centered (f : ℕ → ℝ) (n : ℕ) (zero : (∑ i < n, f i) = 0) :
-    (∑ j < n, (∑ i < n, (f j-f i)^2)) = 2*(n : ℝ)*(∑ i < n, (f i)^2)
+    (∑ j < n, (∑ i < n, (f j-f i)²)) = 2*(n : ℝ)*(∑ i < n, (f i)²)
   rw [joint.pairs,zero]
   ring
 

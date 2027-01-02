@@ -8,7 +8,7 @@ import cm.local_integral_limit
 
 + dsnear.compact.positive (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (dim : 1≤n) (sign : cmat.is_sign_vec n s)
     (N L : ℕ) (β T : ℝ) (lab : dsnear.labels n L l) (size : (L : ℝ)≤β)
-    (count : n*n≤N) (big : (10 : ℝ)^12≤β) (scale : T=(N : ℝ)*log β) :
+    (count : n*n≤N) (big : (10 : ℝ)¹²≤β) (scale : T=(N : ℝ)*log β) :
     1≤T ∧ 0<dsnear.compact.norm n s l
   have a := (cast_le.real _ _).mpr count; rw [cast_mul.real] at a
   have b := (cast_le.real _ _).mpr dim; rw [cast_one.real] at b
@@ -18,7 +18,7 @@ import cm.local_integral_limit
   have w := dsnear.labels.range n L s l (dsnear.lowest_k_type n s l) lab (fun i hi => by rfl)
   have h := cmat.compact.rule.spec n s
   have low := dsnear.polar.lower n N L s _ β T _ _ sign dim lab.1 w count size (by linarith) time scale h.pos h.unit (dsnear.compact.norm.spec n s l dim)
-  exact ⟨time,lt_of_lt_of_le.real _ _ _ (exp_pos (-(5000*T))) low⟩
+  exact ⟨time,lt_of_lt_of_le.real _ _ _ (exp_pos (-(5000T))) low⟩
 
 + dsnear.psi.scale (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (pos : 0<dsnear.compact.norm n s l) (g : Mat n n) :
     complex.mul (complex.of_real (dsnear.compact.norm n s l)) (dsnear.psi n s l g)=dsnear.polar.integral n s l g
@@ -53,7 +53,7 @@ import cm.local_integral_limit
   exact dsnear.polar.coefficient n s _ _ gap _ _ _ h
 
 -> dsnear.matching (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (T : ℝ) : Prop :=
-  ∀ g, cmat.is_indef_unitary n s g → sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))≤10*((1/(10 : ℝ)^13)/T) →
+  ∀ g, cmat.is_indef_unitary n s g → sqrt (cmat.frob_norm_sq n (dsnear.mat_sub g cmat.id))≤10*((1/(10 : ℝ)¹³)/T) →
     dsnear.local.value n s l g=dsnear.polar.integral n s l g
 
 + dsnear.psi.identities (n : ℕ) (s : ℕ → ℝ) (l : ℕ → ℤ) (T : ℝ) (ψ : Mat n n → ℂ)
@@ -66,7 +66,7 @@ import cm.local_integral_limit
   · intro g K Z hg k z pd e; rw [form g hg]
     exact dsnear.psi.limit n s l g K Z pos sign hg k z pd e
   intro g hg small
-  have low : (1/(10 : ℝ)^13)/T<1/10000
+  have low : (1/(10 : ℝ)¹³)/T<1/10000
     apply (div_lt_iff.real _ _ _ (by linarith)).mpr; linarith
   rw [form g hg,dsnear.psi.scale n s l g pos,←same g hg small]
   exact dsnear.local.limit n s l g dim sign reg hg (by linarith)

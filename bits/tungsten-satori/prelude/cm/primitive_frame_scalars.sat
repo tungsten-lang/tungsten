@@ -41,10 +41,10 @@ import finite.range
 + frame_scalar.exists_root (d N : ℕ) (hd : d%4=3) (hn : 1≤N) (h28 : 28 ∣ N) :
     ∃ x : ℂ, cm_int d N x ∧ complex.conj x=x ∧ frame_scalar.cubic x=complex.zero
   obtain ⟨m,hm⟩ := (dvd.iff_exists 28 N (by decide)).mp h28
-  have mp : 1≤4*m := by omega
+  have mp : 1≤4m := by omega
   set t := zeta_q 7 with ht
   have et : cm_int d N t
-    rw [ht,←zeta_q.pow_divisor N 7 (4*m) (by decide) mp (by rw [hm]; ring)]
+    rw [ht,←zeta_q.pow_divisor N 7 (4m) (by decide) mp (by rw [hm]; ring)]
     exact cm_int.pow_zeta_mem d N hd hn _
   have root : cpow_nat t 7=complex.one := by rw [ht]; exact zeta_q.pow_eq_one 7 (by decide)
   have ne : t≠complex.one

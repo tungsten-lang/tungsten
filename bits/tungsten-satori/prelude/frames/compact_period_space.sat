@@ -10,14 +10,14 @@ import algebra.signed_column_counts
   · intro cols w; rw [theta_block.eval_by_columns]; apply csum.zero_of_all_zero; intro j jj; rw [cols j jj,complex.zero_mul]
 
 + theta_block.joint_right_kernel (n m : ℕ) (A B : Mat n m) (G : Mat n n) (pd : cmat.is_pd n G) :
-    ∃ F : MetricFrame, F.ambient=n ∧ F.metric=G ∧ F.regular ∧ F.dim≤n ∧ n≤F.dim+2*m ∧
+    ∃ F : MetricFrame, F.ambient=n ∧ F.metric=G ∧ F.regular ∧ F.dim≤n ∧ n≤F.dim+2m ∧
       ∀ v : Vec n, F.contains v ↔ ∀ w : Vec m, theta_block.eval n m A (theta_block.tensor v w)=complex.zero ∧ theta_block.eval n m B (theta_block.tensor v w)=complex.zero
   set rows := fun i j => if j<m then A i j else B i (j-m) with hr
   set domain := fun j => j<2*m with hd
   set zero := fun v j => period.synthesis n rows v j=complex.zero with hz
   obtain ⟨I,sol⟩ := FunctionSamples.common_kernel (n := n) rows domain G pd zero (by intro j jj v; rw [hz])
   set F := I.nullspace n rows G with hF
-  have count := FunctionSamples.basis.size_le_readings (n := n) (m := 2*m) I rows domain sol.basis (fun j i => rows i j) (by intro j jj; rw [hd] at jj; exact ⟨j,jj,by intro i ii; rfl⟩)
+  have count := FunctionSamples.basis.size_le_readings (n := n) (m := 2m) I rows domain sol.basis (fun j i => rows i j) (by intro j jj; rw [hd] at jj; exact ⟨j,jj,by intro i ii; rfl⟩)
   have size := sol.dimension; rw [←hF] at size
   use F; refine ⟨(by rw [hF]; exact sol.ambient),(by rw [hF]; exact sol.metric),(by rw [hF]; exact sol.regular),(by omega),(by omega),?_⟩
   intro v; have cut := sol.contains v; rw [←hF,hd,hz] at cut
@@ -44,10 +44,10 @@ prop_structure theta_block.simultaneous_period_space (n m : ℕ) (G : Mat n n) (
   ambient : F.ambient=n
   metric : F.metric=G
   regular : F.regular
-  dimension : F.dim≤n ∧ n≤F.dim+2*m
+  dimension : F.dim≤n ∧ n≤F.dim+2m
   contains : ∀ v : Vec n, F.contains v ↔ ∀ w : Vec m, point v w ∧ ∃ x : ℂ, phys v w x ∧ ref v w x
   project : ∀ (v : Vec n) (w : Vec m) (line : ℂ), let u := F.project v in point u w ∧ ∃ x : ℂ, phys u w x ∧ ref u w x ∧ complex.conj (complex.mul line x)=product line u w
-  first : 2*m<n → let v := fun k => F.basis k 0 in (∃ k<n, v k≠complex.zero) ∧ ∀ w : Vec m, point v w ∧ ∃ x : ℂ, phys v w x ∧ ref v w x
+  first : 2m<n → let v := fun k => F.basis k 0 in (∃ k<n, v k≠complex.zero) ∧ ∀ w : Vec m, point v w ∧ ∃ x : ℂ, phys v w x ∧ ref v w x
 
 + theta_block.period_pair.simultaneous_point_space (n m : ℕ) (A B : Mat n m) (phys ref : Vec n → Vec m → ℂ → Prop) (product : ℂ → Vec n → Vec m → ℂ)
     (h : theta_block.period_pair n m A B phys ref product) (G : Mat n n) (pd : cmat.is_pd n G) (R : Mat n m) (point : Vec n → Vec m → Prop)

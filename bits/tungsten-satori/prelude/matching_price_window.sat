@@ -21,13 +21,13 @@ import matching_simple_rank
     exact (mxp.lower ((2:ℕ):ℝ) 4 2960 1607 (by decide) (by decide) (by decide)).mpr (by decide)
   linarith [mkc.below]
 
-+ mfl.exact (k r : ℕ) (h : k*(k+1) = 2*r) : mfl.charge k r = mfl.cost (k:ℝ)
++ mfl.exact (k r : ℕ) (h : k*(k+1) = 2r) : mfl.charge k r = mfl.cost (k:ℝ)
   have g := congrArg (fun n : ℕ => (n:ℝ)) h
   have d : ((2:ℕ):ℝ) = 2 := by decide
   rw [cast_mul.real,cast_mul.real,cast_add.real,cast_one.real,d] at g
   unfold mfl.charge; unfold mfl.cost; linarith
 
-+ mfl.extra (k r : ℕ) (a : 1 < k) (h : k*(k+1) < 2*r) :
++ mfl.extra (k r : ℕ) (a : 1 < k) (h : k*(k+1) < 2r) :
     mkc.opt ≤ mxp.score (k:ℝ) (mfl.charge k r)
   obtain ⟨m,i,j,f,t⟩ := sfm.list k
   have l : m+1 ≤ r := by omega
@@ -43,12 +43,12 @@ import matching_simple_rank
 + sfm.improvement (x y : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 1 < k)
     (U V A B C D : ℕ → ℕ → ℝ) (t : sfm.simple x y k r U V A B C D) :
     mxp.score (k:ℝ) (mfl.charge k r) < mkc.opt ↔
-      23 ≤ k ∧ k ≤ 32 ∧ k*(k+1) = 2*r ∧ x = y
+      23 ≤ k ∧ k ≤ 32 ∧ k*(k+1) = 2r ∧ x = y
   constructor
   · intro z
     have u : 3 ≤ k := by by_contra bad; linarith [mfl.two k r (by omega)]
     have g := sfm.simple_rank x y p k r u U V A B C D t
-    have h : k*(k+1) = 2*r := by by_contra bad; linarith [mfl.extra k r a (by omega)]
+    have h : k*(k+1) = 2r := by by_contra bad; linarith [mfl.extra k r a (by omega)]
     rw [mfl.exact k r h] at z
     have w := (sfm.floor_window k a).mp z
     have b := w.1

@@ -3,7 +3,7 @@ import finite.sixteen_completion
 import simple.pairing_fifteen
 
 + fxt.near (k N b : ℕ) (a : ℝ) (t : fxt.cutoff k N b a)
-    (l : 9 ≤ k) (y : 2*N = k*(k+1)) (n : ℕ) (r : b ≤ n) (u : n ≤ N) :
+    (l : 9 ≤ k) (y : 2N = k*(k+1)) (n : ℕ) (r : b ≤ n) (u : n ≤ N) :
     sqf.exists_at k ↔ fqm.near k n
   have e : 2*(N+0) = k*(k+1) := by omega
   have m : fpl.room k 0 := by constructor <;> omega

@@ -32,14 +32,14 @@ import rh.filtration_clipping
     K.inner x y=K.inner x w
   have k := h.1.1.1
   apply le_antisymm.real
-  · apply tx.erase _ _ ((K.len y)^2);intro e l
+  · apply tx.erase _ _ ((K.len y)²);intro e l
     have f := mz.contract P r C K h A a x _ _ p (mz.dilate P r C K h y q e l) i (mz.rescale P r C K h A y w t e l)
-    have g : (K.dist x (K.scale e w))^2≤(K.dist x (K.scale e y))^2
+    have g : (K.dist x (K.scale e w))²≤(K.dist x (K.scale e y))²
       nlinarith [h.1.2.2 x (K.scale e w)]
     have o : 0≤e := by linarith
     rw [k.2.2.1,k.2.2.1,tx.len K h.1 w e o,tx.len K h.1 y e o,k.2.1 e o,k.2.1 e o] at g
     by_contra bad
-    have d : 0<K.inner x y-(K.inner x w+(K.len y)^2*e) := by linarith
+    have d : 0<K.inner x y-(K.inner x w+(K.len y)²e) := by linarith
     linarith [mul_pos.real _ _ l d,sq_nonneg.real (e*K.len w),sq_nonneg.real (e*K.len y)]
   have v : az.le C.H w y
     intro z u f;exact ((t z u).mp f).1

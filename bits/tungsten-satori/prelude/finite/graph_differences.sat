@@ -15,17 +15,17 @@ import finite.graph_frame
 
 -> gnb.shift (b : ℝ) (E : ℕ → ℕ → ℝ) (i t : ℕ) : ℝ := E i t-b*fp.unit i t
 
-+ gnb.base (k n : ℕ) (a b : ℝ) (z : a = 2*b+1) (E A : ℕ → ℕ → ℝ)
++ gnb.base (k n : ℕ) (a b : ℝ) (z : a = 2b+1) (E A : ℕ → ℕ → ℝ)
     (h : gnb.rooted k n a E A) (i : ℕ) (hi : i < n) :
     finite_l2.dot k (A n) (gnb.dir n A i) = b
   rw [finite_l2.dot_comm,gnb.dir,gnb.left,h.1.2.2.2.1 n (by omega),h.2.1 i hi]; linarith
 
-+ gnb.row (k n : ℕ) (a b : ℝ) (z : a = 2*b+1) (E A : ℕ → ℕ → ℝ)
++ gnb.row (k n : ℕ) (a b : ℝ) (z : a = 2b+1) (E A : ℕ → ℕ → ℝ)
     (h : gnb.rooted k n a E A) (i t : ℕ) (hi : i < n) (ht : t < n) :
     finite_l2.dot k (A t) (gnb.dir n A i) = gnb.shift b E i t
   rw [finite_l2.dot_comm,gnb.dir,gnb.left,finite_l2.dot_comm k (A n),h.2.1 t ht,h.2.2 i hi t ht,gnb.matrix,gnb.shift,z]; ring
 
-+ gnb.pair (k n : ℕ) (a b : ℝ) (z : a = 2*b+1) (E A : ℕ → ℕ → ℝ)
++ gnb.pair (k n : ℕ) (a b : ℝ) (z : a = 2b+1) (E A : ℕ → ℕ → ℝ)
     (h : gnb.rooted k n a E A) (i j : ℕ) (hi : i < n) (hj : j < n) (e : i ≠ j) :
     finite_l2.dot k (gnb.dir n A i) (gnb.dir n A j) = (b-E i j)/2
   have t := gnb.row k n a b z E A h i j hi hj

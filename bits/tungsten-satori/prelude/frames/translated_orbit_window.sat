@@ -21,14 +21,14 @@ import frames.bessel_signature_unitary
     (B Z W : ℕ → ℕ → ℂ) (chart : ∀ i<n, ∀ r<n, complex.abs (B i r)≤sqrt (w i))
     (orbit : cmat.entry_bound n n Z M)
     (cols : ∀ j<d, ∀ r<n, complex.abs (W r (b+j))≤v j)
-    (cost : ∀ j<d, (n:ℝ)^3*M*v j≤s j)
+    (cost : ∀ j<d, (n:ℝ)³M*v j≤s j)
     (i j : ℕ) (hi : i<n) (hj : j<d) :
     (n:ℝ)*complex.abs (cmat.mul n B (cmat.mul n Z W) i (b+j))≤sqrt (w i)*s j
   have col : ∀ r<n, complex.abs (cmat.mul n Z W r (b+j))≤(n:ℝ)*(M*v j)
     intro r hr; exact cmat.entry_bound.row n Z W r (b+j) M (v j) (orbit r hr) (cols j hj)
   have h := cmat.entry_bound.row n B (cmat.mul n Z W) i (b+j) _ _ (chart i hi) col
   have u := mul_le_mul.real _ _ _ _ (le_refl.real (n:ℝ)) h (complex.abs_nonneg _) (cast_nonneg.real n)
-  have e : (n:ℝ)*((n:ℝ)*(sqrt (w i)*((n:ℝ)*(M*v j))))=sqrt (w i)*((n:ℝ)^3*M*v j) := by ring
+  have e : (n:ℝ)*((n:ℝ)*(sqrt (w i)*((n:ℝ)*(M*v j))))=sqrt (w i)*((n:ℝ)³M*v j) := by ring
   rw [e] at u
   have f := mul_nonneg.real _ _ (sqrt_nonneg (w i)) ((sub_nonneg.real _ _).mpr (cost j hj))
   nlinarith
@@ -41,7 +41,7 @@ import frames.bessel_signature_unitary
     (bound : cmat.radius n (bframe.orbit n W Y L)≤M)
     (chart : ∀ i<n, ∀ r<n, complex.abs (B i r)≤sqrt (w i))
     (cols : ∀ j<d, ∀ r<n, complex.abs (W r (b+j))≤v j)
-    (cost : ∀ j<d, (n:ℝ)^3*M*v j≤s j) :
+    (cost : ∀ j<d, (n:ℝ)³M*v j≤s j) :
     cuwa.inverse_window n b d w s (cmat.mul n L (cuwa.right_chart n (cmat.mul n B W) Y))
   have sign := bframe.signs.vector n q
   have z := (cmat.indef_unitary_inv_eq n _ sign _ unit).1

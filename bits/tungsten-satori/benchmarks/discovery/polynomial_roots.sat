@@ -1,21 +1,21 @@
-+ problem.algebra : ∃ x : ℕ, x^2+10*x=39
++ problem.algebra : ∃ x : ℕ, x²+10x=39
 
-+ problem.neg : ∃ x : ℤ, 2*x^2=98 ∧ x<0
++ problem.neg : ∃ x : ℤ, 2x²=98 ∧ x<0
 
-+ problem.frac : ∃ x : ℚ, 9*x^2=4 ∧ x<0
++ problem.frac : ∃ x : ℚ, 9x²=4 ∧ x<0
 
-+ problem.repeated : ∃ x : ℝ, (5*x-17)^2 = 0
++ problem.repeated : ∃ x : ℝ, (5x-17)² = 0
 
-+ problem.deflate : ∃ x : ℕ, x^3=81*x ∧ 0<x
++ problem.deflate : ∃ x : ℕ, x³=81x ∧ 0<x
 
-+ problem.high : ∃ x : ℕ, x^3+x=1000030000400002
++ problem.high : ∃ x : ℕ, x³+x=1000030000400002
 
-+ problem.beyond : ∃ x : ℤ, x^5= -371293
++ problem.beyond : ∃ x : ℤ, x⁵= -371293
 
-+ problem.repeated_quartic : ∃ x : ℚ, 16*x^4 - 72*x^2 + 81 = 0 ∧ x < 0
++ problem.repeated_quartic : ∃ x : ℚ, 16x⁴ - 72x² + 81 = 0 ∧ x < 0
 
-+ problem.rat_cubic : ∃ x : ℚ, 7*x^3 + 5*x^2 + 7*x + 5 = 0
++ problem.rat_cubic : ∃ x : ℚ, 7x³ + 5x² + 7x + 5 = 0
 
-+ problem.negative_fifth : ∃ x : ℝ, 243*x^5 + 32 = 0
++ problem.negative_fifth : ∃ x : ℝ, 243x⁵ + 32 = 0
 
-+ problem.higher : ∃ x : ℤ, x^12 - 2*13^6*x^6 + 13^12 = 0 ∧ x>0
++ problem.higher : ∃ x : ℤ, x¹² - 2*13⁶*x⁶ + 13¹² = 0 ∧ x>0

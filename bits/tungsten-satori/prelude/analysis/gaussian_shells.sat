@@ -5,14 +5,14 @@ import analysis.family_sum
 
 + gaussian.polynomial_majorant (d : ℕ) (a : ℝ) (ha : 0 < a) :
     ∃ K : ℝ, 0 < K ∧ ∀ x : ℝ, 0 ≤ x → (1+x)^d * exp (-a*x*x) ≤ K * exp (-x)
-  set s := ((d : ℝ)+1)/(2*a) with hs
-  have norm : 2*a*s = (d : ℝ)+1
-    rw [hs]; have e := mul_div_cancel.real ((d : ℝ)+1) (2*a) (by linarith); linarith
+  set s := ((d : ℝ)+1)/(2a) with hs
+  have norm : 2a*s = (d : ℝ)+1
+    rw [hs]; have e := mul_div_cancel.real ((d : ℝ)+1) (2a) (by linarith); linarith
   use exp (a*s*s); refine ⟨exp_pos _, ?_⟩
   intro x hx
   have sq := mul_nonneg.real a ((x-s)*(x-s)) (by linarith) (by nlinarith)
   have lin : (d : ℝ)*x - a*x*x ≤ a*s*s - x
-    have id : (2*a*s)*x = ((d : ℝ)+1)*x := by rw [norm]
+    have id : (2a*s)*x = ((d : ℝ)+1)*x := by rw [norm]
     nlinarith
   have deg := pow_le_pow_left.real (1+x) (exp x) d (by linarith) (exp_ge_one_add x)
   have mul := mul_le_mul_of_nonneg_right.real _ _ (exp (-a*x*x)) deg (by linarith [exp_pos (-a*x*x)])
@@ -89,14 +89,14 @@ import analysis.family_sum
   have b2 := mul_le_mul_of_nonneg_left.real _ _ K (weight s j hj) pos
   nlinarith
 
--> gaussian.box_cut (rank s : ℕ) : ℕ := (2*s+1)^rank
+-> gaussian.box_cut (rank s : ℕ) : ℕ := (2s+1)^rank
 
 + gaussian.box_count (rank s : ℕ) :
     gaussian.box_cut rank s ≤ gaussian.box_cut rank (s+1) ∧
     ((gaussian.box_cut rank (s+1)-gaussian.box_cut rank s : ℕ) : ℝ) ≤ (3 : ℝ)^rank * (1+(s : ℝ))^rank
   unfold gaussian.box_cut; refine ⟨pow_le_pow_left.nat _ _ rank (by omega) (by omega), ?_⟩
-  have sub : (2*(s+1)+1)^rank - (2*s+1)^rank ≤ (2*(s+1)+1)^rank := by omega
+  have sub : (2*(s+1)+1)^rank - (2s+1)^rank ≤ (2*(s+1)+1)^rank := by omega
   have cap := pow_le_pow_left.nat (2*(s+1)+1) (3*(1+s)) rank (by omega) (by omega)
-  have total : (2*(s+1)+1)^rank - (2*s+1)^rank ≤ (3*(1+s))^rank := by omega
+  have total : (2*(s+1)+1)^rank - (2s+1)^rank ≤ (3*(1+s))^rank := by omega
   have lifted := (cast_le.real _ _).mpr total
   rw [cast_pow.real, cast_mul.real, cast_add.real, mul_pow.real] at lifted; exact lifted

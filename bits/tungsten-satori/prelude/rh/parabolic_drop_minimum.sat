@@ -4,7 +4,7 @@
 import rh.parabolic_separated_nodes
 import rh.gaussian_integer_box
 
--> hn.place (p q i : ℕ) : ℕ := p+q^3+1+i
+-> hn.place (p q i : ℕ) : ℕ := p+q³+1+i
 -> hn.skip (j i : ℕ) : ℕ := if i<j then i else i+1
 
 + hn.skip_ok (j m : ℕ) (l : j<m+1) :
@@ -15,7 +15,7 @@ import rh.gaussian_integer_box
   intro i hi;unfold hn.skip;by_cases x : i<j <;> simp [x] <;> omega
 
 + hn.select (D : GaussianDigits α) (p q m : ℕ) (L : ℕ → α) :
-    ∃ u r, hn.outside m r u ∧ (∀ i<m, p+q^3+1<r i) ∧ p+q^3<u ∧
+    ∃ u r, hn.outside m r u ∧ (∀ i<m, p+q³+1<r i) ∧ p+q³<u ∧
       ∀ i<m, bp.len D (L u)≤bp.len D (L (r i-1))
   obtain ⟨j,hj,least⟩ := hn.max (m+1) (fun i => -bp.len D (L (hn.place p q i))) (by omega)
   obtain ⟨a,b⟩ := hn.skip_ok j m hj

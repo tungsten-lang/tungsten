@@ -19,9 +19,9 @@ import cm.cm_lattice_charts
     (eq : ∀ i<k, ∀ j<p, D i j=complex.mul (cuwa.product_modulus n q g z) (X i j))
     (solve : ∀ i<k, ∀ j<p, cmat.mul k S Z i j=complex.mul (complex.mul z (complex.conj z)) (X i j)) :
     cuwa.skew_correction E k p g Z D
-  refine ⟨cmat.scalar_multiple (ccm_box.den (q^(n^4))) S,?_,?_,?_⟩
+  refine ⟨cmat.scalar_multiple (ccm_box.den (q^(n⁴))) S,?_,?_,?_⟩
   · intro i hi j hj
-    exact (cnf_int.subring E F.field).2.2.2.2 _ _ (cnf_int.of_nat E F.field (q^(n^4))) (int i hi j hj)
+    exact (cnf_int.subring E F.field).2.2.2.2 _ _ (cnf_int.of_nat E F.field (q^(n⁴))) (int i hi j hj)
   · intro i hi j hj
     have e := skew i hi j hj; unfold cmat.adj at e
     unfold cmat.adj cmat.scalar_multiple ccm_box.den

@@ -7,7 +7,7 @@ import frames.finite_link_witness
     (M n m T : ℕ) (A : ℕ → ℕ → ℕ → ℕ → ℂ) (w C : ℝ) (pos : 0<w)
     (bd : ∀ t, T≤t → ∃ B : ℕ → ℕ → ℝ,
       (∀ s<M, ∀ i<n, (∑ j<n, l2.block_size m i j (A t s))≤B s i) ∧
-      w*(∑ s<M, ∑ i<n, (B s i)^2)≤C) :
+      w*(∑ s<M, ∑ i<n, (B s i)²)≤C) :
     w*(∑ s<M, ∑ x<n*m, ∑ y<n*m, complex.norm_sq (L (fun t => A t s x y)))≤C
   have b : ∀ t, T≤t → l2.energy (M*(n*m)*(n*m)) (l2.table (n*m) (A t))≤C/w
     intro t ht; obtain ⟨B,mass,price⟩ := bd t ht

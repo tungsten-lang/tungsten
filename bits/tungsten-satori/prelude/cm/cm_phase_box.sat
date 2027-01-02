@@ -113,7 +113,7 @@ import cm.cm_phase_matrix
 
 -- The first shell with at least k occupied entries is a finite sum indexed by the number of nonzero digits.
 + cm_trace.sum_minimal_phase_shell (d N n r k h : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (five : 5≤d) (six : 6∣N)
-    (base : Mat n r → Prop) (weight : Mat n r → ℂ) (x : ℂ) (edge : 2*h=euler_totient N*k)
+    (base : Mat n r → Prop) (weight : Mat n r → ℂ) (x : ℂ) (edge : 2h=euler_totient N*k)
     (pad : ∀ W, base W → ∀ i j : ℕ, ¬(i<n ∧ j<r) → W i j=complex.zero) :
     let ints := fun W => ∀ i<n, ∀ j<r, cm_int d N (W i j) in let grade := cm_trace.matrix_grade d N n r in
     (∀ W, base W → ints W → grade W=h → weight W≠complex.zero → k≤cmat.nonzero_entries n r W) →
@@ -163,7 +163,7 @@ import cm.cm_phase_matrix
 #axioms cm_trace.phase_shell_reading_sub
 
 + cm_trace.minimal_phase_reading (d N n r k h : ℕ) (field : ctp.field_ok d N) (four : 4∣N) (five : 5≤d) (six : 6∣N)
-    (base keep : Mat n r → Prop) (weight : Mat n r → ℂ) (x : ℂ) (edge : 2*h=euler_totient N*k)
+    (base keep : Mat n r → Prop) (weight : Mat n r → ℂ) (x : ℂ) (edge : 2h=euler_totient N*k)
     (pad : ∀ W, base W → ∀ i j : ℕ, ¬(i<n ∧ j<r) → W i j=complex.zero) :
     let ints := fun W => ∀ i<n, ∀ j<r, cm_int d N (W i j) in let grade := cm_trace.matrix_grade d N n r in
     (∀ W, base W → ints W → grade W=h → weight W≠complex.zero → k≤cmat.nonzero_entries n r W ∧ keep W) →

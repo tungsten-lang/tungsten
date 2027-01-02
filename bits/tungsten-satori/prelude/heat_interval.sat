@@ -5,8 +5,8 @@ import interval_balance
     (smooth : ∀ x, a ≤ x → x ≤ b → continuous_at u x ∧ continuous_at q x ∧ continuous_at r x)
     (du : ∀ x, a ≤ x → x ≤ b → has_deriv_within u (fun z => a ≤ z ∧ z ≤ b) x (q x))
     (dq : ∀ x, a ≤ x → x ≤ b → has_deriv_within q (fun z => a ≤ z ∧ z ≤ b) x (r x)) :
-    darboux.integral a b (fun x => u x*r x) + darboux.integral a b (fun x => (q x)^2) = u b*q b-u a*q a
-  have sq : (fun x => q x*q x) = (fun x => (q x)^2) := by ring
+    darboux.integral a b (fun x => u x*r x) + darboux.integral a b (fun x => (q x)²) = u b*q b-u a*q a
+  have sq : (fun x => q x*q x) = (fun x => (q x)²) := by ring
   have products : ∀ x, a ≤ x → x ≤ b → continuous_at (fun y => q y*q y) x ∧ continuous_at (fun y => u y*r y) x
     intro x lo hi; obtain ⟨hu,hq,hr⟩ := smooth x lo hi; constructor <;> auto
   have balance := darboux.integral.by_parts u q q r a b ab products du dq
@@ -18,9 +18,9 @@ import interval_balance
     (du : ∀ x, a ≤ x → x ≤ b → has_deriv_within u (fun z => a ≤ z ∧ z ≤ b) x (q x))
     (dq : ∀ x, a ≤ x → x ≤ b → has_deriv_within q (fun z => a ≤ z ∧ z ≤ b) x (r x))
     (boundary : u b*q b ≤ u a*q a) : darboux.integral a b (fun x => u x*r x) ≤ 0
-  have cont : ∀ x, a ≤ x → x ≤ b → continuous_at (fun y => (q y)^2) x
+  have cont : ∀ x, a ≤ x → x ≤ b → continuous_at (fun y => (q y)²) x
     intro x lo hi; obtain ⟨hu,hq,hr⟩ := smooth x lo hi; auto
-  have low := darboux.integral.nonneg (fun x => (q x)^2) a b ab cont (by intro x lo hi; exact sq_nonneg.real (q x))
+  have low := darboux.integral.nonneg (fun x => (q x)²) a b ab cont (by intro x lo hi; exact sq_nonneg.real (q x))
   linarith [heat_interval.balance u q r a b ab smooth du dq]
 
 -- Time comes first in each field. q is the spatial derivative and r is both u_xx and u_t.
@@ -38,10 +38,10 @@ import interval_balance
     exact ⟨continuous_within_box.slice u T X t x ht uc,rc,ut⟩
   · intro t ht x hx; obtain ⟨uc,rc,ux,qx,ut⟩ := flow t ht x hx; exact qx
 
--> heat_interval.energy (u : ℝ → ℝ → ℝ) (a b t : ℝ) : ℝ := darboux.integral a b (fun x => (u t x)^2)
+-> heat_interval.energy (u : ℝ → ℝ → ℝ) (a b t : ℝ) : ℝ := darboux.integral a b (fun x => (u t x)²)
 
 + heat_interval.solution.energy_density (u q r : ℝ → ℝ → ℝ) (T X : set ℝ) (flow : heat_interval.solution u q r T X) :
-    has_continuous_time_deriv (fun t x => (u t x)^2) (fun t x => 2*(u t x*r t x)) T X
+    has_continuous_time_deriv (fun t x => (u t x)²) (fun t x => 2*(u t x*r t x)) T X
   apply has_continuous_time_deriv.sq u r T X
   unfold heat_interval.solution at flow; intro t ht x hx
   obtain ⟨uc,rc,ux,qx,ut⟩ := flow t ht x hx; exact ⟨uc,rc,ut⟩
@@ -50,17 +50,17 @@ import interval_balance
 + heat_interval.gradient_balance (u q r : ℝ → ℝ) (a b J : ℝ) (ab : a ≤ b)
     (mixed : darboux.has_integral (fun x => u x*r x) a b J)
     (ux : interval.deriv u q a b) (qx : interval.deriv q r a b) :
-    darboux.integral a b (fun x => (q x)^2)+J = u b*q b-u a*q a
+    darboux.integral a b (fun x => (q x)²)+J = u b*q b-u a*q a
   unfold interval.deriv at ux qx
   have square := darboux.integral.sq_of_deriv q r a b ab (by intro x hx; exact qx x hx.1 hx.2)
-  have prod := darboux.congr (fun x => (q x)^2) (fun x => q x*q x) a b (darboux.integral a b (fun x => (q x)^2)) square (by intro x lo hi; ring)
-  exact darboux.by_parts u q q r a b (darboux.integral a b (fun x => (q x)^2)) J prod mixed ux qx
+  have prod := darboux.congr (fun x => (q x)²) (fun x => q x*q x) a b (darboux.integral a b (fun x => (q x)²)) square (by intro x lo hi; ring)
+  exact darboux.by_parts u q q r a b (darboux.integral a b (fun x => (q x)²)) J prod mixed ux qx
 
 + heat_interval.energy_rate (u q r : ℝ → ℝ → ℝ) (a b c d t : ℝ) (ab : a ≤ b) (ct : c ≤ t) (td : t ≤ d)
     (flow : heat_interval.solution u q r (fun z => c ≤ z ∧ z ≤ d) (fun z => a ≤ z ∧ z ≤ b)) :
     has_deriv_within (heat_interval.energy u a b) (fun z => c ≤ z ∧ z ≤ d) t (2*(u t b*q t b-u t a*q t a-heat_interval.energy q a b t))
   have density := heat_interval.solution.energy_density u q r (fun z => c ≤ z ∧ z ≤ d) (fun z => a ≤ z ∧ z ≤ b) flow
-  have deriv := darboux.integral.time_deriv (fun s x => (u s x)^2) (fun s x => 2*(u s x*r s x)) a b c d t ab ct td density
+  have deriv := darboux.integral.time_deriv (fun s x => (u s x)²) (fun s x => 2*(u s x*r s x)) a b c d t ab ct td density
   unfold heat_interval.solution at flow
   have spatial := flow t ⟨ct,td⟩
   have ux : ∀ x, a ≤ x → x ≤ b → has_deriv_within (u t) (fun z => a ≤ z ∧ z ≤ b) x (q t x) := by intro x lo hi; have h := spatial x ⟨lo,hi⟩; exact h.2.2.1
@@ -80,7 +80,7 @@ import interval_balance
   · unfold heat_interval.solution at flow
     intro t lo hi
     have square := darboux.integral.sq_of_deriv (q t) (r t) a b ab (by intro x hx; have row := flow t ⟨lo,hi⟩ x hx; exact row.2.2.2.1)
-    have pos := darboux.nonneg (fun x => (q t x)^2) a b (heat_interval.energy q a b t) square (by intro x ax xb; exact sq_nonneg.real (q t x))
+    have pos := darboux.nonneg (fun x => (q t x)²) a b (heat_interval.energy q a b t) square (by intro x ax xb; exact sq_nonneg.real (q t x))
     linarith [boundary t lo hi]
 
 @[auto] + heat_interval.insulated (u q r : ℝ → ℝ → ℝ) (a b c d : ℝ) (ab : a ≤ b) (cd : c ≤ d)
@@ -130,9 +130,9 @@ import interval_balance
     (ends : ∀ k, c ≤ k → k ≤ d → q k a = p k a ∧ q k b = p k b) : u t x = v t x
   have decay := heat_interval.contraction u q r v p s a b c d t (by linarith) ct td hu hv ends
   unfold heat_interval.energy at decay
-  have start := darboux.congr (fun z => 0) (fun z => (u c z-v c z)^2) a b (0*(b-a)) (darboux.const a b 0 (by linarith)) (by intro z az zb; rw [initial z az zb]; ring)
+  have start := darboux.congr (fun z => 0) (fun z => (u c z-v c z)²) a b (0*(b-a)) (darboux.const a b 0 (by linarith)) (by intro z az zb; rw [initial z az zb]; ring)
   have agree := darboux.integral_agrees; unfold darboux.agrees at agree
-  rw [agree a b (fun z => (u c z-v c z)^2) (0*(b-a)) start] at decay
+  rw [agree a b (fun z => (u c z-v c z)²) (0*(b-a)) start] at decay
   have diff := heat_interval.solution.sub u q r v p s (fun z => c ≤ z ∧ z ≤ d) (fun z => a ≤ z ∧ z ≤ b) hu hv
   unfold heat_interval.solution at diff
   have row := diff t ⟨ct,td⟩

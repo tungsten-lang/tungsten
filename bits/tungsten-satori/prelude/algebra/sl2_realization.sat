@@ -78,8 +78,8 @@ prop_structure carrier.Rep (br : α → α → α) (z : α) (scale : ℕ → α 
 -- isometry algebra, K has the stated sign and R preserves it.
 -> carrier.cost (n r : ℕ) (R : α → β → β) (K : β → β → ℝ) : Prop :=
   r*r ≤ n+1 ∨ ((∀ u x y, K (R u x) y = -K x (R u y)) ∧
-    (((r*r ≤ 2*n+r ∨ (r = 7 ∧ 14 ≤ n)) ∧ ∀ x y, K x y = K y x) ∨
-     (r*r+r ≤ 2*n ∧ ∀ x y, K x y = -K y x)))
+    (((r*r ≤ 2n+r ∨ (r = 7 ∧ 14 ≤ n)) ∧ ∀ x y, K x y = K y x) ∨
+     (r*r+r ≤ 2n ∧ ∀ x y, K x y = -K y x)))
 
 + carrier.read (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
     (E F H : β → β) (A : sl2.Action.real m o c E F H)
@@ -255,7 +255,7 @@ prop_structure carrier.Rep (br : α → α → α) (z : α) (scale : ℕ → α 
       intro l
       rw [sl2.weights.real m o c E F H act y _ Y.wt,P.space.lin]
       ring
-    have twice : 2*i+2*j = i+i+(j+j) := by omega
+    have twice : 2i+2j = i+i+(j+j) := by omega
     rw [carrier.tensor br z scale m o c R P K F H form h H (by intro t; rw [dh]) form.diag u,wx,wy,P.lin,form.left,form.right,twice,carrier.add a b,carrier.add (i+i) (j+j),carrier.add i i,carrier.add j j]
     ring
   intro u l k

@@ -8,7 +8,7 @@ import dyadic.factor_swap
   unfold db.checked; simp [db.identity,db.matrix,ok]
 
 + dt.two (d k : ℕ) :
-    db.times ((db.identity 2).get d) ((db.identity k).get d) = (db.identity (2*k)).get d
+    db.times ((db.identity 2).get d) ((db.identity k).get d) = (db.identity (2k)).get d
   simp [db.times,db.identity,db.matrix]
   congr 1; funext i; funext j; funext q
   by_cases eq : i = j
@@ -37,8 +37,8 @@ prop_structure dt.Packed (M N : db.Array) (u : ℕ) :=
     N.num (2^u*a+i) (2^u*b+j) q = if i = j then M.num a b q else 0
 
 + dt.low (x m w i : ℕ) (hx : x%m < m) (hi : i < w) :
-    (w*x+i)/(m*w) = x/m ∧ (w*x+i)%(m*w) = w*(x%m)+i
-  have e : w*x+i = m*w*(x/m)+(w*(x%m)+i)
+    (w*x+i)/(mw) = x/m ∧ (w*x+i)%(mw) = w*(x%m)+i
+  have e : w*x+i = mw*(x/m)+(w*(x%m)+i)
     calc
       w*x+i = w*(m*(x/m)+x%m)+i := by rw [div_add_mod.nat]
       _ = m*w*(x/m)+(w*(x%m)+i) := by ring

@@ -37,7 +37,7 @@ import rh.prime_height_tests
   have v := log_nonneg 5 (by linarith)
   nlinarith [cast_nonneg.real n,cast_nonneg.real m]
 
-+ gi.K.log (p t n Q r : ℕ) (h : 2≤p) (pt : p≤t) (room : t^(8*n)≤Q^r) (q : 0<Q) :
++ gi.K.log (p t n Q r : ℕ) (h : 2≤p) (pt : p≤t) (room : t^(8n)≤Q^r) (q : 0<Q) :
     (gi.K p t n:ℝ)*log (p:ℝ)≤(r:ℝ)*log (Q:ℝ)
   have l := gi.K.square p t n h pt
   rw [←pow_add.nat] at l

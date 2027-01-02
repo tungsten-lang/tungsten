@@ -162,7 +162,7 @@ import rh.taylor_contact_converges
   bz.weights (tz.chart D Y).U 3 (yx.four T.down T.y T.up T.up) ∧
   ∃ w R B, ab.split A R (A.mul b e) ∧ ((D Y.idx).geom).A=ab.linear A R B w ∧
     ad.horizontal A Y.left R b e ∧
-    ∀ i<q^2, ∃ j s, yx.distinct (vz.shift T (L s) (P.node i) j) ∧ x i=L s v ∧
+    ∀ i<q², ∃ j s, yx.distinct (vz.shift T (L s) (P.node i) j) ∧ x i=L s v ∧
       A.mul s (A.mul b e)=A.mul (ac.diff A (ac.label A (A.mul b e) w T.lo T.mid T.hi) (P.node i) T.lo) (A.mul b e) ∧
       A.mul (ac.diff A (ac.label A (A.mul b e) w T.lo T.mid T.hi) j (P.node i)) (A.mul b e)=A.mul b e ∧
       ∃ g, ad.move (tz.chart D Y) (L s) g ∧ ∀ y, ab.row A R (A.mul b e) (g y)=ab.row A R (A.mul b e) y
@@ -205,10 +205,10 @@ import rh.taylor_contact_converges
   TaylorStage.mk (ad.install D Y A.P p) A.Q A.G A.S A.F A.v A.w A.d
 
 -> ad.frames (D : ρ → FlagSite σ τ η δ) (Y : RatioSite ρ α σ) (P : UnitPencil α δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
-  nz.initial A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
-  tx.action A.S A.P A.Q (q^2) A.F ∧ 0<A.d ∧
+  nz.initial A.P (q²) ∧ tx.problem A.Q (q²) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q²) A.F ∧ 0<A.d ∧
   (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
-    ∃ T, yx.distinct T ∧ (A.P.U.len (A.P.U.join T.down T.up))^2≤0 ∧
+    ∃ T, yx.distinct T ∧ (A.P.U.len (A.P.U.join T.down T.up))²≤0 ∧
       hn.gradient A.P.B A.P.X (yx.sum A.P T) A.w ∧
       A.P.X.contact T.lo (A.P.U.scale A.P.N (A.P.U.scale a A.v)) A.w≤
         A.P.U.inner (A.P.fibre A.w) (A.P.U.scale A.P.N (A.P.U.scale a A.v)) ∧

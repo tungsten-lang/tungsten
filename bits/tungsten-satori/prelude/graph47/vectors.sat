@@ -12,7 +12,7 @@ import finite.frame_merge
     finite_l2.dot 3 x u + finite_l2.dot 44 y v
   exact fdj.dot 3 44 x y u v
 
-+ g47.sign (x : ℝ) (h : x = 0 ∨ x = 1) : (1-2*x)^2 = 1
++ g47.sign (x : ℝ) (h : x = 0 ∨ x = 1) : (1-2x)² = 1
   obtain q | q := h <;> rw [q] <;> ring
 
 + g47.top_frame : sqf.frame 47 3 g47.top g47.top 48 1

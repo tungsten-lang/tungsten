@@ -1603,15 +1603,15 @@ private + fh6_sign_q_spec (s1 s2 t1 t2 : ℤ)
   · rw [a2, b2, c2, d2]; exact ⟨by omega, fun _ => ⟨rfl, rfl⟩⟩
 
 private + fh6_zsum_mul4 (M : ℕ) (f : ℕ → ℤ) :
-    (∑ t < 4 * M, f t) = ∑ m < M, (f (4 * m) + f (4 * m + 1) + f (4 * m + 2) + f (4 * m + 3))
+    (∑ t < 4M, f t) = ∑ m < M, (f (4m) + f (4m + 1) + f (4m + 2) + f (4m + 3))
   induction M with k ihk
   · have h0 : 4 * 0 = 0 := by omega
     rw [h0, sum_below_zero, sum_below_zero]
   · rw [succ_eq_add_one.nat]
-    have h4 : 4 * (k + 1) = (((4 * k + 1) + 1) + 1) + 1 := by omega
+    have h4 : 4 * (k + 1) = (((4k + 1) + 1) + 1) + 1 := by omega
     rw [h4, sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ, ihk]
-    have h2 : 4 * k + 1 + 1 = 4 * k + 2 := by omega
-    have h3 : 4 * k + 2 + 1 = 4 * k + 3 := by omega
+    have h2 : 4k + 1 + 1 = 4k + 2 := by omega
+    have h3 : 4k + 2 + 1 = 4k + 3 := by omega
     rw [h2, h3]; omega
 
 -- General layering verifier from abstract filtered-layer spec (reused for both rows and columns!):
@@ -1837,20 +1837,20 @@ private + fh6_layering_from_spec (R C : ℕ) (σ : ℤ) (ε ε' : ℕ → ℤ) (
           rw [fh6_zsum_congr (sz t) _ (fun _ => 0) hi0, fh6_zsum_zero]
       rw [fh6_zsum_congr (4 * M_max) _ _ hinner, fh6_zsum_mul4 M_max]
       have hblock : ∀ m < M_max,
-          (if (4 * m) / 4 < k_w ∧ (4 * m) % 4 = q0 then s else 0) +
-          (if (4 * m + 1) / 4 < k_w ∧ (4 * m + 1) % 4 = q0 then s else 0) +
-          (if (4 * m + 2) / 4 < k_w ∧ (4 * m + 2) % 4 = q0 then s else 0) +
-          (if (4 * m + 3) / 4 < k_w ∧ (4 * m + 3) % 4 = q0 then s else 0) =
+          (if (4m) / 4 < k_w ∧ (4m) % 4 = q0 then s else 0) +
+          (if (4m + 1) / 4 < k_w ∧ (4m + 1) % 4 = q0 then s else 0) +
+          (if (4m + 2) / 4 < k_w ∧ (4m + 2) % 4 = q0 then s else 0) +
+          (if (4m + 3) / 4 < k_w ∧ (4m + 3) % 4 = q0 then s else 0) =
           if m < k_w then s else 0
         intro m _
-        have hd0 : (4 * m) / 4 = m := by omega
-        have hm0 : (4 * m) % 4 = 0 := by omega
-        have hd1 : (4 * m + 1) / 4 = m := by omega
-        have hm1 : (4 * m + 1) % 4 = 1 := by omega
-        have hd2 : (4 * m + 2) / 4 = m := by omega
-        have hm2 : (4 * m + 2) % 4 = 2 := by omega
-        have hd3 : (4 * m + 3) / 4 = m := by omega
-        have hm3 : (4 * m + 3) % 4 = 3 := by omega
+        have hd0 : (4m) / 4 = m := by omega
+        have hm0 : (4m) % 4 = 0 := by omega
+        have hd1 : (4m + 1) / 4 = m := by omega
+        have hm1 : (4m + 1) % 4 = 1 := by omega
+        have hd2 : (4m + 2) / 4 = m := by omega
+        have hm2 : (4m + 2) % 4 = 2 := by omega
+        have hd3 : (4m + 3) / 4 = m := by omega
+        have hm3 : (4m + 3) % 4 = 3 := by omega
         rw [hd0, hm0, hd1, hm1, hd2, hm2, hd3, hm3]
         have hsp : ∀ a : ℕ, (if m < k_w ∧ a = q0 then s else 0) = if m < k_w then (if a = q0 then s else 0) else 0
           intro a

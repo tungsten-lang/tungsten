@@ -4,9 +4,9 @@ import dyadic.linear_labels
 
 -> dli.cost (f : ℕ → ℕ) (r : ℕ) : ℕ :=
   dbr.sq (f 0)+dbr.sq (f 1)+r*dbr.sq (f 2)+(2+r)*dbr.sq (f 3)
--> dli.charge (f : ℕ → ℕ) (r : ℕ) : ℕ := (4+2*r)*dbr.sq (f 4)
+-> dli.charge (f : ℕ → ℕ) (r : ℕ) : ℕ := (4+2r)*dbr.sq (f 4)
 -> dli.mean (f : ℕ → ℕ) (r : ℕ) : Prop :=
-  f 0+f 1+r*f 2+(2+r)*f 3 = (4+2*r)*f 4
+  f 0+f 1+r*f 2+(2+r)*f 3 = (4+2r)*f 4
 
 + dli.mean_cost (f : ℕ → ℕ) (r : ℕ) (hr : 0 < r) (m : dli.mean f r) :
     dli.charge f r ≤ dli.cost f r ∧ (dli.charge f r = dli.cost f r → ∀ i < 5, f i = f 4)
@@ -17,12 +17,12 @@ import dyadic.linear_labels
   have p := mul_le_mul_left.nat r _ _ c
   have q := mul_le_mul_left.nat (2+r) _ _ d
   have e : 2*(f 0*f 4)+2*(f 1*f 4)+r*(2*(f 2*f 4))+(2+r)*(2*(f 3*f 4)) =
-      2*((4+2*r)*(f 4*f 4))
-    have z : 2*(f 4*(f 0+f 1+r*f 2+(2+r)*f 3)) = 2*(f 4*((4+2*r)*f 4)) := by unfold dli.mean at m; rw [m]
+      2*((4+2r)*(f 4*f 4))
+    have z : 2*(f 4*(f 0+f 1+r*f 2+(2+r)*f 3)) = 2*(f 4*((4+2r)*f 4)) := by unfold dli.mean at m; rw [m]
     nlinarith
   have t : f 0*f 0+f 4*f 4+(f 1*f 1+f 4*f 4)+r*(f 2*f 2+f 4*f 4)+(2+r)*(f 3*f 3+f 4*f 4) =
       dli.cost f r + dli.charge f r := by simp only [dli.cost,dli.charge,dbr.sq]; ring
-  have l : (4+2*r)*(f 4*f 4) = dli.charge f r := by rfl
+  have l : (4+2r)*(f 4*f 4) = dli.charge f r := by rfl
   constructor
   · omega
   · intro h i hi

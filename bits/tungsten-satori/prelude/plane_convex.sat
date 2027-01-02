@@ -11,7 +11,7 @@ import scale
   (x = 0 ∧ y = 0 ∧ z = 0) ∨ (0 < z ∧ P (x/z) (y/z))
 
 + phx.ray (P : ℝ → ℝ → Prop) (x y r : ℝ) (k : 0 ≤ r) (h : 0 < r → P x y) :
-    phx.lift P (r*x) (r*y) r
+    phx.lift P (r*x) (ry) r
   by_cases i : 0 < r
   · right; refine ⟨i,?_⟩
     rw [mul_div_cancel_left.real r x (by linarith),mul_div_cancel_left.real r y (by linarith)]

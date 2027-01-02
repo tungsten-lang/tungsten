@@ -160,7 +160,7 @@ import cm.cm_split_weil_name
 -- ====================================================================================
 
 + csvs.qbn_one_succ (q n : ℕ) : cshv.qbn q (n + 1) 1 = 1 + q * cshv.qbn q n 1
-  have e : cshv.qbn_step q (cshv.qbn q n) 1 = cshv.qbn q n 0 + q ^ 1 * cshv.qbn q n 1 := by rfl
+  have e : cshv.qbn_step q (cshv.qbn q n) 1 = cshv.qbn q n 0 + q¹ * cshv.qbn q n 1 := by rfl
   rw [cshv.qbn_succ, e, cshv.qbn_at_zero]
   ring
 

@@ -1,32 +1,32 @@
 + problem.product_five : ∃ k1 k2 k3 k4 k5 k6 k7 k8 : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
     ∀ a b c d e u v w x y : ℝ,
-      (k1 a b c d e u v w x y)^2 + (k2 a b c d e u v w x y)^2 +
-      (k3 a b c d e u v w x y)^2 + (k4 a b c d e u v w x y)^2 +
-      (k5 a b c d e u v w x y)^2 + (k6 a b c d e u v w x y)^2 +
-      (k7 a b c d e u v w x y)^2 + (k8 a b c d e u v w x y)^2 =
-      (a^2+b^2+c^2+d^2+e^2)*(u^2+v^2+w^2+x^2+y^2)
+      (k1 a b c d e u v w x y)^2 + (k2 a b c d e u v w x y)² +
+      (k3 a b c d e u v w x y)^2 + (k4 a b c d e u v w x y)² +
+      (k5 a b c d e u v w x y)^2 + (k6 a b c d e u v w x y)² +
+      (k7 a b c d e u v w x y)^2 + (k8 a b c d e u v w x y)² =
+      (a²+b²+c²+d²+e²)*(u²+v²+w²+x²+y²)
 
 + problem.product_opposite : ∃ k1 k2 k3 k4 k5 k6 k7 k8 : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ,
     (∀ a b c d e f u v w x y z : ℚ,
-      (k1 a b c d e f u v w x y z)^2 + (k2 a b c d e f u v w x y z)^2 +
-      (k3 a b c d e f u v w x y z)^2 + (k4 a b c d e f u v w x y z)^2 +
-      (k5 a b c d e f u v w x y z)^2 + (k6 a b c d e f u v w x y z)^2 +
-      (k7 a b c d e f u v w x y z)^2 + (k8 a b c d e f u v w x y z)^2 =
-      (a^2+b^2+c^2+d^2+e^2+f^2)*(u^2+v^2+w^2+x^2+y^2+z^2)) ∧
+      (k1 a b c d e f u v w x y z)^2 + (k2 a b c d e f u v w x y z)² +
+      (k3 a b c d e f u v w x y z)^2 + (k4 a b c d e f u v w x y z)² +
+      (k5 a b c d e f u v w x y z)^2 + (k6 a b c d e f u v w x y z)² +
+      (k7 a b c d e f u v w x y z)^2 + (k8 a b c d e f u v w x y z)² =
+      (a²+b²+c²+d²+e²+f²)*(u²+v²+w²+x²+y²+z²)) ∧
     k4 0 1 0 0 0 0 0 0 1 0 0 0 = -1
 
 + problem.product_oct : ∃ k1 k2 k3 k4 k5 k6 k7 k8 : ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ → ℝ,
     ∀ a b c d e f g h u v w x y z s t : ℝ,
-      (k1 a b c d e f g h u v w x y z s t)^2 + (k2 a b c d e f g h u v w x y z s t)^2 +
-      (k3 a b c d e f g h u v w x y z s t)^2 + (k4 a b c d e f g h u v w x y z s t)^2 +
-      (k5 a b c d e f g h u v w x y z s t)^2 + (k6 a b c d e f g h u v w x y z s t)^2 +
-      (k7 a b c d e f g h u v w x y z s t)^2 + (k8 a b c d e f g h u v w x y z s t)^2 =
-      (a^2+b^2+c^2+d^2+e^2+f^2+g^2+h^2)*(u^2+v^2+w^2+x^2+y^2+z^2+s^2+t^2)
+      (k1 a b c d e f g h u v w x y z s t)^2 + (k2 a b c d e f g h u v w x y z s t)² +
+      (k3 a b c d e f g h u v w x y z s t)^2 + (k4 a b c d e f g h u v w x y z s t)² +
+      (k5 a b c d e f g h u v w x y z s t)^2 + (k6 a b c d e f g h u v w x y z s t)² +
+      (k7 a b c d e f g h u v w x y z s t)^2 + (k8 a b c d e f g h u v w x y z s t)² =
+      (a²+b²+c²+d²+e²+f²+g²+h²)*(u²+v²+w²+x²+y²+z²+s²+t²)
 
 + problem.product_shuffled : ∃ k1 k2 k3 k4 k5 k6 k7 k8 : ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ → ℚ,
     ∀ a b c d e f g h u v w x y z s t : ℚ,
-      (k1 a b c d e f g h u v w x y z s t)^2 + 2*(k2 a b c d e f g h u v w x y z s t)^2 +
-      3*(k3 a b c d e f g h u v w x y z s t)^2 + 5*(k4 a b c d e f g h u v w x y z s t)^2 +
-      6*(k5 a b c d e f g h u v w x y z s t)^2 + 10*(k6 a b c d e f g h u v w x y z s t)^2 +
-      15*(k7 a b c d e f g h u v w x y z s t)^2 + 30*(k8 a b c d e f g h u v w x y z s t)^2 =
-      (a^2+2*b^2+3*c^2+5*d^2+6*e^2+10*f^2+15*g^2+30*h^2)*(u^2+2*v^2+3*w^2+5*x^2+6*y^2+10*z^2+15*s^2+30*t^2)
+      (k1 a b c d e f g h u v w x y z s t)^2 + 2*(k2 a b c d e f g h u v w x y z s t)² +
+      3*(k3 a b c d e f g h u v w x y z s t)² + 5*(k4 a b c d e f g h u v w x y z s t)² +
+      6*(k5 a b c d e f g h u v w x y z s t)² + 10*(k6 a b c d e f g h u v w x y z s t)² +
+      15*(k7 a b c d e f g h u v w x y z s t)² + 30*(k8 a b c d e f g h u v w x y z s t)² =
+      (a²+2b²+3c²+5d²+6e²+10f²+15g²+30h²)*(u²+2v²+3w²+5x²+6y²+10z²+15s²+30t²)

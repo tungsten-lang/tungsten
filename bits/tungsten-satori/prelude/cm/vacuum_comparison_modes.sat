@@ -31,18 +31,18 @@ import cm.cm_polarized_reference_box
     (phi : α → ℂ) (B : ℝ) (majorant : cfam_abs P phi B) :
     let m := F.coordinates in let f := fun h a => complex.mul (cm_adelic.vacuum_reference_difference d N m T (F.center h) (x a) (y a)) (phi a) in
     let term := fun a => complex.mul (complex.sub (F.act d N (cm_adelic.vacuum d N m) (x a)) (F.act d N (cm_adelic.doubled_box T m) (y a))) (phi a) in
-    ∃ v : ℕ → ℂ, (∀ h : ℕ, cfam_abs P (f h) (2*B) ∧ cfam_sum P (f h) (v h)) ∧ cfam_sum P term (F.sum_on S v)
+    ∃ v : ℕ → ℂ, (∀ h : ℕ, cfam_abs P (f h) (2B) ∧ cfam_sum P (f h) (v h)) ∧ cfam_sum P term (F.sum_on S v)
   set m := F.coordinates with hm
   set D := fun h a => cm_adelic.vacuum_reference_difference d N m T (F.center h) (x a) (y a) with hD
   set f := fun h a => complex.mul (D h a) (phi a) with hf
-  have bound : ∀ h : ℕ, cfam_abs P (f h) (2*B)
+  have bound : ∀ h : ℕ, cfam_abs P (f h) (2B)
     intro h K u listed
     have each : ∀ j<K, complex.abs (f h (u j))≤2*complex.abs (phi (u j))
       intro j jj; rw [hf,complex.abs_mul]; apply mul_le_mul_of_nonneg_right.real; (rw [hD]; exact cm_adelic.vacuum_reference_difference_bound d N m T _ _ _); (exact complex.abs_nonneg _)
     have all := sum_le.real _ _ K each; rw [sum_const_mul.real] at all; have base := majorant K u listed; linarith
   set v := fun h => choice (fun z => cfam_sum P (f h) z) with hv
-  have sums : ∀ h : ℕ, cfam_sum P (f h) (v h) := by intro h; rw [hv]; apply choice.spec; exact cfam_abs.exists_sum P (f h) (2*B) (bound h)
-  have limits : ∀ h : ℕ, cfam_abs P (f h) (2*B) ∧ cfam_sum P (f h) (v h) := by intro h; exact ⟨bound h,sums h⟩
+  have sums : ∀ h : ℕ, cfam_sum P (f h) (v h) := by intro h; rw [hv]; apply choice.spec; exact cfam_abs.exists_sum P (f h) (2B) (bound h)
+  have limits : ∀ h : ℕ, cfam_abs P (f h) (2B) ∧ cfam_sum P (f h) (v h) := by intro h; exact ⟨bound h,sums h⟩
   rw [hf,hD] at limits; use v; refine ⟨limits,?_⟩
   set c := F.coefficient with hc
   have mix := cfam_sum.csum P F.terms (fun h a => complex.mul (c h) (f h a)) (fun h => complex.mul (c h) (v h)) (by intro h hh; exact cfam_sum.const_mul P (f h) (v h) (c h) (sums h))

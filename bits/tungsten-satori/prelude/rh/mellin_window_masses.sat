@@ -21,8 +21,8 @@ import analysis.mellin_zeta_strip
   unfold mellin.window
   rw [max_eq_right.real 1 x (by linarith),min_eq_left.real _ _ w,max_eq_left.real _ _ lo,max_eq_left.real _ 0 (by linarith)];ring
 
-+ mellin.window.last (q x : ℝ) (p : 2≤q) (a : q≤x) (b : x≤2*q) :
-    mellin.window q x=(-1)+(2*q)*(1/x)
++ mellin.window.last (q x : ℝ) (p : 2≤q) (a : q≤x) (b : x≤2q) :
+    mellin.window q x=(-1)+(2q)*(1/x)
   have lo : 1/x≤1/2 := by apply (div_le_iff.real _ _ _ (by linarith)).mpr;linarith
   have w : q*(1/x)≤1 := by rw [←mul_div_assoc.real];apply (div_le_iff.real _ _ _ (by linarith)).mpr;linarith
   have v : 1/2≤q*(1/x) := by rw [←mul_div_assoc.real];apply (le_div_iff.real _ _ _ (by linarith)).mpr;linarith
@@ -51,15 +51,15 @@ import analysis.mellin_zeta_strip
   exact has_deriv_within.add _ _ _ _ _ _ (has_deriv_within.scale A log _ _ _ u) (has_deriv_within.scale (-B) _ _ _ _ v)
 
 + mellin.window.masses (q : ℝ) (p : 2≤q) :
-    darboux.has_integral (mellin.window q) 1 (2*q) (2*((q-1)*log 2)) ∧
-    darboux.has_integral (fun x => mellin.window q x*(1/x)) 1 (2*q) (log q)
+    darboux.has_integral (mellin.window q) 1 (2q) (2*((q-1)*log 2)) ∧
+    darboux.has_integral (fun x => mellin.window q x*(1/x)) 1 (2q) (log q)
   have a := mellin.window.piece q 1 2 2 (-2) (by linarith) (by linarith) (by intro x;exact mellin.window.first q x p)
   have b := mellin.window.piece q 2 q 1 0 (by linarith) p (mellin.window.middle q)
-  have c := mellin.window.piece q q (2*q) (-1) (2*q) (by linarith) (by linarith) (by intro x;exact mellin.window.last q x p)
+  have c := mellin.window.piece q q (2q) (-1) (2q) (by linarith) (by linarith) (by intro x;exact mellin.window.last q x p)
   have u := darboux.adjacent _ _ _ _ _ _ (darboux.adjacent _ _ _ _ _ _ a.1 b.1) c.1
   have v := darboux.adjacent _ _ _ _ _ _ (darboux.adjacent _ _ _ _ _ _ a.2 b.2) c.2
   rw [log_one,log_mul 2 q (by linarith) (by linarith)] at u v
-  have e : ∀ f : ℝ → ℝ, ∀ I J : ℝ, darboux.has_integral f 1 (2*q) I → I=J → darboux.has_integral f 1 (2*q) J
+  have e : ∀ f : ℝ → ℝ, ∀ I J : ℝ, darboux.has_integral f 1 (2q) I → I=J → darboux.has_integral f 1 (2q) J
     intro f I J h eq;rw [←eq];exact h
   constructor
   · apply e _ _ _ u;ring

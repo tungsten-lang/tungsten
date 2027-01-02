@@ -1,10 +1,10 @@
 + problem.energy (x y : ℕ → ℚ) (a : x 0 = 1) (b : y 0 = 0)
     (u : ∀ j, x (j+1) = 3*x j + 4*y j)
-    (v : ∀ j, y (j+1) = 2*x j + 3*y j) (n : ℕ) : 1 ≤ (x n)^2
+    (v : ∀ j, y (j+1) = 2*x j + 3*y j) (n : ℕ) : 1 ≤ (x n)²
 
 + problem.rotation (x y : ℕ → ℝ) (a : x 0 = 3) (b : y 0 = 4)
     (u : ∀ i, x (i+1) = -y i)
-    (v : ∀ j, y (j+1) = x j) (n : ℕ) : (x n)^2 ≤ 25
+    (v : ∀ j, y (j+1) = x j) (n : ℕ) : (x n)² ≤ 25
 
 + problem.parabolic (p q : ℕ → ℚ) (p0 : p 0 = 0) (q0 : q 0 = 0)
     (move : ∀ i, p (i+1) = p i + 1)
@@ -12,11 +12,11 @@
 
 + problem.cyclic (p q r : ℕ → ℝ) (p0 : p 0 = 1) (q0 : q 0 = 2) (r0 : r 0 = 3)
     (u : ∀ i, p (i+1) = q i) (v : ∀ i, q (i+1) = r i)
-    (w : ∀ i, r (i+1) = p i) (k : ℕ) : (p k)^2 + (r k)^2 ≤ 14
+    (w : ∀ i, r (i+1) = p i) (k : ℕ) : (p k)² + (r k)² ≤ 14
 
 + problem.rational_turn (x y : ℕ → ℚ) (a : x 0 = 5) (b : y 0 = 0)
     (v : ∀ j, y (j+1) = (4*x j + 3*y j)/5)
-    (u : ∀ i, x (i+1) = (3*x i - 4*y i)/5) (n : ℕ) : (y n)^2 ≤ 25
+    (u : ∀ i, x (i+1) = (3*x i - 4*y i)/5) (n : ℕ) : (y n)² ≤ 25
 
 + problem.balance (x y : ℕ → ℝ) (a : x 0 = 3) (b : y 0 = 5)
     (u : ∀ j, x (j+1) = 2*x j) (v : ∀ j, y (j+1) = y j / 2)
@@ -26,4 +26,4 @@
     (a : x 0 = 1) (b : y 0 = 0) (c : z 0 = 3) (d : w 0 = 4)
     (u : ∀ i, x (i+1) = 3*x i + 4*y i) (v : ∀ i, y (i+1) = 2*x i + 3*y i)
     (s : ∀ i, z (i+1) = -w i) (t : ∀ i, w (i+1) = z i)
-    (n : ℕ) : (z n)^2 ≤ 25*(x n)^2
+    (n : ℕ) : (z n)² ≤ 25*(x n)²

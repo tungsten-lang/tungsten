@@ -84,7 +84,7 @@ import cm.finite_place_representatives
   exact (nfmk.matrix_slots c n n (fun k i j _ => w (complex.mul (ccm_box.den e) (R k w i j))≤1)).mp all k kk i ii j jj
 
 + cmat.class_lattice.multiple (E : ℂ → Prop) (n r d b : ℕ) (h : (ℂ → ℝ) → Mat n n) (X : Mat n r) :
-    cmat.class_lattice E n r d h X → cmat.class_lattice E n r (d*b) h X
+    cmat.class_lattice E n r d h X → cmat.class_lattice E n r (db) h X
   intro mem; refine ⟨mem.1,?_⟩; intro w fw i ii j jj
   obtain ⟨p,pw⟩ := fw
   have box := mem.2 w ⟨p,pw⟩ i ii j jj; rw [cmat.mul_scalar_multiple] at box

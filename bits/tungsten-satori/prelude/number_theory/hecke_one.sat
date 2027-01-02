@@ -576,7 +576,7 @@ import number_theory.nf_lattice_count
     ∃ C : ℝ, ∀ s : ℝ, 1 < s → s ≤ 2 →
       complex.abs (complex.mul (checke_class_coef E N0 a nu Mb wb D ek mU c s)
         (cselfsim_W r J phi g lam kk s (cdiv_coset E N0 D c))) ≤ C / (s - 1)
-  have hN := cdiv_norm.pos E (2 * g) h.nf N0 (by omega) D hD
+  have hN := cdiv_norm.pos E (2g) h.nf N0 (by omega) D hD
   obtain ⟨B, hB⟩ := hon.coef_bound E N0 a nu Mb wb D ek mU c hN
   obtain ⟨C, hC⟩ := hon.W_pole E r J phi g b h N0 hN0 m0 Jg G hG eps lam hU heps1 kk hk1 D hD c hc
   refine ⟨B * C, ?_⟩
@@ -598,7 +598,7 @@ import number_theory.nf_lattice_count
     ∃ (L : ℂ) (K δ : ℝ), 0 < δ ∧ ∀ s : ℝ, 1 < s → s ≤ 1 + δ →
       complex.abs (complex.sub (complex.mul (checke_class_coef E N0 a nu Mb wb D ek mU c s)
         (cselfsim_W r J phi g lam kk s (cdiv_coset E N0 D c))) L) ≤ K * (s - 1)
-  have hN := cdiv_norm.pos E (2 * g) h.nf N0 (by omega) D hD
+  have hN := cdiv_norm.pos E (2g) h.nf N0 (by omega) D hD
   obtain ⟨Kc, hKc⟩ := hon.coef_lip E N0 a nu Mb wb D ek mU c hN
   obtain ⟨W1, KW, d0, hd0, hW⟩ := hon.W_lip E r J phi g b h N0 hN0 m0 Jg G hG eps lam hU heps1 kk hk1
       D hD c hc gam hgam hgam0 hgam1 hne
@@ -641,7 +641,7 @@ import number_theory.nf_lattice_count
       = csum hc (fun k => csum (R k) (fun rho => complex.mul
         (checke_class_coef E N0 a nu Mb wb (Dk k) (ek k) mU (c k rho) s)
         (cselfsim_W r J phi g lam kk s (cdiv_coset E N0 (Dk k) (c k rho)))))
-  have h1 := checke_L.divisor_sum E (2 * g) h.nf m0 Jg G hG N0 (by omega) a ha ha_same s hs
+  have h1 := checke_L.divisor_sum E (2g) h.nf m0 Jg G hG N0 (by omega) a ha ha_same s hs
   exact cfam_sum.unique (cdiv_eff E N0) (cdiv_dirichlet E a s) _ _ h1 (hsum s hs)
 
 -- The Euler product without the bad factors is `O(1/(s - 1))` on `(1, 2]`.
@@ -852,7 +852,7 @@ import number_theory.nf_lattice_count
   have hconj := h.cm.conj_mem
   have hN1 : 1 ≤ N0 := by omega
   -- 1. finite data and units
-  obtain ⟨Mb, wb, hwb, hwbbad, hwbcov⟩ := hon.bad_family E (2 * g) hnf m0 Jg G hG hconj N0 hN0
+  obtain ⟨Mb, wb, hwb, hwbbad, hwbcov⟩ := hon.bad_family E (2g) hnf m0 Jg G hG hconj N0 hN0
   obtain ⟨eps, lam, hU, heps1⟩ := hon.units E r J phi g b h N0 hN1
   obtain ⟨hc, Dk, R, c, ek, mU, hmU1, hDk, hek, hcX, hdata⟩ :=
       checke_class.data E r J phi g b h N0 hN0 m0 Jg G hG hnormf eps lam hU heps1
@@ -899,7 +899,7 @@ import number_theory.nf_lattice_count
   -- 5. non-vanishing at s = 1 (3-4-1)
   have haU : ∀ v : ℂ → ℝ, cfin_place v →
       complex.mul (checke_coeff E nu v) (complex.conj (checke_coeff E nu v)) = complex.one
-    intro v hv; exact checke_coeff.unit E (2 * g) hnf hconj r J phi e Cc nu psi hchar v hv
+    intro v hv; exact checke_coeff.unit E (2g) hnf hconj r J phi e Cc nu psi hchar v hv
   have ha : ∀ v : ℂ → ℝ, cfin_place v → complex.abs (checke_coeff E nu v) ≤ 1
     intro v hv
     have h1 := (hcl.coeff_unit E r J phi g b h e Cc nu psi hchar v hv).1
@@ -908,10 +908,10 @@ import number_theory.nf_lattice_count
   have hbadS : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → cbad N0 v1 → cbad N0 v2
     intro v1 v2 h1 h2 hs hb; exact nfdv.bad_same E hnf.1 N0 v1 v2 hs hb
   have hL1 : L1 ≠ complex.zero :=
-    checke_L.three_four_one_pole E (2 * g) hnf m0 Jg G hG (checke_coeff E nu) haU ha_same (cbad N0) hbadS
+    checke_L.three_four_one_pole E (2g) hnf m0 Jg G hG (checke_coeff E nu) haU ha_same (cbad N0) hbadS
       C0 L1 K1 hC0b hK1 ⟨B2, hB2⟩
   -- 6. putting back the factors at the bad places outside S
-  obtain ⟨Mx, wx, hwx, hwxin, hwxcov⟩ := hon.extra_list E (2 * g) hnf m0 Jg G hG N0 hN1 S hS
+  obtain ⟨Mx, wx, hwx, hwxin, hwxcov⟩ := hon.extra_list E (2g) hnf m0 Jg G hG N0 hN1 S hS
   have hSx : ∀ v1 v2 : ℂ → ℝ, cfin_place v1 → cfin_place v2 → cnf_same E v1 v2 → hon.Sx N0 S v1 →
       hon.Sx N0 S v2
     intro v1 v2 h1 h2 hs hx
@@ -951,9 +951,9 @@ import number_theory.nf_lattice_count
     intro s hs1 hs2
     rw [hon.L_congr E (checke_coeff E nu) (cplace_norm E) (hon.Sx N0 S) (cbad N0) hfinx s]
     exact hK1 s hs1 (by linarith)
-  obtain ⟨heq, hne⟩ := checke_L_one.remove E (2 * g) hnf m0 Jg G hG (checke_coeff E nu) ha ha_same S
+  obtain ⟨heq, hne⟩ := checke_L_one.remove E (2g) hnf m0 Jg G hG (checke_coeff E nu) ha ha_same S
       (hon.Sx N0 S) hS hSx hSSx Mx wx hwx hwxin' hwxcov' L1 K1 1 (by norm_num) hlipx
-  obtain ⟨K', hK'⟩ := checke_L.remove_lipschitz E (2 * g) hnf m0 Jg G hG (checke_coeff E nu) ha ha_same S
+  obtain ⟨K', hK'⟩ := checke_L.remove_lipschitz E (2g) hnf m0 Jg G hG (checke_coeff E nu) ha ha_same S
       (hon.Sx N0 S) hS hSx hSSx Mx wx hwx hwxin' hwxcov' L1 K1 1 (by norm_num) hlipx
   refine ⟨hne hL1, K', 1, by norm_num, ?_⟩
   intro s hs1 hs2

@@ -6,12 +6,12 @@ import rh.parabolic_pencil_transfer
 -> pl.mean (G : FibrePencil β) (K : ResidueCone β) (A : α → β) (O : β → Prop)
     (H : ResidueCone γ) (J : α → γ) (y : β) (v b : γ) (U B e : ℝ) : Prop :=
   ∃ T : GaussInt → γ,
-    (∀ s, (H.len (T s))^2≤U+B ∧ U+B≤H.inner (T s) v+e ∧
-      ((H.len b)^2=B → B≤H.inner (T s) b)) ∧
+    (∀ s, (H.len (T s))²≤U+B ∧ U+B≤H.inner (T s) v+e ∧
+      ((H.len b)²=B → B≤H.inner (T s) b)) ∧
     (∀ o, O o → ∃ x, A x=o ∧ ∀ s, -(U+B)≤H.inner (T s) (J x)) ∧
     (∀ x d, (∀ s, d≤H.inner (T s) (J x)) → d≤G.base (A x)) ∧
-    (∃ s, (K.len (G.fibre 0))^2≤(H.len (T s))^2) ∧
-    ∃ s, (K.dist (G.fibre 0) y)^2≤(H.dist (T s) v)^2
+    (∃ s, (K.len (G.fibre 0))²≤(H.len (T s))²) ∧
+    ∃ s, (K.dist (G.fibre 0) y)²≤(H.dist (T s) v)²
 
 + pl.compare (G : FibrePencil β) (K : ResidueCone β) (A : α → β) (O : β → Prop)
     (H : ResidueCone γ) (J : α → γ) (y : β) (v b : γ) (U B e : ℝ)

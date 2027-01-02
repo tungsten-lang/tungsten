@@ -96,10 +96,10 @@ import realx
     sqrt (sum_below n (fun i => (f i+g i)*(f i+g i))) ≤ sqrt (sum_below n (fun i => f i*f i)) + sqrt (sum_below n (fun i => g i*g i))
   simpa using sum_below.weighted_minkowski.real n (fun i => 1) f g (by intro i hi; linarith)
 
-+ norm2.add_le (a b c d : ℝ) : sqrt ((a+c)^2+(b+d)^2) ≤ sqrt (a^2+b^2) + sqrt (c^2+d^2)
++ norm2.add_le (a b c d : ℝ) : sqrt ((a+c)²+(b+d)²) ≤ sqrt (a²+b²) + sqrt (c²+d²)
   simpa [sum_list, pow_two.real] using list_sum.minkowski.real (0 :: 1 :: []) (fun i => if i = 0 then a else b) (fun i => if i = 0 then c else d)
 
-+ norm2.sub_le (a b c d : ℝ) : sqrt (a^2+b^2) - sqrt (c^2+d^2) ≤ sqrt ((a-c)^2+(b-d)^2)
++ norm2.sub_le (a b c d : ℝ) : sqrt (a²+b²) - sqrt (c²+d²) ≤ sqrt ((a-c)²+(b-d)²)
   have bound := norm2.add_le c d (a-c) (b-d)
   have ea : c+(a-c) = a := by ring
   have eb : d+(b-d) = b := by ring

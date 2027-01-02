@@ -10,7 +10,7 @@ import cm.finite_frame_volume_split
     fher.frame E (b+1) (b+1) (fher.corner l B) ∧ clmn.frame_index E (b+1) (fher.corner l B) y
 
 + cuwa.lift.blocks (d N n b k p : ℕ) (ok : ctp.field_ok d N) (F : frame_ring.base (cm_field d N))
-    (len : n=b+(2*k+1)) (le : p≤k) (H A : ℕ → ℕ → ℂ) (c : ℂ)
+    (len : n=b+(2k+1)) (le : p≤k) (H A : ℕ → ℕ → ℂ) (c : ℂ)
     (reg : cmat.gl_over (cm_field d N) n (cuwa.lift n b k p H A c))
     (X : (ℂ → ℝ) → ℕ → ℕ → ℂ) (fr : fher.frame (cm_field d N) n n X)
     (ret : ∀ w, cfin_place w → cuwa.flag_retraction n b k w (X w))

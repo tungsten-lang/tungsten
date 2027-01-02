@@ -10,12 +10,12 @@ import rh.affine_limit_solution
   (∀ i, P.ok (B i)) ∧ (∀ i j, i≤j → ∀ v, B i v → B j v) ∧ ∀ j, N≤j → ∀ v, B j v
 
 -> jz.jumps (R : ℝ) (f : ℕ → ℝ) (N : ℕ) : ℝ :=
-  R^2*f 0+(∑ i<N, (R-(((i+1):ℕ):ℝ))^2*(f (i+1)-f i))
+  R^2*f 0+(∑ i<N, (R-(((i+1):ℕ):ℝ))²*(f (i+1)-f i))
 
 -> jz.realizes (P : JetGeometry σ η) (C : SectionChart α σ) (K : ResidueCone α)
     (r : (σ → Prop) → ℝ) : Prop :=
   ∀ B N, jz.chain P B N → ∀ R c, 0<c → ∃ z, (∀ t v, C.H z t v ↔ jz.visible P B R c t v) ∧
-    c^2*(K.len z)^2=jz.jumps R (fun i => r (B i)) N
+    c^2*(K.len z)²=jz.jumps R (fun i => r (B i)) N
 
 + jz.jump_moment (R : ℝ) (f : ℕ → ℝ) (N : ℕ) :
     jz.jumps R f N=cz.energy R (f N) f N

@@ -130,7 +130,7 @@ import analysis.uniformisation
   obtain ⟨e, he⟩ := hex
   have he0 : 0 < e
     rw [he]; exact div_pos.real _ _ (by linarith) (by linarith)
-  have heB : 2 * e * complex.abs (B t1) = complex.abs (A t1) - complex.abs (B t1)
+  have heB : 2e * complex.abs (B t1) = complex.abs (A t1) - complex.abs (B t1)
     rw [he]; field_simp
   obtain ⟨T, hT1, hT⟩ := hcusp e he0
   have hR : 0 - 1 / 2 ≤ (1 / 2 : ℝ) := by norm_num
@@ -422,7 +422,7 @@ import analysis.uniformisation
 + klf.md_analytic (tau0 : ℂ) (h0 : 0 < complex.im tau0) : is_canalytic_at sernau.modular_disc tau0
   have h1 := eqt.an_pow sernau.eta_prod tau0 (klf.eta_analytic tau0 h0) 24
   have h2 := is_canalytic_at.mul sernau.q_param (fun z => cpow_nat (sernau.eta_prod z) 24) tau0 (klf.q_an tau0) h1
-  have h3 := is_canalytic_at.const_mul (complex.of_real ((2 * pi) ^ 12)) (fun z => complex.mul (sernau.q_param z) (cpow_nat (sernau.eta_prod z) 24)) tau0 h2
+  have h3 := is_canalytic_at.const_mul (complex.of_real ((2 * pi)¹²)) (fun z => complex.mul (sernau.q_param z) (cpow_nat (sernau.eta_prod z) 24)) tau0 h2
   apply is_canalytic_at.congr _ sernau.modular_disc tau0 1 (by norm_num) h3
   intro z hz
   rfl
@@ -467,10 +467,10 @@ import analysis.uniformisation
 
 -- Near the cusp, Δ_η(τ) = (2π)^12 q (1 + O(q)).
 + klf.md_cusp : ∃ C : ℝ, ∀ tau : ℂ, 1 ≤ complex.im tau →
-    complex.abs (complex.sub (sernau.modular_disc tau) (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param tau)))
+    complex.abs (complex.sub (sernau.modular_disc tau) (complex.mul (complex.of_real ((2 * pi)¹²)) (sernau.q_param tau)))
       ≤ C * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau))
   have hpi := pi_bounds.1
-  refine ⟨(2 * pi) ^ 12 * (24 * 2 ^ 24 * 4), ?_⟩
+  refine ⟨(2 * pi) ^ 12 * (24 * 2²⁴ * 4), ?_⟩
   intro tau hy
   have htau : 0 < complex.im tau := by linarith
   have hq0 := complex.abs_nonneg (sernau.q_param tau)
@@ -491,17 +491,17 @@ import analysis.uniformisation
     have k := complex.abs_sub_abs_le (sernau.eta_prod tau) complex.one
     rw [complex.abs_one_eq] at k; linarith
   have hp := klf.pow_sub_one (sernau.eta_prod tau) 2 (by norm_num) heta2 24
-  have e : complex.sub (sernau.modular_disc tau) (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param tau))
-      = complex.mul (complex.of_real ((2 * pi) ^ 12)) (complex.mul (sernau.q_param tau) (complex.sub (cpow_nat (sernau.eta_prod tau) 24) complex.one))
-    have e0 : sernau.modular_disc tau = complex.mul (complex.of_real ((2 * pi) ^ 12)) (complex.mul (sernau.q_param tau) (cpow_nat (sernau.eta_prod tau) 24)) := by rfl
+  have e : complex.sub (sernau.modular_disc tau) (complex.mul (complex.of_real ((2 * pi)¹²)) (sernau.q_param tau))
+      = complex.mul (complex.of_real ((2 * pi)¹²)) (complex.mul (sernau.q_param tau) (complex.sub (cpow_nat (sernau.eta_prod tau) 24) complex.one))
+    have e0 : sernau.modular_disc tau = complex.mul (complex.of_real ((2 * pi)¹²)) (complex.mul (sernau.q_param tau) (cpow_nat (sernau.eta_prod tau) 24)) := by rfl
     rw [e0, klf.alg1]
-  rw [e, complex.abs_mul, complex.abs_mul, complex.abs_of_real_nonneg ((2 * pi) ^ 12) (by positivity)]
+  rw [e, complex.abs_mul, complex.abs_mul, complex.abs_of_real_nonneg ((2 * pi)¹²) (by positivity)]
   have hc24 : ((24 : ℕ) : ℝ) = 24 := by norm_num
   rw [hc24] at hp
-  have h2pi : 0 ≤ (2 * pi) ^ 12 := by positivity
-  have k1 : complex.abs (complex.sub (cpow_nat (sernau.eta_prod tau) 24) complex.one) ≤ 24 * 2 ^ 24 * (4 * complex.abs (sernau.q_param tau)) := by nlinarith
+  have h2pi : 0 ≤ (2 * pi)¹² := by positivity
+  have k1 : complex.abs (complex.sub (cpow_nat (sernau.eta_prod tau) 24) complex.one) ≤ 24 * 2²⁴ * (4 * complex.abs (sernau.q_param tau)) := by nlinarith
   have k2 := mul_le_mul_of_nonneg_left.real _ _ (complex.abs (sernau.q_param tau)) k1 hq0
-  have k3 := mul_le_mul_of_nonneg_left.real _ _ ((2 * pi) ^ 12) k2 h2pi
+  have k3 := mul_le_mul_of_nonneg_left.real _ _ ((2 * pi)¹²) k2 h2pi
   nlinarith
 
 -- ====================================================================================
@@ -590,7 +590,7 @@ import analysis.uniformisation
 -- On the shell of radius `N ≥ 1`: `|z|^(-2 s) ≤ c^(-2 s) N^(-2 s)`.
 + klf.shell_term (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (s : ℝ) (hs : 0 < s) (N : ℕ) (hN : 1 ≤ N)
     (z : ℂ) (hz : clattice_shell w1 w2 N z) :
-    rpow (complex.norm_sq z) (-s) ≤ rpow (clattice_c w1 w2) (-(2 * s)) * rpow (N : ℝ) (-(2 * s))
+    rpow (complex.norm_sq z) (-s) ≤ rpow (clattice_c w1 w2) (-(2s)) * rpow (N : ℝ) (-(2s))
   have hb := lsum.shell_bound w1 w2 N z hz
   have hc := clattice.c_pos w1 w2 hw
   have hN1 : (1 : ℝ) ≤ (N : ℝ) := by linarith
@@ -606,17 +606,17 @@ import analysis.uniformisation
   nlinarith
 
 -> klf.wt (w1 w2 : ℂ) (s : ℝ) (N : ℕ) : ℝ :=
-  8 * rpow (clattice_c w1 w2) (-(2 * s)) * pseries.term (2 * s - 1) N
+  8 * rpow (clattice_c w1 w2) (-(2s)) * pseries.term (2s - 1) N
 
 + klf.wt_nonneg (w1 w2 : ℂ) (s : ℝ) (N : ℕ) : 0 ≤ klf.wt w1 w2 s N
   unfold klf.wt
-  have h1 := klf.rpow_nonneg (clattice_c w1 w2) (-(2 * s))
-  have h2 := pseries.term_nonneg (2 * s - 1) N
+  have h1 := klf.rpow_nonneg (clattice_c w1 w2) (-(2s))
+  have h2 := pseries.term_nonneg (2s - 1) N
   have h3 := mul_nonneg.real _ _ h1 h2
   nlinarith
 
 + klf.Nrpow (N : ℕ) (hN : 1 ≤ N) (s : ℝ) :
-    (N : ℝ) * rpow (N : ℝ) (-(2 * s)) = pseries.term (2 * s - 1) N
+    (N : ℝ) * rpow (N : ℝ) (-(2s)) = pseries.term (2s - 1) N
   have hN0 : N ≠ 0 := by omega
   have hN1 : (0 : ℝ) < (N : ℝ) := by have k := cast_le.real 1 N; have k2 := k.mpr hN; rw [cast_one.real] at k2; linarith
   unfold pseries.term
@@ -624,7 +624,7 @@ import analysis.uniformisation
   unfold rpow
   have e : (N : ℝ) = exp (log (N : ℝ)) := (exp_log (N : ℝ) hN1).symm
   rw [e, ← exp_add, log_exp]
-  have e2 : log (N : ℝ) + -(2 * s) * log (N : ℝ) = -(2 * s - 1) * log (N : ℝ) := by ring
+  have e2 : log (N : ℝ) + -(2s) * log (N : ℝ) = -(2s - 1) * log (N : ℝ) := by ring
   rw [e2]
 
 + klf.ring_abs (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (s : ℝ) (hs : 0 < s) (N : ℕ) :
@@ -651,20 +651,20 @@ import analysis.uniformisation
       · exact hx
     have hK := clattice.count_shell w1 w2 N hN1 K x hxs
     have hterm : ∀ j < K, complex.abs (klf.ep s (x j))
-        ≤ rpow (clattice_c w1 w2) (-(2 * s)) * rpow (N : ℝ) (-(2 * s))
+        ≤ rpow (clattice_c w1 w2) (-(2s)) * rpow (N : ℝ) (-(2s))
       intro j hj
       rw [klf.ep_abs_eq]
       exact klf.shell_term w1 w2 hw s hs N hN1 (x j) (hx.1 j hj).2
     have hsum := sum_below.le_const.real (fun j => complex.abs (klf.ep s (x j)))
-        (rpow (clattice_c w1 w2) (-(2 * s)) * rpow (N : ℝ) (-(2 * s))) K hterm
+        (rpow (clattice_c w1 w2) (-(2s)) * rpow (N : ℝ) (-(2s))) K hterm
     have hKr : (K : ℝ) ≤ 8 * (N : ℝ)
-      have k := (cast_le.real K (8 * N)).mpr hK
+      have k := (cast_le.real K (8N)).mpr hK
       rw [cast_mul.real] at k; norm_num at k; exact k
-    have hr1 := klf.rpow_nonneg (clattice_c w1 w2) (-(2 * s))
-    have hr2 := klf.rpow_nonneg (N : ℝ) (-(2 * s))
+    have hr1 := klf.rpow_nonneg (clattice_c w1 w2) (-(2s))
+    have hr2 := klf.rpow_nonneg (N : ℝ) (-(2s))
     have hpr := mul_nonneg.real _ _ hr1 hr2
     have k1 := mul_le_mul_of_nonneg_right.real (K : ℝ) (8 * (N : ℝ)) _ hKr hpr
-    have e : 8 * (N : ℝ) * (rpow (clattice_c w1 w2) (-(2 * s)) * rpow (N : ℝ) (-(2 * s))) = klf.wt w1 w2 s N
+    have e : 8 * (N : ℝ) * (rpow (clattice_c w1 w2) (-(2s)) * rpow (N : ℝ) (-(2s))) = klf.wt w1 w2 s N
       unfold klf.wt
       rw [← klf.Nrpow N hN1 s]; ring
     linarith
@@ -672,7 +672,7 @@ import analysis.uniformisation
 -- Absolute summability of `|ω|^(-2 s)` over the nonzero lattice points, `s > 1`.
 + klf.ep_abs (w1 w2 : ℂ) (hw : clattice_ok w1 w2) (s : ℝ) (hs : 1 < s) :
     cfam_abs (clattice_star w1 w2) (klf.ep s)
-      (8 * rpow (clattice_c w1 w2) (-(2 * s)) * ((2 * s - 1) / (2 * s - 1 - 1)))
+      (8 * rpow (clattice_c w1 w2) (-(2s)) * ((2s - 1) / (2s - 1 - 1)))
   have htot : ∀ z : ℂ, ∃ N : ℕ, lsum.has_ring w1 w2 z N
     intro z
     by_cases hz : clattice_star w1 w2 z
@@ -696,13 +696,13 @@ import analysis.uniformisation
     exact ⟨idx (x j), hM j hj, hidx (x j) (hx.1 j hj)⟩
   have h1 := hU K x hxU
   have h2 : (∑ i < M, klf.wt w1 w2 s i)
-      = ∑ i < M, 8 * rpow (clattice_c w1 w2) (-(2 * s)) * pseries.term (2 * s - 1) i
+      = ∑ i < M, 8 * rpow (clattice_c w1 w2) (-(2s)) * pseries.term (2s - 1) i
     apply sum_below.congr; intro i hi; unfold klf.wt; trivial
   rw [sum_const_mul.real] at h2
-  have h3 := pseries.partial_sum_le (2 * s - 1) (by linarith) M
+  have h3 := pseries.partial_sum_le (2s - 1) (by linarith) M
   unfold partial_sum at h3
-  have h4 := klf.rpow_nonneg (clattice_c w1 w2) (-(2 * s))
-  have h5 := mul_le_mul_of_nonneg_left.real _ _ (8 * rpow (clattice_c w1 w2) (-(2 * s))) h3 (by linarith)
+  have h4 := klf.rpow_nonneg (clattice_c w1 w2) (-(2s))
+  have h5 := mul_le_mul_of_nonneg_left.real _ _ (8 * rpow (clattice_c w1 w2) (-(2s))) h3 (by linarith)
   linarith
 
 -- The Epstein term extended by `0` at the origin, summed over the whole lattice.
@@ -751,9 +751,9 @@ import analysis.uniformisation
 -> klf.pt (tau : ℂ) (R ix iy : ℕ) : ℂ :=
   complex.add (complex.mul (c_of_int ((ix : ℤ) - (R : ℤ))) complex.one) (complex.mul (c_of_int ((iy : ℤ) - (R : ℤ))) tau)
 
--> klf.row (tau : ℂ) (R ix : ℕ) (w : ℂ) : Prop := ∃ iy < 2 * R + 1, w = klf.pt tau R ix iy
+-> klf.row (tau : ℂ) (R ix : ℕ) (w : ℂ) : Prop := ∃ iy < 2R + 1, w = klf.pt tau R ix iy
 
--> klf.box (tau : ℂ) (R : ℕ) (w : ℂ) : Prop := ∃ ix < 2 * R + 1, klf.row tau R ix w
+-> klf.box (tau : ℂ) (R : ℕ) (w : ℂ) : Prop := ∃ ix < 2R + 1, klf.row tau R ix w
 
 + klf.pt_inj (tau : ℂ) (htau : 0 < complex.im tau) (R ix iy ix' iy' : ℕ)
     (h : klf.pt tau R ix iy = klf.pt tau R ix' iy') : ix = ix' ∧ iy = iy'
@@ -785,32 +785,32 @@ import analysis.uniformisation
   ⟨(ix : ℤ) - (R : ℤ), (iy : ℤ) - (R : ℤ), by rfl⟩
 
 + klf.row_sum (tau : ℂ) (htau : 0 < complex.im tau) (s : ℝ) (R ix : ℕ) :
-    cfam_sum (klf.row tau R ix) (klf.ep0 s) (csum (2 * R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy)))
-  have hl : cfam_list (klf.row tau R ix) (2 * R + 1) (fun iy => klf.pt tau R ix iy)
+    cfam_sum (klf.row tau R ix) (klf.ep0 s) (csum (2R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy)))
+  have hl : cfam_list (klf.row tau R ix) (2R + 1) (fun iy => klf.pt tau R ix iy)
     refine ⟨?_, ?_⟩
     · intro j hj; exact ⟨j, hj, by rfl⟩
     · intro i hi j hj hij he
       exact hij (klf.pt_inj tau htau R ix i ix j he).2
-  have hall : ∀ a, klf.row tau R ix a → ∃ j < 2 * R + 1, klf.pt tau R ix j = a
+  have hall : ∀ a, klf.row tau R ix a → ∃ j < 2R + 1, klf.pt tau R ix j = a
     intro a ha
     obtain ⟨iy, hiy, e⟩ := ha
     exact ⟨iy, hiy, e.symm⟩
-  exact cfam_sum.finite (klf.row tau R ix) (klf.ep0 s) (2 * R + 1) (fun iy => klf.pt tau R ix iy) hl hall
+  exact cfam_sum.finite (klf.row tau R ix) (klf.ep0 s) (2R + 1) (fun iy => klf.pt tau R ix iy) hl hall
 
 + klf.box_sum (tau : ℂ) (htau : 0 < complex.im tau) (s : ℝ) (R : ℕ) :
     cfam_sum (klf.box tau R) (klf.ep0 s)
-      (csum (2 * R + 1) (fun ix => csum (2 * R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy))))
-  have hd : ∀ i < 2 * R + 1, ∀ j < 2 * R + 1, i ≠ j → ∀ a, ¬ (klf.row tau R i a ∧ klf.row tau R j a)
+      (csum (2R + 1) (fun ix => csum (2R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy))))
+  have hd : ∀ i < 2R + 1, ∀ j < 2R + 1, i ≠ j → ∀ a, ¬ (klf.row tau R i a ∧ klf.row tau R j a)
     intro i hi j hj hij a ha
     obtain ⟨y1, hy1, e1⟩ := ha.1
     obtain ⟨y2, hy2, e2⟩ := ha.2
     rw [e1] at e2
     exact hij (klf.pt_inj tau htau R i y1 j y2 e2).1
-  have hs : ∀ i < 2 * R + 1, cfam_sum (klf.row tau R i) (klf.ep0 s)
-      ((fun ix => csum (2 * R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy))) i)
+  have hs : ∀ i < 2R + 1, cfam_sum (klf.row tau R i) (klf.ep0 s)
+      ((fun ix => csum (2R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy))) i)
     intro i hi; exact klf.row_sum tau htau s R i
-  exact cfam_sum.finite_union (klf.ep0 s) (2 * R + 1) (klf.row tau R)
-      (fun ix => csum (2 * R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy))) hd hs
+  exact cfam_sum.finite_union (klf.ep0 s) (2R + 1) (klf.row tau R)
+      (fun ix => csum (2R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy))) hd hs
 
 + klf.box_term (tau : ℂ) (htau : 0 < complex.im tau) (k : ℝ) (hk : 0 < k) (s : ℝ) (R ix iy : ℕ) :
     (if ix = R ∧ iy = R then 0 else rpow (complex.norm_sq (complex.add (c_of_int ((ix : ℤ) - (R : ℤ)))
@@ -844,7 +844,7 @@ import analysis.uniformisation
 
 + klf.box_eq (tau : ℂ) (htau : 0 < complex.im tau) (k : ℝ) (hk : 0 < k) (s : ℝ) (R : ℕ) :
     sernau.epstein_lat_box tau k s R = rpow (k * complex.im tau) s *
-      complex.re (csum (2 * R + 1) (fun ix => csum (2 * R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy))))
+      complex.re (csum (2R + 1) (fun ix => csum (2R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy))))
   unfold sernau.epstein_lat_box
   rw [csum.re, ← sum_const_mul.real]
   apply sum_below.congr; intro ix hix
@@ -875,7 +875,7 @@ import analysis.uniformisation
 
 -- The box sums converge to the unordered lattice sum.
 + klf.box_tends (tau : ℂ) (htau : 0 < complex.im tau) (s : ℝ) (hs : 1 < s) :
-    tends_to (fun R => complex.re (csum (2 * R + 1) (fun ix => csum (2 * R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy)))))
+    tends_to (fun R => complex.re (csum (2R + 1) (fun ix => csum (2R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy)))))
       (complex.re (ctl.fsum (clattice_star complex.one tau) (klf.ep s)))
   have hA := klf.ep_abs complex.one tau (mdr.ok_one tau htau) s hs
   have hS := ctl.fsum.abs _ _ _ hA
@@ -904,7 +904,7 @@ import analysis.uniformisation
     have e2 : (b : ℤ) - (R : ℤ) = n := by omega
     rw [e1, e2]; exact e
   have k := hex (klf.box tau R) _ hsub hcov (klf.box_sum tau htau s R)
-  have k2 := complex.re_abs_le (complex.sub (csum (2 * R + 1) (fun ix => csum (2 * R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy)))) (ctl.fsum (clattice_star complex.one tau) (klf.ep s)))
+  have k2 := complex.re_abs_le (complex.sub (csum (2R + 1) (fun ix => csum (2R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy)))) (ctl.fsum (clattice_star complex.one tau) (klf.ep s)))
   rw [complex.sub_re] at k2
   linarith
 
@@ -915,7 +915,7 @@ import analysis.uniformisation
   have h1 := klf.box_tends tau htau s hs
   have h2 := tends_to.mul (fun _ => rpow (k * complex.im tau) s) _ (rpow (k * complex.im tau) s) _ (tends_to.const (rpow (k * complex.im tau) s)) h1
   have e : (fun R => sernau.epstein_lat_box tau k s R) = (fun R => rpow (k * complex.im tau) s *
-      complex.re (csum (2 * R + 1) (fun ix => csum (2 * R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy)))))
+      complex.re (csum (2R + 1) (fun ix => csum (2R + 1) (fun iy => klf.ep0 s (klf.pt tau R ix iy)))))
     funext R; exact klf.box_eq tau htau k hk s R
   unfold sernau.epstein_lat
   rw [e, rlim.eq_of_tends_to _ _ h2]
@@ -1029,7 +1029,7 @@ import analysis.uniformisation
 + klf.rlim0_rpow (ρ : ℝ) (hρ : 0 < ρ) : klf.rlim0 (fun h => rpow ρ (1 + h)) ρ
   intro e he
   have hL : 0 < |log ρ| + 1 := by linarith [abs_nonneg.real (log ρ)]
-  obtain ⟨d, hd, hd1, hd2⟩ := cfp.pos_min (1 / (|log ρ| + 1)) (e / (2 * ρ * (|log ρ| + 1))) (one_div_pos.real _ hL) (div_pos.real e (2 * ρ * (|log ρ| + 1)) he (by nlinarith))
+  obtain ⟨d, hd, hd1, hd2⟩ := cfp.pos_min (1 / (|log ρ| + 1)) (e / (2ρ * (|log ρ| + 1))) (one_div_pos.real _ hL) (div_pos.real e (2ρ * (|log ρ| + 1)) he (by nlinarith))
   refine ⟨d, hd, ?_⟩
   intro h hh hhd
   show |rpow ρ (1 + h) - ρ| < e
@@ -1045,9 +1045,9 @@ import analysis.uniformisation
     have e3 : 1 / (|log ρ| + 1) * (|log ρ| + 1) = 1 := by field_simp
     linarith
   have hb := abs_exp_sub_one_sub_id_le (h * log ρ) (by linarith)
-  have hsq : (h * log ρ) ^ 2 ≤ |h * log ρ|
+  have hsq : (h * log ρ)² ≤ |h * log ρ|
     have k1 := abs_nonneg.real (h * log ρ)
-    have e4 : (h * log ρ) ^ 2 = |h * log ρ| * |h * log ρ|
+    have e4 : (h * log ρ)² = |h * log ρ| * |h * log ρ|
       have k2 := sq_abs.real (h * log ρ)
       nlinarith
     nlinarith
@@ -1056,8 +1056,8 @@ import analysis.uniformisation
   rw [e5] at k3
   have k4 : |exp (h * log ρ) - 1| ≤ 2 * (h * (|log ρ| + 1)) := by linarith
   have k5 : 2 * (h * (|log ρ| + 1)) < e / ρ
-    have k6 := mul_lt_mul_of_pos_right.real h (e / (2 * ρ * (|log ρ| + 1))) (2 * (|log ρ| + 1)) (by linarith) (by linarith)
-    have e6 : e / (2 * ρ * (|log ρ| + 1)) * (2 * (|log ρ| + 1)) = e / ρ
+    have k6 := mul_lt_mul_of_pos_right.real h (e / (2ρ * (|log ρ| + 1))) (2 * (|log ρ| + 1)) (by linarith) (by linarith)
+    have e6 : e / (2ρ * (|log ρ| + 1)) * (2 * (|log ρ| + 1)) = e / ρ
       have hne : |log ρ| + 1 ≠ 0 := by linarith
       have hne2 : ρ ≠ 0 := by linarith
       field_simp; ring
@@ -1129,7 +1129,7 @@ import analysis.uniformisation
     rw [e3]
   rw [key]; ring
 
-+ klf.pow12 (a : ℝ) : a ^ 12 = (a * a) ^ 6 := by ring
++ klf.pow12 (a : ℝ) : a¹² = (a * a)⁶ := by ring
 
 -- From the limit formula for `ℤ + ℤ τ` and `ℤ + ℤ τ'`: `Im τ = Im τ' |u|²` and
 -- `|Δ_η(τ')| = |u|^12 |Δ_η(τ)|` whenever `ℤ + ℤ τ' = u⁻¹ (ℤ + ℤ τ)`.
@@ -1151,10 +1151,10 @@ import analysis.uniformisation
   have v2 : klf.rlim0 (fun x => sernau.epstein_lat tau' 1 (1 + x)) (pi * 1)
     intro e he; exact K2.1 e he
   have s1 : klf.rlim0 (fun x => (sernau.epstein_lat tau 1 (1 + x) - pi * 1) / x)
-      (pi * 1 * (2 * γ + log (1 * pi * pi / complex.im tau) - log (complex.abs (sernau.modular_disc tau)) / 6))
+      (pi * 1 * (2γ + log (1 * pi * pi / complex.im tau) - log (complex.abs (sernau.modular_disc tau)) / 6))
     intro e he; exact K1.2 e he
   have s2 : klf.rlim0 (fun x => (sernau.epstein_lat tau' 1 (1 + x) - pi * 1) / x)
-      (pi * 1 * (2 * γ + log (1 * pi * pi / complex.im tau') - log (complex.abs (sernau.modular_disc tau')) / 6))
+      (pi * 1 * (2γ + log (1 * pi * pi / complex.im tau') - log (complex.abs (sernau.modular_disc tau')) / 6))
     intro e he; exact K2.2 e he
   have hρ : 0 < complex.im tau' * complex.norm_sq u / complex.im tau := div_pos.real _ _ (by nlinarith) htau
   have hscale : ∀ x : ℝ, 0 < x → x < 1 →
@@ -1554,7 +1554,7 @@ import analysis.uniformisation
       have e3 : 0 - (exp (-(h * log ((M + 1 : ℕ) : ℝ))) - 1 - -(h * log ((M + 1 : ℕ) : ℝ))) = -1 * (exp (-(h * log ((M + 1 : ℕ) : ℝ))) - 1 - -(h * log ((M + 1 : ℕ) : ℝ))) := by ring
       rw [e3, abs_mul.real]; norm_num
     rw [e2]
-    have e4 : (-(h * log ((M + 1 : ℕ) : ℝ))) ^ 2 * (1 / h) = h * (log ((M + 1 : ℕ) : ℝ) * log ((M + 1 : ℕ) : ℝ))
+    have e4 : (-(h * log ((M + 1 : ℕ) : ℝ)))² * (1 / h) = h * (log ((M + 1 : ℕ) : ℝ) * log ((M + 1 : ℕ) : ℝ))
       field_simp; ring
     have k2 := mul_le_mul_of_nonneg_right.real _ _ (1 / h) k (by linarith [one_div_pos.real h hh])
     linarith
@@ -1668,7 +1668,7 @@ import analysis.uniformisation
 -- SECTION F: ζ(4) = π⁴ / 90
 -- ====================================================================================
 
-+ klf.taylor7 (x : ℝ) : exp_taylor 7 x = 1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720
++ klf.taylor7 (x : ℝ) : exp_taylor 7 x = 1 + x + x² / 2 + x³ / 6 + x⁴ / 24 + x⁵ / 120 + x⁶ / 720
   have e : (7 : ℕ) = 0 + 1 + 1 + 1 + 1 + 1 + 1 + 1 := by norm_num
   have f1 : fact 1 = 1 := by decide
   have f2 : fact 2 = 2 := by decide
@@ -1692,70 +1692,70 @@ import analysis.uniformisation
   nlinarith
 
 + klf.alg_coth (x r : ℝ) :
-    x * ((1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720 + r) + 1) - ((1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720 + r) - 1) * (2 + x ^ 2 / 6 - x ^ 4 / 360)
-      = (x ^ 7 / 2160 - x ^ 8 / 8640 + x ^ 9 / 43200 + x ^ 10 / 259200) + r * (x - 2 - x ^ 2 / 6 + x ^ 4 / 360)
+    x * ((1 + x + x² / 2 + x³ / 6 + x⁴ / 24 + x⁵ / 120 + x⁶ / 720 + r) + 1) - ((1 + x + x² / 2 + x³ / 6 + x⁴ / 24 + x⁵ / 120 + x⁶ / 720 + r) - 1) * (2 + x² / 6 - x⁴ / 360)
+      = (x⁷ / 2160 - x⁸ / 8640 + x⁹ / 43200 + x¹⁰ / 259200) + r * (x - 2 - x² / 6 + x⁴ / 360)
   ring
 
 -- `x coth(x/2) = 2 + x²/6 − x⁴/360 + O(x⁶)` on `(0, 1]`.
 + klf.coth_bound (x : ℝ) (h0 : 0 < x) (h1 : x ≤ 1) :
-    |x * (exp x + 1) / (exp x - 1) - (2 + x ^ 2 / 6 - x ^ 4 / 360)| ≤ x ^ 6 / 250
+    |x * (exp x + 1) / (exp x - 1) - (2 + x² / 6 - x⁴ / 360)| ≤ x⁶ / 250
   have hT := exp_taylor.le_exp 7 x (by linarith)
   have hR := exp_sub_taylor_le 7 1 x (by linarith) h1
   rw [klf.taylor7] at hT hR
   have f7 : fact 7 = 5040 := by decide
   rw [f7] at hR
   have he1 := klf.exp_one_le
-  have hx7 : 0 ≤ x ^ 7 := pow_nonneg.real x 7 (by linarith)
-  have hr0 : 0 ≤ exp x - (1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720) := by linarith
-  have hr1 : exp x - (1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720) ≤ x ^ 7 / 1260
-    have k : x ^ 7 / ((5040 : ℕ) : ℝ) * exp 1 ≤ x ^ 7 / ((5040 : ℕ) : ℝ) * 4
+  have hx7 : 0 ≤ x⁷ := pow_nonneg.real x 7 (by linarith)
+  have hr0 : 0 ≤ exp x - (1 + x + x² / 2 + x³ / 6 + x⁴ / 24 + x⁵ / 120 + x⁶ / 720) := by linarith
+  have hr1 : exp x - (1 + x + x² / 2 + x³ / 6 + x⁴ / 24 + x⁵ / 120 + x⁶ / 720) ≤ x⁷ / 1260
+    have k : x⁷ / ((5040 : ℕ) : ℝ) * exp 1 ≤ x⁷ / ((5040 : ℕ) : ℝ) * 4
       apply mul_le_mul_of_nonneg_left.real _ _ _ he1
       have c : ((5040 : ℕ) : ℝ) = 5040 := by norm_num
       rw [c]; linarith
     have c : ((5040 : ℕ) : ℝ) = 5040 := by norm_num
     rw [c] at k
     linarith
-  have hE : exp x = (1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720) + (exp x - (1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720)) := by ring
-  have hN := klf.alg_coth x (exp x - (1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720))
+  have hE : exp x = (1 + x + x² / 2 + x³ / 6 + x⁴ / 24 + x⁵ / 120 + x⁶ / 720) + (exp x - (1 + x + x² / 2 + x³ / 6 + x⁴ / 24 + x⁵ / 120 + x⁶ / 720)) := by ring
+  have hN := klf.alg_coth x (exp x - (1 + x + x² / 2 + x³ / 6 + x⁴ / 24 + x⁵ / 120 + x⁶ / 720))
   rw [← hE] at hN
-  have hx8 : x ^ 8 ≤ x ^ 7
-    have e8 : x ^ 8 = x ^ 7 * x := by ring
+  have hx8 : x⁸ ≤ x⁷
+    have e8 : x⁸ = x⁷ * x := by ring
     rw [e8]; nlinarith
-  have hx9 : x ^ 9 ≤ x ^ 7
-    have e9 : x ^ 9 = x ^ 7 * (x * x) := by ring
+  have hx9 : x⁹ ≤ x⁷
+    have e9 : x⁹ = x⁷ * (x * x) := by ring
     rw [e9]; nlinarith
-  have hx10 : x ^ 10 ≤ x ^ 7
-    have e10 : x ^ 10 = x ^ 7 * (x * x * x) := by ring
+  have hx10 : x¹⁰ ≤ x⁷
+    have e10 : x¹⁰ = x⁷ * (x * x * x) := by ring
     rw [e10]; nlinarith
-  have hx80 : 0 ≤ x ^ 8 := pow_nonneg.real x 8 (by linarith)
-  have hx90 : 0 ≤ x ^ 9 := pow_nonneg.real x 9 (by linarith)
-  have hx100 : 0 ≤ x ^ 10 := pow_nonneg.real x 10 (by linarith)
-  have hx2 : 0 ≤ x ^ 2 := pow_nonneg.real x 2 (by linarith)
-  have hx2b : x ^ 2 ≤ 1 := by nlinarith
-  have hx4 : 0 ≤ x ^ 4 := pow_nonneg.real x 4 (by linarith)
-  have hx4b : x ^ 4 ≤ 1
-    have e4 : x ^ 4 = x ^ 2 * x ^ 2 := by ring
+  have hx80 : 0 ≤ x⁸ := pow_nonneg.real x 8 (by linarith)
+  have hx90 : 0 ≤ x⁹ := pow_nonneg.real x 9 (by linarith)
+  have hx100 : 0 ≤ x¹⁰ := pow_nonneg.real x 10 (by linarith)
+  have hx2 : 0 ≤ x² := pow_nonneg.real x 2 (by linarith)
+  have hx2b : x² ≤ 1 := by nlinarith
+  have hx4 : 0 ≤ x⁴ := pow_nonneg.real x 4 (by linarith)
+  have hx4b : x⁴ ≤ 1
+    have e4 : x⁴ = x² * x² := by ring
     rw [e4]; nlinarith
-  have hf1 : x - 2 - x ^ 2 / 6 + x ^ 4 / 360 ≤ 0 := by linarith
-  have hf2 : 0 - 3 ≤ x - 2 - x ^ 2 / 6 + x ^ 4 / 360 := by linarith
-  set r := exp x - (1 + x + x ^ 2 / 2 + x ^ 3 / 6 + x ^ 4 / 24 + x ^ 5 / 120 + x ^ 6 / 720) with hrdef
-  have hNb : |x * (exp x + 1) - (exp x - 1) * (2 + x ^ 2 / 6 - x ^ 4 / 360)| ≤ x ^ 7 / 250
+  have hf1 : x - 2 - x² / 6 + x⁴ / 360 ≤ 0 := by linarith
+  have hf2 : 0 - 3 ≤ x - 2 - x² / 6 + x⁴ / 360 := by linarith
+  set r := exp x - (1 + x + x² / 2 + x³ / 6 + x⁴ / 24 + x⁵ / 120 + x⁶ / 720) with hrdef
+  have hNb : |x * (exp x + 1) - (exp x - 1) * (2 + x² / 6 - x⁴ / 360)| ≤ x⁷ / 250
     rw [hN]
-    have k1 : r * (x - 2 - x ^ 2 / 6 + x ^ 4 / 360) ≤ 0 := by nlinarith
-    have k2 : 0 - 3 * r ≤ r * (x - 2 - x ^ 2 / 6 + x ^ 4 / 360) := by nlinarith
+    have k1 : r * (x - 2 - x² / 6 + x⁴ / 360) ≤ 0 := by nlinarith
+    have k2 : 0 - 3r ≤ r * (x - 2 - x² / 6 + x⁴ / 360) := by nlinarith
     apply abs_le_of.real
     · linarith
     · linarith
   have hE1 : x ≤ exp x - 1 := by linarith [exp_ge_one_add x]
   have hpos : 0 < exp x - 1 := by linarith
   have hne : exp x - 1 ≠ 0 := by linarith
-  have e2 : x * (exp x + 1) / (exp x - 1) - (2 + x ^ 2 / 6 - x ^ 4 / 360)
-      = (x * (exp x + 1) - (exp x - 1) * (2 + x ^ 2 / 6 - x ^ 4 / 360)) * (1 / (exp x - 1))
+  have e2 : x * (exp x + 1) / (exp x - 1) - (2 + x² / 6 - x⁴ / 360)
+      = (x * (exp x + 1) - (exp x - 1) * (2 + x² / 6 - x⁴ / 360)) * (1 / (exp x - 1))
     field_simp; ring
   rw [e2, abs_mul.real, abs_of_pos.real (1 / (exp x - 1)) (one_div_pos.real _ hpos)]
   have k3 : 1 / (exp x - 1) ≤ 1 / x := one_div_le_one_div_of_le.real x (exp x - 1) h0 hE1
   have k4 := mul_le_mul.real _ _ _ _ hNb k3 (by linarith [one_div_pos.real _ hpos]) (by linarith)
-  have e3 : x ^ 7 / 250 * (1 / x) = x ^ 6 / 250
+  have e3 : x⁷ / 250 * (1 / x) = x⁶ / 250
     have hx0 : x ≠ 0 := by linarith
     field_simp; ring
   linarith
@@ -1763,13 +1763,13 @@ import analysis.uniformisation
 + klf.cast_nat_int (n : ℕ) : (((n : ℕ) : ℤ) : ℝ) = ((n : ℕ) : ℝ) := by norm_num
 
 + klf.f_pair (b : ℝ) (j : ℕ) :
-    (fun m : ℤ => 1 / (((m : ℝ) + 0) ^ 2 + b ^ 2)) (-((j + 1 : ℕ) : ℤ)) + (fun m : ℤ => 1 / (((m : ℝ) + 0) ^ 2 + b ^ 2)) ((j + 1 : ℕ) : ℤ)
-      = 2 * (1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2))
-  show 1 / ((((-((j + 1 : ℕ) : ℤ) : ℤ) : ℝ) + 0) ^ 2 + b ^ 2) + 1 / ((((j + 1 : ℕ) : ℝ) + 0) ^ 2 + b ^ 2) = 2 * (1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2))
+    (fun m : ℤ => 1 / (((m : ℝ) + 0)² + b²)) (-((j + 1 : ℕ) : ℤ)) + (fun m : ℤ => 1 / (((m : ℝ) + 0)² + b²)) ((j + 1 : ℕ) : ℤ)
+      = 2 * (1 / (((j + 1 : ℕ) : ℝ)² + b²))
+  show 1 / ((((-((j + 1 : ℕ) : ℤ) : ℤ) : ℝ) + 0)² + b²) + 1 / ((((j + 1 : ℕ) : ℝ) + 0)² + b²) = 2 * (1 / (((j + 1 : ℕ) : ℝ)² + b²))
   have e1 : -((j + 1 : ℕ) : ℤ) = 0 - ((j + 1 : ℕ) : ℤ) := by ring
   rw [e1, int_cast_sub.real, int_cast_zero.real]
-  have e2 : (0 - ((j + 1 : ℕ) : ℝ) + 0) ^ 2 = ((j + 1 : ℕ) : ℝ) ^ 2 := by ring
-  have e3 : (((j + 1 : ℕ) : ℝ) + 0) ^ 2 = ((j + 1 : ℕ) : ℝ) ^ 2 := by ring
+  have e2 : (0 - ((j + 1 : ℕ) : ℝ) + 0)² = ((j + 1 : ℕ) : ℝ)² := by ring
+  have e3 : (((j + 1 : ℕ) : ℝ) + 0)² = ((j + 1 : ℕ) : ℝ)² := by ring
   rw [e2, e3]; ring
 
 + klf.geom_exp (c : ℝ) (hc : 0 < c) :
@@ -1819,8 +1819,8 @@ import analysis.uniformisation
 
 -- `∑_{n ≥ 1} 1/(n² + b²) = (π/b · coth(π b) − 1/b²)/2`, from the Poisson row formula.
 + klf.row_limit (b : ℝ) (hb : 0 < b) :
-    tends_to (fun M => ∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2))
-      ((pi / b * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - 1 / b ^ 2) / 2)
+    tends_to (fun M => ∑ j < M, 1 / (((j + 1 : ℕ) : ℝ)² + b²))
+      ((pi / b * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - 1 / b²) / 2)
   have hpi := pi_bounds.1
   have hP := sernau.basel_and_poisson_row.2 0 b hb
   have hc : 0 < 2 * pi * b := by nlinarith
@@ -1833,30 +1833,30 @@ import analysis.uniformisation
     have e2 : -2 * pi * ((r + 1 : ℕ) : ℝ) * b = ((r + 1 : ℕ) : ℝ) * (-(2 * pi * b)) := by ring
     rw [e1, cos_zero, e2, exp_nat_mul]; ring
   rw [hterm, rlim.eq_of_tends_to _ _ hG] at hP
-  have hsym : ∀ M : ℕ, (∑ ix < 2 * M + 1, 1 / (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ) + 0) ^ 2 + b ^ 2))
-      = 1 / b ^ 2 + 2 * (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2))
+  have hsym : ∀ M : ℕ, (∑ ix < 2M + 1, 1 / (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ) + 0)² + b²))
+      = 1 / b² + 2 * (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ)² + b²))
     intro M
-    have k := sernau.sym_sum_expand (fun m : ℤ => 1 / (((m : ℝ) + 0) ^ 2 + b ^ 2)) M
+    have k := sernau.sym_sum_expand (fun m : ℤ => 1 / (((m : ℝ) + 0)² + b²)) M
     rw [k]
-    have e0 : (fun m : ℤ => 1 / (((m : ℝ) + 0) ^ 2 + b ^ 2)) 0 = 1 / b ^ 2
-      show 1 / ((((0 : ℤ) : ℝ) + 0) ^ 2 + b ^ 2) = 1 / b ^ 2
+    have e0 : (fun m : ℤ => 1 / (((m : ℝ) + 0)² + b²)) 0 = 1 / b²
+      show 1 / ((((0 : ℤ) : ℝ) + 0)² + b²) = 1 / b²
       rw [int_cast_zero.real]; ring
-    have hc2 : (∑ j < M, ((fun m : ℤ => 1 / (((m : ℝ) + 0) ^ 2 + b ^ 2)) (-((j + 1 : ℕ) : ℤ)) + (fun m : ℤ => 1 / (((m : ℝ) + 0) ^ 2 + b ^ 2)) ((j + 1 : ℕ) : ℤ)))
-        = ∑ j < M, 2 * (1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2))
+    have hc2 : (∑ j < M, ((fun m : ℤ => 1 / (((m : ℝ) + 0)² + b²)) (-((j + 1 : ℕ) : ℤ)) + (fun m : ℤ => 1 / (((m : ℝ) + 0)² + b²)) ((j + 1 : ℕ) : ℤ)))
+        = ∑ j < M, 2 * (1 / (((j + 1 : ℕ) : ℝ)² + b²))
       apply sum_below.congr; intro j hj; exact klf.f_pair b j
     rw [e0, hc2, sum_const_mul.real]
-  have hP2 : tends_to (fun M => 1 / b ^ 2 + 2 * (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2)))
+  have hP2 : tends_to (fun M => 1 / b² + 2 * (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ)² + b²)))
       (pi / b + 2 * pi / b * (exp (-(2 * pi * b)) / (1 - exp (-(2 * pi * b)))))
-    have e : (fun M => ∑ ix < 2 * M + 1, 1 / (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ) + 0) ^ 2 + b ^ 2))
-        = (fun M => 1 / b ^ 2 + 2 * (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2)))
+    have e : (fun M => ∑ ix < 2M + 1, 1 / (((((ix : ℤ) - (M : ℤ) : ℤ) : ℝ) + 0)² + b²))
+        = (fun M => 1 / b² + 2 * (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ)² + b²)))
       funext M; exact hsym M
     rw [e] at hP
     exact hP
   have hE := exp_pos (2 * pi * b)
   have hE1 : 1 < exp (2 * pi * b) := by linarith [exp_ge_one_add (2 * pi * b)]
   have hg : exp (-(2 * pi * b)) = 1 / exp (2 * pi * b) := exp_neg' (2 * pi * b)
-  have hval : (pi / b + 2 * pi / b * (exp (-(2 * pi * b)) / (1 - exp (-(2 * pi * b)))) - 1 / b ^ 2) / 2
-      = (pi / b * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - 1 / b ^ 2) / 2
+  have hval : (pi / b + 2 * pi / b * (exp (-(2 * pi * b)) / (1 - exp (-(2 * pi * b)))) - 1 / b²) / 2
+      = (pi / b * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - 1 / b²) / 2
     rw [hg]
     have hne1 : exp (2 * pi * b) - 1 ≠ 0 := by linarith
     have hne2 : exp (2 * pi * b) ≠ 0 := by linarith
@@ -1867,37 +1867,37 @@ import analysis.uniformisation
     field_simp; ring
   rw [← hval]
   intro e he
-  obtain ⟨N, hN⟩ := hP2 (2 * e) (by linarith)
+  obtain ⟨N, hN⟩ := hP2 (2e) (by linarith)
   refine ⟨N, ?_⟩
   intro M hM
   have k := hN M hM
-  show |(∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2)) - (pi / b + 2 * pi / b * (exp (-(2 * pi * b)) / (1 - exp (-(2 * pi * b)))) - 1 / b ^ 2) / 2| < e
-  have k1 := le_abs_self.real (1 / b ^ 2 + 2 * (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2)) - (pi / b + 2 * pi / b * (exp (-(2 * pi * b)) / (1 - exp (-(2 * pi * b))))))
-  have k2 := neg_le_abs.real (1 / b ^ 2 + 2 * (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2)) - (pi / b + 2 * pi / b * (exp (-(2 * pi * b)) / (1 - exp (-(2 * pi * b))))))
+  show |(∑ j < M, 1 / (((j + 1 : ℕ) : ℝ)² + b²)) - (pi / b + 2 * pi / b * (exp (-(2 * pi * b)) / (1 - exp (-(2 * pi * b)))) - 1 / b²) / 2| < e
+  have k1 := le_abs_self.real (1 / b² + 2 * (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ)² + b²)) - (pi / b + 2 * pi / b * (exp (-(2 * pi * b)) / (1 - exp (-(2 * pi * b))))))
+  have k2 := neg_le_abs.real (1 / b² + 2 * (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ)² + b²)) - (pi / b + 2 * pi / b * (exp (-(2 * pi * b)) / (1 - exp (-(2 * pi * b))))))
   apply abs_lt_of.real
   · linarith
   · linarith
 
-+ klf.z4_tends : tends_to (fun M => ∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 4)) (eqt_zeta 4)
++ klf.z4_tends : tends_to (fun M => ∑ j < M, 1 / (((j + 1 : ℕ) : ℝ)⁴)) (eqt_zeta 4)
   have hs := eqt_zeta.spec 4 (by norm_num)
   intro e he
   obtain ⟨N, hN⟩ := cfam_sum.nat_limit _ _ hs e he
   refine ⟨N, ?_⟩
   intro n hn
   have k := hN n hn
-  have k2 := complex.re_abs_le (complex.sub (csum n (fun a => complex.of_real (1 / ((a : ℝ) + 1) ^ 4))) (complex.of_real (eqt_zeta 4)))
+  have k2 := complex.re_abs_le (complex.sub (csum n (fun a => complex.of_real (1 / ((a : ℝ) + 1)⁴))) (complex.of_real (eqt_zeta 4)))
   rw [complex.sub_re, csum.re] at k2
-  have e1 : (∑ i < n, complex.re (complex.of_real (1 / ((i : ℝ) + 1) ^ 4))) = ∑ j < n, 1 / (((j + 1 : ℕ) : ℝ) ^ 4)
+  have e1 : (∑ i < n, complex.re (complex.of_real (1 / ((i : ℝ) + 1)⁴))) = ∑ j < n, 1 / (((j + 1 : ℕ) : ℝ)⁴)
     apply sum_below.congr; intro i hi
     rw [cast_succ.real]; simp
   rw [e1] at k2
   have e2 : complex.re (complex.of_real (eqt_zeta 4)) = eqt_zeta 4 := by simp
   rw [e2] at k2
-  show |(∑ j < n, 1 / (((j + 1 : ℕ) : ℝ) ^ 4)) - eqt_zeta 4| < e
+  show |(∑ j < n, 1 / (((j + 1 : ℕ) : ℝ)⁴)) - eqt_zeta 4| < e
   linarith
 
-+ klf.z2_le (M : ℕ) : (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2)) ≤ 2
-  have hrec : ∀ K : ℕ, (∑ j < K + 1, 1 / (((j + 1 : ℕ) : ℝ) ^ 2)) ≤ 2 - 1 / ((K + 1 : ℕ) : ℝ)
++ klf.z2_le (M : ℕ) : (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ)²)) ≤ 2
+  have hrec : ∀ K : ℕ, (∑ j < K + 1, 1 / (((j + 1 : ℕ) : ℝ)²)) ≤ 2 - 1 / ((K + 1 : ℕ) : ℝ)
     intro K
     induction K with K ih
     · rw [sum_below_succ, sum_below_zero]; norm_num
@@ -1907,11 +1907,11 @@ import analysis.uniformisation
         rw [cast_one.real] at k; exact k
       have e1 : ((K + 1 + 1 : ℕ) : ℝ) = ((K + 1 : ℕ) : ℝ) + 1 := by rw [cast_add.real (K + 1) 1, cast_one.real]
       rw [e1]
-      have step : 1 / (((K + 1 : ℕ) : ℝ) + 1) ^ 2 ≤ 1 / ((K + 1 : ℕ) : ℝ) - 1 / (((K + 1 : ℕ) : ℝ) + 1)
+      have step : 1 / (((K + 1 : ℕ) : ℝ) + 1)² ≤ 1 / ((K + 1 : ℕ) : ℝ) - 1 / (((K + 1 : ℕ) : ℝ) + 1)
         have hne1 : ((K + 1 : ℕ) : ℝ) ≠ 0 := by linarith
         have hne2 : ((K + 1 : ℕ) : ℝ) + 1 ≠ 0 := by linarith
         rw [div_le_iff.real 1 _ _ (by nlinarith)]
-        have e2 : (1 / ((K + 1 : ℕ) : ℝ) - 1 / (((K + 1 : ℕ) : ℝ) + 1)) * (((K + 1 : ℕ) : ℝ) + 1) ^ 2 = (((K + 1 : ℕ) : ℝ) + 1) / ((K + 1 : ℕ) : ℝ)
+        have e2 : (1 / ((K + 1 : ℕ) : ℝ) - 1 / (((K + 1 : ℕ) : ℝ) + 1)) * (((K + 1 : ℕ) : ℝ) + 1)² = (((K + 1 : ℕ) : ℝ) + 1) / ((K + 1 : ℕ) : ℝ)
           field_simp; ring
         rw [e2, le_div_iff.real 1 _ _ (by linarith)]
         linarith
@@ -1924,44 +1924,44 @@ import analysis.uniformisation
     have k2 : 0 ≤ 1 / (M : ℝ) := one_div_nonneg.real _ (cast_nonneg.real M)
     linarith
 
--> klf.Sb (b : ℝ) : ℝ := (pi / b * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - 1 / b ^ 2) / 2
+-> klf.Sb (b : ℝ) : ℝ := (pi / b * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - 1 / b²) / 2
 
--> klf.Tb (b : ℝ) : ℝ := (pi * pi / 6 - klf.Sb b) * (1 / b ^ 2)
+-> klf.Tb (b : ℝ) : ℝ := (pi * pi / 6 - klf.Sb b) * (1 / b²)
 
 + klf.t_term (n b : ℝ) (hn : 1 ≤ n) (hb : 0 < b) :
-    0 ≤ 1 / n ^ 4 - (1 / n ^ 2 - 1 / (n ^ 2 + b ^ 2)) * (1 / b ^ 2) ∧
-      1 / n ^ 4 - (1 / n ^ 2 - 1 / (n ^ 2 + b ^ 2)) * (1 / b ^ 2) ≤ b ^ 2 * (1 / n ^ 2)
+    0 ≤ 1 / n⁴ - (1 / n² - 1 / (n² + b²)) * (1 / b²) ∧
+      1 / n⁴ - (1 / n² - 1 / (n² + b²)) * (1 / b²) ≤ b² * (1 / n²)
   have hn0 : 0 < n := by linarith
-  have hn2 : 0 < n ^ 2 := pow_pos.real n 2 hn0
-  have hb2 : 0 < b ^ 2 := pow_pos.real b 2 hb
-  have e : 1 / n ^ 4 - (1 / n ^ 2 - 1 / (n ^ 2 + b ^ 2)) * (1 / b ^ 2) = b ^ 2 * (1 / (n ^ 4 * (n ^ 2 + b ^ 2)))
+  have hn2 : 0 < n² := pow_pos.real n 2 hn0
+  have hb2 : 0 < b² := pow_pos.real b 2 hb
+  have e : 1 / n⁴ - (1 / n² - 1 / (n² + b²)) * (1 / b²) = b² * (1 / (n⁴ * (n² + b²)))
     have hne1 : n ≠ 0 := by linarith
     have hne2 : b ≠ 0 := by linarith
-    have hne3 : n ^ 2 + b ^ 2 ≠ 0 := by linarith
+    have hne3 : n² + b² ≠ 0 := by linarith
     field_simp; ring
   rw [e]
-  have hden : 0 < n ^ 4 * (n ^ 2 + b ^ 2)
-    have h4 : 0 < n ^ 4 := pow_pos.real n 4 hn0
+  have hden : 0 < n⁴ * (n² + b²)
+    have h4 : 0 < n⁴ := pow_pos.real n 4 hn0
     nlinarith
-  have hle : n ^ 2 ≤ n ^ 4 * (n ^ 2 + b ^ 2)
-    have e4 : n ^ 4 = n ^ 2 * n ^ 2 := by ring
-    have h1 : 1 ≤ n ^ 2 := by nlinarith
+  have hle : n² ≤ n⁴ * (n² + b²)
+    have e4 : n⁴ = n² * n² := by ring
+    have h1 : 1 ≤ n² := by nlinarith
     nlinarith
   have k1 := one_div_pos.real _ hden
-  have k2 := one_div_le_one_div_of_le.real (n ^ 2) (n ^ 4 * (n ^ 2 + b ^ 2)) hn2 hle
+  have k2 := one_div_le_one_div_of_le.real (n²) (n⁴ * (n² + b²)) hn2 hle
   constructor
   · nlinarith
-  · exact mul_le_mul_of_nonneg_left.real _ _ (b ^ 2) k2 (by linarith)
+  · exact mul_le_mul_of_nonneg_left.real _ _ (b²) k2 (by linarith)
 
-+ klf.T_bound (b : ℝ) (hb : 0 < b) : 0 ≤ eqt_zeta 4 - klf.Tb b ∧ eqt_zeta 4 - klf.Tb b ≤ 2 * b ^ 2
++ klf.T_bound (b : ℝ) (hb : 0 < b) : 0 ≤ eqt_zeta 4 - klf.Tb b ∧ eqt_zeta 4 - klf.Tb b ≤ 2b²
   have hZ2 := sernau.basel_and_poisson_row.1
   have hS := klf.row_limit b hb
   have hZ4 := klf.z4_tends
-  have hT := tends_to.mul_const _ _ (1 / b ^ 2) (tends_to.sub _ _ _ _ hZ2 hS)
+  have hT := tends_to.mul_const _ _ (1 / b²) (tends_to.sub _ _ _ _ hZ2 hS)
   have hD := tends_to.sub _ _ _ _ hZ4 hT
-  have hb2 : 0 < b ^ 2 := pow_pos.real b 2 hb
-  have hbnd : ∀ M : ℕ, 0 ≤ (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 4)) - ((∑ k < M, 1 / (((k + 1 : ℕ) : ℝ) ^ 2)) - (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2))) * (1 / b ^ 2) ∧
-      (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 4)) - ((∑ k < M, 1 / (((k + 1 : ℕ) : ℝ) ^ 2)) - (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ) ^ 2 + b ^ 2))) * (1 / b ^ 2) ≤ b ^ 2 * (∑ k < M, 1 / (((k + 1 : ℕ) : ℝ) ^ 2))
+  have hb2 : 0 < b² := pow_pos.real b 2 hb
+  have hbnd : ∀ M : ℕ, 0 ≤ (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ)⁴)) - ((∑ k < M, 1 / (((k + 1 : ℕ) : ℝ)²)) - (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ)² + b²))) * (1 / b²) ∧
+      (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ)⁴)) - ((∑ k < M, 1 / (((k + 1 : ℕ) : ℝ)²)) - (∑ j < M, 1 / (((j + 1 : ℕ) : ℝ)² + b²))) * (1 / b²) ≤ b² * (∑ k < M, 1 / (((k + 1 : ℕ) : ℝ)²))
     intro M
     induction M with M ih
     · rw [sum_below_zero, sum_below_zero, sum_below_zero]
@@ -1976,21 +1976,21 @@ import analysis.uniformisation
       constructor
       · nlinarith [ih.1, t.1]
       · nlinarith [ih.2, t.2]
-  have hlim : eqt_zeta 4 - klf.Tb b = eqt_zeta 4 - (pi * pi / 6 - (pi / b * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - 1 / b ^ 2) / 2) * (1 / b ^ 2)
+  have hlim : eqt_zeta 4 - klf.Tb b = eqt_zeta 4 - (pi * pi / 6 - (pi / b * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - 1 / b²) / 2) * (1 / b²)
     rfl
   rw [hlim]
   constructor
   · exact tends_to.ge_of_ge _ _ 0 hD (by intro M; exact (hbnd M).1)
-  · have hD2 := tends_to.sub (fun _ => 2 * b ^ 2) _ (2 * b ^ 2) _ (tends_to.const (2 * b ^ 2)) hD
-    have k := tends_to.ge_of_ge _ _ 0 hD2 (by intro M; have k1 := (hbnd M).2; have k2 := klf.z2_le M; have k3 := mul_le_mul_of_nonneg_left.real _ _ (b ^ 2) k2 (by linarith); linarith)
+  · have hD2 := tends_to.sub (fun _ => 2b²) _ (2b²) _ (tends_to.const (2b²)) hD
+    have k := tends_to.ge_of_ge _ _ 0 hD2 (by intro M; have k1 := (hbnd M).2; have k2 := klf.z2_le M; have k3 := mul_le_mul_of_nonneg_left.real _ _ (b²) k2 (by linarith); linarith)
     linarith
 
 + klf.alg_T (p b Q : ℝ) (hb : b ≠ 0) :
-    (p * p / 6 - (p / b * Q - 1 / b ^ 2) / 2) * (1 / b ^ 2) - p ^ 4 / 90
-      = 0 - ((2 * p * b) * Q - (2 + (2 * p * b) ^ 2 / 6 - (2 * p * b) ^ 4 / 360)) * (1 / (4 * b ^ 4))
+    (p * p / 6 - (p / b * Q - 1 / b²) / 2) * (1 / b²) - p⁴ / 90
+      = 0 - ((2p * b) * Q - (2 + (2p * b)² / 6 - (2p * b)⁴ / 360)) * (1 / (4b⁴))
   field_simp; ring
 
-+ klf.Tb_close (b : ℝ) (hb : 0 < b) (hb1 : 2 * pi * b ≤ 1) : |klf.Tb b - pi ^ 4 / 90| ≤ 64 * b ^ 2
++ klf.Tb_close (b : ℝ) (hb : 0 < b) (hb1 : 2 * pi * b ≤ 1) : |klf.Tb b - pi ^ 4 / 90| ≤ 64b²
   have hpi := pi_bounds.1
   have hpi2 := pi_bounds.2
   have hx0 : 0 < 2 * pi * b := by nlinarith
@@ -2001,28 +2001,28 @@ import analysis.uniformisation
     field_simp
   rw [eq1] at cb
   have hbne : b ≠ 0 := by linarith
-  have e1 : klf.Tb b - pi ^ 4 / 90 = 0 - ((2 * pi * b) * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - (2 + (2 * pi * b) ^ 2 / 6 - (2 * pi * b) ^ 4 / 360)) * (1 / (4 * b ^ 4))
+  have e1 : klf.Tb b - pi ^ 4 / 90 = 0 - ((2 * pi * b) * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - (2 + (2 * pi * b)² / 6 - (2 * pi * b)⁴ / 360)) * (1 / (4b⁴))
     unfold klf.Tb klf.Sb
     exact klf.alg_T pi b ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) hbne
   rw [e1]
-  have hb4 : 0 < 4 * b ^ 4 := by have k := pow_pos.real b 4 hb; linarith
-  have e2 : |0 - ((2 * pi * b) * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - (2 + (2 * pi * b) ^ 2 / 6 - (2 * pi * b) ^ 4 / 360)) * (1 / (4 * b ^ 4))|
-      = |(2 * pi * b) * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - (2 + (2 * pi * b) ^ 2 / 6 - (2 * pi * b) ^ 4 / 360)| * (1 / (4 * b ^ 4))
-    have e3 : 0 - ((2 * pi * b) * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - (2 + (2 * pi * b) ^ 2 / 6 - (2 * pi * b) ^ 4 / 360)) * (1 / (4 * b ^ 4))
-        = -1 * (((2 * pi * b) * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - (2 + (2 * pi * b) ^ 2 / 6 - (2 * pi * b) ^ 4 / 360)) * (1 / (4 * b ^ 4))) := by ring
-    rw [e3, abs_mul.real, abs_mul.real, abs_of_pos.real (1 / (4 * b ^ 4)) (one_div_pos.real _ hb4)]
+  have hb4 : 0 < 4b⁴ := by have k := pow_pos.real b 4 hb; linarith
+  have e2 : |0 - ((2 * pi * b) * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - (2 + (2 * pi * b)² / 6 - (2 * pi * b)⁴ / 360)) * (1 / (4b⁴))|
+      = |(2 * pi * b) * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - (2 + (2 * pi * b)² / 6 - (2 * pi * b)⁴ / 360)| * (1 / (4b⁴))
+    have e3 : 0 - ((2 * pi * b) * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - (2 + (2 * pi * b)² / 6 - (2 * pi * b)⁴ / 360)) * (1 / (4b⁴))
+        = -1 * (((2 * pi * b) * ((exp (2 * pi * b) + 1) / (exp (2 * pi * b) - 1)) - (2 + (2 * pi * b)² / 6 - (2 * pi * b)⁴ / 360)) * (1 / (4b⁴))) := by ring
+    rw [e3, abs_mul.real, abs_mul.real, abs_of_pos.real (1 / (4b⁴)) (one_div_pos.real _ hb4)]
     norm_num
   rw [e2]
-  have k1 := mul_le_mul_of_nonneg_right.real _ _ (1 / (4 * b ^ 4)) cb (by linarith [one_div_pos.real _ hb4])
-  have e4 : (2 * pi * b) ^ 6 / 250 * (1 / (4 * b ^ 4)) = (pi ^ 6 / 1000) * (64 * b ^ 2)
+  have k1 := mul_le_mul_of_nonneg_right.real _ _ (1 / (4b⁴)) cb (by linarith [one_div_pos.real _ hb4])
+  have e4 : (2 * pi * b)⁶ / 250 * (1 / (4b⁴)) = (pi ^ 6 / 1000) * (64b²)
     field_simp; ring
   have hp2 : pi ^ 2 ≤ 10 := by nlinarith
   have hp6 : pi ^ 6 ≤ 1000
     have e5 : pi ^ 6 = pi ^ 2 * pi ^ 2 * pi ^ 2 := by ring
     have hp20 : 0 ≤ pi ^ 2 := by nlinarith
     rw [e5]; nlinarith
-  have hb2 : 0 ≤ 64 * b ^ 2 := by nlinarith
-  have k2 := mul_le_mul_of_nonneg_right.real (pi ^ 6 / 1000) 1 (64 * b ^ 2) (by linarith) hb2
+  have hb2 : 0 ≤ 64b² := by nlinarith
+  have k2 := mul_le_mul_of_nonneg_right.real (pi ^ 6 / 1000) 1 (64b²) (by linarith) hb2
   linarith
 
 -- ζ(4) = π⁴/90.
@@ -2042,8 +2042,8 @@ import analysis.uniformisation
   have t2 := klf.Tb_close b hb hx
   have k1 := le_abs_self.real (klf.Tb b - pi ^ 4 / 90)
   have k2 := neg_le_abs.real (klf.Tb b - pi ^ 4 / 90)
-  have hsq : 66 * b ^ 2 < |eqt_zeta 4 - pi ^ 4 / 90|
-    have e : b ^ 2 = b * b := by ring
+  have hsq : 66b² < |eqt_zeta 4 - pi ^ 4 / 90|
+    have e : b² = b * b := by ring
     rw [e]; nlinarith
   have k3 := le_abs_self.real (eqt_zeta 4 - pi ^ 4 / 90)
   have k4 := neg_le_abs.real (eqt_zeta 4 - pi ^ 4 / 90)
@@ -2285,8 +2285,8 @@ import analysis.uniformisation
   have hpi := pi_bounds.1
   apply eq_of_sq_eq_nonneg (280 * eqt_zeta 6) (8 * pi ^ 6 / 27) (by linarith)
   · have k := pow_pos.real pi 6 (by linarith); linarith
-  · have e1 : (120 * (pi ^ 4 / 90)) ^ 3 = 27 * ((8 * pi ^ 6 / 27) * (8 * pi ^ 6 / 27)) := by ring
-    have e2 : (280 * eqt_zeta 6) ^ 2 = (280 * eqt_zeta 6) * (280 * eqt_zeta 6) := by ring
+  · have e1 : (120 * (pi ^ 4 / 90))³ = 27 * ((8 * pi ^ 6 / 27) * (8 * pi ^ 6 / 27)) := by ring
+    have e2 : (280 * eqt_zeta 6)² = (280 * eqt_zeta 6) * (280 * eqt_zeta 6) := by ring
     rw [e1, e2] at h
     linarith
 
@@ -2319,7 +2319,7 @@ import analysis.uniformisation
 + klf.lead (q : ℂ) :
     complex.add (complex.sub (cpow_nat (complex.of_real (120 * eqt_zeta 4)) 3) (complex.mul (complex.of_real 27) (cpow_nat (complex.of_real (280 * eqt_zeta 6)) 2)))
         (complex.mul (complex.sub (complex.mul (complex.of_real 3) (complex.mul (complex.mul (complex.of_real (120 * eqt_zeta 4)) (complex.of_real (120 * eqt_zeta 4))) (complex.of_real (320 * pi ^ 4)))) (complex.mul (complex.of_real 54) (complex.mul (complex.of_real (280 * eqt_zeta 6)) (complex.of_real (0 - 448 * pi ^ 6 / 3))))) q)
-      = complex.mul (complex.of_real ((2 * pi) ^ 12)) q
+      = complex.mul (complex.of_real ((2 * pi)¹²)) q
   have hc := eqt_zeta.cusp_identity
   have h4 : 120 * eqt_zeta 4 = 4 * pi ^ 4 / 3
     rw [klf.zeta_four]; ring
@@ -2337,8 +2337,8 @@ import analysis.uniformisation
   have h0 := complex.abs_nonneg x
   have k2 := pow_le_pow_left.real (complex.abs x) (X * Q) 2 h0 hx
   have k3 := pow_le_pow_left.real (complex.abs x) (X * Q) 3 h0 hx
-  have e2 : (X * Q) ^ 2 = X * X * (Q * Q) := by ring
-  have e3 : (X * Q) ^ 3 = X * X * X * (Q * Q * Q) := by ring
+  have e2 : (X * Q)² = X * X * (Q * Q) := by ring
+  have e3 : (X * Q)³ = X * X * X * (Q * Q * Q) := by ring
   have hXXX : 0 ≤ X * X * X := by nlinarith
   have hQ3 : Q * Q * Q ≤ Q * Q := by nlinarith
   have k4 := mul_le_mul_of_nonneg_left.real _ _ (X * X * X) hQ3 hXXX
@@ -2348,7 +2348,7 @@ import analysis.uniformisation
 
 -- Near the cusp, Δ(1, τ) = (2π)^12 q (1 + O(q)).
 + klf.cd_cusp : ∃ C : ℝ, ∀ tau : ℂ, 1 ≤ complex.im tau →
-    complex.abs (complex.sub (cdelta complex.one tau) (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param tau)))
+    complex.abs (complex.sub (cdelta complex.one tau) (complex.mul (complex.of_real ((2 * pi)¹²)) (sernau.q_param tau)))
       ≤ C * (complex.abs (sernau.q_param tau) * complex.abs (sernau.q_param tau))
   obtain ⟨C4, h4⟩ := klf.rows_cusp 4 (by norm_num) (by decide)
   obtain ⟨C6, h6⟩ := klf.rows_cusp 6 (by norm_num) (by decide)
@@ -2435,10 +2435,10 @@ import analysis.uniformisation
   obtain ⟨C1, h1⟩ := klf.cd_cusp
   obtain ⟨C2, h2⟩ := klf.md_cusp
   have hpi := pi_bounds.1
-  have hP : 0 < (2 * pi) ^ 12 := pow_pos.real (2 * pi) 12 (by linarith)
+  have hP : 0 < (2 * pi)¹² := pow_pos.real (2 * pi) 12 (by linarith)
   have hc1 := abs_nonneg.real C1
   have hc2 := abs_nonneg.real C2
-  obtain ⟨T, hT1, hT⟩ := unc.decay ((|C1| + (1 + e) * |C2|) / (e * (2 * pi) ^ 12)) 1 (by norm_num)
+  obtain ⟨T, hT1, hT⟩ := unc.decay ((|C1| + (1 + e) * |C2|) / (e * (2 * pi)¹²)) 1 (by norm_num)
   refine ⟨T, hT1, ?_⟩
   intro t ht
   have hy : 1 ≤ complex.im t := by linarith
@@ -2451,32 +2451,32 @@ import analysis.uniformisation
     rw [e1]
   have k3 := hT (complex.im t) ht
   rw [← hQ] at k3
-  have heP : 0 < e * (2 * pi) ^ 12 := by nlinarith
-  have k4 : (|C1| + (1 + e) * |C2|) * complex.abs (sernau.q_param t) < e * (2 * pi) ^ 12
-    have e2 : (|C1| + (1 + e) * |C2|) / (e * (2 * pi) ^ 12) * complex.abs (sernau.q_param t) = ((|C1| + (1 + e) * |C2|) * complex.abs (sernau.q_param t)) / (e * (2 * pi) ^ 12) := by
+  have heP : 0 < e * (2 * pi)¹² := by nlinarith
+  have k4 : (|C1| + (1 + e) * |C2|) * complex.abs (sernau.q_param t) < e * (2 * pi)¹²
+    have e2 : (|C1| + (1 + e) * |C2|) / (e * (2 * pi)¹²) * complex.abs (sernau.q_param t) = ((|C1| + (1 + e) * |C2|) * complex.abs (sernau.q_param t)) / (e * (2 * pi)¹²) := by
       field_simp
     rw [e2, div_lt_iff.real _ 1 _ heP] at k3
     linarith
-  have hPq : complex.abs (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param t)) = (2 * pi) ^ 12 * complex.abs (sernau.q_param t)
+  have hPq : complex.abs (complex.mul (complex.of_real ((2 * pi)¹²)) (sernau.q_param t)) = (2 * pi)¹² * complex.abs (sernau.q_param t)
     rw [complex.abs_mul, complex.abs_of_real_nonneg _ (by linarith)]
   have hQQ := mul_nonneg.real _ _ hQ0 hQ0
   have k5 := mul_le_mul_of_nonneg_right.real C1 (|C1|) _ (le_abs_self.real C1) hQQ
   have k6 := mul_le_mul_of_nonneg_right.real C2 (|C2|) _ (le_abs_self.real C2) hQQ
   -- |A − B| ≤ (|C1| + |C2|) Q²
-  have tri := complex.abs_sub_triangle (cdelta_tau t) (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param t)) (sernau.modular_disc t)
-  rw [complex.abs_sub_comm (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param t)) (sernau.modular_disc t)] at tri
+  have tri := complex.abs_sub_triangle (cdelta_tau t) (complex.mul (complex.of_real ((2 * pi)¹²)) (sernau.q_param t)) (sernau.modular_disc t)
+  rw [complex.abs_sub_comm (complex.mul (complex.of_real ((2 * pi)¹²)) (sernau.q_param t)) (sernau.modular_disc t)] at tri
   have hct : cdelta_tau t = cdelta complex.one t := by rfl
   rw [← hct] at k1
   -- |B| ≥ P Q − |C2| Q²
-  have kB := complex.abs_sub_abs_le (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param t)) (sernau.modular_disc t)
-  rw [complex.abs_sub_comm (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param t)) (sernau.modular_disc t), hPq] at kB
+  have kB := complex.abs_sub_abs_le (complex.mul (complex.of_real ((2 * pi)¹²)) (sernau.q_param t)) (sernau.modular_disc t)
+  rw [complex.abs_sub_comm (complex.mul (complex.of_real ((2 * pi)¹²)) (sernau.q_param t)) (sernau.modular_disc t), hPq] at kB
   have k7 := mul_le_mul_of_nonneg_left.real _ _ e kB (by linarith)
-  have k4b : (|C1| + (1 + e) * |C2|) * complex.abs (sernau.q_param t) ≤ e * (2 * pi) ^ 12 := by linarith
+  have k4b : (|C1| + (1 + e) * |C2|) * complex.abs (sernau.q_param t) ≤ e * (2 * pi)¹² := by linarith
   have k8 := mul_le_mul_of_nonneg_right.real _ _ (complex.abs (sernau.q_param t)) k4b hQ0
-  have k2b : complex.abs (complex.sub (sernau.modular_disc t) (complex.mul (complex.of_real ((2 * pi) ^ 12)) (sernau.q_param t))) ≤ |C2| * (complex.abs (sernau.q_param t) * complex.abs (sernau.q_param t)) := by linarith
+  have k2b : complex.abs (complex.sub (sernau.modular_disc t) (complex.mul (complex.of_real ((2 * pi)¹²)) (sernau.q_param t))) ≤ |C2| * (complex.abs (sernau.q_param t) * complex.abs (sernau.q_param t)) := by linarith
   have k9 := mul_le_mul_of_nonneg_left.real _ _ e k2b (by linarith)
   have e3 : (|C1| + (1 + e) * |C2|) * complex.abs (sernau.q_param t) * complex.abs (sernau.q_param t) = |C1| * (complex.abs (sernau.q_param t) * complex.abs (sernau.q_param t)) + |C2| * (complex.abs (sernau.q_param t) * complex.abs (sernau.q_param t)) + e * (|C2| * (complex.abs (sernau.q_param t) * complex.abs (sernau.q_param t))) := by ring
-  have e4 : e * (2 * pi) ^ 12 * complex.abs (sernau.q_param t) = e * ((2 * pi) ^ 12 * complex.abs (sernau.q_param t)) := by ring
+  have e4 : e * (2 * pi)¹² * complex.abs (sernau.q_param t) = e * ((2 * pi)¹² * complex.abs (sernau.q_param t)) := by ring
   linarith
 
 + klf.disc_eta (tau : ℂ) (htau : 0 < complex.im tau) : cdelta complex.one tau = sernau.modular_disc tau

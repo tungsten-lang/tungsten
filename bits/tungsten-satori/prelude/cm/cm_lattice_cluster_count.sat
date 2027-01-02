@@ -23,12 +23,12 @@ import cm.finite_selected_sums
   have F := ctf.field_ok_of_params N0 d s par
   have q : 1≤2*(b+1) := by omega
   obtain ⟨c,bd,hit⟩ := csbe.sub_lat.codes N0 d s b m (2*(b+1)) par q X ok B fr
-  have size : ((2:ℝ)^0+2^0)*((b:ℝ)+1)≤((2*(b+1):ℕ):ℝ) := by rw [cast_mul.real,cast_add.real,cast_one.real,pow_zero.real]; norm_num
+  have size : ((2:ℝ)⁰+2⁰)*((b:ℝ)+1)≤((2*(b+1):ℕ):ℝ) := by rw [cast_mul.real,cast_add.real,cast_one.real,pow_zero.real]; norm_num
   have count : r≤(2*(b+1))^(2*euler_totient (cm_N1 N0 s)*m)
     apply nat.inj_bound r _ (fun i => c (V i))
     · intro i hi; exact bd _ (h.1 i hi)
     intro i hi j hj eq
-    exact h.2.2.2 i hi j hj (csbe.lat.separate _ _ b _ F q X ok _ _ (h.1 i hi).1 (h.1 j hj).1 ((2:ℝ)^0) (h.2.1 i hi) (h.2.1 j hj) size (hit _ _ (h.1 i hi) (h.1 j hj) eq))
+    exact h.2.2.2 i hi j hj (csbe.lat.separate _ _ b _ F q X ok _ _ (h.1 i hi).1 (h.1 j hj).1 ((2:ℝ)⁰) (h.2.1 i hi) (h.2.1 j hj) size (hit _ _ (h.1 i hi) (h.1 j hj) eq))
   have le := (cast_le.real _ _).mpr count
   rw [cast_pow.real,cast_mul.real,cast_add.real,cast_one.real] at le; norm_num at le; exact le
 

@@ -10,7 +10,7 @@ import cm.finite_frame_row_basis
     (∀ t<b, w (cmat.apply b (ccpa.ginv X w) y t)≤1) ∧ (∀ t<k, w (y (b+t))≤1)
 
 + cuwa.chart_lifts.flat_columns (E : ℂ → Prop) (r n b k h : ℕ) (nf : cnf E r)
-    (len : n=b+(2*k+1)) (H A U B : ℕ → ℕ → ℂ)
+    (len : n=b+(2k+1)) (H A U B : ℕ → ℕ → ℂ)
     (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H) (iso : cmat.is_unitary n H A)
     (nz : cmat.det (b+1) U≠complex.zero)
     (link : ∀ j<h, ∃ y, cuwa.rotate b (cuwa.matrix_graph E (b+1) U) (cuwa.flat b (cmat.col B j)) (cuwa.flat b y))

@@ -60,7 +60,7 @@ import dyadic.bridge_count
 
 + db.linear_unknown (d k b q t : ℕ) :
     db.linear_decide d k b q t = dnet_unknown ↔
-      dbook.cuts d k b q t ∧ 3 < d ∧ k < q ∧ (d-1)*(2*k)+b < (d-1)*q+t
+      dbook.cuts d k b q t ∧ 3 < d ∧ k < q ∧ (d-1)*(2k)+b < (d-1)*q+t
   unfold db.linear_decide; by_cases a : d = 3
   · rw [if_pos a]; constructor
     · intro e; by_cases c : dbr.cuts k b q t

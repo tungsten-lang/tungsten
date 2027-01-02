@@ -7,7 +7,7 @@ import simple.pairing_criterion
 
 + spn.criterion (k r : ℕ) (l : 1 < k) (x z : ℝ) (p : x ≠ 0) :
     spn.beats k r x z ↔
-      24 ≤ k ∧ k ≤ 30 ∧ 2*r = k*(k+1) ∧ x = z ∧ spn.exists_at k r
+      24 ≤ k ∧ k ≤ 30 ∧ 2r = k*(k+1) ∧ x = z ∧ spn.exists_at k r
   constructor
   · intro t; obtain ⟨w,b⟩ := t
     obtain ⟨U,V,A,B,C,D,h⟩ := w
@@ -23,7 +23,7 @@ import simple.pairing_criterion
 
 + spn.window :
     (∃ k r x z, 1 < k ∧ x ≠ 0 ∧ spn.beats k r x z) ↔
-      ∃ k r A B, 24 ≤ k ∧ k ≤ 30 ∧ 2*r = k*(k+1) ∧ spn.frame k r A B ∧
+      ∃ k r A B, 24 ≤ k ∧ k ≤ 30 ∧ 2r = k*(k+1) ∧ spn.frame k r A B ∧
         ∃ i < r, spn.gap k A B i ≠ spn.gap k A B 0
   constructor
   · intro t; obtain ⟨k,r,x,z,l,p,b⟩ := t

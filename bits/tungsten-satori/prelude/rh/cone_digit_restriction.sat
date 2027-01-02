@@ -23,8 +23,8 @@ structure DigitProbe α β γ :=
   rw [←v];exact tx.bound A.U A.V A.G A.S s u h g A.v
 
 + ux.lower (A : DigitProbe α β γ) (M : ℝ) (y : β) (a : ux.digit A M y)
-    (t η e : ℝ) (ne : 0≤η) (pe : 0<e) (full : M^2*(M^2-t^2)≤η^2)
-    (sq : M^2*t^2≤M^2*(A.V.len (ux.point A))^2+e^2) :
+    (t η e : ℝ) (ne : 0≤η) (pe : 0<e) (full : M²*(M^2-t²)≤η²)
+    (sq : M²*t²≤M²*(A.V.len (ux.point A))²+e²) :
     M^2≤A.V.inner (ux.point A) y+η+e
   have small := ux.bound A M y a
   obtain ⟨u,h,g,s,v,along⟩ := a

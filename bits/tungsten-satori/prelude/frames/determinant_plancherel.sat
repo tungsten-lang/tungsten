@@ -197,11 +197,11 @@ import sum_support
   have pos := fock.half_weight_pos n D x; rw [←hw] at pos
   have real := (cast_pos.real M).mpr mp; have pp : 0<p := by rw [hp]; exact pow_pos.real _ _ (by decide)
   have divpos := div_pos.real p (M:ℝ) pp real
-  have factor : (M:ℝ)*exp (3*E/4)=p*( (M:ℝ)*(w*w)) := by rw [←eq]; ring
-  have test : w=a ↔ exp (3*E/4)=p/(M:ℝ)
+  have factor : (M:ℝ)*exp (3E/4)=p*( (M:ℝ)*(w*w)) := by rw [←eq]; ring
+  have test : w=a ↔ exp (3E/4)=p/(M:ℝ)
     constructor
     · intro equal; rw [equal,norm,mul_one.real] at factor
-      calc exp (3*E/4)=(M:ℝ)*exp (3*E/4)/(M:ℝ) := (mul_div_cancel_left.real _ _ (by linarith)).symm
+      calc exp (3E/4)=(M:ℝ)*exp (3E/4)/(M:ℝ) := (mul_div_cancel_left.real _ _ (by linarith)).symm
         _ =p/(M:ℝ) := by rw [factor]
     · intro equal; rw [equal] at factor
       have cancel : (M:ℝ)*(p/(M:ℝ))=p := by field_simp
@@ -215,12 +215,12 @@ import sum_support
       nlinarith
   refine ⟨?_,?_⟩
   · rw [test]; constructor
-    · intro e; have val : log (exp (3*E/4))=log (p/(M:ℝ)) := by rw [e]
+    · intro e; have val : log (exp (3E/4))=log (p/(M:ℝ)) := by rw [e]
       rw [log_exp] at val; linarith
-    · intro e; have val : 3*E/4=log (p/(M:ℝ)) := by linarith
+    · intro e; have val : 3E/4=log (p/(M:ℝ)) := by linarith
       rw [val,exp_log _ divpos]
   · intro equal; have e := test.mp equal; have E0 := cdot.self_re_nonneg n x; rw [←hE] at E0
-    have le := (exp_le_exp 0 (3*E/4)).mpr (by linarith); rw [exp_zero,e] at le
+    have le := (exp_le_exp 0 (3E/4)).mpr (by linarith); rw [exp_zero,e] at le
     have b := mul_le_mul_of_nonneg_right.real 1 (p/(M:ℝ)) (M:ℝ) le (by linarith)
     have undo : (p/(M:ℝ))*(M:ℝ)=p := by field_simp
     rw [one_mul.real,undo] at b; exact b

@@ -1,4 +1,4 @@
--> defect4 (a b : ℝ) : ℝ := (a + b) ^ 4 + (a - b) ^ 4 - 2 * a ^ 4 - 2 * b ^ 4
+-> defect4 (a b : ℝ) : ℝ := (a + b) ^ 4 + (a - b)⁴ - 2a⁴ - 2b⁴
 + defect4_formula (a b : ℝ) : defect4 a b = 12 * (a * b) * (a * b)
   unfold defect4
   ring

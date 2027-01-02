@@ -4,15 +4,15 @@ import finite.column_parity
 import sum_support
 
 -> fpc.margin (Q H : ℕ → ℕ → ℝ) (j : ℕ) : ℝ :=
-  fpc.price Q (H j) j + 3*(fpc.total 14 (H j))^2 - (16+896*fp.unit 13 j)
+  fpc.price Q (H j) j + 3*(fpc.total 14 (H j))² - (16+896*fp.unit 13 j)
 
 + fpc.point (Q H : ℕ → ℕ → ℝ) (q : fp.proj 14 Q) (a : fp.null 14 Q fpc.ones)
-    (f : ℕ → ℝ) (j : ℕ) (hj : j < 14) (s : ∀ i < 14, (H j i)^2 = 1)
+    (f : ℕ → ℝ) (j : ℕ) (hj : j < 14) (s : ∀ i < 14, (H j i)² = 1)
     (b : fp.null 14 Q f) (e : ∀ i < 14, i ≠ j → H j i = f i)
     (u : ∀ i < 14, H 13 i = 1) :
     0 ≤ fpc.margin Q H j ∧ (fpc.margin Q H j = 0 → 14*(1-Q j j) = 1)
   obtain ⟨v,w⟩ := fpc.column Q q a (H j) f j hj s b e
-  have g : 16+896*fp.unit 13 j ≤ (fpc.total 14 (H j)+4*H j j)^2 + 3*(fpc.total 14 (H j))^2
+  have g : 16+896*fp.unit 13 j ≤ (fpc.total 14 (H j)+4*H j j)² + 3*(fpc.total 14 (H j))²
     unfold fp.unit; by_cases z : j = 13
     · have t : fpc.total 14 (H 13) = 14
         have r : fpc.total 14 (H 13) = ((14:ℕ):ℝ)
@@ -26,7 +26,7 @@ import sum_support
   · intro z; apply w
     · linarith
     · intro r
-      have y : (fpc.total 14 (H j))^2 = 16
+      have y : (fpc.total 14 (H j))² = 16
         have x : fpc.total 14 (H j) = -4*H j j := by linarith
         rw [x,mul_pow.real,s j hj]; ring
       have l := s j hj
@@ -38,7 +38,7 @@ import sum_support
 + fpc.aggregate (Q H : ℕ → ℕ → ℝ) :
     (∑ j < 14, fpc.margin Q H j) =
       14*(5*(∑ j < 14, fpr.energy 14 Q (H j))+72*fp.loss 14 Q-52*14) +
-      3*(∑ j < 14, (fpc.total 14 (H j))^2) - (16*14+896)
+      3*(∑ j < 14, (fpc.total 14 (H j))²) - (16*14+896)
   have c : ((14:ℕ):ℝ) = 14 := by decide
   have u : (∑ j < 14, fp.unit 13 j) = 1
     unfold fp.unit; exact sum_below.single.real (fun i => 1) 14 13 (by decide)

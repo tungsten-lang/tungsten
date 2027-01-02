@@ -112,13 +112,13 @@ import rh.taylor_moving_pz_meet
     obtain ⟨Y,y,o,gy,dy⟩ := nz.round C P m h b V 3 s metric (by omega) sep X g r input.1
       (jz.scale p k) e (jz.positive p w.1.1 k) pe ((div_le_iff.real _ _ _ pe).mp prec)
     have t0 := tab k (d0 k (by omega)) Y o.1 y gy
-    have sub : az.le C.H z (C.S (0+3*e) (V y))
+    have sub : az.le C.H z (C.S (0+3e) (V y))
       intro t v hv;rw [b.1.2.2.1]
       have hv0 := ac.rz_include M C P.U a b j l u p w X Y d k after (by omega) o _ t0 _ v (f t v hv)
       exact b.1.2.1 _ _ _ _ (by linarith) hv0
-    have pos : 0≤3*e*C.B := by nlinarith [b.1.1]
+    have pos : 0≤3e*C.B := by nlinarith [b.1.1]
     have z0 : P.U.dist z z=0 := h.1.1.1.2.1.1 z
-    have bound := bz.closure C P.U b h.1.1 z (V g) z (V y) 0 (3*e) pos (by linarith) (by linarith) sub
+    have bound := bz.closure C P.U b h.1.1 z (V g) z (V y) 0 (3e) pos (by linarith) (by linarith) sub
     linarith
   have eq : C.meet z (C.S 0 (V g))=z
     apply h.1.1.1.2.2
@@ -134,7 +134,7 @@ import rh.taylor_moving_pz_meet
     (z : C.span=iz.span P E r) (u : bz.base C U.U) (l : ac.bz_linear C)
     (w : ez.stable P C) (g : hz.geometry P E p) (a : nz.model P E r p U Z C (bz.nodes T i))
     (space : az.space U.U C.a C.H r (C.B^2)) (ap : pl.apart 4 (bz.nodes T i))
-    (x : δ) (q : hn.gradient U.B U.X (yx.sum U T) x) (opp : (U.U.len (U.U.join T.down T.up))^2≤0)
+    (x : δ) (q : hn.gradient U.B U.X (yx.sum U T) x) (opp : (U.U.len (U.U.join T.down T.up))²≤0)
     (v : α) (pos : ∀ y, C.H v 0 y) (len : U.U.len T.y≤U.U.len v)
     (input : rz.presentation P C (yx.four T.down T.y T.up T.up) p v) :
     v=nz.view P E r U C p Z x
@@ -164,7 +164,7 @@ import rh.taylor_moving_pz_meet
 + ac.rz_read (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
     (x0 : δ) (v0 : α) (i : ℕ) (T : OrbitTriple α) (d : yx.distinct T) (l : yx.last T<i)
     (p : ℕ) (t : hn.gradient P.B P.X (yx.sum P T) x0)
-    (opp : (P.U.len (P.U.join T.down T.up))^2≤0) (len : P.U.len T.y≤P.U.len v0)
+    (opp : (P.U.len (P.U.join T.down T.up))²≤0) (len : P.U.len T.y≤P.U.len v0)
     (input : ac.rz_data D P v0 i T p) : ac.nz_data D P x0 v0 i T p
   obtain ⟨k,o,geo,R,⟨form,levels,pos,ev,source⟩⟩ := input
   refine ⟨k,o,geo,R,form,levels,?_,source⟩
@@ -191,7 +191,7 @@ import rh.taylor_moving_pz_meet
 + ac.rz_tracked (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (m : ℕ) (h : nz.base P m)
     (T : OrbitTriple α) (g : δ) (p : ℕ) (C : DigitRing σ) (F : α → ℝ → σ → σ → Prop)
     (z : α) (a : ℕ → σ) (l : yx.distinct T) (t : hn.gradient P.B P.X (yx.sum P T) g)
-    (opp : (P.U.len (P.U.join T.down T.up))^2≤0) (len : P.U.len T.y≤P.U.len z)
+    (opp : (P.U.len (P.U.join T.down T.up))²≤0) (len : P.U.len T.y≤P.U.len z)
     (q : ac.rz_track D P T p C F z a) : ac.pz_track D P T g p C F z a
   obtain ⟨L,b,r⟩ := q
   refine ⟨L,b+yx.last T,?_⟩;intro i hi
@@ -207,13 +207,13 @@ import rh.taylor_moving_pz_meet
     ac.rz_track D P S p C F (G (P.U.scale d v)) u
 
 -> ac.rz_frames (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
-  nz.initial A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
-  tx.action A.S A.P A.Q (q^2) A.F ∧ 0<A.d ∧
+  nz.initial A.P (q²) ∧ tx.problem A.Q (q²) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q²) A.F ∧ 0<A.d ∧
   (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
-    ∃ T, yx.distinct T ∧ (A.P.U.len (A.P.U.join T.down T.up))^2≤0 ∧
+    ∃ T, yx.distinct T ∧ (A.P.U.len (A.P.U.join T.down T.up))²≤0 ∧
       hn.gradient A.P.B A.P.X (yx.sum A.P T) A.w ∧
       A.P.X.contact T.lo (A.P.U.scale A.P.N (A.P.U.scale a A.v)) A.w≤
         A.P.U.inner (A.P.fibre A.w) (A.P.U.scale A.P.N (A.P.U.scale a A.v)) ∧
       ∃ F : α → ℝ → σ → σ → Prop, ∃ C H R o, pz.profile A.P.U T A.v p u j a A.P.N A.d F C H R ∧
       ac.rz_track D A.P T p C F (A.P.U.scale A.d A.v) o ∧
-      ∀ i<q^2, ac.rz_chart D A.P T A.v p A.d C F o (A.P.node i) (x i))
+      ∀ i<q², ac.rz_chart D A.P T A.v p A.d C F o (A.P.node i) (x i))

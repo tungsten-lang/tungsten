@@ -3,7 +3,7 @@
 import frames.graded_partner_operator
 
 + cuwa.partner_op.restrict (E : ℂ → Prop) (f : csubfield E) (n b k g : ℕ) (pos : 1≤g)
-    (len : n=b+(2*k+1)) (H A Z U : ℕ → ℕ → ℂ)
+    (len : n=b+(2k+1)) (H A Z U : ℕ → ℕ → ℂ)
     (herm : cmat.is_hermitian n H) (pair : cuwa.paired_flag n b k H)
     (a : fgl.isometry E n H A) (z : fgl.isometry E n H Z) (nz : cmat.det (b+1) U≠complex.zero)
     (graph : cuwa.link E n b k A=cuwa.rotate b (cuwa.matrix_graph E (b+1) U))

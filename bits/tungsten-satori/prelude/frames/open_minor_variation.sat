@@ -26,19 +26,19 @@ import frames.transverse_gram_inverse
 + cuwa.frame_disc.half (k : ℕ) (B C P : ℝ) (dim : ((k+1):ℝ)≤B) (big : 2≤B) (one : 1≤C)
     (p : 2≤P) (room : 2*((2*(B*C))^(k+1)*(2*(B*C))^(k+1))≤P)
     (X Y : ℕ → ℕ → ℂ) (x : cmat.entry_bound (k+1) (k+1) X C) (y : cmat.entry_bound (k+1) (k+1) Y C)
-    (low : 1≤P*cuwa.frame_disc k 1 X) (d : cmat.entry_gap (k+1) X Y (1/P^6)) :
+    (low : 1≤P*cuwa.frame_disc k 1 X) (d : cmat.entry_gap (k+1) X Y (1/P⁶)) :
     cuwa.frame_disc k 1 X/2≤cuwa.frame_disc k 1 Y
   have ep := one_div_pos.real _ (pow_pos.real P 6 (by linarith))
-  have a := cmat.entry_gap.minor_square (k+1) (k+1) B C P (1/P^6) dim (by omega) big one (by linarith) room X Y x y d
-  have r : cmat.entry_gap (k+1) Y X (1/P^6)
+  have a := cmat.entry_gap.minor_square (k+1) (k+1) B C P (1/P⁶) dim (by omega) big one (by linarith) room X Y x y d
+  have r : cmat.entry_gap (k+1) Y X (1/P⁶)
     intro i hi j hj;rw [complex.abs_sub_comm];exact d i hi j hj
-  have b := cmat.entry_gap.minor_square k (k+1) B C P (1/P^6) dim (by omega) big one (by linarith) room Y X y x r
-  have c : 4*P*P≤P^6
+  have b := cmat.entry_gap.minor_square k (k+1) B C P (1/P⁶) dim (by omega) big one (by linarith) room Y X y x r
+  have c : 4P*P≤P⁶
     have z := pow_le_pow_right.real P 4 6 (by linarith) (by omega)
     have v := mul_le_mul_of_nonneg_right.real 4 (P*P) (P*P) (by nlinarith) (by nlinarith)
     nlinarith
   have t := mul_le_mul_of_nonneg_right.real _ _ _ c (le_of_lt.real _ _ ep)
-  rw [mul_comm.real (P^6) _,mul_div_cancel.real 1 _ (by linarith [pow_pos.real P 6 (by linarith)])] at t
-  have s : 4*P*(1/P^6)≤cuwa.frame_disc k 1 X
-    by_contra bad;linarith [mul_lt_mul_of_pos_left.real (cuwa.frame_disc k 1 X) (4*P*(1/P^6)) P (by linarith) (by linarith)]
+  rw [mul_comm.real (P⁶) _,mul_div_cancel.real 1 _ (by linarith [pow_pos.real P 6 (by linarith)])] at t
+  have s : 4P*(1/P⁶)≤cuwa.frame_disc k 1 X
+    by_contra bad;linarith [mul_lt_mul_of_pos_left.real (cuwa.frame_disc k 1 X) (4P*(1/P⁶)) P (by linarith) (by linarith)]
   unfold cuwa.frame_disc at s ⊢;linarith

@@ -152,27 +152,27 @@ import algebra.bourbaki_witt
   linear_combination - ((1 / SD) * (1 / SD) * (1 / U) * (1 / W) * R * (1 / R)) * hUW_cl + ((SD * (1 / SD) + 1) * (U * (1 / U)) * (W * (1 / W)) * (R * (1 / R))) * hiSD + ((W * (1 / W)) * (R * (1 / R))) * hiU + (R * (1 / R)) * hiW + hiR
 
 + sernau.m81b0_alg_a0 (P0 : ℝ) (h : P0 - 1 ≠ 0) :
-    (1 + (0 ^ 2)) / 2 / (P0 - 1) = 1 / (2 * (P0 - 1)) ∧ 1 / (P0 - 1) - 1 / (2 * (P0 - 1)) = ((1 - 0) / 2) * (1 / (P0 - 1))
+    (1 + (0²)) / 2 / (P0 - 1) = 1 / (2 * (P0 - 1)) ∧ 1 / (P0 - 1) - 1 / (2 * (P0 - 1)) = ((1 - 0) / 2) * (1 / (P0 - 1))
   have h2 : 2 * (P0 - 1) ≠ 0 := by linarith
   have hi1 := mul_inv_cancel.real (P0 - 1) h
   have hi2 := mul_inv_cancel.real (2 * (P0 - 1)) h2
   constructor
-  · exact sernau.div_alg_helpers.1 _ (2 * (P0 - 1)) h2 (by rw [div_def.real ((1 + (0 ^ 2)) / 2) (P0 - 1), div_def.real (1 + (0 ^ 2)) 2]; linear_combination hi1)
+  · exact sernau.div_alg_helpers.1 _ (2 * (P0 - 1)) h2 (by rw [div_def.real ((1 + (0²)) / 2) (P0 - 1), div_def.real (1 + (0²)) 2]; linear_combination hi1)
   · have hi_two := mul_inv_cancel.real 2 (by linarith)
     have hhalf : 1 / (2 * (P0 - 1)) = (1 / 2) * (1 / (P0 - 1)) := (sernau.div_alg_helpers.1 ((1 / 2) * (1 / (P0 - 1))) (2 * (P0 - 1)) h2 (by linear_combination (2 * (1 / 2)) * hi1 + hi_two)).symm
     rw [hhalf, div_def.real (1 - 0) 2]; ring
 
-+ sernau.m81b0_alg_a1 (P0 : ℝ) (h : P0 - 1 ≠ 0) : (1 + (1 ^ 2)) / 2 / (P0 - 1) = 1 / (P0 - 1)
-  rw [div_def.real ((1 + (1 ^ 2)) / 2) (P0 - 1), div_def.real (1 + (1 ^ 2)) 2]; ring
++ sernau.m81b0_alg_a1 (P0 : ℝ) (h : P0 - 1 ≠ 0) : (1 + (1²)) / 2 / (P0 - 1) = 1 / (P0 - 1)
+  rw [div_def.real ((1 + (1²)) / 2) (P0 - 1), div_def.real (1 + (1²)) 2]; ring
 
-+ sernau.m81b0_alg_am (P0 : ℝ) (h1 : P0 - 1 ≠ 0) (h2 : (P0 ^ 2) - 1 ≠ 0) :
-    (1 + 1) / 2 / ((P0 ^ 2) - 1) = 1 / ((P0 ^ 2) - 1) ∧ 1 / (P0 - 1) - 1 / ((P0 ^ 2) - 1) = ((1 - (-1)) / 2) * (P0 / ((P0 ^ 2) - 1))
++ sernau.m81b0_alg_am (P0 : ℝ) (h1 : P0 - 1 ≠ 0) (h2 : (P0²) - 1 ≠ 0) :
+    (1 + 1) / 2 / ((P0²) - 1) = 1 / ((P0²) - 1) ∧ 1 / (P0 - 1) - 1 / ((P0²) - 1) = ((1 - (-1)) / 2) * (P0 / ((P0²) - 1))
   constructor
-  · rw [div_def.real ((1 + 1) / 2) ((P0 ^ 2) - 1), div_def.real (1 + 1) 2]; ring
+  · rw [div_def.real ((1 + 1) / 2) ((P0²) - 1), div_def.real (1 + 1) 2]; ring
   · have hi1 := mul_inv_cancel.real (P0 - 1) h1
-    have hi2 := mul_inv_cancel.real ((P0 ^ 2) - 1) h2
-    rw [div_def.real (1 - (-1)) 2, div_def.real P0 ((P0 ^ 2) - 1)]
-    linear_combination ((P0 + 1) * (1 / ((P0 ^ 2) - 1))) * hi1 - (1 / (P0 - 1)) * hi2
+    have hi2 := mul_inv_cancel.real ((P0²) - 1) h2
+    rw [div_def.real (1 - (-1)) 2, div_def.real P0 ((P0²) - 1)]
+    linear_combination ((P0 + 1) * (1 / ((P0²) - 1))) * hi1 - (1 / (P0 - 1)) * hi2
 
 + sernau.m81b0_alg_g1 (P0 Q0 : ℝ) (hP : P0 ≠ 0) (hQ : Q0 ≠ 0) (hP1 : P0 - 1 ≠ 0) :
     (1 - 1 / Q0) / (P0 - 1) + 1 / (Q0 * P0) = (1 - 1 / (Q0 * P0)) / (P0 - 1)
@@ -191,18 +191,18 @@ import algebra.bourbaki_witt
 + sernau.m81b0_alg_g0 (P0 : ℝ) (hP1 : P0 - 1 ≠ 0) : (1 - 1 / (1 : ℝ)) / (P0 - 1) = 0
   rw [div_def.real (1 - 1 / (1 : ℝ)) (P0 - 1), div_def.real 1 1]; ring
 
-+ sernau.m81b0_alg_gm (P0 Q0 : ℝ) (hP : P0 ≠ 0) (hQ : Q0 ≠ 0) (hP2 : (P0 ^ 2) - 1 ≠ 0) :
-    (P0 / ((P0 ^ 2) - 1)) * (1 - 1 / Q0) + 1 / (Q0 * P0) = (P0 / ((P0 ^ 2) - 1)) * (1 - 1 / (Q0 * (P0 ^ 2)))
-  have hP2_nz : P0 ^ 2 ≠ 0 := by intro hz; apply hP; by_cases hp : 0 < P0; (have h := mul_pos.real P0 P0 hp hp; have hs : P0 ^ 2 = P0 * P0 := by ring; linarith); (have hn : 0 < -P0 := by linarith; have h := mul_pos.real (-P0) (-P0) hn hn; have hs : P0 ^ 2 = (-P0) * (-P0) := by ring; linarith)
++ sernau.m81b0_alg_gm (P0 Q0 : ℝ) (hP : P0 ≠ 0) (hQ : Q0 ≠ 0) (hP2 : (P0²) - 1 ≠ 0) :
+    (P0 / ((P0²) - 1)) * (1 - 1 / Q0) + 1 / (Q0 * P0) = (P0 / ((P0²) - 1)) * (1 - 1 / (Q0 * (P0²)))
+  have hP2_nz : P0² ≠ 0 := by intro hz; apply hP; by_cases hp : 0 < P0; (have h := mul_pos.real P0 P0 hp hp; have hs : P0² = P0 * P0 := by ring; linarith); (have hn : 0 < -P0 := by linarith; have h := mul_pos.real (-P0) (-P0) hn hn; have hs : P0² = (-P0) * (-P0) := by ring; linarith)
   have hiQ := mul_inv_cancel.real Q0 hQ
   have hiP := mul_inv_cancel.real P0 hP
-  have hiPm := mul_inv_cancel.real ((P0 ^ 2) - 1) hP2
+  have hiPm := mul_inv_cancel.real ((P0²) - 1) hP2
   have hQP_ne : Q0 * P0 ≠ 0 := by intro hz; exact hP (by linear_combination (1 / Q0) * hz - P0 * hiQ)
-  have hQP2_ne : Q0 * (P0 ^ 2) ≠ 0 := by intro hz; exact hP2_nz (by linear_combination (1 / Q0) * hz - (P0 ^ 2) * hiQ)
+  have hQP2_ne : Q0 * (P0²) ≠ 0 := by intro hz; exact hP2_nz (by linear_combination (1 / Q0) * hz - (P0²) * hiQ)
   have hm1 : 1 / (Q0 * P0) = (1 / Q0) * (1 / P0) := (sernau.div_alg_helpers.1 _ (Q0 * P0) hQP_ne (by linear_combination ((1 / P0) * P0) * hiQ + hiP)).symm
-  have hm2 : 1 / (Q0 * (P0 ^ 2)) = (1 / Q0) * (1 / P0) * (1 / P0) := (sernau.div_alg_helpers.1 _ (Q0 * (P0 ^ 2)) hQP2_ne (by linear_combination ((1 / P0) * P0 * (1 / P0) * P0) * hiQ + ((1 / P0) * P0) * hiP + hiP)).symm
-  rw [hm1, hm2, div_def.real P0 ((P0 ^ 2) - 1)]
-  linear_combination - ((1 / Q0) * (1 / P0)) * hiPm + (P0 * (1 / Q0) * (1 / ((P0 ^ 2) - 1)) + (1 / Q0) * (1 / ((P0 ^ 2) - 1)) * (1 / P0)) * hiP
+  have hm2 : 1 / (Q0 * (P0²)) = (1 / Q0) * (1 / P0) * (1 / P0) := (sernau.div_alg_helpers.1 _ (Q0 * (P0²)) hQP2_ne (by linear_combination ((1 / P0) * P0 * (1 / P0) * P0) * hiQ + ((1 / P0) * P0) * hiP + hiP)).symm
+  rw [hm1, hm2, div_def.real P0 ((P0²) - 1)]
+  linear_combination - ((1 / Q0) * (1 / P0)) * hiPm + (P0 * (1 / Q0) * (1 / ((P0²) - 1)) + (1 / Q0) * (1 / ((P0²) - 1)) * (1 / P0)) * hiP
 
 
 + sernau.pow_eq_inj_nonneg (x y : ℝ) (n : ℕ) (hn : 1 ≤ n) (hx : 0 ≤ x) (hy : 0 ≤ y) (heq : x ^ n = y ^ n) : (x = y)
@@ -236,24 +236,24 @@ import algebra.bourbaki_witt
 
 -- Nonsplit prime weights and Legendre v_p(n!) bounds
 -> sernau.prime_norm_K (d p : ℕ) : ℕ := if legendre_sym d p = -1 then p ^ 2 else p
--> sernau.nonsplit_weight (d p : ℕ) : ℝ := (1 + (((legendre_sym d p : ℤ) : ℝ) ^ 2)) / 2 / (((sernau.prime_norm_K d p : ℕ) : ℝ) - 1)
+-> sernau.nonsplit_weight (d p : ℕ) : ℝ := (1 + (((legendre_sym d p : ℤ) : ℝ)²)) / 2 / (((sernau.prime_norm_K d p : ℕ) : ℝ) - 1)
 
 + sernau.nonsplit_weight_cases (d p : ℕ) (hd : is_prime_nat d) (hp : is_prime_nat p) :
     (((p = d ∧ legendre_sym d p = 0 ∧ sernau.prime_norm_K d p = p ∧ sernau.nonsplit_weight d p = 1 / (2 * ((p : ℝ) - 1))) ∨
       (p ≠ d ∧ legendre_sym d p = 1 ∧ sernau.prime_norm_K d p = p ∧ sernau.nonsplit_weight d p = 1 / ((p : ℝ) - 1)) ∨
-      (p ≠ d ∧ legendre_sym d p = -1 ∧ sernau.prime_norm_K d p = p ^ 2 ∧ sernau.nonsplit_weight d p = 1 / (((p : ℝ) ^ 2) - 1))) ∧
+      (p ≠ d ∧ legendre_sym d p = -1 ∧ sernau.prime_norm_K d p = p² ∧ sernau.nonsplit_weight d p = 1 / (((p : ℝ)²) - 1))) ∧
      (legendre_sym d p ≠ 1 → 0 < sernau.nonsplit_weight d p ∧
        1 / ((p : ℝ) - 1) - sernau.nonsplit_weight d p =
-         ((1 - ((legendre_sym d p : ℤ) : ℝ)) / 2) * (if p = d then 1 / ((p : ℝ) - 1) else (p : ℝ) / (((p : ℝ) ^ 2) - 1))))
+         ((1 - ((legendre_sym d p : ℤ) : ℝ)) / 2) * (if p = d then 1 / ((p : ℝ) - 1) else (p : ℝ) / (((p : ℝ)²) - 1))))
   have hp_r : (2 : ℝ) ≤ (p : ℝ) := (cast_le.real 2 p).mpr hp.1
   have hp1_ne : (p : ℝ) - 1 ≠ 0 := by linarith
-  have hp2_pos : 0 < ((p : ℝ) ^ 2) - 1 := by have h4 := mul_le_mul_of_nonneg_left.real 2 (p : ℝ) (p : ℝ) hp_r (by linarith); have hs : (p : ℝ) ^ 2 = (p : ℝ) * (p : ℝ) := by ring; linarith
+  have hp2_pos : 0 < ((p : ℝ)²) - 1 := by have h4 := mul_le_mul_of_nonneg_left.real 2 (p : ℝ) (p : ℝ) hp_r (by linarith); have hs : (p : ℝ)² = (p : ℝ) * (p : ℝ) := by ring; linarith
   have ha0 := sernau.m81b0_alg_a0
   have ha1 := sernau.m81b0_alg_a1
   have ham := sernau.m81b0_alg_am
   have htri : (p = d ∧ legendre_sym d p = 0 ∧ sernau.prime_norm_K d p = p ∧ sernau.nonsplit_weight d p = 1 / (2 * ((p : ℝ) - 1))) ∨
       (p ≠ d ∧ legendre_sym d p = 1 ∧ sernau.prime_norm_K d p = p ∧ sernau.nonsplit_weight d p = 1 / ((p : ℝ) - 1)) ∨
-      (p ≠ d ∧ legendre_sym d p = -1 ∧ sernau.prime_norm_K d p = p ^ 2 ∧ sernau.nonsplit_weight d p = 1 / (((p : ℝ) ^ 2) - 1))
+      (p ≠ d ∧ legendre_sym d p = -1 ∧ sernau.prime_norm_K d p = p² ∧ sernau.nonsplit_weight d p = 1 / (((p : ℝ)²) - 1))
     by_cases hpd : p = d
     · left; have hdvd : d ∣ p := (dvd.iff_exists d p (by linarith [hd.1])).mpr ⟨1, by rw [hpd]; ring⟩
       have hleg0 : legendre_sym d p = 0 := by unfold legendre_sym; rw [if_pos hdvd]
@@ -266,8 +266,8 @@ import algebra.bourbaki_witt
         have hpn : sernau.prime_norm_K d p = p := by unfold sernau.prime_norm_K; rw [hleg1]; simp
         exact ⟨hpd, by rfl, hpn, by unfold sernau.nonsplit_weight; rw [hleg1, hpn, int_cast_one.real]; exact ha1 (p : ℝ) hp1_ne⟩
       · right; rw [if_neg hqr]; have hlegm : legendre_sym d p = -1 := by unfold legendre_sym; rw [if_neg hndvd, if_neg hqr]
-        have hpn : sernau.prime_norm_K d p = p ^ 2 := by unfold sernau.prime_norm_K; rw [hlegm, if_pos (by rfl)]
-        have hm1_c : ((-1 : ℤ) : ℝ) ^ 2 = 1 := by have hn1 : (-1 : ℤ) = 0 - 1 := by ring; rw [hn1, int_cast_sub.real, int_cast_zero.real, int_cast_one.real]; ring
+        have hpn : sernau.prime_norm_K d p = p² := by unfold sernau.prime_norm_K; rw [hlegm, if_pos (by rfl)]
+        have hm1_c : ((-1 : ℤ) : ℝ)² = 1 := by have hn1 : (-1 : ℤ) = 0 - 1 := by ring; rw [hn1, int_cast_sub.real, int_cast_zero.real, int_cast_one.real]; ring
         exact ⟨hpd, by rfl, hpn, by unfold sernau.nonsplit_weight; rw [hlegm, hpn, hm1_c, cast_pow.real]; exact (ham (p : ℝ) hp1_ne (by linarith)).1⟩
   constructor; exact htri; intro hne1; obtain h0 | h1 | hm := htri
   · rw [h0.2.2.2, h0.2.1, if_pos h0.1, int_cast_zero.real]; exact ⟨div_pos.real 1 _ (by linarith) (by linarith), (ha0 (p : ℝ) hp1_ne).2⟩
@@ -302,10 +302,10 @@ import algebra.bourbaki_witt
   · exfalso; exact hns h1.2.1
   · have hm1_r : ((-1 : ℤ) : ℝ) = -1 := by have hn1 : (-1 : ℤ) = 0 - 1 := by ring; rw [hn1, int_cast_sub.real, int_cast_zero.real, int_cast_one.real]; ring
     rw [hm.2.1, (hnw_ns hns).2, hm.2.1, if_neg hm.1, hm1_r]
-    have hp2_gt1 : 0 < ((p : ℝ) ^ 2) - 1 := by have h4 := mul_le_mul_of_nonneg_left.real 2 (p : ℝ) (p : ℝ) hp_r (by linarith); have hs : (p : ℝ) ^ 2 = (p : ℝ) * (p : ℝ) := by ring; linarith
+    have hp2_gt1 : 0 < ((p : ℝ)²) - 1 := by have h4 := mul_le_mul_of_nonneg_left.real 2 (p : ℝ) (p : ℝ) hp_r (by linarith); have hs : (p : ℝ)² = (p : ℝ) * (p : ℝ) := by ring; linarith
     have halg := sernau.m81b0_alg_gm
     have hrec : ∀ M : ℕ, (∑ e < M, if (e + 1) % 2 = 1 ∨ p = d then 1 / (((p ^ (e + 1)) : ℕ) : ℝ) else 0) ≤
-        ((p : ℝ) / (((p : ℝ) ^ 2) - 1)) * (1 - 1 / (((p ^ (2 * ((M + 1) / 2))) : ℕ) : ℝ))
+        ((p : ℝ) / (((p : ℝ)²) - 1)) * (1 - 1 / (((p ^ (2 * ((M + 1) / 2))) : ℕ) : ℝ))
       intro M; induction M with m ihm
       · have hz2 : 2 * ((0 + 1) / 2) = 0 := by decide
         have h11 : (1 : ℝ) - 1 / 1 = 0 := by have hi := mul_inv_cancel.real 1 (by linarith); linarith
@@ -319,7 +319,7 @@ import algebra.bourbaki_witt
           have hd1 : (m + 1) / 2 = m / 2 := by omega
           have hd2 : (m + 1 + 1) / 2 = m / 2 + 1 := by omega
           rw [hd1] at ihm; rw [hd2]
-          have hp_2q : (((p ^ (2 * (m / 2 + 1))) : ℕ) : ℝ) = (((p ^ (2 * (m / 2))) : ℕ) : ℝ) * ((p : ℝ) ^ 2) := by have he : 2 * (m / 2 + 1) = 2 * (m / 2) + 2 := by omega; rw [he, pow_add.nat, cast_mul.real, cast_pow.real p 2]
+          have hp_2q : (((p ^ (2 * (m / 2 + 1))) : ℕ) : ℝ) = (((p ^ (2 * (m / 2))) : ℕ) : ℝ) * ((p : ℝ)²) := by have he : 2 * (m / 2 + 1) = 2 * (m / 2) + 2 := by omega; rw [he, pow_add.nat, cast_mul.real, cast_pow.real p 2]
           have hp_od : (((p ^ (m + 1)) : ℕ) : ℝ) = (((p ^ (2 * (m / 2))) : ℕ) : ℝ) * (p : ℝ) := by rw [hm_ev, pow_succ.nat, cast_mul.real]
           rw [hp_2q, hp_od]
           have hst := halg (p : ℝ) (((p ^ (2 * (m / 2))) : ℕ) : ℝ) (by linarith) (by linarith [(cast_pos.real (p ^ (2 * (m / 2)))).mpr (pow_pos.nat p _ (by omega))]) (by linarith)
@@ -328,9 +328,9 @@ import algebra.bourbaki_witt
           have hd_eq : (m + 1 + 1) / 2 = (m + 1) / 2 := by have hdm := div_add_mod.nat (m + 1) 2; have hlt := mod_lt.nat (m + 1) 2 (by decide); have hdm2 := div_add_mod.nat (m + 1 + 1) 2; have hr2 := mod_lt.nat (m + 1 + 1) 2 (by decide); omega
           rw [if_neg hnot, hd_eq]; linarith
     have hinv_nn : 0 ≤ 1 / (((p ^ (2 * ((K + 1) / 2))) : ℕ) : ℝ) := div_nonneg.real 1 _ (by linarith) (by linarith [(cast_pos.real (p ^ (2 * ((K + 1) / 2)))).mpr (pow_pos.nat p _ (by omega))])
-    have hfac_nn : 0 ≤ (p : ℝ) / (((p : ℝ) ^ 2) - 1) := div_nonneg.real (p : ℝ) (((p : ℝ) ^ 2) - 1) (by linarith) (by linarith)
-    have hsum_le := le_trans.real _ _ ((p : ℝ) / (((p : ℝ) ^ 2) - 1)) (hrec K) (by linarith [mul_le_mul_of_nonneg_left.real (1 - 1 / (((p ^ (2 * ((K + 1) / 2))) : ℕ) : ℝ)) 1 ((p : ℝ) / (((p : ℝ) ^ 2) - 1)) (by linarith) hfac_nn])
-    have hrhs : (2 / (1 - (-1))) * c * (((1 - (-1)) / 2) * ((p : ℝ) / (((p : ℝ) ^ 2) - 1))) = c * ((p : ℝ) / (((p : ℝ) ^ 2) - 1)) := by ring
+    have hfac_nn : 0 ≤ (p : ℝ) / (((p : ℝ)²) - 1) := div_nonneg.real (p : ℝ) (((p : ℝ)²) - 1) (by linarith) (by linarith)
+    have hsum_le := le_trans.real _ _ ((p : ℝ) / (((p : ℝ)²) - 1)) (hrec K) (by linarith [mul_le_mul_of_nonneg_left.real (1 - 1 / (((p ^ (2 * ((K + 1) / 2))) : ℕ) : ℝ)) 1 ((p : ℝ) / (((p : ℝ)²) - 1)) (by linarith) hfac_nn])
+    have hrhs : (2 / (1 - (-1))) * c * (((1 - (-1)) / 2) * ((p : ℝ) / (((p : ℝ)²) - 1))) = c * ((p : ℝ) / (((p : ℝ)²) - 1)) := by ring
     rw [hrhs]; exact mul_le_mul_of_nonneg_left.real _ _ c hsum_le hc
 
 -> sernau.legendre_sum (p L n : ℕ) : ℕ := ∑ j < L, n / (p ^ (j + 1))
@@ -445,12 +445,12 @@ import algebra.bourbaki_witt
   have habs_eq : padic.abs p (x + 1) = (1 / (p : ℝ)) ^ a := by rw [padic.abs_pos_val p (x + 1) (by omega), ← ha_def, hrpow_inv a]
   have hsp := vp.spec p (x + 1) hp2 (by omega); rw [← ha_def] at hsp
   have hgt_p : 1 < a → p < x + 1
-    intro ha1; have hdvd2 := dvd.trans_nat (p ^ 2) (p ^ a) (x + 1) (pow_pos.nat p 2 (by omega)) (pow_pos.nat p a (by omega)) (pow_dvd_pow_of_le p 2 a (by omega) (by omega)) hsp.1
-    have hle := le_of_dvd.nat (x + 1) (p ^ 2) (by omega) hdvd2
-    have hm := mul_le_mul_of_nonneg_left.nat 2 p p hp2 (by omega); have hs : p ^ 2 = p * p := by ring; omega
+    intro ha1; have hdvd2 := dvd.trans_nat (p²) (p ^ a) (x + 1) (pow_pos.nat p 2 (by omega)) (pow_pos.nat p a (by omega)) (pow_dvd_pow_of_le p 2 a (by omega) (by omega)) hsp.1
+    have hle := le_of_dvd.nat (x + 1) (p²) (by omega) hdvd2
+    have hm := mul_le_mul_of_nonneg_left.nat 2 p p hp2 (by omega); have hs : p² = p * p := by ring; omega
   have hmod_or : a = 0 ∨ ∃ q_m : ℤ, (k : ℤ) - ((eps + J : ℕ) : ℤ) = (p : ℤ) * q_m
     by_cases ha0 : a = 0; (left; exact ha0); right
-    have hp_dvd_x1 : p ∣ (x + 1) := by have hp1 : p = p ^ 1 := by ring; rw [hp1]; exact dvd.trans_nat (p ^ 1) (p ^ a) (x + 1) (by omega) (pow_pos.nat p a (by omega)) (pow_dvd_pow_of_le p 1 a (by omega) (by omega)) hsp.1
+    have hp_dvd_x1 : p ∣ (x + 1) := by have hp1 : p = p¹ := by ring; rw [hp1]; exact dvd.trans_nat (p¹) (p ^ a) (x + 1) (by omega) (pow_pos.nat p a (by omega)) (pow_dvd_pow_of_le p 1 a (by omega) (by omega)) hsp.1
     obtain ⟨u, hu⟩ := (dvd.iff_exists p (x + 1) (by omega)).mp hp_dvd_x1
     have hp_dvd_Q1 : p ∣ (Q + 1) := by rw [← hQ]; have he1 : e = (e - 1) + 1 := by omega; rw [he1, pow_succ.nat]; exact (dvd.iff_exists p (p ^ (e - 1) * p) (by omega)).mpr ⟨p ^ (e - 1), by ring⟩
     obtain ⟨v, hv⟩ := (dvd.iff_exists p (Q + 1) (by omega)).mp hp_dvd_Q1
@@ -466,7 +466,7 @@ import algebra.bourbaki_witt
     have hpe_ge_p : p ≤ p ^ e := by have he1 : e = (e - 1) + 1 := by omega; rw [he1, pow_succ.nat]; have hm := mul_le_mul_of_nonneg_right.nat 1 (p ^ (e - 1)) p (by have hp0 := pow_pos.nat p (e - 1) (by omega); omega) (by omega); omega
     have hnd_le_pd : ∀ m : ℕ, 1 ≤ m → n * m ≤ p ^ m
       intro m; induction m with _ r ihr _; omega
-      rw [succ_eq_add_one.nat]; by_cases hr0 : r = 0; (rw [hr0]; simp; have hp1 : p ^ 1 = p := by ring; rw [hp1]; exact hn)
+      rw [succ_eq_add_one.nat]; by_cases hr0 : r = 0; (rw [hr0]; simp; have hp1 : p¹ = p := by ring; rw [hp1]; exact hn)
       rw [pow_succ.nat]; have hip := ihr (by omega); have hm1 := mul_le_mul_of_nonneg_right.nat (n * r) (p ^ r) p hip (by omega)
       have hm2 := mul_le_mul_of_nonneg_left.nat 2 p (p ^ r) hp2 (by omega)
       have hpr_ge_p : p ≤ p ^ r := by have hr' : r = (r - 1) + 1 := by omega; rw [hr', pow_succ.nat]; have hm3 := mul_le_mul_of_nonneg_right.nat 1 (p ^ (r - 1)) p (by have hp0 := pow_pos.nat p (r - 1) (by omega); omega) (by omega); omega
@@ -647,7 +647,7 @@ import algebra.bourbaki_witt
       · rw [if_neg hJ1]; by_cases hJ0 : J = 0
         · have hc0 : c = 0 := by obtain hc0 | ⟨q_m, hq⟩ := hc_mod; exact hc0; exfalso; rw [hJ0] at hq; exact hno_div 1 (by decide) (by omega) ⟨q_m, by omega⟩
           rw [hc0, cast_zero.real]; linarith
-        · have he1_only : e = 1 := by obtain he1 | he2 := he; exact he1; exfalso; rw [he2] at hQ; have hs : p ^ 2 = p * p := by ring; have hmQ := mul_le_mul_of_nonneg_left.nat 2 J Q (by omega) (by omega); have hp_sq := mul_le_mul_of_nonneg_left.nat 13 p p hp13 (by omega); omega
+        · have he1_only : e = 1 := by obtain he1 | he2 := he; exact he1; exfalso; rw [he2] at hQ; have hs : p² = p * p := by ring; have hmQ := mul_le_mul_of_nonneg_left.nat 2 J Q (by omega) (by omega); have hp_sq := mul_le_mul_of_nonneg_left.nat 13 p p hp13 (by omega); omega
           have hQp : Q = p - 1 := by rw [he1_only] at hQ; simp at hQ; omega
           have hJ2 : J = 2 := by by_contra hne2; have hm := mul_le_mul_of_nonneg_left.nat 3 J Q (by omega) (by omega); omega
           have hc0 : c = 0 := by obtain hc0 | ⟨q_m, hq⟩ := hc_mod; exact hc0; exfalso; rw [hJ2] at hq; exact hno_div 1 (by decide) (by omega) ⟨-q_m, by omega⟩
@@ -668,9 +668,9 @@ import algebra.bourbaki_witt
       · have hI_r12 : (12 : ℝ) ≤ (I : ℝ) := (cast_le.real 12 I).mpr (by omega)
         have ha_13 := le_trans.nat (13 * (a - e)) (p * (a - e)) (I + 1) (mul_le_mul_of_nonneg_right.nat 13 p (a - e) hp13 (by omega)) ha_lin
         have hc_13 := le_trans.nat (13 * (c - e)) (p * (c - e)) (I + 1) (mul_le_mul_of_nonneg_right.nat 13 p (c - e) hp13 (by omega)) hc_lin
-        have ha_nat : 13 * a ≤ I + 1 + 13 * e := by by_cases hae : a ≤ e; (have hm := mul_le_mul_of_nonneg_left.nat a e 13 hae (by decide); omega); (have heq : a = (a - e) + e := by omega; have hd : 13 * ((a - e) + e) = 13 * (a - e) + 13 * e := by ring; omega)
-        have hc_nat : 13 * c ≤ I + 1 + 13 * e := by by_cases hce : c ≤ e; (have hm := mul_le_mul_of_nonneg_left.nat c e 13 hce (by decide); omega); (have heq : c = (c - e) + e := by omega; have hd : 13 * ((c - e) + e) = 13 * (c - e) + 13 * e := by ring; omega)
-        have ha_r := (cast_le.real (13 * a) (I + 1 + 13 * e)).mpr ha_nat; have hc_r := (cast_le.real (13 * c) (I + 1 + 13 * e)).mpr hc_nat
+        have ha_nat : 13a ≤ I + 1 + 13e := by by_cases hae : a ≤ e; (have hm := mul_le_mul_of_nonneg_left.nat a e 13 hae (by decide); omega); (have heq : a = (a - e) + e := by omega; have hd : 13 * ((a - e) + e) = 13 * (a - e) + 13e := by ring; omega)
+        have hc_nat : 13c ≤ I + 1 + 13e := by by_cases hce : c ≤ e; (have hm := mul_le_mul_of_nonneg_left.nat c e 13 hce (by decide); omega); (have heq : c = (c - e) + e := by omega; have hd : 13 * ((c - e) + e) = 13 * (c - e) + 13e := by ring; omega)
+        have ha_r := (cast_le.real (13a) (I + 1 + 13e)).mpr ha_nat; have hc_r := (cast_le.real (13c) (I + 1 + 13e)).mpr hc_nat
         rw [cast_mul.real, cast_add.real, cast_add.real, cast_one.real, cast_mul.real] at ha_r hc_r; simp at ha_r hc_r
         obtain he1 | he2 := he
         · rw [he1] at ha_r hc_r hJ_nn ⊢; simp at ha_r hc_r ⊢; linarith
@@ -678,7 +678,7 @@ import algebra.bourbaki_witt
 
 + sernau.norm_coeff_le_of_deriv (p e Q : ℕ) (v_abs : ℂ → ℝ) (varpi : ℂ) (m_ser n_ser Z_ser mu_ser : ℕ → ℂ)
     (hp : is_prime_nat p) (hp13 : 13 ≤ p) (he : e = 1 ∨ e = 2) (hQ : p ^ e = Q + 1) (hv : sernau.is_padic_val_on_C p v_abs)
-    (hvarpi_nz : v_abs varpi ≠ 0) (hpi_sq : (v_abs (cpow_nat varpi Q)) ^ 2 = (1 / (p : ℝ)) ^ e)
+    (hvarpi_nz : v_abs varpi ≠ 0) (hpi_sq : (v_abs (cpow_nat varpi Q))² = (1 / (p : ℝ)) ^ e)
     (hn : ∀ i : ℕ, v_abs (sernau.fps_deriv n_ser i) ≤ 1) (hw : ∀ j : ℕ, v_abs (sernau.fps_deriv Z_ser j) ≤ 1)
     (hn0 : n_ser 0 = complex.zero) (hR : ∀ j : ℕ, ¬ (Q ∣ j) → Z_ser (j + 1) = complex.zero)
     (hnc : Z_ser (Q + 1) = complex.neg (complex.inv (cpow_nat varpi Q))) (hm0 : ∀ k ≤ 2, m_ser k = complex.zero)
@@ -689,8 +689,8 @@ import algebra.bourbaki_witt
   obtain ⟨hcsum_le, hpow_v, hinv_v⟩ := sernau.padic_val_on_C_helpers p v_abs hp hv
   have hp_pos_r : (0 : ℝ) < (p : ℝ) := (cast_pos.real p).mpr (by omega)
   have he_ne0 : e ≠ 0 := by obtain h1 | h2 := he <;> omega
-  have hp1_eq : p ^ 1 = p := by have e1 : (1 : ℕ) = 0 + 1 := rfl; rw [e1, pow_succ.nat, pow_zero.nat]; ring
-  have hQ_ge12 : 12 ≤ Q := by obtain h1 | h2 := he; (rw [h1, hp1_eq] at hQ; omega); (rw [h2] at hQ; have hs := mul_le_mul_of_nonneg_left.nat 13 p p hp13 (by omega); have hp2 : p ^ 2 = p * p := by ring; omega)
+  have hp1_eq : p¹ = p := by have e1 : (1 : ℕ) = 0 + 1 := rfl; rw [e1, pow_succ.nat, pow_zero.nat]; ring
+  have hQ_ge12 : 12 ≤ Q := by obtain h1 | h2 := he; (rw [h1, hp1_eq] at hQ; omega); (rw [h2] at hQ; have hs := mul_le_mul_of_nonneg_left.nat 13 p p hp13 (by omega); have hp2 : p² = p * p := by ring; omega)
   have hrp_m1 : rpow (p : ℝ) (-1) = 1 / (p : ℝ)
     have h := rpow.add (p : ℝ) 1 (-1); have hz : (1 : ℝ) + (-1) = 0 := by ring
     have hr0 : rpow (p : ℝ) 0 = 1 := by unfold rpow; simp [exp_zero]
@@ -705,12 +705,12 @@ import algebra.bourbaki_witt
   set P_val := v_abs (cpow_nat varpi Q) with hP_def
   have hP_eq : P_val = rpow (p : ℝ) (-((e : ℝ) / 2))
     apply sernau.pow_eq_inj_nonneg P_val (rpow (p : ℝ) (-((e : ℝ) / 2))) 2 (by decide) (by rw [hP_def]; exact hv.2.2.1 _) (by linarith [rpow.pos (p : ℝ) (-((e : ℝ) / 2))])
-    have hs : (rpow (p : ℝ) (-((e : ℝ) / 2))) ^ 2 = rpow (p : ℝ) (-((e : ℝ) / 2)) * rpow (p : ℝ) (-((e : ℝ) / 2)) := by ring
+    have hs : (rpow (p : ℝ) (-((e : ℝ) / 2)))² = rpow (p : ℝ) (-((e : ℝ) / 2)) * rpow (p : ℝ) (-((e : ℝ) / 2)) := by ring
     rw [hpi_sq, hs, ← rpow.add (p : ℝ) (-((e : ℝ) / 2)) (-((e : ℝ) / 2)), hrpow_nat_inv e]
     have hsum : -((e : ℝ) / 2) + -((e : ℝ) / 2) = -(e : ℝ) := by ring
     rw [hsum]
   have hP_pos : 0 < P_val := by rw [hP_eq]; exact rpow.pos (p : ℝ) _
-  have hvp_p1 : vp p p = 1 := vp.unique p p 1 hp.1 (by omega) ((dvd.iff_exists (p ^ 1) p (by omega)).mpr ⟨1, by rw [hp1_eq]; ring⟩) (by intro hd; have hle := le_of_dvd.nat p (p ^ (1 + 1)) (by omega) hd; have hs : p ^ (1 + 1) = p * p := by rw [pow_succ.nat, hp1_eq]; have hm := mul_le_mul_of_nonneg_left.nat 2 p p hp.1 (by omega); omega)
+  have hvp_p1 : vp p p = 1 := vp.unique p p 1 hp.1 (by omega) ((dvd.iff_exists (p¹) p (by omega)).mpr ⟨1, by rw [hp1_eq]; ring⟩) (by intro hd; have hle := le_of_dvd.nat p (p ^ (1 + 1)) (by omega) hd; have hs : p ^ (1 + 1) = p * p := by rw [pow_succ.nat, hp1_eq]; have hm := mul_le_mul_of_nonneg_left.nat 2 p p hp.1 (by omega); omega)
   have hmain : ∀ k : ℕ, v_abs (mu_ser k) ≤ (if k = p + 1 ∨ k = p + p ^ e then 1 else P_val)
     intro k
     have hrhs_nn : 0 ≤ (if k = p + 1 ∨ k = p + p ^ e then 1 else P_val) := by by_cases hc : k = p + 1 ∨ k = p + p ^ e; (rw [if_pos hc]; linarith); (rw [if_neg hc]; linarith)
@@ -731,7 +731,7 @@ import algebra.bourbaki_witt
                 · rw [hk_eqQ, (div_mod_unique.nat Q Q 1 0 (by omega) (by omega)).2.symm] at hcong; omega
                 · have hk_eqQ1 : k = Q + 1 := by omega
                   rw [hk_eqQ1, (div_mod_unique.nat (Q + 1) Q 1 1 (by omega) (by omega)).2.symm] at hcong; omega
-            · rw [he2] at hQ; have hs : p ^ 2 = p * p := by ring; have hm := mul_le_mul_of_nonneg_left.nat 13 p p hp13 (by omega)
+            · rw [he2] at hQ; have hs : p² = p * p := by ring; have hm := mul_le_mul_of_nonneg_left.nat 13 p p hp13 (by omega)
               rw [(div_mod_of_lt.nat (p + 1) Q (by omega)).2, (div_mod_of_lt.nat k Q (by omega)).2] at hcong; omega
         obtain ⟨I, hk_eq⟩ := hex_I
         obtain ⟨a, ha_vp, ha_abs, _, ha_mod, ha_lin⟩ := sernau.exists_norm_eq_inv_pow_bounds p e Q (p + Q * I) 1 1 0 I hp hQ he_ne0 (by decide) (by omega)

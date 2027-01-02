@@ -20,7 +20,7 @@ import matching_all_signs
 + satr.zero : sfm.simple 1 (-1) 2 0 satr.minor satr.minor satr.A satr.B satr.C satr.D
   decide
 
-+ satr.two : ((2:ℕ):ℝ)^46 < (2*((2:ℕ):ℝ)+((0:ℕ):ℝ))^25
++ satr.two : ((2:ℕ):ℝ)⁴⁶ < (2*((2:ℕ):ℝ)+((0:ℕ):ℝ))²⁵
   exact sfm.pay 1 (-1) (by decide) 2 0 (by decide) _ _ _ _ _ _ satr.zero
 
 + satr.five (U V A B C D : ℕ → ℕ → ℝ) : ¬sfm.simple 1 (-1) 3 5 U V A B C D
@@ -40,7 +40,7 @@ import matching_all_signs
 
 + satr.scale (k r : ℕ) (a : 1 < k) (U V A B C D : ℕ → ℕ → ℝ)
     (t : sfm.simple (-7) 7 k r U V A B C D) (T : ℝ) (u : 2*(k:ℝ)+(r:ℝ) ≤ T) :
-    ¬T^25 < (k:ℝ)^46
+    ¬T^25 < (k:ℝ)⁴⁶
   intro h
   have q := sfm.rounding (-7) 7 (by decide) k r a U V A B C D t T u 25 46 h
   omega

@@ -22,7 +22,7 @@ import arith
       · rw [if_pos y] at t; have w := e j y; omega
       · rw [if_neg y] at s; omega
 
-+ sfm.list (n : ℕ) : ∃ m a b, 2*m = n*(n+1) ∧ sfm.triangle n m a b
++ sfm.list (n : ℕ) : ∃ m a b, 2m = n*(n+1) ∧ sfm.triangle n m a b
   induction n with n ih
   · refine ⟨0,fun i => i,fun i => i,by decide,?_⟩
     constructor <;> intro i hi <;> omega
@@ -55,7 +55,7 @@ import arith
 + sfm.rank (x y : ℝ) (l : x ≠ 0) (s : x+y ≠ 0) (n r : ℕ) (X Y : ℕ → ℕ → ℕ → ℝ)
     (p : ∀ a < n, ∀ b < n, ∀ c < n, ∀ d < n,
       (∑ i < r, X a b i*Y c d i) = sfm.kernel x y a b c d) :
-    n*(n+1) ≤ 2*r
+    n*(n+1) ≤ 2r
   obtain ⟨m,a,b,q,t⟩ := sfm.list n
   have low : m ≤ r
     apply rank.bound.real r m (fun i k => sfm.weight x y (a i) (b i)*X (a i) (b i) k) (fun j => Y (a j) (b j))

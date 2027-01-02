@@ -16,7 +16,7 @@ import wire_lists
 + solver_test.padding : db.compile [0,2,0,0] = db.compile [0,2] ∧ db.compare_lists [0,2,0,0] [0,2] 0 1 = ic_yes
   decide
 
-+ solver_test.value (x : ℝ) : db.poly (db.compile [4,0,2,0]) x = 4 + 2*x*x
++ solver_test.value (x : ℝ) : db.poly (db.compile [4,0,2,0]) x = 4 + 2x*x
   rw [db.compile_eval _ (by decide)]
   simp only [db.coefficients,map,ic.eval]; ring
 

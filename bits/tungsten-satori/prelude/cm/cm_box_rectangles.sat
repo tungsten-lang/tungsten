@@ -76,10 +76,10 @@ import cm.cm_integer_boxes
 #axioms integer_box.rectangle
 
 + ccm_box.rectangle (g : ℕ) (basis : ℕ → ℂ) (a b s : ℕ) (f : ℕ → ℂ) (h : ℕ → ℕ → ℂ)
-    (entries : ∀ k<gaussian.box_cut ((a+b)*(2*g)) s, ∀ u<gaussian.box_cut (a*(2*g)) s, ∀ v<gaussian.box_cut (b*(2*g)) s,
+    (entries : ∀ k<gaussian.box_cut ((a+b)*(2g)) s, ∀ u<gaussian.box_cut (a*(2g)) s, ∀ v<gaussian.box_cut (b*(2g)) s,
       (∀ i<a, ccm_box.entry g basis (a+b) k i=ccm_box.entry g basis a u i) →
       (∀ i<b, ccm_box.entry g basis (a+b) k (a+i)=ccm_box.entry g basis b v i) → f k=h u v) :
-    csum (gaussian.box_cut ((a+b)*(2*g)) s) f=csum (gaussian.box_cut (a*(2*g)) s) (fun u => csum (gaussian.box_cut (b*(2*g)) s) (h u))
+    csum (gaussian.box_cut ((a+b)*(2g)) s) f=csum (gaussian.box_cut (a*(2g)) s) (fun u => csum (gaussian.box_cut (b*(2g)) s) (h u))
   set d := 2*g with hd
   have dims : (a+b)*d=a*d+b*d := by ring
   rw [dims] at entries ⊢

@@ -7,8 +7,8 @@ import rh.affine_two_scale_counts
     (c : ℝ) (A : ℕ → τ) (w y : δ) (e : ℝ) (q : ℕ) (f : τ → τ) : Prop :=
   ∃ B, cz.test T B ∧
     ((q:ℝ)*c)^2*(cz.contacts U S.n s X y-e)≤B (cz.contact T) ∧
-    B T.quot≤((q:ℝ)*c)^2*(U.X.deg y+e) ∧
-    B (cz.pulled S T q f A)≤((q:ℝ)*c)^2*(U.B.inner w y+e)
+    B T.quot≤((q:ℝ)*c)²*(U.X.deg y+e) ∧
+    B (cz.pulled S T q f A)≤((q:ℝ)*c)²*(U.B.inner w y+e)
 
 -> ez.approx (P : JetGeometry σ η) (E : SectionFamily τ η) (C : SectionChart α σ)
     (U : UnitPencil α δ) (s : ℕ → ℕ) (X : ℕ → α) (c : ℝ) (L : ℕ → ℕ) (n : ℕ)

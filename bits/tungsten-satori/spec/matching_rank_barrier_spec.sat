@@ -2,7 +2,7 @@ import matching_rank_barrier
 
 -- The 25-label target would permit 323 scalar terms, one fewer
 -- than the lower bound after the cross matching is removed.
-+ sfr.gap : (373:ℝ)^25 < 25^46 ∧ (25:ℝ)^46 < 374^25
++ sfr.gap : (373:ℝ)²⁵ < 25⁴⁶ ∧ (25:ℝ)⁴⁶ < 374²⁵
   decide
 
 + sfr.no (U V : ℕ → ℕ → ℝ) (X Y : ℕ → ℕ → ℕ → ℝ) :

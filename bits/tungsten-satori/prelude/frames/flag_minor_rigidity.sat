@@ -33,7 +33,7 @@ import frames.flag_discriminant
   rw [eq,←e]; unfold cmat.apply; apply csum.zero_of_all_zero; intro i hi
   have zero := kernel i hi; unfold cmat.apply at zero; rw [zero,complex.mul_zero]
 
-+ cuwa.frame_product.no_earlier (n b k d : ℕ) (len : n=b+(2*k+1)) (dim : d≤k)
++ cuwa.frame_product.no_earlier (n b k d : ℕ) (len : n=b+(2k+1)) (dim : d≤k)
     (H A : ℕ → ℕ → ℂ) (sig : cuwa.flag_signature n b k H)
     (reg : cmat.det d (cuwa.frame_product n b H A)≠complex.zero)
     (l : ℕ) (small : l<d) (z : ℂ) (common : cuwa.common_flag n b A z (b+l)) : False

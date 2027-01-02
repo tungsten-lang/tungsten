@@ -5,8 +5,8 @@ import frames.directed_schur_majorant
 + amp.masked_row.weight (pull : α → β → β) (X Y : β → ℝ) (K L : α → β → ℝ)
     (n : ℕ) (p : ℕ → α) (x : β)
     (bound : ∀ t<n, X x≠0 → Y (pull (p t) x)≠0 → 0≤K (p t) x ∧ K (p t) x≤L (p t) x) :
-    0≤(X x)^2*amp.masked_row pull Y K n p x ∧
-    (X x)^2*amp.masked_row pull Y K n p x≤(X x)^2*amp.masked_row pull Y L n p x
+    0≤(X x)²*amp.masked_row pull Y K n p x ∧
+    (X x)^2*amp.masked_row pull Y K n p x≤(X x)²*amp.masked_row pull Y L n p x
   by_cases a : X x=0
   · rw [a]; constructor; nlinarith; nlinarith
   unfold amp.masked_row

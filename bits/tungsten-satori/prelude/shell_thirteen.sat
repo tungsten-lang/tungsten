@@ -80,22 +80,22 @@ import shell_seven
 -- Eliminating D = (u-v)(v-w)(w-u) from 2*H_3 = (e1^2*e2 - 2*e2^2 - e1*e3) - e1*D yields the
 -- quadratic in e3 whose discriminant is the genus-1 quotient X_0(49) (`49a1`).
 + shell13.H3_A3_decomp (u v w : ℤ) :
-    2 * (u ^ 3 * v + v ^ 3 * w + w ^ 3 * u) =
-      ((u + v + w) ^ 2 * (u * v + v * w + w * u) - 2 * (u * v + v * w + w * u) ^ 2 - (u + v + w) * (u * v * w)) -
+    2 * (u³ * v + v³ * w + w³ * u) =
+      ((u + v + w)² * (u * v + vw + w * u) - 2 * (u * v + vw + w * u)² - (u + v + w) * (u * v * w)) -
       (u + v + w) * ((u - v) * (v - w) * (w - u)) ∧
-    ((u + v + w) ^ 2 * (u * v + v * w + w * u) - 2 * (u * v + v * w + w * u) ^ 2 - (u + v + w) * (u * v * w)) ^ 2 -
-      (u + v + w) ^ 2 * ((u - v) * (v - w) * (w - u)) ^ 2 =
-      4 * ((7 * (u + v + w) ^ 2) * (u * v * w) ^ 2 +
-           ((u + v + w) ^ 5 - 5 * (u + v + w) ^ 3 * (u * v + v * w + w * u) + (u + v + w) * (u * v + v * w + w * u) ^ 2) * (u * v * w) +
-           (u * v + v * w + w * u) ^ 4) ∧
-    (2 * (7 * (u + v + w) ^ 2) * (u * v * w) +
-      ((u + v + w) ^ 5 - 5 * (u + v + w) ^ 3 * (u * v + v * w + w * u) + (u + v + w) * (u * v + v * w + w * u) ^ 2)) ^ 2 =
-      (u + v + w) ^ 2 * ((u + v + w) ^ 8 - 10 * (u + v + w) ^ 6 * (u * v + v * w + w * u) +
-        27 * (u + v + w) ^ 4 * (u * v + v * w + w * u) ^ 2 - 10 * (u + v + w) ^ 2 * (u * v + v * w + w * u) ^ 3 -
-        27 * (u * v + v * w + w * u) ^ 4) +
-      4 * (7 * (u + v + w) ^ 2) * ((7 * (u + v + w) ^ 2) * (u * v * w) ^ 2 +
-        ((u + v + w) ^ 5 - 5 * (u + v + w) ^ 3 * (u * v + v * w + w * u) + (u + v + w) * (u * v + v * w + w * u) ^ 2) * (u * v * w) +
-        (u * v + v * w + w * u) ^ 4)
+    ((u + v + w)² * (u * v + vw + w * u) - 2 * (u * v + vw + w * u)² - (u + v + w) * (u * v * w)) ^ 2 -
+      (u + v + w) ^ 2 * ((u - v) * (v - w) * (w - u))² =
+      4 * ((7 * (u + v + w)²) * (u * v * w)² +
+           ((u + v + w)⁵ - 5 * (u + v + w)³ * (u * v + vw + w * u) + (u + v + w) * (u * v + vw + w * u)²) * (u * v * w) +
+           (u * v + vw + w * u) ^ 4) ∧
+    (2 * (7 * (u + v + w)²) * (u * v * w) +
+      ((u + v + w)⁵ - 5 * (u + v + w)³ * (u * v + vw + w * u) + (u + v + w) * (u * v + vw + w * u)²)) ^ 2 =
+      (u + v + w) ^ 2 * ((u + v + w)⁸ - 10 * (u + v + w)⁶ * (u * v + vw + w * u) +
+        27 * (u + v + w)⁴ * (u * v + vw + w * u)² - 10 * (u + v + w)² * (u * v + vw + w * u) ^ 3 -
+        27 * (u * v + vw + w * u)⁴) +
+      4 * (7 * (u + v + w)²) * ((7 * (u + v + w)²) * (u * v * w)² +
+        ((u + v + w)⁵ - 5 * (u + v + w)³ * (u * v + vw + w * u) + (u + v + w) * (u * v + vw + w * u)²) * (u * v * w) +
+        (u * v + vw + w * u) ^ 4)
   constructor
   · ring
   · constructor
@@ -107,7 +107,7 @@ import shell_seven
 -- ====================================================================================
 
 -> shell13.H4 (u v w : ℤ) : ℤ :=
-  u ^ 4 * v + v ^ 4 * w + w ^ 4 * u
+  u ^ 4 * v + v⁴ * w + w⁴ * u
 
 -- Homogeneous degree-5 quintic of Q_13 : Y^2 = q_s * Q13_poly(p_s, q_s)
 -- (affine s = p_s / q_s gives Y^2 = -52*s^5 + 104*s^4 - 104*s^3 + 52*s^2 - 12*s + 1,
@@ -117,33 +117,33 @@ import shell_seven
   52 * p_s ^ 2 * q_s ^ 3 - 12 * p_s * q_s ^ 4 + q_s ^ 5
 
 + shell13.deg13_to_H4 (x y z : ℤ) :
-    shell13.H4 (x * y ^ 4) (y * z ^ 4) (z * x ^ 4) = (x * y * z) ^ 4 * (x ^ 13 + y ^ 13 + z ^ 13)
+    shell13.H4 (x * y⁴) (y * z⁴) (z * x⁴) = (x * y * z)⁴ * (x¹³ + y¹³ + z¹³)
   unfold shell13.H4; ring
 
 + shell13.H4_A3_identities (u v w : ℤ) :
     2 * shell13.H4 u v w =
-      ((u + v + w) ^ 3 * (u * v + v * w + w * u) - 3 * (u + v + w) * (u * v + v * w + w * u) ^ 2 -
-       (u + v + w) ^ 2 * (u * v * w) + 5 * (u * v + v * w + w * u) * (u * v * w)) -
-      ((u + v + w) ^ 2 - (u * v + v * w + w * u)) * ((u - v) * (v - w) * (w - u)) ∧
+      ((u + v + w)³ * (u * v + vw + w * u) - 3 * (u + v + w) * (u * v + vw + w * u) ^ 2 -
+       (u + v + w) ^ 2 * (u * v * w) + 5 * (u * v + vw + w * u) * (u * v * w)) -
+      ((u + v + w)² - (u * v + vw + w * u)) * ((u - v) * (v - w) * (w - u)) ∧
     ((u - v) * (v - w) * (w - u)) ^ 2 =
-      (u + v + w) ^ 2 * (u * v + v * w + w * u) ^ 2 - 4 * (u * v + v * w + w * u) ^ 3 -
-      4 * (u + v + w) ^ 3 * (u * v * w) - 27 * (u * v * w) ^ 2 + 18 * (u + v + w) * (u * v + v * w + w * u) * (u * v * w) ∧
-    ((u + v + w) ^ 3 * (u * v + v * w + w * u) - 3 * (u + v + w) * (u * v + v * w + w * u) ^ 2 -
-     (u + v + w) ^ 2 * (u * v * w) + 5 * (u * v + v * w + w * u) * (u * v * w)) ^ 2 -
-      ((u + v + w) ^ 2 - (u * v + v * w + w * u)) ^ 2 * ((u - v) * (v - w) * (w - u)) ^ 2 =
-      4 * ((13 * (u * v + v * w + w * u) ^ 2 - 16 * (u + v + w) ^ 2 * (u * v + v * w + w * u) + 7 * (u + v + w) ^ 4) * (u * v * w) ^ 2 +
-           (-12 * (u + v + w) * (u * v + v * w + w * u) ^ 3 + 14 * (u + v + w) ^ 3 * (u * v + v * w + w * u) ^ 2 -
-            7 * (u + v + w) ^ 5 * (u * v + v * w + w * u) + (u + v + w) ^ 7) * (u * v * w) +
-           (u * v + v * w + w * u) ^ 5) ∧
-    (2 * (13 * (u * v + v * w + w * u) ^ 2 - 16 * (u + v + w) ^ 2 * (u * v + v * w + w * u) + 7 * (u + v + w) ^ 4) * (u * v * w) +
-      (-12 * (u + v + w) * (u * v + v * w + w * u) ^ 3 + 14 * (u + v + w) ^ 3 * (u * v + v * w + w * u) ^ 2 -
-       7 * (u + v + w) ^ 5 * (u * v + v * w + w * u) + (u + v + w) ^ 7)) ^ 2 =
-      ((u * v + v * w + w * u) - (u + v + w) ^ 2) ^ 2 * shell13.Q13_poly (u * v + v * w + w * u) ((u + v + w) ^ 2) +
-      4 * (13 * (u * v + v * w + w * u) ^ 2 - 16 * (u + v + w) ^ 2 * (u * v + v * w + w * u) + 7 * (u + v + w) ^ 4) *
-        ((13 * (u * v + v * w + w * u) ^ 2 - 16 * (u + v + w) ^ 2 * (u * v + v * w + w * u) + 7 * (u + v + w) ^ 4) * (u * v * w) ^ 2 +
-         (-12 * (u + v + w) * (u * v + v * w + w * u) ^ 3 + 14 * (u + v + w) ^ 3 * (u * v + v * w + w * u) ^ 2 -
-          7 * (u + v + w) ^ 5 * (u * v + v * w + w * u) + (u + v + w) ^ 7) * (u * v * w) +
-         (u * v + v * w + w * u) ^ 5)
+      (u + v + w) ^ 2 * (u * v + vw + w * u)² - 4 * (u * v + vw + w * u) ^ 3 -
+      4 * (u + v + w)³ * (u * v * w) - 27 * (u * v * w)² + 18 * (u + v + w) * (u * v + vw + w * u) * (u * v * w) ∧
+    ((u + v + w)³ * (u * v + vw + w * u) - 3 * (u + v + w) * (u * v + vw + w * u) ^ 2 -
+     (u + v + w) ^ 2 * (u * v * w) + 5 * (u * v + vw + w * u) * (u * v * w)) ^ 2 -
+      ((u + v + w)² - (u * v + vw + w * u)) ^ 2 * ((u - v) * (v - w) * (w - u))² =
+      4 * ((13 * (u * v + vw + w * u)² - 16 * (u + v + w)² * (u * v + vw + w * u) + 7 * (u + v + w)⁴) * (u * v * w)² +
+           (-12 * (u + v + w) * (u * v + vw + w * u)³ + 14 * (u + v + w)³ * (u * v + vw + w * u) ^ 2 -
+            7 * (u + v + w)⁵ * (u * v + vw + w * u) + (u + v + w)⁷) * (u * v * w) +
+           (u * v + vw + w * u) ^ 5) ∧
+    (2 * (13 * (u * v + vw + w * u)² - 16 * (u + v + w)² * (u * v + vw + w * u) + 7 * (u + v + w)⁴) * (u * v * w) +
+      (-12 * (u + v + w) * (u * v + vw + w * u)³ + 14 * (u + v + w)³ * (u * v + vw + w * u) ^ 2 -
+       7 * (u + v + w)⁵ * (u * v + vw + w * u) + (u + v + w)⁷)) ^ 2 =
+      ((u * v + vw + w * u) - (u + v + w)²) ^ 2 * shell13.Q13_poly (u * v + vw + w * u) ((u + v + w)²) +
+      4 * (13 * (u * v + vw + w * u)² - 16 * (u + v + w)² * (u * v + vw + w * u) + 7 * (u + v + w)⁴) *
+        ((13 * (u * v + vw + w * u)² - 16 * (u + v + w)² * (u * v + vw + w * u) + 7 * (u + v + w)⁴) * (u * v * w)² +
+         (-12 * (u + v + w) * (u * v + vw + w * u)³ + 14 * (u + v + w)³ * (u * v + vw + w * u) ^ 2 -
+          7 * (u + v + w)⁵ * (u * v + vw + w * u) + (u + v + w)⁷) * (u * v * w) +
+         (u * v + vw + w * u) ^ 5)
   unfold shell13.H4 shell13.Q13_poly
   constructor
   · ring
@@ -166,7 +166,7 @@ import shell_seven
       omega
     obtain ⟨a, M, hMp, hMnd, hMeq⟩ := ih n1 hn1_lt hn1_pos
     exact ⟨a + 1, M, hMp, hMnd, by rw [hn1, hMeq, pow_succ.nat p a]; ring⟩
-  · have hp0 : p ^ 0 = 1 := pow_zero.nat p
+  · have hp0 : p⁰ = 1 := pow_zero.nat p
     exact ⟨0, n, hn, hdiv, by rw [hp0]; ring⟩
 
 + is_prime_nat_thirteen : is_prime_nat 13
@@ -230,10 +230,10 @@ import shell_seven
   rw [hz, cast_zero.int] at hnx
   obtain ⟨e, _⟩ | ⟨e, _⟩ := abs_cases.int x <;> (rw [e] at hnx; omega)
 
-+ shell13.val13_unique_min (a b c : ℕ) (hab : 3 * a = 1 + 2 * b) :
-    (3 * c < a + c ∧ 3 * c < b) ∨ (a + c < 3 * c ∧ a + c < b) ∨ (b < 3 * c ∧ b < a + c)
-  by_cases h1 : 3 * c < a + c
-  · by_cases h2 : 3 * c < b
++ shell13.val13_unique_min (a b c : ℕ) (hab : 3a = 1 + 2b) :
+    (3c < a + c ∧ 3c < b) ∨ (a + c < 3c ∧ a + c < b) ∨ (b < 3c ∧ b < a + c)
+  by_cases h1 : 3c < a + c
+  · by_cases h2 : 3c < b
     · left; exact ⟨h1, h2⟩
     · right; right; omega
   · by_cases h2 : a + c < b
@@ -257,73 +257,73 @@ import shell_seven
       · exact hu h1a
       · exact hv h1b
     · exact hw h2
-  have hdecomp : 5 * e2 * e3 + e2 * D = 0
+  have hdecomp : 5e2 * e3 + e2 * D = 0
     have h1 := (shell13.H4_A3_identities u v w).1
     rw [hH, he1, ← e2_def, ← e3_def, ← D_def] at h1
     linarith
-  have hDsq : D ^ 2 = -4 * e2 ^ 3 - 27 * e3 ^ 2
+  have hDsq : D² = -4e2³ - 27e3²
     have h2 := (shell13.H4_A3_identities u v w).2.1
     rw [he1, ← e2_def, ← e3_def, ← D_def] at h2
     linarith
-  have hfac : e2 * (5 * e3 + D) = 0 := by linarith
-  obtain he2_0 | hD_eq := shell7.int_mul_eq_zero e2 (5 * e3 + D) hfac
+  have hfac : e2 * (5e3 + D) = 0 := by linarith
+  obtain he2_0 | hD_eq := shell7.int_mul_eq_zero e2 (5e3 + D) hfac
   · rw [he2_0] at hDsq
-    have hle : D ^ 2 + 27 * e3 ^ 2 = 0 := by linarith
-    have hsq1 : 0 ≤ D ^ 2 := by nlinarith
-    have hsq2 : 0 < e3 ^ 2
+    have hle : D² + 27e3² = 0 := by linarith
+    have hsq1 : 0 ≤ D² := by nlinarith
+    have hsq2 : 0 < e3²
       obtain hlt | hgt := lt_or_gt_of_ne.int e3 0 he3_nz <;> nlinarith
     nlinarith
-  · have hD : D = -5 * e3 := by linarith
+  · have hD : D = -5e3 := by linarith
     rw [hD] at hDsq
-    have he2_cube : e2 ^ 3 = -13 * e3 ^ 2 := by linarith
+    have he2_cube : e2³ = -13e3² := by linarith
     have he2_nz : e2 ≠ 0
       intro h0; rw [h0] at he2_cube
-      have hsq : 0 < e3 ^ 2
+      have hsq : 0 < e3²
         obtain hlt | hgt := lt_or_gt_of_ne.int e3 0 he3_nz <;> nlinarith
       nlinarith
-    have hcubic : u ^ 3 + e2 * u - e3 = 0
-      have hpoly : u ^ 3 - (u + v + w) * u ^ 2 + (u * v + v * w + w * u) * u - u * v * w = 0 := by ring
+    have hcubic : u³ + e2 * u - e3 = 0
+      have hpoly : u³ - (u + v + w) * u² + (u * v + v * w + w * u) * u - u * v * w = 0 := by ring
       rw [he1, ← e2_def, ← e3_def] at hpoly; linarith
     -- Split exact 13-powers of |e2|, |e3|, |u|:
     obtain ⟨a, M2, hM2p, hM2nd, hM2eq⟩ := shell13.split_prime_pow 13 (by decide) (nat_of_int (|e2|)) (shell13.nat_abs_pos e2 he2_nz)
     obtain ⟨b, M3, hM3p, hM3nd, hM3eq⟩ := shell13.split_prime_pow 13 (by decide) (nat_of_int (|e3|)) (shell13.nat_abs_pos e3 he3_nz)
     obtain ⟨c, Mu, hMup, hMund, hMueq⟩ := shell13.split_prime_pow 13 (by decide) (nat_of_int (|u|)) (shell13.nat_abs_pos u hu)
     -- Step 1: 3*a = 1 + 2*b from |e2|^3 = 13 * |e3|^2
-    have hab : 3 * a = 1 + 2 * b
+    have hab : 3a = 1 + 2b
       have hnat_eq : nat_of_int (|e2|) ^ 3 = 13 * nat_of_int (|e3|) ^ 2
         have hce : ((nat_of_int (|e2|) ^ 3 : ℕ) : ℤ) = ((13 * nat_of_int (|e3|) ^ 2 : ℕ) : ℤ)
           rw [cast_pow.int, cast_mul.int, cast_pow.int, int_of_nat_of_int (|e2|) (abs_nonneg.int e2), int_of_nat_of_int (|e3|) (abs_nonneg.int e3)]
           have h13c : ((13 : ℕ) : ℤ) = 13 := by decide
           rw [h13c, ← int.abs_pow_eq 3 e2, ← int.abs_pow_eq 2 e3, he2_cube]
-          rw [int.abs_mul_eq (-13) (e3 ^ 2)]
+          rw [int.abs_mul_eq (-13) (e3²)]
           have ha13 : |(-13 : ℤ)| = 13 := by decide
           rw [ha13]
         exact (cast_inj.int (nat_of_int (|e2|) ^ 3) (13 * nat_of_int (|e3|) ^ 2)).mp hce
       rw [hM2eq, hM3eq] at hnat_eq
-      have hl : (13 ^ a * M2) ^ 3 = 13 ^ (3 * a) * M2 ^ 3
+      have hl : (13 ^ a * M2)³ = 13 ^ (3a) * M2³
         rw [nat.mul_pow_eq 3 (13 ^ a) M2]
-        have hp3 : (13 ^ a) ^ 3 = 13 ^ (3 * a)
-          have hcm : 3 * a = a * 3 := by ring
+        have hp3 : (13 ^ a)³ = 13 ^ (3a)
+          have hcm : 3a = a * 3 := by ring
           rw [hcm, nat.pow_mul_swap 3 a 13]
         rw [hp3]
-      have hr : 13 * (13 ^ b * M3) ^ 2 = 13 ^ (1 + 2 * b) * M3 ^ 2
+      have hr : 13 * (13 ^ b * M3)² = 13 ^ (1 + 2b) * M3²
         rw [nat.mul_pow_eq 2 (13 ^ b) M3]
-        have hp2 : (13 ^ b) ^ 2 = 13 ^ (2 * b)
-          have hcm : 2 * b = b * 2 := by ring
+        have hp2 : (13 ^ b)² = 13 ^ (2b)
+          have hcm : 2b = b * 2 := by ring
           rw [hcm, nat.pow_mul_swap 2 b 13]
-        rw [hp2, pow_add.nat 13 1 (2 * b)]
-        have h13_1 : 13 ^ 1 = 13 := by decide
+        rw [hp2, pow_add.nat 13 1 (2b)]
+        have h13_1 : 13¹ = 13 := by decide
         rw [h13_1]; ring
       rw [hl, hr] at hnat_eq
-      have hM2_3nd : (M2 ^ 3) % 13 ≠ 0
+      have hM2_3nd : (M2³) % 13 ≠ 0
         intro h0
-        have hd := prime_dvd_of_dvd_pow.nat 13 M2 3 (is_prime_nat.to_prime 13 is_prime_nat_thirteen) (shell7.nat_dvd_of_mod_zero 13 (M2 ^ 3) (by decide) h0)
+        have hd := prime_dvd_of_dvd_pow.nat 13 M2 3 (is_prime_nat.to_prime 13 is_prime_nat_thirteen) (shell7.nat_dvd_of_mod_zero 13 (M2³) (by decide) h0)
         exact hM2nd (shell7.nat_mod_zero_of_dvd 13 M2 hd)
-      have hM3_2nd : (M3 ^ 2) % 13 ≠ 0
+      have hM3_2nd : (M3²) % 13 ≠ 0
         intro h0
-        have hd := prime_dvd_of_dvd_pow.nat 13 M3 2 (is_prime_nat.to_prime 13 is_prime_nat_thirteen) (shell7.nat_dvd_of_mod_zero 13 (M3 ^ 2) (by decide) h0)
+        have hd := prime_dvd_of_dvd_pow.nat 13 M3 2 (is_prime_nat.to_prime 13 is_prime_nat_thirteen) (shell7.nat_dvd_of_mod_zero 13 (M3²) (by decide) h0)
         exact hM3nd (shell7.nat_mod_zero_of_dvd 13 M3 hd)
-      exact shell13.prime_pow_exp_unique 13 is_prime_nat_thirteen (3 * a) (1 + 2 * b) (M2 ^ 3) (M3 ^ 2) hM2_3nd hM3_2nd hnat_eq
+      exact shell13.prime_pow_exp_unique 13 is_prime_nat_thirteen (3a) (1 + 2b) (M2³) (M3²) hM2_3nd hM3_2nd hnat_eq
     -- Step 2: helper showing if 13^k divides two of {u^3, e2*u, e3} then it divides the third!
     have hdiv_e2 : ∀ k : ℕ, k ≤ a → ∃ q : ℤ, e2 = (13 : ℤ) ^ k * q
       intro k hka
@@ -349,17 +349,17 @@ import shell_seven
         rw [hc_eq, pow_add.nat 13 k (c - k)]
         exact (dvd.iff_exists (13 ^ k) (13 ^ k * 13 ^ (c - k) * Mu) (pow_pos.nat 13 k (by decide))).mpr ⟨13 ^ (c - k) * Mu, by ring⟩
       exact shell13.int_pow_dvd_of_nat 13 k u (by decide) hd
-    have hnot_u3 : ¬ (13 ^ (3 * c + 1) ∣ nat_of_int (|u ^ 3|))
+    have hnot_u3 : ¬ (13 ^ (3c + 1) ∣ nat_of_int (|u ^ 3|))
       intro hd
       rw [int.abs_pow_nat 3 u, hMueq, nat.mul_pow_eq 3 (13 ^ c) Mu] at hd
-      have hp3 : (13 ^ c) ^ 3 = 13 ^ (3 * c)
-        have hcm : 3 * c = c * 3 := by ring
+      have hp3 : (13 ^ c)³ = 13 ^ (3c)
+        have hcm : 3c = c * 3 := by ring
         rw [hcm, nat.pow_mul_swap 3 c 13]
       rw [hp3] at hd
-      obtain ⟨q, hq⟩ := (dvd.iff_exists (13 ^ (3 * c + 1)) (13 ^ (3 * c) * Mu ^ 3) (pow_pos.nat 13 (3 * c + 1) (by decide))).mp hd
-      rw [pow_succ.nat 13 (3 * c)] at hq
-      have hcancel : Mu ^ 3 = 13 * q
-        apply nat.mul_cancel_left_pos (13 ^ (3 * c)) (Mu ^ 3) (13 * q) (pow_pos.nat 13 (3 * c) (by decide))
+      obtain ⟨q, hq⟩ := (dvd.iff_exists (13 ^ (3c + 1)) (13 ^ (3c) * Mu ^ 3) (pow_pos.nat 13 (3c + 1) (by decide))).mp hd
+      rw [pow_succ.nat 13 (3c)] at hq
+      have hcancel : Mu ^ 3 = 13q
+        apply nat.mul_cancel_left_pos (13 ^ (3c)) (Mu ^ 3) (13q) (pow_pos.nat 13 (3c) (by decide))
         rw [hq]; ring
       have hd13 : 13 ∣ Mu ^ 3 := (dvd.iff_exists 13 (Mu ^ 3) (by decide)).mpr ⟨q, hcancel⟩
       have hdMu := prime_dvd_of_dvd_pow.nat 13 Mu 3 (is_prime_nat.to_prime 13 is_prime_nat_thirteen) hd13
@@ -376,8 +376,8 @@ import shell_seven
       rw [hre] at hd
       obtain ⟨q, hq⟩ := (dvd.iff_exists (13 ^ (a + c + 1)) (13 ^ (a + c) * (M2 * Mu)) (pow_pos.nat 13 (a + c + 1) (by decide))).mp hd
       rw [pow_succ.nat 13 (a + c)] at hq
-      have hcancel : M2 * Mu = 13 * q
-        apply nat.mul_cancel_left_pos (13 ^ (a + c)) (M2 * Mu) (13 * q) (pow_pos.nat 13 (a + c) (by decide))
+      have hcancel : M2 * Mu = 13q
+        apply nat.mul_cancel_left_pos (13 ^ (a + c)) (M2 * Mu) (13q) (pow_pos.nat 13 (a + c) (by decide))
         rw [hq]; ring
       have hd13 : 13 ∣ (M2 * Mu) := (dvd.iff_exists 13 (M2 * Mu) (by decide)).mpr ⟨q, hcancel⟩
       obtain h1 | h2 := is_prime_nat_thirteen.2 M2 Mu hd13
@@ -388,8 +388,8 @@ import shell_seven
       rw [hM3eq] at hd
       obtain ⟨q, hq⟩ := (dvd.iff_exists (13 ^ (b + 1)) (13 ^ b * M3) (pow_pos.nat 13 (b + 1) (by decide))).mp hd
       rw [pow_succ.nat 13 b] at hq
-      have hcancel : M3 = 13 * q
-        apply nat.mul_cancel_left_pos (13 ^ b) M3 (13 * q) (pow_pos.nat 13 b (by decide))
+      have hcancel : M3 = 13q
+        apply nat.mul_cancel_left_pos (13 ^ b) M3 (13q) (pow_pos.nat 13 b (by decide))
         rw [hq]; ring
       exact hM3nd (shell7.nat_mod_zero_of_dvd 13 M3 ((dvd.iff_exists 13 M3 (by decide)).mpr ⟨q, hcancel⟩))
     -- Step 3: Compare the three 13-adic valuations (3*c, a+c, b) using 3*a = 1 + 2*b!
@@ -397,47 +397,47 @@ import shell_seven
     · -- 13^(3c+1) divides both e2*u and e3, hence divides u^3 = e3 - e2*u!
       obtain ⟨q2, hq2⟩ := hdiv_e2 a (by omega)
       obtain ⟨qu, hqu⟩ := hdiv_u c (by omega)
-      obtain ⟨q3, hq3⟩ := hdiv_e3 (3 * c + 1) (by omega)
-      have he2u_d : ∃ q : ℤ, e2 * u = (13 : ℤ) ^ (3 * c + 1) * q
-        set rem := a + c - (3 * c + 1)
-        have hstep : a + c = (3 * c + 1) + rem := by omega
+      obtain ⟨q3, hq3⟩ := hdiv_e3 (3c + 1) (by omega)
+      have he2u_d : ∃ q : ℤ, e2 * u = (13 : ℤ) ^ (3c + 1) * q
+        set rem := a + c - (3c + 1)
+        have hstep : a + c = (3c + 1) + rem := by omega
         use (13 : ℤ) ^ rem * (q2 * qu)
         rw [hq2, hqu]
         calc ((13 : ℤ) ^ a * q2) * ((13 : ℤ) ^ c * qu)
           = (13 : ℤ) ^ a * (13 : ℤ) ^ c * (q2 * qu) := by ring
           _ = (13 : ℤ) ^ (a + c) * (q2 * qu) := by rw [← shell13.int_pow_add 13 a c]
-          _ = (13 : ℤ) ^ ((3 * c + 1) + rem) * (q2 * qu) := by rw [hstep]
-          _ = ((13 : ℤ) ^ (3 * c + 1) * (13 : ℤ) ^ rem) * (q2 * qu) := by rw [shell13.int_pow_add 13 (3 * c + 1) rem]
-          _ = (13 : ℤ) ^ (3 * c + 1) * ((13 : ℤ) ^ rem * (q2 * qu)) := by ring
+          _ = (13 : ℤ) ^ ((3c + 1) + rem) * (q2 * qu) := by rw [hstep]
+          _ = ((13 : ℤ) ^ (3c + 1) * (13 : ℤ) ^ rem) * (q2 * qu) := by rw [shell13.int_pow_add 13 (3c + 1) rem]
+          _ = (13 : ℤ) ^ (3c + 1) * ((13 : ℤ) ^ rem * (q2 * qu)) := by ring
       obtain ⟨q2u, hq2u⟩ := he2u_d
-      have hu3_eq : u ^ 3 = (13 : ℤ) ^ (3 * c + 1) * (q3 - q2u)
-        have hsub : u ^ 3 = e3 - e2 * u := by linarith
+      have hu3_eq : u³ = (13 : ℤ) ^ (3c + 1) * (q3 - q2u)
+        have hsub : u³ = e3 - e2 * u := by linarith
         rw [hsub, hq3, hq2u]; ring
-      exact hnot_u3 (shell13.nat_pow_dvd_of_int_mul 13 (3 * c + 1) (u ^ 3) (q3 - q2u) (by decide) hu3_eq)
+      exact hnot_u3 (shell13.nat_pow_dvd_of_int_mul 13 (3c + 1) (u³) (q3 - q2u) (by decide) hu3_eq)
     · -- 13^(a+c+1) divides both u^3 and e3, hence divides e2*u = e3 - u^3!
       obtain ⟨qu, hqu⟩ := hdiv_u c (by omega)
       obtain ⟨q3, hq3⟩ := hdiv_e3 (a + c + 1) (by omega)
-      have hu3_d : ∃ q : ℤ, u ^ 3 = (13 : ℤ) ^ (a + c + 1) * q
-        set rem := 3 * c - (a + c + 1)
-        have hstep : 3 * c = (a + c + 1) + rem := by omega
+      have hu3_d : ∃ q : ℤ, u³ = (13 : ℤ) ^ (a + c + 1) * q
+        set rem := 3c - (a + c + 1)
+        have hstep : 3c = (a + c + 1) + rem := by omega
         use (13 : ℤ) ^ rem * qu ^ 3
         rw [hqu, shell13.int_mul_pow 3 ((13 : ℤ) ^ c) qu, shell13.int_pow_mul 13 c 3]
-        have hcm : c * 3 = 3 * c := by ring
+        have hcm : c * 3 = 3c := by ring
         rw [hcm, hstep, shell13.int_pow_add 13 (a + c + 1) rem]; ring
       obtain ⟨qu3, hqu3⟩ := hu3_d
       have he2u_eq : e2 * u = (13 : ℤ) ^ (a + c + 1) * (q3 - qu3)
-        have hsub : e2 * u = e3 - u ^ 3 := by linarith
+        have hsub : e2 * u = e3 - u³ := by linarith
         rw [hsub, hq3, hqu3]; ring
       exact hnot_e2u (shell13.nat_pow_dvd_of_int_mul 13 (a + c + 1) (e2 * u) (q3 - qu3) (by decide) he2u_eq)
     · -- Remaining case: b < 3*c AND b < a + c!
       obtain ⟨q2, hq2⟩ := hdiv_e2 a (by omega)
       obtain ⟨qu, hqu⟩ := hdiv_u c (by omega)
-      have hu3_d : ∃ q : ℤ, u ^ 3 = (13 : ℤ) ^ (b + 1) * q
-        set rem := 3 * c - (b + 1)
-        have hstep : 3 * c = (b + 1) + rem := by omega
+      have hu3_d : ∃ q : ℤ, u³ = (13 : ℤ) ^ (b + 1) * q
+        set rem := 3c - (b + 1)
+        have hstep : 3c = (b + 1) + rem := by omega
         use (13 : ℤ) ^ rem * qu ^ 3
         rw [hqu, shell13.int_mul_pow 3 ((13 : ℤ) ^ c) qu, shell13.int_pow_mul 13 c 3]
-        have hcm : c * 3 = 3 * c := by ring
+        have hcm : c * 3 = 3c := by ring
         rw [hcm, hstep, shell13.int_pow_add 13 (b + 1) rem]; ring
       have he2u_d : ∃ q : ℤ, e2 * u = (13 : ℤ) ^ (b + 1) * q
         set rem := a + c - (b + 1)
@@ -453,17 +453,17 @@ import shell_seven
       obtain ⟨qu3, hqu3⟩ := hu3_d
       obtain ⟨q2u, hq2u⟩ := he2u_d
       have he3_eq : e3 = (13 : ℤ) ^ (b + 1) * (qu3 + q2u)
-        have hadd : e3 = u ^ 3 + e2 * u := by linarith
+        have hadd : e3 = u³ + e2 * u := by linarith
         rw [hadd, hqu3, hq2u]; ring
       exact hnot_e3 (shell13.nat_pow_dvd_of_int_mul 13 (b + 1) e3 (qu3 + q2u) (by decide) he3_eq)
 
 -- EDGE CASE 2 (0 CUSTOM AXIOMS!): s = e_2 / e_1^2 = 1 is IMPOSSIBLE over R (u^2 + v^2 + w^2 + e_1^2 = 0)!
 + shell13.no_s_eq_one (u v w : ℤ) (hu : u ≠ 0)
-    (he2 : u * v + v * w + w * u = (u + v + w) ^ 2) : False
-  have hsum_sq : u ^ 2 + v ^ 2 + w ^ 2 + (u + v + w) ^ 2 = 0
-    have hid : u ^ 2 + v ^ 2 + w ^ 2 + (u + v + w) ^ 2 = 2 * ((u + v + w) ^ 2 - (u * v + v * w + w * u)) := by ring
+    (he2 : u * v + vw + w * u = (u + v + w)²) : False
+  have hsum_sq : u² + v² + w² + (u + v + w)² = 0
+    have hid : u² + v² + w² + (u + v + w)² = 2 * ((u + v + w)² - (u * v + vw + w * u)) := by ring
     rw [hid, he2]; ring
-  have hu2 : 0 < u ^ 2
+  have hu2 : 0 < u²
     obtain hlt | hgt := lt_or_gt_of_ne.int u 0 hu <;> nlinarith
   nlinarith
 
@@ -471,7 +471,7 @@ import shell_seven
 -- Proof: e_2 = 0 forces 7*e_3 = -e_1^3, so 7*u^3 - 7*e_1*u^2 + e_1^3 = 0, which has NO nontrivial
 -- integer solution because X^3 + X^2 + 1 is irreducible mod 2!
 + shell13.no_s_eq_zero (u v w : ℤ) (hu : u ≠ 0) (hv : v ≠ 0) (hw : w ≠ 0)
-    (hH : shell13.H4 u v w = 0) (he1 : u + v + w ≠ 0) (he2 : u * v + v * w + w * u = 0) : False
+    (hH : shell13.H4 u v w = 0) (he1 : u + v + w ≠ 0) (he2 : u * v + vw + w * u = 0) : False
   set e1 := u + v + w
   set e3 := u * v * w
   have he3_nz : e3 ≠ 0
@@ -482,28 +482,28 @@ import shell_seven
       · exact hu h1a
       · exact hv h1b
     · exact hw h2
-  have hq0 : 7 * e1 ^ 4 * e3 ^ 2 + e1 ^ 7 * e3 = 0
+  have hq0 : 7e1⁴ * e3² + e1⁷ * e3 = 0
     have h1 := (shell13.H4_A3_identities u v w).1; rw [hH, ← e1_def, ← e3_def] at h1
     have h3 := (shell13.H4_A3_identities u v w).2.2.1; rw [← e1_def, ← e3_def] at h3
-    have hl0 : (e1 ^ 3 * (u * v + v * w + w * u) - 3 * e1 * (u * v + v * w + w * u) ^ 2 - e1 ^ 2 * e3 + 5 * (u * v + v * w + w * u) * e3) ^ 2 -
-               (e1 ^ 2 - (u * v + v * w + w * u)) ^ 2 * ((u - v) * (v - w) * (w - u)) ^ 2 = 0
-      have hlin : (e1 ^ 3 * (u * v + v * w + w * u) - 3 * e1 * (u * v + v * w + w * u) ^ 2 - e1 ^ 2 * e3 + 5 * (u * v + v * w + w * u) * e3) =
-                  (e1 ^ 2 - (u * v + v * w + w * u)) * ((u - v) * (v - w) * (w - u)) := by linarith
+    have hl0 : (e1³ * (u * v + v * w + w * u) - 3e1 * (u * v + v * w + w * u)² - e1² * e3 + 5 * (u * v + v * w + w * u) * e3) ^ 2 -
+               (e1² - (u * v + v * w + w * u)) ^ 2 * ((u - v) * (v - w) * (w - u))² = 0
+      have hlin : (e1³ * (u * v + v * w + w * u) - 3e1 * (u * v + v * w + w * u)² - e1² * e3 + 5 * (u * v + v * w + w * u) * e3) =
+                  (e1² - (u * v + v * w + w * u)) * ((u - v) * (v - w) * (w - u)) := by linarith
       rw [hlin]; ring
     rw [hl0, he2] at h3
     linarith
-  have hfac : (e1 ^ 4 * e3) * (7 * e3 + e1 ^ 3) = 0 := by linarith
-  have he1_4_nz : e1 ^ 4 ≠ 0
+  have hfac : (e1⁴ * e3) * (7e3 + e1³) = 0 := by linarith
+  have he1_4_nz : e1⁴ ≠ 0
     intro h0
-    have he1_2 : 0 < e1 ^ 2
+    have he1_2 : 0 < e1²
       obtain hlt | hgt := lt_or_gt_of_ne.int e1 0 he1 <;> nlinarith
     nlinarith
-  obtain hbad | h7e3 := shell7.int_mul_eq_zero (e1 ^ 4 * e3) (7 * e3 + e1 ^ 3) hfac
-  · obtain h1 | h2 := shell7.int_mul_eq_zero (e1 ^ 4) e3 hbad
+  obtain hbad | h7e3 := shell7.int_mul_eq_zero (e1⁴ * e3) (7e3 + e1³) hfac
+  · obtain h1 | h2 := shell7.int_mul_eq_zero (e1⁴) e3 hbad
     · exact he1_4_nz h1
     · exact he3_nz h2
-  · have hcubic : 7 * u ^ 3 - 7 * e1 * u ^ 2 + e1 ^ 3 = 0
-      have hpoly : u ^ 3 - (u + v + w) * u ^ 2 + (u * v + v * w + w * u) * u - u * v * w = 0 := by ring
+  · have hcubic : 7u³ - 7e1 * u² + e1³ = 0
+      have hpoly : u³ - (u + v + w) * u² + (u * v + v * w + w * u) * u - u * v * w = 0 := by ring
       rw [← e1_def, ← e3_def, he2] at hpoly; linarith
     -- Reduce (|u|, |e1|) by their gcd using shell7.reduce_ratio_coprime!
     obtain ⟨rn, rd, k, hrnp, hrdp, hkp, hcop, huneq, he1neq⟩ :=
@@ -541,11 +541,11 @@ import shell_seven
           obtain ⟨_, h⟩ | ⟨e, _⟩ := abs_cases.int (-(rd : ℤ)) <;> linarith
     obtain ⟨U, hUeq, hUabs⟩ := hu_ex
     obtain ⟨E, hEeq, hEabs⟩ := he1_ex
-    have hcop_eq : 7 * U ^ 3 - 7 * E * U ^ 2 + E ^ 3 = 0
-      have hfac3 : (k : ℤ) ^ 3 * (7 * U ^ 3 - 7 * E * U ^ 2 + E ^ 3) = 0
+    have hcop_eq : 7U³ - 7E * U² + E³ = 0
+      have hfac3 : (k : ℤ)³ * (7U³ - 7E * U² + E³) = 0
         rw [hUeq, hEeq] at hcubic; linarith
-      have hk3_nz : (k : ℤ) ^ 3 ≠ 0 := by nlinarith
-      obtain hbad | hres := shell7.int_mul_eq_zero ((k : ℤ) ^ 3) (7 * U ^ 3 - 7 * E * U ^ 2 + E ^ 3) hfac3
+      have hk3_nz : (k : ℤ)³ ≠ 0 := by nlinarith
+      obtain hbad | hres := shell7.int_mul_eq_zero ((k : ℤ)³) (7U³ - 7E * U² + E³) hfac3
       · exfalso; exact hk3_nz hbad
       · exact hres
     -- Mod 2 check: both U and E must be even, contradicting coprime(rn, rd)!
@@ -562,21 +562,21 @@ import shell_seven
       have hrU1 : rU = 1 := by omega
       by_cases hrE0 : rE = 0
       · set A := U / 2; set B := E / 2
-        have hUe : U = 1 + 2 * A := by linarith
-        have hEe : E = 2 * B := by linarith
-        set q := 3 + 21 * A + 42 * A ^ 2 + 28 * A ^ 3 - 7 * B * (1 + 2 * A) ^ 2 + 4 * B ^ 3
-        have hmod : 7 * U ^ 3 - 7 * E * U ^ 2 + E ^ 3 = 1 + 2 * q := by rw [hUe, hEe, q_def]; ring
-        have hz : (1 + 2 * q) % 2 = (0 : ℤ) % 2 := by rw [← hmod, hcop_eq]
+        have hUe : U = 1 + 2A := by linarith
+        have hEe : E = 2B := by linarith
+        set q := 3 + 21A + 42A² + 28A³ - 7B * (1 + 2A)² + 4B³
+        have hmod : 7U³ - 7E * U² + E³ = 1 + 2q := by rw [hUe, hEe, q_def]; ring
+        have hz : (1 + 2q) % 2 = (0 : ℤ) % 2 := by rw [← hmod, hcop_eq]
         rw [add_mul_mod.int 1 q 2 (by decide)] at hz
         have hne : (1 : ℤ) % 2 ≠ (0 : ℤ) % 2 := by decide
         exact hne hz
       · have hrE1 : rE = 1 := by omega
         set A := U / 2; set B := E / 2
-        have hUe : U = 1 + 2 * A := by linarith
-        have hEe : E = 1 + 2 * B := by linarith
-        have hmod : (7 * U ^ 3 - 7 * E * U ^ 2 + E ^ 3) % 2 = 1
-          set q := 28 * A ^ 3 + 42 * A ^ 2 + 21 * A - 28 * B * A ^ 2 - 28 * B * A - 7 * B - 14 * A ^ 2 - 14 * A + 4 * B ^ 3 + 6 * B ^ 2 + 3 * B
-          have hid2 : 7 * U ^ 3 - 7 * E * U ^ 2 + E ^ 3 = 1 + 2 * q := by rw [hUe, hEe, q_def]; ring
+        have hUe : U = 1 + 2A := by linarith
+        have hEe : E = 1 + 2B := by linarith
+        have hmod : (7U³ - 7E * U² + E³) % 2 = 1
+          set q := 28A³ + 42A² + 21A - 28B * A² - 28B * A - 7B - 14A² - 14A + 4B³ + 6B² + 3B
+          have hid2 : 7U³ - 7E * U² + E³ = 1 + 2q := by rw [hUe, hEe, q_def]; ring
           rw [hid2, add_mul_mod.int 1 q 2 (by decide)]; decide
         rw [hcop_eq] at hmod
         have h02 : (0 : ℤ) % 2 = 0 := by decide
@@ -585,11 +585,11 @@ import shell_seven
       by_contra h1
       have hrE1 : rE = 1 := by omega
       set A := U / 2; set B := E / 2
-      have hUe : U = 2 * A := by linarith
-      have hEe : E = 1 + 2 * B := by linarith
-      set q := 28 * A ^ 3 - 14 * (1 + 2 * B) * A ^ 2 + 4 * B ^ 3 + 6 * B ^ 2 + 3 * B
-      have hid2 : 7 * U ^ 3 - 7 * E * U ^ 2 + E ^ 3 = 1 + 2 * q := by rw [hUe, hEe, q_def]; ring
-      have hz : (1 + 2 * q) % 2 = (0 : ℤ) % 2 := by rw [← hid2, hcop_eq]
+      have hUe : U = 2A := by linarith
+      have hEe : E = 1 + 2B := by linarith
+      set q := 28A³ - 14 * (1 + 2B) * A² + 4B³ + 6B² + 3B
+      have hid2 : 7U³ - 7E * U² + E³ = 1 + 2q := by rw [hUe, hEe, q_def]; ring
+      have hz : (1 + 2q) % 2 = (0 : ℤ) % 2 := by rw [← hid2, hcop_eq]
       rw [add_mul_mod.int 1 q 2 (by decide)] at hz
       have hne : (1 : ℤ) % 2 ≠ (0 : ℤ) % 2 := by decide
       exact hne hz
@@ -611,21 +611,21 @@ import shell_seven
     exact hcop 2 is_prime_nat_two ⟨h2rn, h2rd⟩
 
 -- Helper: exact integer square-root cancellation: L^2 = M^2 * R (M != 0) => M | L and (L/M)^2 = R!
-+ shell13.int_sq_div_exact (L M R : ℤ) (hM : M ≠ 0) (heq : L ^ 2 = M ^ 2 * R) :
-    ∃ Y : ℤ, L = M * Y ∧ Y ^ 2 = R
++ shell13.int_sq_div_exact (L M R : ℤ) (hM : M ≠ 0) (heq : L² = M² * R) :
+    ∃ Y : ℤ, L = M * Y ∧ Y² = R
   by_cases hL0 : L = 0
   · rw [hL0] at heq
-    have hM2_nz : M ^ 2 ≠ 0
+    have hM2_nz : M² ≠ 0
       obtain hlt | hgt := lt_or_gt_of_ne.int M 0 hM <;> nlinarith
     have hR0 : R = 0
-      obtain h1 | h2 := shell7.int_mul_eq_zero (M ^ 2) R (by linarith)
+      obtain h1 | h2 := shell7.int_mul_eq_zero (M²) R (by linarith)
       · exfalso; exact hM2_nz h1
       · exact h2
     exact ⟨0, by rw [hL0]; ring, by rw [hR0]; ring⟩
   · obtain ⟨rn, rd, k, hrnp, hrdp, hkp, hcop, hLneq, hMneq⟩ :=
       shell7.reduce_ratio_coprime (nat_of_int (|L|)) (nat_of_int (|M|)) (shell13.nat_abs_pos L hL0) (shell13.nat_abs_pos M hM)
     have hR_nn : 0 ≤ R
-      have hM2p : 0 < M ^ 2
+      have hM2p : 0 < M²
         obtain hlt | hgt := lt_or_gt_of_ne.int M 0 hM <;> nlinarith
       nlinarith
     have hR_eq_n : ((nat_of_int R : ℕ) : ℤ) = R := int_of_nat_of_int R hR_nn
@@ -635,14 +635,14 @@ import shell_seven
         apply (cast_inj.int (nat_of_int (|L|) ^ 2) (nat_of_int (|M|) ^ 2 * nR)).mp
         rw [cast_pow.int, cast_mul.int, cast_pow.int, hR_eq_n,
             int_of_nat_of_int (|L|) (abs_nonneg.int L), int_of_nat_of_int (|M|) (abs_nonneg.int M)]
-        have hsq : ∀ z : ℤ, |z| ^ 2 = z ^ 2
+        have hsq : ∀ z : ℤ, |z| ^ 2 = z²
           intro z
           obtain ⟨e, _⟩ | ⟨e, _⟩ := abs_cases.int z
           · rw [e]
           · rw [e]; ring
         rw [hsq L, hsq M, heq]
       rw [hLneq, hMneq, nat.mul_pow_eq 2 k rn, nat.mul_pow_eq 2 k rd] at h1
-      apply nat.mul_cancel_left_pos (k ^ 2) (rn ^ 2) (rd ^ 2 * nR) (pow_pos.nat k 2 hkp)
+      apply nat.mul_cancel_left_pos (k²) (rn ^ 2) (rd ^ 2 * nR) (pow_pos.nat k 2 hkp)
       linarith
     -- Show rd = 1 (any prime p | rd divides rn^2 hence rn, contradicting coprime(rn, rd)!)
     have hrd1 : rd = 1
@@ -661,7 +661,7 @@ import shell_seven
       obtain ⟨q, hq⟩ := (dvd.iff_exists p0 rd hp_pos).mp hp_rd
       have hp_rn2 : p0 ∣ (rn ^ 2)
         rw [hnat_eq, hq]
-        exact (dvd.iff_exists p0 ((p0 * q) ^ 2 * nR) hp_pos).mpr ⟨p0 * q ^ 2 * nR, by ring⟩
+        exact (dvd.iff_exists p0 ((p0 * q)² * nR) hp_pos).mpr ⟨p0 * q² * nR, by ring⟩
       have hp_rn := prime_dvd_of_dvd_pow.nat p0 rn 2 hp_pr hp_rn2
       unfold nat.coprime_primes at hcop
       exact hcop p0 hp ⟨hp_rn, hp_rd⟩
@@ -674,9 +674,9 @@ import shell_seven
     have hL_abs : |L| = (k : ℤ) * (rn : ℤ)
       have h1 : (nat_of_int (|L|) : ℤ) = |L| := int_of_nat_of_int (|L|) (abs_nonneg.int L)
       rw [hLneq, cast_mul.int] at h1; exact h1.symm
-    have hrn_sq : (rn : ℤ) ^ 2 = R
-      have h1 : ((rn ^ 2 : ℕ) : ℤ) = ((1 ^ 2 * nR : ℕ) : ℤ) := by rw [hnat_eq]
-      have h1sq : 1 ^ 2 * nR = nR := by ring
+    have hrn_sq : (rn : ℤ)² = R
+      have h1 : ((rn ^ 2 : ℕ) : ℤ) = ((1² * nR : ℕ) : ℤ) := by rw [hnat_eq]
+      have h1sq : 1² * nR = nR := by ring
       rw [h1sq, cast_pow.int, hR_eq_n] at h1; exact h1
     obtain ⟨eL, _⟩ | ⟨eL, _⟩ := abs_cases.int L
     · obtain ⟨eM, _⟩ | ⟨eM, _⟩ := abs_cases.int M
@@ -713,34 +713,34 @@ import shell_seven
     intro h0; rw [e2_def] at h0
     have he1' : u + v + w ≠ 0 := by rw [← e1_def]; exact he1_nz
     exact shell13.no_s_eq_zero u v w hu hv hw hH he1' h0
-  have he2_ne_e1sq : e2 ≠ e1 ^ 2
+  have he2_ne_e1sq : e2 ≠ e1²
     intro h0; rw [e2_def, e1_def] at h0; exact shell13.no_s_eq_one u v w hu h0
-  have he1sq_pos : 0 < e1 ^ 2
+  have he1sq_pos : 0 < e1²
     obtain hlt | hgt := lt_or_gt_of_ne.int e1 0 he1_nz <;> nlinarith
   -- Extract L4^2 = (e2 - e1^2)^2 * Q13_poly(e2, e1^2) from H4 = 0!
-  set A4 := 13 * e2 ^ 2 - 16 * e1 ^ 2 * e2 + 7 * e1 ^ 4
-  set B4 := -12 * e1 * e2 ^ 3 + 14 * e1 ^ 3 * e2 ^ 2 - 7 * e1 ^ 5 * e2 + e1 ^ 7
-  set L4 := 2 * A4 * e3 + B4
-  have hL4sq : L4 ^ 2 = (e2 - e1 ^ 2) ^ 2 * shell13.Q13_poly e2 (e1 ^ 2)
+  set A4 := 13e2² - 16e1² * e2 + 7e1⁴
+  set B4 := -12e1 * e2³ + 14e1³ * e2² - 7e1⁵ * e2 + e1⁷
+  set L4 := 2A4 * e3 + B4
+  have hL4sq : L4² = (e2 - e1²)² * shell13.Q13_poly e2 (e1²)
     have hid := shell13.H4_A3_identities u v w
     have h1 := hid.1; rw [hH, ← e1_def, ← e2_def, ← e3_def] at h1
     have h3 := hid.2.2.1; rw [← e1_def, ← e2_def, ← e3_def, ← A4_def, ← B4_def] at h3
     have h4 := hid.2.2.2; rw [← e1_def, ← e2_def, ← e3_def, ← A4_def, ← B4_def, ← L4_def] at h4
-    have hquad0 : A4 * e3 ^ 2 + B4 * e3 + e2 ^ 5 = 0
-      have hl0 : (e1 ^ 3 * e2 - 3 * e1 * e2 ^ 2 - e1 ^ 2 * e3 + 5 * e2 * e3) ^ 2 -
-                 (e1 ^ 2 - e2) ^ 2 * ((u - v) * (v - w) * (w - u)) ^ 2 = 0
-        have hlin : (e1 ^ 3 * e2 - 3 * e1 * e2 ^ 2 - e1 ^ 2 * e3 + 5 * e2 * e3) =
-                    (e1 ^ 2 - e2) * ((u - v) * (v - w) * (w - u)) := by linarith
+    have hquad0 : A4 * e3² + B4 * e3 + e2⁵ = 0
+      have hl0 : (e1³ * e2 - 3e1 * e2² - e1² * e3 + 5e2 * e3) ^ 2 -
+                 (e1² - e2) ^ 2 * ((u - v) * (v - w) * (w - u))² = 0
+        have hlin : (e1³ * e2 - 3e1 * e2² - e1² * e3 + 5e2 * e3) =
+                    (e1² - e2) * ((u - v) * (v - w) * (w - u)) := by linarith
         rw [hlin]; ring
       rw [hl0] at h3; linarith
     rw [hquad0] at h4; linarith
   -- Reduce the ratio |e2| / e1^2 to coprime positive (rn, rd) with common factor k > 0!
-  obtain ⟨rn, rd, k, hrnp, hrdp, hkp, hcop, he2neq, he1sq_neq⟩ := shell7.reduce_ratio_coprime (nat_of_int (|e2|)) (nat_of_int (|(e1 ^ 2)|)) (shell13.nat_abs_pos e2 he2_nz) (shell13.nat_abs_pos (e1 ^ 2) (by linarith))
+  obtain ⟨rn, rd, k, hrnp, hrdp, hkp, hcop, he2neq, he1sq_neq⟩ := shell7.reduce_ratio_coprime (nat_of_int (|e2|)) (nat_of_int (|(e1²)|)) (shell13.nat_abs_pos e2 he2_nz) (shell13.nat_abs_pos (e1²) (by linarith))
   have hne2_eq : (nat_of_int (|e2|) : ℤ) = |e2| := int_of_nat_of_int (|e2|) (abs_nonneg.int e2)
-  have hne1sq_eq : (nat_of_int (|(e1 ^ 2)|) : ℤ) = |e1 ^ 2| := int_of_nat_of_int (|(e1 ^ 2)|) (abs_nonneg.int (e1 ^ 2))
-  have he1sq_abs : |e1 ^ 2| = e1 ^ 2
-    obtain ⟨e, _⟩ | ⟨_, h⟩ := abs_cases.int (e1 ^ 2) <;> linarith
-  have he1sq_k : e1 ^ 2 = (k : ℤ) * (rd : ℤ)
+  have hne1sq_eq : (nat_of_int (|(e1²)|) : ℤ) = |e1 ^ 2| := int_of_nat_of_int (|(e1²)|) (abs_nonneg.int (e1²))
+  have he1sq_abs : |e1 ^ 2| = e1²
+    obtain ⟨e, _⟩ | ⟨_, h⟩ := abs_cases.int (e1²) <;> linarith
+  have he1sq_k : e1² = (k : ℤ) * (rd : ℤ)
     rw [← he1sq_abs, ← hne1sq_eq, he1sq_neq, cast_mul.int]
   have hp_ex : ∃ p_s : ℤ, e2 = (k : ℤ) * p_s ∧ p_s ≠ 0 ∧ nat_of_int (|p_s|) = rn
     obtain ⟨ee, _⟩ | ⟨ee, _⟩ := abs_cases.int e2
@@ -770,24 +770,24 @@ import shell_seven
     apply (cast_inj.int (nat_of_int q_s) rd).mp
     rw [int_of_nat_of_int q_s (by linarith), q_s_def]
   -- Scale (e1 * L4)^2 = ((k^4) * (p_s - q_s))^2 * (q_s * Q13_poly(p_s, q_s))!
-  have hscaled : (e1 * L4) ^ 2 = ((k : ℤ) ^ 4 * (p_s - q_s)) ^ 2 * (q_s * shell13.Q13_poly p_s q_s)
-    have h1 : (e1 * L4) ^ 2 = e1 ^ 2 * L4 ^ 2 := by ring
+  have hscaled : (e1 * L4)² = ((k : ℤ)⁴ * (p_s - q_s))² * (q_s * shell13.Q13_poly p_s q_s)
+    have h1 : (e1 * L4)² = e1² * L4² := by ring
     rw [h1, hL4sq, he2_k, he1sq_k]
     unfold shell13.Q13_poly; ring
-  have hM_nz : (k : ℤ) ^ 4 * (p_s - q_s) ≠ 0
+  have hM_nz : (k : ℤ)⁴ * (p_s - q_s) ≠ 0
     intro h0
     have hk_pos_z : (0 : ℤ) < (k : ℤ) := (cast_pos.int k).mpr hkp
     have hk2 : 0 < (k : ℤ) * (k : ℤ) := mul_pos.int (k : ℤ) (k : ℤ) hk_pos_z hk_pos_z
     have hk4 : 0 < ((k : ℤ) * (k : ℤ)) * ((k : ℤ) * (k : ℤ)) := mul_pos.int _ _ hk2 hk2
-    have hk4_nz : (k : ℤ) ^ 4 ≠ 0
-      have he4 : (k : ℤ) ^ 4 = ((k : ℤ) * (k : ℤ)) * ((k : ℤ) * (k : ℤ)) := by ring
+    have hk4_nz : (k : ℤ)⁴ ≠ 0
+      have he4 : (k : ℤ)⁴ = ((k : ℤ) * (k : ℤ)) * ((k : ℤ) * (k : ℤ)) := by ring
       rw [he4]; linarith
-    obtain h1 | h2 := shell7.int_mul_eq_zero ((k : ℤ) ^ 4) (p_s - q_s) h0
+    obtain h1 | h2 := shell7.int_mul_eq_zero ((k : ℤ)⁴) (p_s - q_s) h0
     · exact hk4_nz h1
     · apply he2_ne_e1sq
       have hpe : p_s = q_s := by linarith
       rw [he2_k, he1sq_k, hpe]
-  obtain ⟨Y, _, hYsq⟩ := shell13.int_sq_div_exact (e1 * L4) ((k : ℤ) ^ 4 * (p_s - q_s)) (q_s * shell13.Q13_poly p_s q_s) hM_nz hscaled
+  obtain ⟨Y, _, hYsq⟩ := shell13.int_sq_div_exact (e1 * L4) ((k : ℤ)⁴ * (p_s - q_s)) (q_s * shell13.Q13_poly p_s q_s) hM_nz hscaled
   have hcop' : nat.coprime_primes (nat_of_int (|p_s|)) (nat_of_int q_s)
     rw [hp_abs, hq_nat]; exact hcop
   exact ⟨p_s, q_s, Y, hp_nz, hq_pos, hcop', hYsq⟩
@@ -797,15 +797,15 @@ import shell_seven
 --     Y^2 = q_s * (-52*p_s^5 + 104*p_s^4*q_s - 104*p_s^3*q_s^2 + 52*p_s^2*q_s^3 - 12*p_s*q_s^4 + q_s^5)
 -- with p_s != 0 and q_s > 0!
 + shell13.flt13_implies_Q13_nonzero_s (x y z : ℕ) (hx : 0 < x) (hy : 0 < y)
-    (heq : x ^ 13 + y ^ 13 = z ^ 13) :
+    (heq : x¹³ + y¹³ = z¹³) :
     ∃ p_s q_s Y : ℤ,
       p_s ≠ 0 ∧ 0 < q_s ∧
       nat.coprime_primes (nat_of_int (|p_s|)) (nat_of_int q_s) ∧
       Y ^ 2 = q_s * shell13.Q13_poly p_s q_s
   have hz : 0 < z
     by_contra h0; have hzz : z = 0 := by omega
-    have h013 : 0 ^ 13 = 0 := by decide
-    have hx13 : 0 < x ^ 13 := pow_pos.nat x 13 hx
+    have h013 : 0¹³ = 0 := by decide
+    have hx13 : 0 < x¹³ := pow_pos.nat x 13 hx
     rw [hzz, h013] at heq; omega
   set xz : ℤ := (x : ℤ)
   set yz : ℤ := (y : ℤ)
@@ -814,20 +814,20 @@ import shell_seven
   have hyz_nz : yz ≠ 0 := by linarith [(cast_pos.int y).mpr hy]
   have hzz_nz : zz ≠ 0 := by linarith [(cast_pos.int z).mpr hz]
   have hsum13 : xz ^ 13 + yz ^ 13 + zz ^ 13 = 0
-    have heq_z : ((x ^ 13 + y ^ 13 : ℕ) : ℤ) = ((z ^ 13 : ℕ) : ℤ) := by rw [heq]
-    rw [cast_add.int (x ^ 13) (y ^ 13), cast_pow.int x 13, cast_pow.int y 13, cast_pow.int z 13] at heq_z
-    have hneg13 : (-(z : ℤ)) ^ 13 = -((z : ℤ) ^ 13) := by ring
+    have heq_z : ((x¹³ + y¹³ : ℕ) : ℤ) = ((z¹³ : ℕ) : ℤ) := by rw [heq]
+    rw [cast_add.int (x¹³) (y¹³), cast_pow.int x 13, cast_pow.int y 13, cast_pow.int z 13] at heq_z
+    have hneg13 : (-(z : ℤ))¹³ = -((z : ℤ)¹³) := by ring
     rw [xz_def, yz_def, zz_def, hneg13]; linarith
   have hH4 : shell13.H4 (xz * yz ^ 4) (yz * zz ^ 4) (zz * xz ^ 4) = 0
     rw [shell13.deg13_to_H4 xz yz zz, hsum13]; ring
-  have hpow4_nz : ∀ t : ℤ, t ≠ 0 → t ^ 4 ≠ 0
+  have hpow4_nz : ∀ t : ℤ, t ≠ 0 → t⁴ ≠ 0
     intro t ht h0
     have ht2 : 0 < t * t
       obtain hlt | hgt := lt_or_gt_of_ne.int t 0 ht
       · have h1 := mul_pos.int (-t) (-t) (by linarith) (by linarith); linarith
       · exact mul_pos.int t t hgt hgt
     have ht4 := mul_pos.int (t * t) (t * t) ht2 ht2
-    have he4 : t ^ 4 = (t * t) * (t * t) := by ring
+    have he4 : t⁴ = (t * t) * (t * t) := by ring
     rw [he4] at h0; linarith
   have hu_nz : xz * yz ^ 4 ≠ 0
     intro h0
@@ -910,7 +910,7 @@ import shell_seven
 -- Every rational point on Q_13 has either 2 | p_s (disks (0,0)/(0,-1)) or 2 | q_s (disk infty);
 -- NEVER both p_s and q_s odd (since RHS == 5 mod 8 while Y^2 in {0, 1, 4} mod 8)!
 + shell13.Q13_mod2_only_even_or_infty (p_s q_s Y : ℤ)
-    (hcurve : Y ^ 2 = q_s * shell13.Q13_poly p_s q_s) :
+    (hcurve : Y² = q_s * shell13.Q13_poly p_s q_s) :
     int_dvd 2 p_s ∨ int_dvd 2 q_s
   by_contra hboth_odd
   have hp_nd : ¬ int_dvd 2 p_s := by intro h; apply hboth_odd; left; exact h
@@ -932,14 +932,14 @@ import shell_seven
   have hpd := div_add_mod.int p_s 2; rw [hp_odd] at hpd
   have hqd := div_add_mod.int q_s 2; rw [hq_odd] at hqd
   set a := p_s / 2; set b := q_s / 2
-  have hpe : p_s = 1 + 2 * a := by linarith
-  have hqe : q_s = 1 + 2 * b := by linarith
+  have hpe : p_s = 1 + 2a := by linarith
+  have hqe : q_s = 1 + 2b := by linarith
   -- Compute Y^2 mod 8 vs RHS mod 8!
   -- Actually mod 4 suffices?! Check RHS at (1, 1): -52+104-104+52-12+1 = -11 == 1 mod 4!
   -- Wait: mod 4 is 1 (a square!), so MOD 8 IS NEEDED (-11 == 5 mod 8, non-square mod 8)!
   have hRHS_mod8 : (q_s * shell13.Q13_poly p_s q_s) % 8 = 5
-    have hpa : p_s = 1 + 2 * a := hpe
-    have hqb : q_s = 1 + 2 * b := hqe
+    have hpa : p_s = 1 + 2a := hpe
+    have hqb : q_s = 1 + 2b := hqe
     -- Reduce a, b mod 4 so p_s, q_s are 1, 3, 5, 7 mod 8!
     have hpm8 := div_add_mod.int p_s 8
     have hqm8 := div_add_mod.int q_s 8
@@ -964,7 +964,7 @@ import shell_seven
       set kq := rq / 2
       have hkq : kq = 0 ∨ kq = 1 ∨ kq = 2 ∨ kq = 3 := by omega
       obtain h0 | h1 | h2 | h3 := hkq <;> omega
-    have hstep : ∃ m : ℤ, q_s * shell13.Q13_poly p_s q_s = rq * shell13.Q13_poly rp rq + 8 * m
+    have hstep : ∃ m : ℤ, q_s * shell13.Q13_poly p_s q_s = rq * shell13.Q13_poly rp rq + 8m
       -- Since p_s = rp + 8*qp and q_s = rq + 8*qq, expanding gives a multiple of 8!
       set qp := p_s / 8; set qq := q_s / 8
       have hps8 : p_s = rp + 8 * qp := by linarith
@@ -1001,7 +1001,7 @@ import shell_seven
       obtain ⟨k6, hk6⟩ := hdq5
       have hd_poly : int_dvd 8 (shell13.Q13_poly p_s q_s - shell13.Q13_poly rp rq)
         unfold shell13.Q13_poly
-        exact ⟨-52 * k5 + 104 * k1 - 104 * k2 + 52 * k3 - 12 * k4 + k6, by linarith⟩
+        exact ⟨-52k5 + 104k1 - 104k2 + 52k3 - 12k4 + k6, by linarith⟩
       obtain ⟨km, hkm⟩ := hcongr q_s rq (shell13.Q13_poly p_s q_s) (shell13.Q13_poly rp rq) hdq hd_poly
       exact ⟨km, by linarith⟩
     obtain ⟨m, hm⟩ := hstep
@@ -1014,8 +1014,8 @@ import shell_seven
   have hYd := div_add_mod.int Y 8
   set rY := Y % 8; set qY := Y / 8
   have hYe : Y = rY + 8 * qY := by linarith
-  have hYsq8 : Y ^ 2 % 8 = (rY ^ 2) % 8
-    have hid : Y ^ 2 = rY ^ 2 + 8 * (2 * rY * qY + 8 * qY ^ 2) := by rw [hYe]; ring
+  have hYsq8 : Y² % 8 = (rY ^ 2) % 8
+    have hid : Y² = rY ^ 2 + 8 * (2 * rY * qY + 8 * qY ^ 2) := by rw [hYe]; ring
     rw [hid, add_mul_mod.int (rY ^ 2) (2 * rY * qY + 8 * qY ^ 2) 8 (by decide)]
   rw [← hcurve, hYsq8] at hRHS_mod8
   have hrc : rY = 0 ∨ rY = 1 ∨ rY = 2 ∨ rY = 3 ∨ rY = 4 ∨ rY = 5 ∨ rY = 6 ∨ rY = 7 := by omega
@@ -1039,29 +1039,29 @@ import shell_seven
 -> shell13.gram_curve_p7 (R L : ℤ) : WeierstrassCurve :=
   WeierstrassCurve.mk
     0
-    (R ^ 2 - R * L + L ^ 2)
+    (R² - R * L + L²)
     0
-    (-(2 * R ^ 4 + 3 * R ^ 3 * L + 6 * R ^ 2 * L ^ 2 + 3 * R * L ^ 3 + 2 * L ^ 4))
-    (-(R ^ 6 + 4 * R ^ 5 * L + 6 * R ^ 4 * L ^ 2 + 7 * R ^ 3 * L ^ 3 + 6 * R ^ 2 * L ^ 4 + 4 * R * L ^ 5 + L ^ 6))
+    (-(2R⁴ + 3R³ * L + 6R² * L² + 3R * L³ + 2L⁴))
+    (-(R⁶ + 4R⁵ * L + 6R⁴ * L² + 7R³ * L³ + 6R² * L⁴ + 4R * L⁵ + L⁶))
 
 -- Its D = -4 quadratic twist (drops conductor at ell = 2 to f_2 = 2, Kodaira IV, when 4 | R or 4 | L,
 -- e.g. N(E^+_{1,0}^{(-4)}) = 196 = 2^2 * 7^2 vs. N(E^+_{1,0}) = 784 = 2^4 * 7^2!):
 -> shell13.gram_curve_p7_twist_m4 (R L : ℤ) : WeierstrassCurve :=
   WeierstrassCurve.mk
     0
-    (-(R ^ 2 - R * L + L ^ 2))
+    (-(R² - R * L + L²))
     0
-    (-(2 * R ^ 4 + 3 * R ^ 3 * L + 6 * R ^ 2 * L ^ 2 + 3 * R * L ^ 3 + 2 * L ^ 4))
-    (R ^ 6 + 4 * R ^ 5 * L + 6 * R ^ 4 * L ^ 2 + 7 * R ^ 3 * L ^ 3 + 6 * R ^ 2 * L ^ 4 + 4 * R * L ^ 5 + L ^ 6)
+    (-(2R⁴ + 3R³ * L + 6R² * L² + 3R * L³ + 2L⁴))
+    (R⁶ + 4R⁵ * L + 6R⁴ * L² + 7R³ * L³ + 6R² * L⁴ + 4R * L⁵ + L⁶)
 
 -- THEOREM 3A (EXACT WEIERSTRASS INVARIANTS OF E^+_{R,L} & E^+_{R,L}^{(-4)} — 0 CUSTOM AXIOMS!):
 + shell13.gram_curve_p7_invariants (R L : ℤ) :
     wc.c4 (shell13.gram_curve_p7 R L) = 112 * shell7.gram_f4 R L ∧
     wc.c6 (shell13.gram_curve_p7 R L) = 224 * shell7.gram_p6 R L ∧
-    wc.disc (shell13.gram_curve_p7 R L) = 784 * (shell7.Q7 R L) ^ 2 ∧
+    wc.disc (shell13.gram_curve_p7 R L) = 784 * (shell7.Q7 R L)² ∧
     wc.c4 (shell13.gram_curve_p7_twist_m4 R L) = 112 * shell7.gram_f4 R L ∧
     wc.c6 (shell13.gram_curve_p7_twist_m4 R L) = -(224 * shell7.gram_p6 R L) ∧
-    wc.disc (shell13.gram_curve_p7_twist_m4 R L) = 784 * (shell7.Q7 R L) ^ 2
+    wc.disc (shell13.gram_curve_p7_twist_m4 R L) = 784 * (shell7.Q7 R L)²
   constructor
   · unfold shell13.gram_curve_p7 wc.c4 wc.b2 wc.b4 shell7.gram_f4; simp; ring
   · constructor
@@ -1102,9 +1102,9 @@ import shell_seven
     rw [habs] at hnat
     obtain h112 | hf := hell.2 112 (nat_of_int (|shell7.gram_f4 R L|)) hnat
     · exfalso
-      have hfac : 112 = 2 ^ 4 * 7 := by decide
+      have hfac : 112 = 2⁴ * 7 := by decide
       rw [hfac] at h112
-      obtain h2p | h7p := hell.2 (2 ^ 4) 7 h112
+      obtain h2p | h7p := hell.2 (2⁴) 7 h112
       · have h2 := prime_dvd_of_dvd_pow.nat ell 2 4 hell_pr h2p
         obtain h1 | h2e := (is_prime_nat.to_full 2 is_prime_nat_two).2 ell h2
         · linarith [hell.1]
@@ -1115,10 +1115,10 @@ import shell_seven
     · exact (cshell.dvd_iff_nat_abs ell hell_pos (shell7.gram_f4 R L)).mpr hf
   -- From ell | 784 * Q7^2 = 2^4 * 7^2 * Q7^2 and ell != 2, ell != 7, deduce ell | Q7!
   have hQ7 : int_dvd ell (shell7.Q7 R L)
-    have hnat := (cshell.dvd_iff_nat_abs ell hell_pos (784 * (shell7.Q7 R L) ^ 2)).mp hdisc
+    have hnat := (cshell.dvd_iff_nat_abs ell hell_pos (784 * (shell7.Q7 R L)²)).mp hdisc
     have habs : nat_of_int (|784 * (shell7.Q7 R L) ^ 2|) = 784 * nat_of_int (|shell7.Q7 R L|) ^ 2
       apply (cast_inj.int (nat_of_int (|784 * (shell7.Q7 R L) ^ 2|)) (784 * nat_of_int (|shell7.Q7 R L|) ^ 2)).mp
-      rw [int_of_nat_of_int (|784 * (shell7.Q7 R L) ^ 2|) (abs_nonneg.int (784 * (shell7.Q7 R L) ^ 2)),
+      rw [int_of_nat_of_int (|784 * (shell7.Q7 R L) ^ 2|) (abs_nonneg.int (784 * (shell7.Q7 R L)²)),
           cast_mul.int, cast_pow.int, int_of_nat_of_int (|shell7.Q7 R L|) (abs_nonneg.int (shell7.Q7 R L)),
           int.abs_mul_eq, int.abs_pow_eq 2 (shell7.Q7 R L)]
       have h784a : |(784 : ℤ)| = 784 := by decide
@@ -1127,9 +1127,9 @@ import shell_seven
     rw [habs] at hnat
     obtain h784 | hQsq := hell.2 784 (nat_of_int (|shell7.Q7 R L|) ^ 2) hnat
     · exfalso
-      have hfac : 784 = 2 ^ 4 * 7 ^ 2 := by decide
+      have hfac : 784 = 2⁴ * 7² := by decide
       rw [hfac] at h784
-      obtain h2p | h7p := hell.2 (2 ^ 4) (7 ^ 2) h784
+      obtain h2p | h7p := hell.2 (2⁴) (7²) h784
       · have h2 := prime_dvd_of_dvd_pow.nat ell 2 4 hell_pr h2p
         obtain h1 | h2e := (is_prime_nat.to_full 2 is_prime_nat_two).2 ell h2
         · linarith [hell.1]
@@ -1153,10 +1153,10 @@ import shell_seven
 --   2 * (-c_6 - B * c_4) = A * (4*A^2 + 7*A*C + C^2),
 --   2 * (-c_6 + A * c_4) = -B * (4*A^2 + A*C - 2*C^2).
 + shell13.frey_c6_split_identities (A B C u v : ℤ)
-    (hsum : A + B + C = 0) (hA : A = 4 * u + 1) (hC : C = 16 * v) :
-    2 * (-wc.c6 (frey.curve u v A) - A * wc.c4 (frey.curve u v A)) = C * (A ^ 2 - 5 * A * C - 2 * C ^ 2) ∧
-    2 * (-wc.c6 (frey.curve u v A) - B * wc.c4 (frey.curve u v A)) = A * (4 * A ^ 2 + 7 * A * C + C ^ 2) ∧
-    2 * (-wc.c6 (frey.curve u v A) + A * wc.c4 (frey.curve u v A)) = -B * (4 * A ^ 2 + A * C - 2 * C ^ 2)
+    (hsum : A + B + C = 0) (hA : A = 4u + 1) (hC : C = 16v) :
+    2 * (-wc.c6 (frey.curve u v A) - A * wc.c4 (frey.curve u v A)) = C * (A² - 5A * C - 2C²) ∧
+    2 * (-wc.c6 (frey.curve u v A) - B * wc.c4 (frey.curve u v A)) = A * (4A² + 7A * C + C²) ∧
+    2 * (-wc.c6 (frey.curve u v A) + A * wc.c4 (frey.curve u v A)) = -B * (4A² + A * C - 2C²)
   have hinv := frey.curve_invariants A B C u v hsum hA hC
   have hB : B = -(A + C) := by linarith
   constructor
@@ -1176,12 +1176,12 @@ import shell_seven
 
 -- Helper: for an odd prime ell, ell | 2*X => ell | X
 + shell13.odd_prime_cancel_two (ell : ℕ) (hell : is_prime_nat ell) (hell3 : 3 ≤ ell) (X : ℤ)
-    (hd : int_dvd ell (2 * X)) : int_dvd ell X
+    (hd : int_dvd ell (2X)) : int_dvd ell X
   have hell_pos : 0 < ell := by omega
-  have hnat := (cshell.dvd_iff_nat_abs ell hell_pos (2 * X)).mp hd
-  have habs : nat_of_int (|2 * X|) = 2 * nat_of_int (|X|)
-    apply (cast_inj.int (nat_of_int (|2 * X|)) (2 * nat_of_int (|X|))).mp
-    rw [int_of_nat_of_int (|2 * X|) (abs_nonneg.int (2 * X)), cast_mul.int,
+  have hnat := (cshell.dvd_iff_nat_abs ell hell_pos (2X)).mp hd
+  have habs : nat_of_int (|2X|) = 2 * nat_of_int (|X|)
+    apply (cast_inj.int (nat_of_int (|2X|)) (2 * nat_of_int (|X|))).mp
+    rw [int_of_nat_of_int (|2X|) (abs_nonneg.int (2X)), cast_mul.int,
         int_of_nat_of_int (|X|) (abs_nonneg.int X), int.abs_mul_eq]
     have h2a : |(2 : ℤ)| = 2 := by decide
     have h2c : ((2 : ℕ) : ℤ) = 2 := by decide
@@ -1199,7 +1199,7 @@ import shell_seven
 --  -A (mod ell) when ell | B!
 -- Therefore reduction at ell is SPLIT iff the Legendre symbol (A/ell), (B/ell), or (-A/ell) is +1!
 + shell13.frey_split_char_mod_odd_prime (ell : ℕ) (hell : is_prime_nat ell) (hell3 : 3 ≤ ell)
-    (A B C u v : ℤ) (hsum : A + B + C = 0) (hA : A = 4 * u + 1) (hC : C = 16 * v) :
+    (A B C u v : ℤ) (hsum : A + B + C = 0) (hA : A = 4u + 1) (hC : C = 16v) :
     (int_dvd ell C → int_dvd ell (-wc.c6 (frey.curve u v A) - A * wc.c4 (frey.curve u v A))) ∧
     (int_dvd ell A → int_dvd ell (-wc.c6 (frey.curve u v A) - B * wc.c4 (frey.curve u v A))) ∧
     (int_dvd ell B → int_dvd ell (-wc.c6 (frey.curve u v A) + A * wc.c4 (frey.curve u v A)))
@@ -1209,24 +1209,24 @@ import shell_seven
     apply shell13.odd_prime_cancel_two ell hell hell3
     rw [hid.1]
     obtain ⟨q, hq⟩ := hC_d
-    exact ⟨q * (A ^ 2 - 5 * A * C - 2 * C ^ 2), by rw [hq]; ring⟩
+    exact ⟨q * (A² - 5A * C - 2C²), by rw [hq]; ring⟩
   · constructor
     · intro hA_d
       apply shell13.odd_prime_cancel_two ell hell hell3
       rw [hid.2.1]
       obtain ⟨q, hq⟩ := hA_d
-      exact ⟨q * (4 * A ^ 2 + 7 * A * C + C ^ 2), by rw [hq]; ring⟩
+      exact ⟨q * (4A² + 7A * C + C²), by rw [hq]; ring⟩
     · intro hB_d
       apply shell13.odd_prime_cancel_two ell hell hell3
       rw [hid.2.2]
       obtain ⟨q, hq⟩ := hB_d
-      exact ⟨-q * (4 * A ^ 2 + A * C - 2 * C ^ 2), by rw [hq]; ring⟩
+      exact ⟨-q * (4A² + A * C - 2C²), by rw [hq]; ring⟩
 
 -- Helper: for any odd integer a and any odd natural p, a^p == a (mod 8)!
-+ shell13.odd_sq_mod8 (a : ℤ) (ha_odd : a % 2 = 1) : ∃ q : ℤ, a ^ 2 = 1 + 8 * q
++ shell13.odd_sq_mod8 (a : ℤ) (ha_odd : a % 2 = 1) : ∃ q : ℤ, a² = 1 + 8q
   have had := div_add_mod.int a 2; rw [ha_odd] at had
   set k := a / 2
-  have hae : a = 1 + 2 * k := by linarith
+  have hae : a = 1 + 2k := by linarith
   have hk_ev_or_odd : k % 2 = 0 ∨ k % 2 = 1
     have hnn := mod_nonneg.int k 2 (by decide)
     have hlt := mod_lt.int k 2 (by decide)
@@ -1234,22 +1234,22 @@ import shell_seven
   have hkd := div_add_mod.int k 2
   obtain h0 | h1 := hk_ev_or_odd
   · set m := k / 2
-    have hke : k = 2 * m := by linarith
-    exact ⟨m + 2 * m ^ 2, by rw [hae, hke]; ring⟩
+    have hke : k = 2m := by linarith
+    exact ⟨m + 2m², by rw [hae, hke]; ring⟩
   · set m := k / 2
-    have hke : k = 1 + 2 * m := by linarith
-    exact ⟨1 + 3 * m + 2 * m ^ 2, by rw [hae, hke]; ring⟩
+    have hke : k = 1 + 2m := by linarith
+    exact ⟨1 + 3m + 2m², by rw [hae, hke]; ring⟩
 
 + shell13.odd_pow_mod8 (m : ℕ) (a : ℤ) (ha_odd : a % 2 = 1) :
-    ∃ q : ℤ, a ^ (2 * m + 1) = a + 8 * q
+    ∃ q : ℤ, a ^ (2m + 1) = a + 8q
   induction m with j ihj
   · have h1 : 2 * 0 + 1 = 1 := by decide
     rw [h1]; exact ⟨0, by ring⟩
   · obtain ⟨q1, hq1⟩ := ihj
     obtain ⟨q2, hq2⟩ := shell13.odd_sq_mod8 a ha_odd
-    have hexp : 2 * (j + 1) + 1 = (2 * j + 1) + 2 := by omega
-    rw [succ_eq_add_one.nat, hexp, shell13.int_pow_add a (2 * j + 1) 2, hq1, hq2]
-    exact ⟨a * q2 + q1 + 8 * q1 * q2, by ring⟩
+    have hexp : 2 * (j + 1) + 1 = (2j + 1) + 2 := by omega
+    rw [succ_eq_add_one.nat, hexp, shell13.int_pow_add a (2j + 1) 2, hq1, hq2]
+    exact ⟨a * q2 + q1 + 8q1 * q2, by ring⟩
 
 -- THEOREM 4C (ZERO-MAZUR MOD-8 NON-SPLIT AT ell = 2 — 0 CUSTOM AXIOMS!):
 -- For ANY odd prime p >= 5 and ANY normalized Hellegouarch-Frey curve `frey.curve u v (a^p)`
@@ -1258,7 +1258,7 @@ import shell_seven
 --   then u % 2 = 1, so the Frey curve has NON-SPLIT multiplicative reduction at ell = 2
 --   (`frey.mod2_nonsplit_tangent_cone`), where p nmid 2*(2 + 1) = 6 (`frey.nonsplit_odd_or_two_kills_p`)!
 + shell13.frey_pm3_mod8_forces_u_odd (p : ℕ) (hp : is_prime_nat p) (hp5 : 5 ≤ p)
-    (a u v : ℤ) (hA : a ^ p = 4 * u + 1) (hv : v % 2 = 0)
+    (a u v : ℤ) (hA : a ^ p = 4u + 1) (hv : v % 2 = 0)
     (hpm3 : a % 8 = 3 ∨ a % 8 = 5) :
     u % 2 = 1 ∧
     ((frey.curve u v (a ^ p)).a1 % 2 = 1 ∧
@@ -1285,9 +1285,9 @@ import shell_seven
   have hu_odd : u % 2 = 1
     obtain h3 | h5 := hpm3
     · exfalso
-      set m := u - 2 * (a / 8) - 2 * q
-      have hbad : 0 + 4 * m = 2 := by linarith
-      have hm : (0 + 4 * m) % 4 = (2 : ℤ) % 4 := by rw [hbad]
+      set m := u - 2 * (a / 8) - 2q
+      have hbad : 0 + 4m = 2 := by linarith
+      have hm : (0 + 4m) % 4 = (2 : ℤ) % 4 := by rw [hbad]
       rw [add_mul_mod.int 0 m 4 (by decide)] at hm
       revert hm; decide
     · have hue : u = 1 + 2 * (a / 8 + q) := by linarith
@@ -1303,7 +1303,7 @@ import shell_seven
 -- odd member w in {x, y, z} MUST satisfy w % 8 = 1 or w % 8 = 7 (eliminating 50% of Case-II)!
 + shell13.split_at_2_forces_odd_pm1_mod8 (p : ℕ) (hp : is_prime_nat p) (hp5 : 5 ≤ p)
     (a b c u v : ℤ) (hsum : a ^ p + b ^ p + c ^ p = 0)
-    (hA : a ^ p = 4 * u + 1) (hC : c ^ p = 16 * v) (hu_ev : u % 2 = 0) :
+    (hA : a ^ p = 4u + 1) (hC : c ^ p = 16v) (hu_ev : u % 2 = 0) :
     (a % 8 = 1) ∧ (b % 8 = 7)
   have hp_odd : p % 2 = 1
     by_contra hev; have hp0 : p % 2 = 0 := by omega
@@ -1324,11 +1324,11 @@ import shell_seven
         _ = a ^ (p - 1) * a := pow_succ.int a (p - 1)
         _ = a ^ (p - 1) * (2 * qa0) := by rw [hae]
         _ = 0 + 2 * (qa0 * a ^ (p - 1)) := by ring
-    have hm : (0 + 2 * (qa0 * a ^ (p - 1))) % 2 = (1 + 2 * (2 * u)) % 2
-      have he : 4 * u + 1 = 1 + 2 * (2 * u) := by ring
+    have hm : (0 + 2 * (qa0 * a ^ (p - 1))) % 2 = (1 + 2 * (2u)) % 2
+      have he : 4u + 1 = 1 + 2 * (2u) := by ring
       rw [← hap_ev, hA, he]
     rw [add_mul_mod.int 0 (qa0 * a ^ (p - 1)) 2 (by decide),
-        add_mul_mod.int 1 (2 * u) 2 (by decide)] at hm
+        add_mul_mod.int 1 (2u) 2 (by decide)] at hm
     revert hm; decide
   have hb_odd : b % 2 = 1
     by_contra hne
@@ -1344,9 +1344,9 @@ import shell_seven
         _ = b ^ (p - 1) * b := pow_succ.int b (p - 1)
         _ = b ^ (p - 1) * (2 * qb0) := by rw [hbe]
         _ = 2 * (qb0 * b ^ (p - 1)) := by ring
-    have hsum2 : (1 + 2 * (2 * u + qb0 * b ^ (p - 1) + 8 * v)) = 0 := by linarith
-    have hm : (1 + 2 * (2 * u + qb0 * b ^ (p - 1) + 8 * v)) % 2 = (0 : ℤ) % 2 := by rw [hsum2]
-    rw [add_mul_mod.int 1 (2 * u + qb0 * b ^ (p - 1) + 8 * v) 2 (by decide)] at hm
+    have hsum2 : (1 + 2 * (2u + qb0 * b ^ (p - 1) + 8v)) = 0 := by linarith
+    have hm : (1 + 2 * (2u + qb0 * b ^ (p - 1) + 8v)) % 2 = (0 : ℤ) % 2 := by rw [hsum2]
+    rw [add_mul_mod.int 1 (2u + qb0 * b ^ (p - 1) + 8v) 2 (by decide)] at hm
     revert hm; decide
   obtain ⟨qa, hqa⟩ := shell13.odd_pow_mod8 (p / 2) a ha_odd
   obtain ⟨qb, hqb⟩ := shell13.odd_pow_mod8 (p / 2) b hb_odd
@@ -1357,8 +1357,8 @@ import shell_seven
     have hae : a = 1 + 8 * (u / 2 - qa) := by linarith
     rw [hae, add_mul_mod.int 1 (u / 2 - qa) 8 (by decide)]; decide
   have hb_mod8 : b % 8 = 7
-    have hbe : b = 7 + 8 * (-1 - u / 2 - 2 * v - qb) := by linarith
-    rw [hbe, add_mul_mod.int 7 (-1 - u / 2 - 2 * v - qb) 8 (by decide)]; decide
+    have hbe : b = 7 + 8 * (-1 - u / 2 - 2v - qb) := by linarith
+    rw [hbe, add_mul_mod.int 7 (-1 - u / 2 - 2v - qb) 8 (by decide)]; decide
   exact ⟨ha_mod8, hb_mod8⟩
 
 -- Audit: verify ZERO custom axioms across all exported theorems in shell_thirteen.sat!

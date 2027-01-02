@@ -4,18 +4,18 @@
 import rh.taylor_profile_action
 
 -> oz.frames (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α) : Prop :=
-  nz.initial A.P (q^2) ∧ tx.problem A.Q (q^2) ∧ vx.regular (vx.probe A) ∧
-  tx.action A.S A.P A.Q (q^2) A.F ∧ 0<A.d ∧
+  nz.initial A.P (q²) ∧ tx.problem A.Q (q²) ∧ vx.regular (vx.probe A) ∧
+  tx.action A.S A.P A.Q (q²) A.F ∧ 0<A.d ∧
   (wx.interlace (wx.row p u a (j+1)) (wx.row p u a j) →
     ∃ T, yx.distinct T ∧ oz.triple A.P T A.w ∧ A.P.U.len (A.P.fibre A.w)≤A.P.B.len A.w ∧
       A.P.X.contact T.lo (A.P.U.scale A.P.N (A.P.U.scale a A.v)) A.w≤
         A.P.U.inner (A.P.fibre A.w) (A.P.U.scale A.P.N (A.P.U.scale a A.v)) ∧
       (∃ F : α → ℝ → σ → σ → Prop, ∃ W add H R, oz.profile A.P.U T A.v p u j a A.P.N A.d F W add H R) ∧
-      ∀ i<q^2, oz.moving D A.P T A.w (A.P.node i) (x i) p u j a A.d)
+      ∀ i<q², oz.moving D A.P T A.w (A.P.node i) (x i) p u j a A.d)
 
 + oz.construct (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α)
     (hp : 0<p) (pa : 0<a) (r : oz.frames D A p u j q a x)
-    (mass : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j) :
+    (mass : (A.P.U.len A.v)²=wx.mass p u a (j+1)+wx.mass p u a j) :
     wx.orbit A p u j q a x
   obtain ⟨init,b,v,k,d,f⟩ := r
   have h := nz.constants A.P _ init

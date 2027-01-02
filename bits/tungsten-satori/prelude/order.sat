@@ -1,13 +1,13 @@
 -- Order facts derived from the core axioms (proved, not assumed).
 import core
 
-+ sq_nonneg.int (a : ℤ) : 0 ≤ a ^ 2
++ sq_nonneg.int (a : ℤ) : 0 ≤ a²
   nlinarith
 
-+ sq_nonneg.rat (a : ℚ) : 0 ≤ a ^ 2
++ sq_nonneg.rat (a : ℚ) : 0 ≤ a²
   nlinarith
 
-+ sq_nonneg.real (a : ℝ) : 0 ≤ a ^ 2
++ sq_nonneg.real (a : ℝ) : 0 ≤ a²
   nlinarith
 
 -- A weak bound and unequal endpoints give a strict bound.
@@ -88,7 +88,7 @@ import core
   linarith
 
 -- Natural AM–GM, using order cases instead of signed subtraction.
-+ two_mul_le_add_sq.nat (a b : ℕ) : 2 * a * b ≤ a ^ 2 + b ^ 2
++ two_mul_le_add_sq.nat (a b : ℕ) : 2a * b ≤ a² + b²
   by_cases h : a ≤ b
   · nlinarith
   · nlinarith
@@ -99,7 +99,7 @@ import core
   rw [e] at q
   linarith [zero_le.nat (k * (b - a))]
 
-+ mul_right_cancel_pos.nat (x y z : ℕ) (pos : 0 < z) (eq : x*z = y*z) : x = y
++ mul_right_cancel_pos.nat (x y z : ℕ) (pos : 0 < z) (eq : xz = y*z) : x = y
   by_contra h
   obtain lt | gt := lt_or_gt_of_ne.nat x y h
   · linarith [mul_le_mul_left.nat z (x+1) y (by omega)]

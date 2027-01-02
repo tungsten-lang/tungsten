@@ -13,7 +13,7 @@ prop_structure BesselGraphSum.coordinates (G : BesselGraphSum) (P : LaplacePair 
   decay : ∀ X, C X → P.decay (j X)*V.size X≤2
   small : ∀ X S, C X → B X → C S → B S → U.dist X S*U.size X*(200*P.beta^5)<1 → P.small l l2 (j (move X S))
   base : ∀ X S, C X → C S → V.dist X S*V.size X<1 → B (move X S)
-  weights : ∃ A : ℝ, 0<A ∧ ∀ K : ℕ, ∃ t, K≤t ∧ A≤(G.sample t).mass B ∧ (G.sample t).mass B≤3*A ∧
+  weights : ∃ A : ℝ, 0<A ∧ ∀ K : ℕ, ∃ t, K≤t ∧ A≤(G.sample t).mass B ∧ (G.sample t).mass B≤3A ∧
     (∀ X, C X → B X → (G.sample t).mass (fun S => P.small l l2 (j (move X S)))≤(G.sample t).mass (fun S => P.small l l2 (j S))+A/P.beta^(20*P.N)) ∧
     ∀ X, C X → (G.sample t).mass (fun S => B (move X S))≤(G.sample t).mass B+A
 

@@ -584,7 +584,7 @@ import cm.cm_weil_twisted_equivariance
   rw [←hE'] at nf
   have G := cm_field.norm_data d N F.prime F.d4 F.N1_pos F.not_dvd
   rw [←hE'] at G
-  obtain ⟨M0, pr, w0, finite, cover⟩ := cnf.places_below E (2*euler_totient N) nf (2*N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) G (b1 + b2)
+  obtain ⟨M0, pr, w0, finite, cover⟩ := cnf.places_below E (2*euler_totient N) nf (2N) (fun i => zmod.is_unit N (i%N)) (cm_full_gal d N) G (b1 + b2)
   have small : ∀ w : ℂ → ℝ, cfin_place w → cwee.bad n γ w → ∃ i < M0, cnf_same E w (w0 i)
     intro w fw bad
     obtain ⟨p, pw⟩ := fw

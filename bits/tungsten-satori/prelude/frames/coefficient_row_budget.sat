@@ -3,31 +3,31 @@
 import frames.discarded_row_tolerance
 
 + amp.cut_weight.gap (r k : ℕ) (high : 200≤r) (kr : k≤r) :
-    36*((r+k)^2+r^7)≤r^8
-  have h := pow_le_pow_left.nat (r+k) (2*r) 2 (by omega) (by omega)
-  have e : (2*r)^2=4*r^2 := by ring
+    36*((r+k)²+r⁷)≤r⁸
+  have h := pow_le_pow_left.nat (r+k) (2r) 2 (by omega) (by omega)
+  have e : (2r)²=4r² := by ring
   have l := pow_le_pow_right.nat r 2 7 (by omega) (by omega)
-  have t : 200*r^7≤r^8
-    have eq : r^8=r*r^7 := by ring
-    rw [eq]; exact mul_le_mul_right.nat (r^7) 200 r high
+  have t : 200r⁷≤r⁸
+    have eq : r⁸=r*r⁷ := by ring
+    rw [eq]; exact mul_le_mul_right.nat (r⁷) 200 r high
   omega
 
-+ amp.cut_weight.exponents (r k f : ℕ) (high : 1≤r) (kr : k≤r) (fr : f≤r^3) :
-    8*r^7+8*r^7+k^3*f≤18*r^7
++ amp.cut_weight.exponents (r k f : ℕ) (high : 1≤r) (kr : k≤r) (fr : f≤r³) :
+    8r⁷+8r⁷+k³*f≤18r⁷
   have u := mul_le_mul.nat _ _ _ _ (pow_le_pow_left.nat k r 3 (by omega) kr) fr (by omega) (by omega)
-  have e : r^3*r^3=r^6 := by ring
+  have e : r³*r³=r⁶ := by ring
   have l := pow_le_pow_right.nat r 6 7 high (by omega)
   omega
 
 + amp.cut_weight.budget (b : ℝ) (r k f : ℕ) (base : 1≤b)
-    (high : 1≤r) (kr : k≤r) (fr : f≤r^3) :
-    1/b^(18*r^7)*b^(8*r^7)*b^(8*r^7)≤l2.row_tolerance b k f
+    (high : 1≤r) (kr : k≤r) (fr : f≤r³) :
+    1/b^(18r⁷)*b^(8r⁷)*b^(8r⁷)≤l2.row_tolerance b k f
   have t := pow_le_pow_right.real b _ _ base (amp.cut_weight.exponents r k f high kr fr)
   rw [pow_add.real,pow_add.real] at t
   unfold l2.row_tolerance
-  have p : 0<b^(18*r^7) := pow_pos.real b _ (by linarith)
-  have q : 0<b^(k^3*f) := pow_pos.real b _ (by linarith)
-  rw [mul_assoc.real,mul_comm.real (1/b^(18*r^7)),←mul_div_assoc.real,mul_one.real]
+  have p : 0<b^(18r⁷) := pow_pos.real b _ (by linarith)
+  have q : 0<b^(k³*f) := pow_pos.real b _ (by linarith)
+  rw [mul_assoc.real,mul_comm.real (1/b^(18r⁷)),←mul_div_assoc.real,mul_one.real]
   apply (div_le_iff.real _ _ _ p).mpr
-  rw [mul_comm.real (1/b^(k^3*f)),←mul_div_assoc.real,mul_one.real]
+  rw [mul_comm.real (1/b^(k³*f)),←mul_div_assoc.real,mul_one.real]
   exact (le_div_iff.real _ _ _ q).mpr t

@@ -6,7 +6,7 @@ import frames.alternating_pair_coordinates
 
 -> cuwa.chart_pair (b k t : ℕ) (x s : ℝ) (r : ℕ) : ℂ :=
   complex.add (complex.mul (complex.of_real (sqrt x)) (cmat.id (b+t) r))
-    (complex.mul (complex.of_real (cuwa.chart_late x s)) (cmat.id (b+2*k-t) r))
+    (complex.mul (complex.of_real (cuwa.chart_late x s)) (cmat.id (b+2k-t) r))
 
 -> cuwa.split_chart (b k : ℕ) (N : ℝ) (R : ℕ → ℝ) (r i : ℕ) : ℂ :=
   if i<b then cmat.id i r else if i=b+2*k then complex.mul (complex.of_real (sqrt (1/N))) (cmat.id (b+k) r)
@@ -14,15 +14,15 @@ import frames.alternating_pair_coordinates
 
 + cuwa.chart_pair.early (b k t u : ℕ) (ht : t<k) (hu : u<k) (x s : ℝ) :
     cuwa.chart_pair b k t x s (b+u)=if t=u then complex.of_real (sqrt x) else complex.zero
-  have no : b+2*k-t≠b+u := by omega
+  have no : b+2k-t≠b+u := by omega
   unfold cuwa.chart_pair cmat.id; rw [if_neg no]
   by_cases e : t=u
   · rw [if_pos (by omega),if_pos e]; ring
   rw [if_neg (by omega),if_neg e]; ring
 
 + cuwa.chart_pair.late (b k t u : ℕ) (ht : t<k) (hu : u<k) (x s : ℝ) :
-    cuwa.chart_pair b k t x s (b+2*k-u)=if t=u then complex.of_real (cuwa.chart_late x s) else complex.zero
-  have no : b+t≠b+2*k-u := by omega
+    cuwa.chart_pair b k t x s (b+2k-u)=if t=u then complex.of_real (cuwa.chart_late x s) else complex.zero
+  have no : b+t≠b+2k-u := by omega
   unfold cuwa.chart_pair cmat.id; rw [if_neg no]
   by_cases e : t=u
   · rw [if_pos (by omega),if_pos e]; ring
@@ -32,7 +32,7 @@ import frames.alternating_pair_coordinates
     cuwa.chart_pair b k t x s r=complex.zero
   unfold cuwa.chart_pair cmat.id; rw [if_neg (by omega),if_neg (by omega)]; ring
 
-+ cuwa.split_chart.head (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.split_chart.head (n b k : ℕ) (len : n=b+(2k+1))
     (N : ℝ) (R : ℕ → ℝ) (i j : ℕ) (hi : i<b) (hj : j<n) :
     cuwa.split_chart b k N R i j=cmat.id i j
   unfold cuwa.split_chart
@@ -41,20 +41,20 @@ import frames.alternating_pair_coordinates
   rw [if_neg h]
   have a : cmat.id i j=complex.zero := by unfold cmat.id; rw [if_neg (by omega)]
   rw [a]
-  by_cases e : j=b+2*k
+  by_cases e : j=b+2k
   · rw [if_pos e]; unfold cmat.id; rw [if_neg (by omega),complex.mul_zero]
   rw [if_neg e]
   have t := cuwa.alternating_slot.lt b k j (by omega) (by omega)
   exact cuwa.chart_pair.zero b k _ i t (by left; exact hi) _ _
 
-+ cuwa.split_chart.center (n b k : ℕ) (len : n=b+(2*k+1))
++ cuwa.split_chart.center (n b k : ℕ) (len : n=b+(2k+1))
     (N : ℝ) (R : ℕ → ℝ) (j : ℕ) (hj : j<n) :
     cuwa.split_chart b k N R (b+k) j=if j=b+2*k then complex.of_real (sqrt (1/N)) else complex.zero
   unfold cuwa.split_chart
   by_cases h : j<b
   · rw [if_pos h,if_neg (by omega)]; unfold cmat.id; rw [if_neg (by omega)]
   rw [if_neg h]
-  by_cases e : j=b+2*k
+  by_cases e : j=b+2k
   · rw [if_pos e,if_pos e]; unfold cmat.id; ring
   rw [if_neg e,if_neg e]
   have t := cuwa.alternating_slot.lt b k j (by omega) (by omega)

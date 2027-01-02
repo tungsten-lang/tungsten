@@ -11,7 +11,7 @@ import finite.plane_factor
     (l : c+c < d) :
     ∃ w v, finite_l2.dot d w (fbt.B k M (A 0) (A 0)) = 1 ∧
       (∀ y z, finite_l2.dot d w (fbt.B k M y z) = finite_l2.dot k y v*finite_l2.dot k z v) ∧
-      ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+      ∀ i < n, (finite_l2.dot k (A i) v)² = 1
   have t := fhn.probes k d n M s h A r p
   have e : ∀ b < n, ∀ z, finite_l2.dot d (fbt.B k M (A b) (A b)) z = finite_l2.dot d (fbt.B k M (A i) (A i)) z
     intro b hb z; apply fci.replace

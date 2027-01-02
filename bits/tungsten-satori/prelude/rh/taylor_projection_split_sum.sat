@@ -20,7 +20,7 @@ import rh.taylor_projection_low
 + ae.direct (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
     (o : iz.model M E r)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
-    (X Y : α) (opp : (K.len (K.join X Y))^2≤0) (c : ℝ) (p : 0<c)
+    (X Y : α) (opp : (K.len (K.join X Y))²≤0) (c : ℝ) (p : 0<c)
     (full : ∀ w, ∃ u v, C.H X 0 u ∧ C.H Y c v ∧ C.J.add u v=w) :
     ∀ B, M.ok B → r B≤r (C.H X 0)+r (C.H Y c)
   have k := h.2.2.2.1.2.1
@@ -32,7 +32,7 @@ import rh.taylor_projection_low
 + ae.ranks (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
     (o : iz.model M E r)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
-    (X Y Z : α) (opp : (K.len (K.join X Y))^2≤0) (moved : (K.len (K.join Z Y))^2≤0)
+    (X Y Z : α) (opp : (K.len (K.join X Y))²≤0) (moved : (K.len (K.join Z Y))²≤0)
     (c : ℝ) (p : 0<c) (down : ∀ w, C.H X (-c) w) (up : ∀ w, C.H Y 0 w)
     (full : ∀ w, ∃ u v, C.H X 0 u ∧ C.H Y c v ∧ C.J.add u v=w) :
     ∀ t, r (C.H Z t)=r (C.H X t)
@@ -69,7 +69,7 @@ import rh.taylor_projection_low
 + ae.complete (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
     (o : iz.model M E r)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
-    (X Y Z : α) (opp : (K.len (K.join X Y))^2≤0) (moved : (K.len (K.join Z Y))^2≤0)
+    (X Y Z : α) (opp : (K.len (K.join X Y))²≤0) (moved : (K.len (K.join Z Y))²≤0)
     (c : ℝ) (p : 0<c) (down : ∀ w, C.H X (-c) w) (up : ∀ w, C.H Y 0 w)
     (full : ∀ w, ∃ u v, C.H X 0 u ∧ C.H Y c v ∧ C.J.add u v=w)
     (l : ac.bz_linear C) :
@@ -103,7 +103,7 @@ import rh.taylor_projection_low
   intro w;exact j.2 (by rw [eq];exact le) w (down w)
 
 + ae.up (M : JetGeometry σ η) (r : (σ → Prop) → ℝ)
-    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (X Y : α) (opp : (K.len (K.join X Y))^2≤0)
+    (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K) (X Y : α) (opp : (K.len (K.join X Y))²≤0)
     (c : ℝ) (p : 0<c) (down : ∀ w, C.H X (-c) w) (up : ∀ w, C.H Y 0 w)
     (full : ∀ w, ∃ u v, C.H X 0 u ∧ C.H Y c v ∧ C.J.add u v=w)
     (l : ac.bz_linear C) : ae.band C Y 0 c
@@ -158,7 +158,7 @@ import rh.taylor_projection_low
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
     (X Y w : α) (c d : ℝ) (pc : 0<c) (pd : 0<d)
     (a : ae.band C X (-c) 0) (b : ae.band C Y 0 c) (g : ae.band C w 0 d)
-    (opp : (K.len (K.join X Y))^2≤0) (sp : 0≤K.inner w Y+K.inner w X) (l : ac.bz_linear C) :
+    (opp : (K.len (K.join X Y))²≤0) (sp : 0≤K.inner w Y+K.inner w X) (l : ac.bz_linear C) :
     ∀ v, C.H w d v → ∃ i j, C.H X 0 i ∧ C.H w d i ∧ C.H Y c j ∧ C.H w d j ∧ C.J.add i j=v
   have k := h.2.2.2.1.2.1
   obtain ⟨B,u,i⟩ := iz.inter M o.1.1 r o.2.2.1 _ _ (k X 0) (k w d)
@@ -187,7 +187,7 @@ import rh.taylor_projection_low
 + ae.plane_of (M : JetGeometry σ η) (E : SectionFamily τ η) (r : (σ → Prop) → ℝ)
     (o : iz.model M E r)
     (C : SectionChart α σ) (K : ResidueCone α) (h : mz.chart M r C K)
-    (X Y : α) (c : ℝ) (pc : 0<c) (opp : (K.len (K.join X Y))^2≤0)
+    (X Y : α) (c : ℝ) (pc : 0<c) (opp : (K.len (K.join X Y))²≤0)
     (l : ac.bz_linear C) (full : ∀ w, ∃ u v, C.H X 0 u ∧ C.H Y c v ∧ C.J.add u v=w) :
     ae.plane C.J (C.H X 0) (C.H Y c)
   have step : ∀ x t, ae.sub C.J (C.H x t)

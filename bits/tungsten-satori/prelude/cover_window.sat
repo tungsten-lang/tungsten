@@ -3,18 +3,18 @@
 import order
 
 + window.gap (a s e L W : ℝ)
-    (avg : L*a+s ≤ 2*L*W) (cap : 2*L*W ≤ 2*L*(a+s+e)) :
-    s ≤ (a+2*s+2*e)*L
-  have eq : 2*L*(a+s+e)-L*a = (a+2*s+2*e)*L := by ring
+    (avg : L*a+s ≤ 2L*W) (cap : 2L*W ≤ 2L*(a+s+e)) :
+    s ≤ (a+2s+2e)*L
+  have eq : 2L*(a+s+e)-L*a = (a+2s+2e)*L := by ring
   linarith
 
 + window.strip (a s e part W : ℝ)
-    (tails : a-part+2*s ≤ W) (small : W ≤ a+s+e) :
+    (tails : a-part+2s ≤ W) (small : W ≤ a+s+e) :
     s-e ≤ part
   linarith
 
 + window.span (a s e G L W : ℝ)
-    (strip : G-L+2*s ≤ W) (cap : W ≤ a+s+e) :
+    (strip : G-L+2s ≤ W) (cap : W ≤ a+s+e) :
     G ≤ a+L-s+e
   linarith
 
@@ -24,14 +24,14 @@ import order
   linarith
 
 + window.overlap (a s e G L missing : ℝ)
-    (cost : G+L-a-s-e ≤ missing) (ends : missing ≤ G-a+(2*L-G))
-    (short : L ≤ 2*s-e) : G ≤ 3*s
+    (cost : G+L-a-s-e ≤ missing) (ends : missing ≤ G-a+(2L-G))
+    (short : L ≤ 2s-e) : G ≤ 3s
   linarith
 
 + window.tighten (a s e G L W missing : ℝ)
-    (strip : G-L+2*s ≤ W) (cap : W ≤ a+s+e)
+    (strip : G-L+2s ≤ W) (cap : W ≤ a+s+e)
     (cost : G+L-a-s-e ≤ missing) (ends : missing ≤ G-a) :
-    G ≤ a+2*e
+    G ≤ a+2e
   linarith [window.span a s e G L W strip cap, window.disjoint a s e G L missing cost ends]
 
 + window.uncovered (gap loss rest excess : ℝ)

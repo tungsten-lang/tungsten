@@ -60,7 +60,7 @@ import rh.taylor_moving_rz_lift
 + ac.tz_prepare (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
     (T : OrbitTriple α) (z : α) (a d : ℝ) (p u n i : ℕ) (mask : ℝ → σ)
     (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (S : RatioSite ρ α σ)
-    (k : tx.space P.U) (hd : 0<d) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (k : tx.space P.U) (hd : 0<d) (opp : (P.U.len (P.U.join T.down T.up))²≤0)
     (act : tz.action P.U A p mask F L) (strip : tz.strip A p u n a d mask F z)
     (data : ac.tz_site D P A T z d p i F L S) :
     bz.base (tz.chart D S) P.U ∧ ac.bz_linear (tz.chart D S) ∧ ez.stable (D S.idx).geom (tz.chart D S) ∧
@@ -77,7 +77,7 @@ import rh.taylor_moving_rz_lift
 + ac.tz_read (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
     (T : OrbitTriple α) (z : α) (a d : ℝ) (p u n i : ℕ) (mask : ℝ → σ)
     (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (S : RatioSite ρ α σ)
-    (k : tx.space P.U) (hd : 0<d) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (k : tx.space P.U) (hd : 0<d) (opp : (P.U.len (P.U.join T.down T.up))²≤0)
     (act : tz.action P.U A p mask F L) (strip : tz.strip A p u n a d mask F z)
     (data : ac.tz_site D P A T z d p i F L S)
     (ha : 0<a) (id : T.y=L A.one z)
@@ -109,7 +109,7 @@ import rh.taylor_moving_rz_lift
 + ac.tz_track (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
     (T : OrbitTriple α) (v : α) (a d : ℝ) (p u n : ℕ) (mask : ℝ → σ)
     (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (H R : α → α) (Q : ℕ → RatioSite ρ α σ)
-    (k : tx.space P.U) (ha : 0<a) (hd : 0<d) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (k : tx.space P.U) (ha : 0<a) (hd : 0<d) (opp : (P.U.len (P.U.join T.down T.up))²≤0)
     (prof : pz.profile P.U T v p u n a P.N d F (pz.system A p mask) H R)
     (act : tz.action P.U A p mask F L) (samples : ac.tz_samples D P A T (P.U.scale d v) d p F L Q)
     (e : σ) (cyc : tz.cyclic A (sz.test A p u (n+1) a d mask) (sz.test A p u n a d mask) e) :
@@ -139,7 +139,7 @@ import rh.taylor_moving_rz_lift
 + ac.uz_paired (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
     (T : OrbitTriple α) (v : α) (a d : ℝ) (p u n : ℕ) (mask : ℝ → σ)
     (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (H R : α → α) (Q : ℕ → RatioSite ρ α σ)
-    (k : tx.space P.U) (ha : 0<a) (hd : 0<d) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (k : tx.space P.U) (ha : 0<a) (hd : 0<d) (opp : (P.U.len (P.U.join T.down T.up))²≤0)
     (prof : pz.profile P.U T v p u n a P.N d F (pz.system A p mask) H R)
     (act : tz.action P.U A p mask F L) (samples : ac.tz_samples D P A T (P.U.scale d v) d p F L Q)
     (b e : σ) (span : sz.spans A (sz.test A p u (n+1) a d mask) (sz.test A p u n a d mask) b)
@@ -172,7 +172,7 @@ import rh.taylor_moving_rz_lift
 + ac.tz_shifted (D : ρ → FlagSite σ τ η δ) (P : UnitPencil α δ) (A : CommRing σ)
     (T : OrbitTriple α) (v : α) (a d : ℝ) (p u n : ℕ) (mask : ℝ → σ)
     (F : α → ℝ → σ → σ → Prop) (L : σ → α → α) (H R : α → α) (Q : ℕ → RatioSite ρ α σ)
-    (k : tx.space P.U) (ha : 0<a) (hd : 0<d) (opp : (P.U.len (P.U.join T.down T.up))^2≤0)
+    (k : tx.space P.U) (ha : 0<a) (hd : 0<d) (opp : (P.U.len (P.U.join T.down T.up))²≤0)
     (prof : pz.profile P.U T v p u n a P.N d F (pz.system A p mask) H R)
     (act : tz.action P.U A p mask F L) (samples : ac.tz_samples D P A T (P.U.scale d v) d p F L Q)
     (b e : σ) (span : sz.spans A (sz.test A p u (n+1) a d mask) (sz.test A p u n a d mask) b)
@@ -223,7 +223,7 @@ import rh.taylor_moving_rz_lift
     (T : OrbitTriple α) (v : α) (d : ℝ) (p u n q k : ℕ) (l r : σ)
     (L : σ → α → α) (Q : ℕ → RatioSite ρ α σ) (x : ℕ → α) : Prop :=
   (∃ m : ℕ, ∀ i, m<i → ac.tz_raw D P A T (P.U.scale d v) d p u n i l r L (Q i)) ∧
-  ∀ i<q^2, ∃ S s, yx.distinct S ∧ S.lo=P.node i ∧ pz.move P.U T S (L s) ∧ x i=L s v ∧
+  ∀ i<q², ∃ S s, yx.distinct S ∧ S.lo=P.node i ∧ pz.move P.U T S (L s) ∧ x i=L s v ∧
     ∃ m : ℕ, ∀ j, m<j → ∃ Z, ac.tz_raw D P A S (L s (P.U.scale d v)) d p u n j l r L Z ∧
       A.mul (sz.generator A p u n (sz.piece u n l r))
         (A.add (tz.point D Z p (tz.dual A p u n k (sz.piece u n l r))) (A.mul s (tz.dual A p u n k (sz.piece u n l r))))=

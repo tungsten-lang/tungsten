@@ -6,7 +6,7 @@ import simple.pairing_no_six
 import simple.pairing_six
 import frame_small_examples
 
-+ spn.absent (k r : ℕ) (l : 4 ≤ k) (u : k ≤ 6) (y : 2*r = k*(k+1)) :
++ spn.absent (k r : ℕ) (l : 4 ≤ k) (u : k ≤ 6) (y : 2r = k*(k+1)) :
     ¬spn.exists_at k r
   intro t; obtain ⟨A,B,h⟩ := t
   by_cases e : k = 4
@@ -19,7 +19,7 @@ import frame_small_examples
   rw [g] at y h; have z : r = 21 := by omega
   rw [z] at h; exact spn.no_six A B h
 
-+ spn.through_seven (k r : ℕ) (l : 2 ≤ k) (u : k ≤ 7) (y : 2*r = k*(k+1)) :
++ spn.through_seven (k r : ℕ) (l : 2 ≤ k) (u : k ≤ 7) (y : 2r = k*(k+1)) :
     spn.exists_at k r ↔ k = 2 ∨ k = 3 ∨ k = 7
   constructor
   · intro t
@@ -37,7 +37,7 @@ import frame_small_examples
     · rw [a] at y ⊢; have z : r = 28 := by omega
       rw [z]; exact ⟨frs.left,fun i j => frs.right i j/2,by decide⟩
 
-+ sfm.through_seven (k r : ℕ) (l : 4 ≤ k) (u : k ≤ 7) (y : 2*r = k*(k+1))
++ sfm.through_seven (k r : ℕ) (l : 4 ≤ k) (u : k ≤ 7) (y : 2r = k*(k+1))
     (x z : ℝ) (p : x ≠ 0) :
     sfm.realizes k r x z ↔ x = z ∧ k = 7
   rw [sfm.triangular_iff k r l y x z p,spn.through_seven k r (by omega) u y]

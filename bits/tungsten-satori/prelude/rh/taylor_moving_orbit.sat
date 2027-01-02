@@ -3,6 +3,6 @@ import rh.taylor_moving_grid
 
 + ac.construct (D : ρ → FlagSite σ τ η δ) (A : TaylorStage α β γ δ ε) (p u j q : ℕ) (a : ℝ) (x : ℕ → α)
     (hp : 0<p) (pa : 0<a) (r : ac.frames D A p u j q a x)
-    (mass : (A.P.U.len A.v)^2=wx.mass p u a (j+1)+wx.mass p u a j) :
+    (mass : (A.P.U.len A.v)²=wx.mass p u a (j+1)+wx.mass p u a j) :
     wx.orbit A p u j q a x
   exact ac.tz_construct (fun M : FlagSite σ τ η δ => M) A p u j q a x hp pa (ac.families D A p u j q a x hp pa r) mass

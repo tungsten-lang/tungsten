@@ -21,9 +21,9 @@ import rh.mellin_window_masses
   rw [e,log_mul 2 (n:ℝ) (by linarith) pn] at v;linarith
 
 -> ladder.length (q s : ℝ) (n : ℕ) : ℝ :=
-  darboux.integral 0 (2*q*s) (fun t => mellin.windows q n (t/s))
+  darboux.integral 0 (2q*s) (fun t => mellin.windows q n (t/s))
 
--> ladder.area (q : ℝ) : ℝ := darboux.integral 1 (2*q) (mellin.window q)
+-> ladder.area (q : ℝ) : ℝ := darboux.integral 1 (2q) (mellin.window q)
 
 + ladder.area.pos (q : ℝ) (p : 2≤q) : 0<ladder.area q
   have g := darboux.integral_agrees;unfold darboux.agrees at g
@@ -33,7 +33,7 @@ import rh.mellin_window_masses
 + ladder.length.bound (q s : ℝ) (n : ℕ) (hq : 2≤q) (p : 0<s) (pn : 0<n) :
     0≤ladder.length q s n ∧ ladder.length q s n≤(n:ℝ)*(ladder.area q*s)
   have g := darboux.integral_agrees;unfold darboux.agrees at g
-  have w := ladder.stack.mass q s (2*q*s) n p hq (by linarith)
+  have w := ladder.stack.mass q s (2q*s) n p hq (by linarith)
   have a := (cast_pos.real _).mpr pn
   have b := mul_pos.real _ _ (mul_pos.real (q-1) 2 (by linarith) (by linarith)) a
   have c := mul_pos.real _ _ b p

@@ -11,9 +11,9 @@ structure IntegerLimit γ :=
 -> rd.scalar (D : GaussianDigits α) (Z : IntegerDigits α) (H : ResidueCone γ)
     (J : α → γ) (L : IntegerLimit γ) (p : ℕ) : Prop :=
   (∀ V : FiniteDraw ℤ, 0<V.size → Z.point V (fun _ _ => 0)=D.zero) ∧
-  (∀ V m, 0<m → rd.uniform V m → (bp.len D (rd.info Z V m))^2=draw.entropy V (rd.hit m)) ∧
+  (∀ V m, 0<m → rd.uniform V m → (bp.len D (rd.info Z V m))²=draw.entropy V (rd.hit m)) ∧
   ∀ V r b, rd.period p r b → rd.uniform V (p^r) →
-    nf.nearest H J (Z.point V b) (L.value V b) ∧ (H.len (L.value V b))^2≤rd.mass (p^r)
+    nf.nearest H J (Z.point V b) (L.value V b) ∧ (H.len (L.value V b))²≤rd.mass (p^r)
 
 -> rd.frame (D : GaussianDigits α) (Z : IntegerDigits α) (p : ℕ) (K : ResidueCone β) (A : α → β)
     (H : ResidueCone γ) (J : α → γ) (L : IntegerLimit γ) : Prop :=

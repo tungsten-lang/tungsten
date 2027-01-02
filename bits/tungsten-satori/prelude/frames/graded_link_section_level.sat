@@ -18,7 +18,7 @@ import cm.graded_link_pivot_norm
   · rw [if_pos top] at lo; omega
   rw [if_neg top] at lo; exact lo
 
-+ cuwa.section_det.factor (n b k l : ℕ) (len : n=b+(2*k+1)) (up : l≤k+1)
++ cuwa.section_det.factor (n b k l : ℕ) (len : n=b+(2k+1)) (up : l≤k+1)
     (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (c : ℂ)
     (row : ∀ j<n, H (b+k) j=complex.mul c (cmat.id (b+k) j))
     (z : ℂ) (common : ∀ r, b+l≤r → r≤b+k → cuwa.common_flag n b A z r) :
@@ -53,7 +53,7 @@ import cm.graded_link_pivot_norm
       complex.mul (complex.mul (complex.neg (complex.of_real (N:ℝ))) z) (cmat.det l Z)) :
     let Z := cuwa.frame_product n b H A in
     ccm_norm r J φ (cuwa.section_det k l Z)=
-      if k<l then ccm_norm r J φ (cmat.det l Z) else (N:ℝ)^(2*g)*ccm_norm r J φ (cmat.det l Z)
+      if k<l then ccm_norm r J φ (cmat.det l Z) else (N:ℝ)^(2g)*ccm_norm r J φ (cmat.det l Z)
   by_cases top : k<l
   · rw [if_pos top] at factor ⊢; rw [factor]
   rw [if_neg top] at factor ⊢

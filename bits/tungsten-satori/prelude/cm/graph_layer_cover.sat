@@ -7,7 +7,7 @@ prop_structure BesselGraphSum.cover (G : BesselGraphSum) (P : LaplacePair α) (l
   decay : ∀ S, C S → P.decay (j S)≤2/2^(level S)
   samples : ∃ A : ℝ, 0<A ∧ ∀ K : ℕ, ∃ t, K≤t ∧ A≤(G.sample t).mass B ∧
     (G.sample t).covered C B (P.beta^(16*P.N)) ((G.sample t).mass (fun S => P.small l l2 (j S))+A/P.beta^(20*P.N)) ∧
-    ∀ k, (G.sample t).covered C (fun S => level S=k) (2^(8*P.N+4*P.N*k)) (4*A)
+    ∀ k, (G.sample t).covered C (fun S => level S=k) (2^(8*P.N+4*P.N*k)) (4A)
 
 + BesselGraphSum.small_mass.of_cover (G : BesselGraphSum) (P : LaplacePair α) (l l2 : ℕ → ℤ)
     (C : (ℕ → ℕ → ℂ) → Prop) (j : (ℕ → ℕ → ℂ) → α) (B : (ℕ → ℕ → ℂ) → Prop)
@@ -29,7 +29,7 @@ prop_structure BesselGraphSum.packing (G : BesselGraphSum) (P : LaplacePair α) 
   decay : ∀ S, C S → P.decay (j S)≤2/2^(level S)
   near : rule_packing C B (fun X S => P.small l l2 (j (move X S))) (P.beta^(16*P.N))
   far : ∀ k, rule_packing C (fun S => level S=k) (fun X S => B (move X S)) (2^(8*P.N+4*P.N*k))
-  weights : ∃ A : ℝ, 0<A ∧ ∀ K : ℕ, ∃ t, K≤t ∧ A≤(G.sample t).mass B ∧ (G.sample t).mass B≤3*A ∧
+  weights : ∃ A : ℝ, 0<A ∧ ∀ K : ℕ, ∃ t, K≤t ∧ A≤(G.sample t).mass B ∧ (G.sample t).mass B≤3A ∧
     (∀ X, C X → B X → (G.sample t).mass (fun S => P.small l l2 (j (move X S)))≤(G.sample t).mass (fun S => P.small l l2 (j S))+A/P.beta^(20*P.N)) ∧
     ∀ X, C X → (G.sample t).mass (fun S => B (move X S))≤(G.sample t).mass B+A
 

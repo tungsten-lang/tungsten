@@ -3,7 +3,7 @@ import quadratic
 import list_sum
 
 + list_sum.weighted_square_expand.real (xs : list α) (w f g : α → ℝ) (x y : ℝ) :
-    sum_list xs (fun i => w i * ((x*f i-y*g i)*(x*f i-y*g i))) = x^2*(sum_list xs (fun i => w i * (f i * f i))) - 2*x*y*(sum_list xs (fun i => w i * (f i * g i))) + y^2*(sum_list xs (fun i => w i * (g i * g i)))
+    sum_list xs (fun i => w i * ((x*f i-y*g i)*(x*f i-y*g i))) = x²*(sum_list xs (fun i => w i * (f i * f i))) - 2x*y*(sum_list xs (fun i => w i * (f i * g i))) + y²*(sum_list xs (fun i => w i * (g i * g i)))
   induction xs with i xs ih
   · simp
   · rw [list_sum.cons, list_sum.cons, list_sum.cons, list_sum.cons, ih]
@@ -23,7 +23,7 @@ import list_sum
   simpa using list_sum.weighted_cauchy.real xs (fun i => 1) f g (by intro i hi; linarith)
 
 + sum_below.weighted_square_expand.real (n : ℕ) (w f g : ℕ → ℝ) (x y : ℝ) :
-    sum_below n (fun i => w i * ((x*f i-y*g i)*(x*f i-y*g i))) = x^2*(sum_below n (fun i => w i * (f i * f i))) - 2*x*y*(sum_below n (fun i => w i * (f i * g i))) + y^2*(sum_below n (fun i => w i * (g i * g i)))
+    sum_below n (fun i => w i * ((x*f i-y*g i)*(x*f i-y*g i))) = x²*(sum_below n (fun i => w i * (f i * f i))) - 2x*y*(sum_below n (fun i => w i * (f i * g i))) + y²*(sum_below n (fun i => w i * (g i * g i)))
   induction n with n ih
   · simp
   · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ, ih]
@@ -43,7 +43,7 @@ import list_sum
   simpa using sum_below.weighted_cauchy.real n (fun i => 1) f g (by intro i hi; linarith)
 
 + list_sum.weighted_square_expand.rat (xs : list α) (w f g : α → ℚ) (x y : ℚ) :
-    sum_list xs (fun i => w i * ((x*f i-y*g i)*(x*f i-y*g i))) = x^2*(sum_list xs (fun i => w i * (f i * f i))) - 2*x*y*(sum_list xs (fun i => w i * (f i * g i))) + y^2*(sum_list xs (fun i => w i * (g i * g i)))
+    sum_list xs (fun i => w i * ((x*f i-y*g i)*(x*f i-y*g i))) = x²*(sum_list xs (fun i => w i * (f i * f i))) - 2x*y*(sum_list xs (fun i => w i * (f i * g i))) + y²*(sum_list xs (fun i => w i * (g i * g i)))
   induction xs with i xs ih
   · simp
   · rw [list_sum.cons, list_sum.cons, list_sum.cons, list_sum.cons, ih]
@@ -63,7 +63,7 @@ import list_sum
   simpa using list_sum.weighted_cauchy.rat xs (fun i => 1) f g (by intro i hi; linarith)
 
 + sum_below.weighted_square_expand.rat (n : ℕ) (w f g : ℕ → ℚ) (x y : ℚ) :
-    sum_below n (fun i => w i * ((x*f i-y*g i)*(x*f i-y*g i))) = x^2*(sum_below n (fun i => w i * (f i * f i))) - 2*x*y*(sum_below n (fun i => w i * (f i * g i))) + y^2*(sum_below n (fun i => w i * (g i * g i)))
+    sum_below n (fun i => w i * ((x*f i-y*g i)*(x*f i-y*g i))) = x²*(sum_below n (fun i => w i * (f i * f i))) - 2x*y*(sum_below n (fun i => w i * (f i * g i))) + y²*(sum_below n (fun i => w i * (g i * g i)))
   induction n with n ih
   · simp
   · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ, ih]
@@ -83,7 +83,7 @@ import list_sum
   simpa using sum_below.weighted_cauchy.rat n (fun i => 1) f g (by intro i hi; linarith)
 
 + list_sum.weighted_square_expand.int (xs : list α) (w f g : α → ℤ) (x y : ℤ) :
-    sum_list xs (fun i => w i * ((x*f i-y*g i)*(x*f i-y*g i))) = x^2*(sum_list xs (fun i => w i * (f i * f i))) - 2*x*y*(sum_list xs (fun i => w i * (f i * g i))) + y^2*(sum_list xs (fun i => w i * (g i * g i)))
+    sum_list xs (fun i => w i * ((x*f i-y*g i)*(x*f i-y*g i))) = x²*(sum_list xs (fun i => w i * (f i * f i))) - 2x*y*(sum_list xs (fun i => w i * (f i * g i))) + y²*(sum_list xs (fun i => w i * (g i * g i)))
   induction xs with i xs ih
   · simp
   · rw [list_sum.cons, list_sum.cons, list_sum.cons, list_sum.cons, ih]
@@ -103,7 +103,7 @@ import list_sum
   simpa using list_sum.weighted_cauchy.int xs (fun i => 1) f g (by intro i hi; linarith)
 
 + sum_below.weighted_square_expand.int (n : ℕ) (w f g : ℕ → ℤ) (x y : ℤ) :
-    sum_below n (fun i => w i * ((x*f i-y*g i)*(x*f i-y*g i))) = x^2*(sum_below n (fun i => w i * (f i * f i))) - 2*x*y*(sum_below n (fun i => w i * (f i * g i))) + y^2*(sum_below n (fun i => w i * (g i * g i)))
+    sum_below n (fun i => w i * ((x*f i-y*g i)*(x*f i-y*g i))) = x²*(sum_below n (fun i => w i * (f i * f i))) - 2x*y*(sum_below n (fun i => w i * (f i * g i))) + y²*(sum_below n (fun i => w i * (g i * g i)))
   induction n with n ih
   · simp
   · rw [succ_eq_add_one.nat, sum_below_succ, sum_below_succ, sum_below_succ, sum_below_succ, ih]

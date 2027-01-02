@@ -42,8 +42,8 @@ import dyadic.bridge_region
   intro h; exact (db.bridge_no_iff d k b q t).mp e (db.book_necessary d k b q t h)
 
 + db.bridge_unknown (k b q t : ℕ) :
-    db.book_refine 3 k b q t = dnet_unknown ↔ q ≤ 2*k ∧ q+t ≤ 3*k+b ∧ 6*k+b < 3*q+t
-  change (if dbr.cuts k b q t then (if dbr.room k b q t then dnet_yes else dnet_unknown) else dnet_no) = dnet_unknown ↔ q ≤ 2*k ∧ q+t ≤ 3*k+b ∧ 6*k+b < 3*q+t
+    db.book_refine 3 k b q t = dnet_unknown ↔ q ≤ 2k ∧ q+t ≤ 3k+b ∧ 6k+b < 3q+t
+  change (if dbr.cuts k b q t then (if dbr.room k b q t then dnet_yes else dnet_unknown) else dnet_no) = dnet_unknown ↔ q ≤ 2k ∧ q+t ≤ 3k+b ∧ 6k+b < 3q+t
   constructor
   · intro e
     by_cases c : dbr.cuts k b q t

@@ -15,7 +15,7 @@ import finite.reflection_restore
   have t : d*(d-1) ≤ 21*20 := by nlinarith
   exact ⟨by omega,by omega⟩
 
-+ fjp.cast (k d : ℕ) (b : fjp.room k d) (a : ℝ) (z : a^2 = (k:ℝ)+2) (l : 21 < d) :
++ fjp.cast (k d : ℕ) (b : fjp.room k d) (a : ℝ) (z : a² = (k:ℝ)+2) (l : 21 < d) :
     (d:ℝ)*((d:ℝ)-1) < 11*(a^2-1)
   have t := (cast_lt.real _ _).mpr b.2
   have c : ((11:ℕ):ℝ) = 11 := by decide
@@ -26,9 +26,9 @@ import finite.reflection_restore
   simp only [cast_mul.real,cast_add.real,cast_one.real,c,y] at t; linarith
 
 + fjp.insert (k n l : ℕ) (u : 47 ≤ k) (y : 2*(n+(l+1)) = k*(k+1)) (b : fjp.room k (l+1))
-    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a² = (k:ℝ)+2)
     (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
-    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)² = 1
   by_cases j : l+1 ≤ 21
   · exact fjn.insert k n l u y (fjp.small k (l+1) u j) a A p z h
   have f := fqr.span k n (l+1) (by omega) (by have w := b.1; omega) y a A p z h

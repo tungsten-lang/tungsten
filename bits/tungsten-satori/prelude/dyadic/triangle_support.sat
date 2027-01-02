@@ -5,21 +5,21 @@ import dyadic.triangle_floor
 import dyadic.wire_region
 
 + dc4.upper_half (L x y z a b c t : ℝ) (u : x ≤ L) (v : y ≤ L)
-    (per : 2*L ≤ x+y+z) (p : 0 ≤ c) (f : a ≤ c) (g : b ≤ c)
+    (per : 2L ≤ x+y+z) (p : 0 ≤ c) (f : a ≤ c) (g : b ≤ c)
     (h : t ≤ (a+b)*L) : t ≤ a*x+b*y+c*z
   have i := mul_nonneg.real (c-a) (L-x) (by linarith) (by linarith)
   have j := mul_nonneg.real (c-b) (L-y) (by linarith) (by linarith)
-  have k := mul_nonneg.real c (x+y+z-2*L) p (by linarith)
+  have k := mul_nonneg.real c (x+y+z-2L) p (by linarith)
   nlinarith
 
 + dc4.lower_half (L x y z a b c t : ℝ) (pos : 0 < L)
-    (u : x ≤ y+z) (v : y ≤ x+z) (w : z ≤ x+y) (per : x+y+z ≤ 2*L)
+    (u : x ≤ y+z) (v : y ≤ x+z) (w : z ≤ x+y) (per : x+y+z ≤ 2L)
     (o : t ≤ 0) (f : t ≤ (a+b)*L) (g : t ≤ (b+c)*L) (h : t ≤ (a+c)*L) :
     t ≤ a*x+b*y+c*z
   have i := mul_nonneg.real (x+y-z) ((a+b)*L-t) (by linarith) (by linarith)
   have j := mul_nonneg.real (y+z-x) ((b+c)*L-t) (by linarith) (by linarith)
   have k := mul_nonneg.real (x+z-y) ((a+c)*L-t) (by linarith) (by linarith)
-  have m := mul_nonneg.real (2*L-(x+y+z)) (0-t) (by linarith) (by linarith)
+  have m := mul_nonneg.real (2L-(x+y+z)) (0-t) (by linarith) (by linarith)
   by_contra bad
   have q := mul_pos.real L (t-(a*x+b*y+c*z)) pos (by linarith)
   nlinarith
@@ -27,10 +27,10 @@ import dyadic.wire_region
 + dc4.affine (L x y z a b c t : ℝ) (pos : 0 < L)
     (hi : x ≤ L) (hj : y ≤ L) (hk : z ≤ L)
     (u : x ≤ y+z) (v : y ≤ x+z) (w : z ≤ x+y)
-    (active : 0 ≤ a ∨ 0 ≤ b ∨ 0 ≤ c) (origin : t ≤ 0 ∨ 2*L ≤ x+y+z)
+    (active : 0 ≤ a ∨ 0 ≤ b ∨ 0 ≤ c) (origin : t ≤ 0 ∨ 2L ≤ x+y+z)
     (f : t ≤ (a+b)*L) (g : t ≤ (b+c)*L) (h : t ≤ (a+c)*L) :
     t ≤ a*x+b*y+c*z
-  by_cases per : 2*L ≤ x+y+z
+  by_cases per : 2L ≤ x+y+z
   · by_cases i : a ≤ c
     · by_cases j : b ≤ c
       · apply dc4.upper_half L x y z a b c t hi hj per _ i j f

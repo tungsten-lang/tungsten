@@ -12,7 +12,7 @@ import sqrt_distance
 
 + reciprocal_root (B m c : ℝ) (hB : 0 < B) (hm : 0 ≤ m) (hc : 0 < c) (h : c*c ≤ m*m*B) : 1/sqrt B ≤ m/c := by auto
 
-+ nonnegative_square (x : ℝ) : 0 ≤ x^2 := by auto
++ nonnegative_square (x : ℝ) : 0 ≤ x² := by auto
 + square_gap (a b : ℚ) (ha : 0 ≤ a) (hb : 0 ≤ b) : (a-b)*(a-b) ≤ |a*a-b*b| := by auto
 + root_certificate (B m c : ℝ) (hB : 0 < B) (hm : 0 ≤ m) (hc : 0 < c) (h : 1/sqrt B ≤ m/c) : c*c ≤ m*m*B := by auto
 + zero_entropy : 0-1 ≤ 0*log 0 := by auto

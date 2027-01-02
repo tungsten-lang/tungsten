@@ -373,10 +373,10 @@ import convex
     (h1 : th * e1p ≤ qQ) (h2 : th * (1 + e1p) ≤ mH) (h3 : th * eJp ≤ mJ)
     (h8 : mJ < mG) (h9 : mH + mb < mU) (h11 : mJ < 2 * mb - mK)
     (h12 : mJ < mK - 2 * mH) (h15 : mU ≤ a)
-    (h18 : a + qQ + mG < cw) (h20 : eta_an < 1 - 2 * cw - 2 * a - qQ - mG)
+    (h18 : a + qQ + mG < cw) (h20 : eta_an < 1 - 2 * cw - 2a - qQ - mG)
     (h21 : 0 < eta_an) :
-    4 * a + 3 * qQ + 3 * mG < 1 ∧ th * (8 + 11 * e1p + 7 * eJp) < 1
-  have h_elim : 4 * a + 3 * qQ + 3 * mG < 1 := by linarith
+    4a + 3 * qQ + 3 * mG < 1 ∧ th * (8 + 11 * e1p + 7 * eJp) < 1
+  have h_elim : 4a + 3 * qQ + 3 * mG < 1 := by linarith
   have h_id : th * (8 + 11 * e1p + 7 * eJp) = 8 * (th * (1 + e1p)) + 3 * (th * e1p) + 7 * (th * eJp) := by ring
   exact ⟨h_elim, by linarith⟩
 
@@ -385,10 +385,10 @@ import convex
 + moran_wkb.kept_lp_dual_upper_alt (th e1p eJp qQ mH mJ mG mK mU a cw eta_an : ℝ)
     (h1 : th * e1p ≤ qQ) (h2 : th * (1 + e1p) ≤ mH) (h3 : th * eJp ≤ mJ)
     (h8 : mJ < mG) (h12 : mJ < mK - 2 * mH) (h13 : mK < mU) (h15 : mU ≤ a)
-    (h18 : a + qQ + mG < cw) (h20 : eta_an < 1 - 2 * cw - 2 * a - qQ - mG)
+    (h18 : a + qQ + mG < cw) (h20 : eta_an < 1 - 2 * cw - 2a - qQ - mG)
     (h21 : 0 < eta_an) :
-    4 * a + 3 * qQ + 3 * mG < 1 ∧ th * (8 + 11 * e1p + 7 * eJp) < 1
-  have h_elim : 4 * a + 3 * qQ + 3 * mG < 1 := by linarith
+    4a + 3 * qQ + 3 * mG < 1 ∧ th * (8 + 11 * e1p + 7 * eJp) < 1
+  have h_elim : 4a + 3 * qQ + 3 * mG < 1 := by linarith
   have h_id : th * (8 + 11 * e1p + 7 * eJp) = 8 * (th * (1 + e1p)) + 3 * (th * e1p) + 7 * (th * eJp) := by ring
   exact ⟨h_elim, by linarith⟩
 
@@ -411,7 +411,7 @@ import convex
     (0 < eps) ∧
     (th * e1p ≤ qQ ∧ th * (1 + e1p) ≤ mH ∧ th * eJp ≤ mJ) ∧
     (mJ < mG ∧ mH + mb < mU ∧ mJ < 2 * mb - mK ∧ mJ < mK - 2 * mH ∧ mK < mU ∧ mU ≤ a) ∧
-    (a + qQ + mG < cw ∧ eps < 1 - 2 * cw - 2 * a - qQ - mG) ∧
+    (a + qQ + mG < cw ∧ eps < 1 - 2 * cw - 2a - qQ - mG) ∧
     (a < 1 / 4 ∧ mH + mJ < mEta ∧ mEta < 3 / 4 ∧ mH < a + cw ∧ a + cw < 1 ∧ mH < 1 ∧ th + qQ < a)
   have he1_nn : 0 ≤ th * e1p := mul_nonneg.real th e1p (by linarith) he1
   have heJ_nn : 0 ≤ th * eJp := mul_nonneg.real th eJp (by linarith) heJ
@@ -430,7 +430,7 @@ import convex
       0 < eta_an ∧
       th * e1p ≤ qQ ∧ th * (1 + e1p) ≤ mH ∧ th * eJp ≤ mJ ∧
       mJ < mG ∧ mH + mb < mU ∧ mJ < 2 * mb - mK ∧ mJ < mK - 2 * mH ∧ mK < mU ∧ mU ≤ a ∧
-      a + qQ + mG < cw ∧ eta_an < 1 - 2 * cw - 2 * a - qQ - mG ∧
+      a + qQ + mG < cw ∧ eta_an < 1 - 2 * cw - 2a - qQ - mG ∧
       a < 1 / 4 ∧ mH + mJ < mEta ∧ mEta < 3 / 4 ∧ mH < a + cw ∧ a + cw < 1 ∧ mH < 1 ∧ th + qQ < a
   have hw := moran_wkb.kept_lp_primal_witness th e1p eJp
       ((1 - th * (8 + 11 * e1p + 7 * eJp)) / 100)
@@ -524,17 +524,17 @@ import convex
 --     0 < th_star, D * th_star < 1, 0 < eta_st < 1, and ((1 - eta_st) / 2) * (th_star * gam_M) = eps0!
 + moran_wkb.diagonal_limit_half_strict (eps0 gamM D : ℝ)
     (heps : 0 < eps0) (hgam : 0 < gamM) (hD : 0 < D)
-    (hlt : eps0 < gamM / (2 * D)) :
+    (hlt : eps0 < gamM / (2D)) :
     ∃ th eta_st : ℝ,
       0 < th ∧ th * D < 1 ∧ 0 < eta_st ∧ eta_st < 1 ∧
       ((1 - eta_st) / 2) * (th * gamM) = eps0
-  have h2De : 2 * D * eps0 < gamM := by
-    have h := (lt_div_iff.real eps0 gamM (2 * D) (by linarith)).mp hlt
+  have h2De : 2D * eps0 < gamM := by
+    have h := (lt_div_iff.real eps0 gamM (2D) (by linarith)).mp hlt
     linarith
   have hlow_mul : 2 * eps0 < 1 / D * gamM
     have hcan := mul_inv_cancel.real D (by linarith)
-    have hm := mul_lt_mul_of_pos_right.real (2 * D * eps0) gamM (1 / D) h2De (one_div_pos.real D hD)
-    have e : 2 * D * eps0 * (1 / D) = 2 * eps0 * (D * (1 / D)) := by ring
+    have hm := mul_lt_mul_of_pos_right.real (2D * eps0) gamM (1 / D) h2De (one_div_pos.real D hD)
+    have e : 2D * eps0 * (1 / D) = 2 * eps0 * (D * (1 / D)) := by ring
     rw [e, hcan] at hm
     linarith
   have hlow : 2 * eps0 / gamM < 1 / D :=
@@ -570,20 +570,20 @@ import convex
 -- 2.9 Literal global.tex:725-905 quarter-exponent realization (eps0 = th * gam_M / 4):
 + moran_wkb.diagonal_limit_quarter (eps0 gamM D : ℝ)
     (heps : 0 < eps0) (hgam : 0 < gamM) (hD : 0 < D)
-    (hlt : eps0 < gamM / (4 * D)) :
+    (hlt : eps0 < gamM / (4D)) :
     ∃ th : ℝ, 0 < th ∧ th * D < 1 ∧ (th * gamM) / 4 = eps0
-  have h4De : 4 * D * eps0 < gamM := by
-    have h := (lt_div_iff.real eps0 gamM (4 * D) (by linarith)).mp hlt
+  have h4De : 4D * eps0 < gamM := by
+    have h := (lt_div_iff.real eps0 gamM (4D) (by linarith)).mp hlt
     linarith
   set th := 4 * eps0 / gamM with hth_def
   have hth_pos : 0 < th
     rw [hth_def]
     exact div_pos.real (4 * eps0) gamM (by linarith) hgam
   have hthD : th * D < 1
-    have h1 : 4 * eps0 / gamM * D = 4 * D * eps0 / gamM
-      rw [div_def.real (4 * eps0) gamM, div_def.real (4 * D * eps0) gamM]; ring
+    have h1 : 4 * eps0 / gamM * D = 4D * eps0 / gamM
+      rw [div_def.real (4 * eps0) gamM, div_def.real (4D * eps0) gamM]; ring
     rw [hth_def, h1]
-    exact (div_lt_iff.real (4 * D * eps0) 1 gamM hgam).mpr (by linarith)
+    exact (div_lt_iff.real (4D * eps0) 1 gamM hgam).mpr (by linarith)
   have heq : (th * gamM) / 4 = eps0
     rw [hth_def, mul_div_cancel.real (4 * eps0) gamM (by linarith)]
     ring
@@ -681,14 +681,14 @@ import convex
 
 -- 3.4 Exact trigonometric doubling & elementary cosine lower bounds from Satori's foundational sin/cos laws.
 + moran_wkb.cos_double_identities (x : ℝ) :
-    cos (2 * x) = 2 * cos x * cos x - 1 ∧ cos (2 * x) = 1 - 2 * sin x * sin x
-  have e : 2 * x = x + x := by ring
+    cos (2x) = 2 * cos x * cos x - 1 ∧ cos (2x) = 1 - 2 * sin x * sin x
+  have e : 2x = x + x := by ring
   rw [e, cos_add]
   have hsc := sin_sq_add_cos_sq x
   exact ⟨by linarith, by linarith⟩
 
 + moran_wkb.cos_double_lower_of_sin_abs (x : ℝ) :
-    1 - 2 * x * x ≤ cos (2 * x)
+    1 - 2x * x ≤ cos (2x)
   have h := (moran_wkb.cos_double_identities x).2
   have hs := sin_abs_le x
   have hsq : sin x * sin x ≤ x * x
@@ -700,15 +700,15 @@ import convex
   linarith
 
 + moran_wkb.cos_double_step_mono (x c0 : ℝ) (hc0 : 0 ≤ c0) (h : c0 ≤ cos x) :
-    2 * c0 * c0 - 1 ≤ cos (2 * x)
+    2c0 * c0 - 1 ≤ cos (2x)
   have hd := (moran_wkb.cos_double_identities x).1
   have hsq : c0 * c0 ≤ cos x * cos x := by nlinarith
   linarith
 
 -- 3.4b Exact sine doubling and Taylor-cubic sine bracket on [0, ∞) from foundational sin_abs_le / sin_sub_abs_le.
 + moran_wkb.sin_double_identity (x : ℝ) :
-    sin (2 * x) = 2 * sin x * cos x
-  have e : 2 * x = x + x := by ring
+    sin (2x) = 2 * sin x * cos x
+  have e : 2x = x + x := by ring
   rw [e, sin_add]
   ring
 
@@ -990,10 +990,10 @@ import convex
 -- 4.7 Strict convexity of log Q(s) on (0, 1) (Lemma 5.3 Step 3, endpoint attainment of Q_chi <= K_0).
 + moran_wkb.cutoff_log_q_convex_pos (s cJ : ℝ)
     (hs0 : 0 < s) (hs1 : s < 1) (hcJ : 0 ≤ cJ) :
-    0 < 2 * cJ * (2 * s + cJ) / (s * s * ((s + cJ) * (s + cJ))) +
+    0 < 2 * cJ * (2s + cJ) / (s * s * ((s + cJ) * (s + cJ))) +
         2 * (1 + s * s) / ((1 - s * s) * (1 - s * s))
-  have h1 : 0 ≤ 2 * cJ * (2 * s + cJ) / (s * s * ((s + cJ) * (s + cJ))) :=
-    div_nonneg.real (2 * cJ * (2 * s + cJ)) (s * s * ((s + cJ) * (s + cJ))) (by nlinarith)
+  have h1 : 0 ≤ 2 * cJ * (2s + cJ) / (s * s * ((s + cJ) * (s + cJ))) :=
+    div_nonneg.real (2 * cJ * (2s + cJ)) (s * s * ((s + cJ) * (s + cJ))) (by nlinarith)
       (mul_nonneg.real (s * s) ((s + cJ) * (s + cJ)) (sq_nonneg.real s) (sq_nonneg.real (s + cJ)))
   have hden2 : 0 < (1 - s * s) * (1 - s * s)
     have h1s : 0 < 1 - s * s := by nlinarith
@@ -1005,7 +1005,7 @@ import convex
 -- 4.8 Degree-9 SOS polynomial positivity Q(z) > 0 for all z > 0 (Lemma 5.2, |sigma_1''| < 18).
 + moran_wkb.sig1_d2_poly_sos_pos (z : ℝ) (hz : 0 < z) :
     0 < 324 * (1 + z * (1 + z / 6) * (1 + z / 6)) ^ 3 -
-        (1 / 16) * (1 + z) ^ 2 * (9 + z) ^ 4 * z * (1 + z / 6) ^ 2
+        (1 / 16) * (1 + z)² * (9 + z)⁴z * (1 + z / 6)²
   have hz2 : 0 < z * z := mul_pos.real z z hz hz
   have hz3 : 0 < z * z * z := mul_pos.real (z * z) z hz2 hz
   have hz4 : 0 < z * z * z * z := mul_pos.real (z * z * z) z hz3 hz
@@ -1016,12 +1016,12 @@ import convex
   have hz9 : 0 < z * z * z * z * z * z * z * z * z := mul_pos.real (z * z * z * z * z * z * z * z) z hz8 hz
   have s1 := sq_nonneg.real (z * z - 76 / 13)
   have s2 := sq_nonneg.real (z * z - 28 / 9)
-  have p1 := mul_nonneg.real (13 * z) ((z * z - 76 / 13) * (z * z - 76 / 13)) (by linarith) s1
-  have p2 := mul_nonneg.real (9 * z * z) ((z * z - 28 / 9) * (z * z - 28 / 9)) (by linarith) s2
+  have p1 := mul_nonneg.real (13z) ((z * z - 76 / 13) * (z * z - 76 / 13)) (by linarith) s1
+  have p2 := mul_nonneg.real (9z * z) ((z * z - 28 / 9) * (z * z - 28 / 9)) (by linarith) s2
   have id : 324 * (1 + z * (1 + z / 6) * (1 + z / 6)) ^ 3 -
-      (1 / 16) * (1 + z) ^ 2 * (9 + z) ^ 4 * z * (1 + z / 6) ^ 2 =
-      324 + (13 * z) * ((z * z - 76 / 13) * (z * z - 76 / 13)) +
-      (9 * z * z) * ((z * z - 28 / 9) * (z * z - 28 / 9)) +
+      (1 / 16) * (1 + z)² * (9 + z)⁴z * (1 + z / 6)² =
+      324 + (13z) * ((z * z - 76 / 13) * (z * z - 76 / 13)) +
+      (9z * z) * ((z * z - 28 / 9) * (z * z - 28 / 9)) +
       (24467 / 208) * z + (10055 / 144) * (z * z) + (35 / 64) * (z * z * z) +
       (19 / 32) * (z * z * z * z) + (61 / 64) * (z * z * z * z * z) +
       (11 / 12) * (z * z * z * z * z * z) + (1109 / 576) * (z * z * z * z * z * z * z) +
@@ -1184,33 +1184,33 @@ import convex
 
 -- 5.2 Exact algebraic cancellation of 3 t^2 in the FCC 0d octahedral-pocket tangency equation (Section 4.1).
 + moran_wkb.fcc_macro_tangency_cancel (s3 t dr : ℝ) (hs3 : s3 * s3 = 3) :
-    (s3 * t + dr) * (s3 * t + dr) - (1 / 4 - t + 3 * t * t) =
-      (2 * s3 * dr + 1) * t + dr * dr - 1 / 4
+    (s3 * t + dr) * (s3 * t + dr) - (1 / 4 - t + 3t * t) =
+      (2s3 * dr + 1) * t + dr * dr - 1 / 4
   linear_combination (t * t) * hs3
 
 -- 5.3 Unconditional inward spherical-shell volume bound (Lemma 4.1(2)) for both delta <= R and R <= delta.
 + moran_wkb.inward_collar_shell_vol (R d : ℝ) (hR : 0 ≤ R) (hd : 0 ≤ d) :
-    (d ≤ R → R ^ 3 - (R - d) ^ 3 ≤ 3 * R ^ 2 * d) ∧
-    (R ≤ d → R ^ 3 ≤ 3 * R ^ 2 * d)
+    (d ≤ R → R³ - (R - d)³ ≤ 3R² * d) ∧
+    (R ≤ d → R³ ≤ 3R² * d)
   constructor
   · intro hle
-    have p := mul_nonneg.real (3 * R - d) (d * d) (by linarith) (sq_nonneg.real d)
-    have id : 3 * R ^ 2 * d - (R ^ 3 - (R - d) ^ 3) = (3 * R - d) * (d * d) := by ring
+    have p := mul_nonneg.real (3R - d) (d * d) (by linarith) (sq_nonneg.real d)
+    have id : 3R² * d - (R³ - (R - d)³) = (3R - d) * (d * d) := by ring
     linarith
   · intro hge
-    have p := mul_nonneg.real (R * R) (3 * d - R) (sq_nonneg.real R) (by linarith)
-    have id : 3 * R ^ 2 * d - R ^ 3 = (R * R) * (3 * d - R) := by ring
+    have p := mul_nonneg.real (R * R) (3d - R) (sq_nonneg.real R) (by linarith)
+    have id : 3R² * d - R³ = (R * R) * (3d - R) := by ring
     linarith
 
 -- 5.4 Exact outward spherical-shell volume factor lambda(D, R) = 1 + D/R + D^2/(3 R^2) (Lemma 4.1(1)).
 + moran_wkb.outward_collar_shell_exact (R D : ℝ) (hR : 0 < R) :
-    (R + D) ^ 3 - R ^ 3 = 3 * R ^ 2 * D * (1 + D / R + D * D / (3 * R * R))
+    (R + D) ^ 3 - R³ = 3R² * D * (1 + D / R + D * D / (3R * R))
   have hR_ne : R ≠ 0 := by linarith
-  have h3R2_ne : 3 * R * R ≠ 0 := by nlinarith
+  have h3R2_ne : 3R * R ≠ 0 := by nlinarith
   have hinv1 := mul_inv_cancel.real R hR_ne
-  have hinv2 := mul_inv_cancel.real (3 * R * R) h3R2_ne
-  rw [div_def.real D R, div_def.real (D * D) (3 * R * R)]
-  linear_combination -(3 * R * D * D) * hinv1 - (D * D * D) * hinv2
+  have hinv2 := mul_inv_cancel.real (3R * R) h3R2_ne
+  rw [div_def.real D R, div_def.real (D * D) (3R * R)]
+  linear_combination -(3R * D * D) * hinv1 - (D * D * D) * hinv2
 
 -- 5.5 FCC void volume recursion step (Lemma 4.1(1)): V_new <= (1 - eta) V + eta B.
 + moran_wkb.fcc_void_recursion_step (V Vsel B Vnew eta : ℝ)

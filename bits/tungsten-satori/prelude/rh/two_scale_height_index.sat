@@ -6,14 +6,14 @@ import rh.two_scale_log_cost
 + ladder.from_heights (X : HeightSpace α) (valid : X.valid) (sym : ∀ x y, X.dist x y=X.dist y x)
     (P : ℕ → ℝ → ℕ → ℝ → α → Prop) (q C y0 : ℝ) (Q d : ℕ) (op label : ℕ → ℕ → ℕ)
     (upper : ladder.upper X P q C y0) (lower : ladder.lower X P q Q d label)
-    (p : 2≤q) (cut : (2*q)^2≤(Q:ℝ)) (primeQ : prime Q) (unit : ∀ γ<d, op γ 0=γ)
-    (σ : ℕ) (hs : σ<d) (u : ℝ) (far : log (2*q)≤u) (n m : ℕ) (pn : 0<n) (pm : 0<m)
-    (t : ℕ) (qt : Q≤t) (wide : 2*q*exp u≤(t:ℝ)) (z : ℝ) (pz : 0<z)
+    (p : 2≤q) (cut : (2q)²≤(Q:ℝ)) (primeQ : prime Q) (unit : ∀ γ<d, op γ 0=γ)
+    (σ : ℕ) (hs : σ<d) (u : ℝ) (far : log (2q)≤u) (n m : ℕ) (pn : 0<n) (pm : 0<m)
+    (t : ℕ) (qt : Q≤t) (wide : 2q*exp u≤(t:ℝ)) (z : ℝ) (pz : 0<z)
     (room : 192*log (t:ℝ)*((n:ℝ)+(m:ℝ))≤z)
     (hn : y0≤z/(n:ℝ)) (hm : y0≤z/(m:ℝ)) (en : exp (z/(n:ℝ))≤(n:ℝ)) (em : exp (z/(m:ℝ))≤(m:ℝ)) :
     ladder.side q (exp u) Q d op (pcount.sheet d label) n m σ≤
       ladder.degree q (exp u) (n:ℝ) (m:ℝ)+(d:ℝ)*(ladder.cost C 1 n z+ladder.cost C (exp u) m z+
-        ladder.charge q (d:ℝ) (Q:ℝ)*((n:ℝ)^2+exp u*(m:ℝ)^2))
+        ladder.charge q (d:ℝ) (Q:ℝ)*((n:ℝ)²+exp u*(m:ℝ)²))
   have hd := (cast_le.real 1 d).mpr (by omega);rw [cast_one.real] at hd
   have qp : q≤(Q:ℝ) := by nlinarith
   have pt : 1≤(t:ℝ) := by linarith [(cast_le.real Q t).mpr qt]

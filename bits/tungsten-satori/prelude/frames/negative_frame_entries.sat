@@ -18,7 +18,7 @@ import frames.negative_frame_complement
     (x : ℕ → ℂ) (i : ℕ) (hi : i<n) (B M : ℝ)
     (row : complex.re (cdot h (fun j => A i j) (fun j => A i j))≤B) (one : 1≤B)
     (data : complex.re (cmat.pairing n H x x)+complex.re (cdot h (cmat.apply n (cmat.adj A) (cmat.apply n H x)) (cmat.apply n (cmat.adj A) (cmat.apply n H x)))≤M) :
-    complex.norm_sq (x i)≤2*B*M
+    complex.norm_sq (x i)≤2B*M
   obtain ⟨a,b⟩ := cmat.negative_frame.control n h H P A herm pos neg x
   have r : complex.norm_sq (complex.sub (x i) (cmat.apply h A a i))+complex.re (cdot h a a)≤M
     rw [cdot.self_re n] at b
@@ -42,7 +42,7 @@ import frames.negative_frame_complement
     (T : ℕ → ℕ → ℂ) (iso : cmat.is_unitary n H T) (x : ℕ → ℂ) (i : ℕ) (hi : i<n) (B M : ℝ)
     (row : complex.re (cdot h (fun j => cmat.mul n T A i j) (fun j => cmat.mul n T A i j))≤B) (one : 1≤B)
     (data : complex.re (cmat.pairing n H x x)+complex.re (cdot h (cmat.apply n (cmat.adj A) (cmat.apply n H x)) (cmat.apply n (cmat.adj A) (cmat.apply n H x)))≤M) :
-    complex.norm_sq (cmat.apply n T x i)≤2*B*M
+    complex.norm_sq (cmat.apply n T x i)≤2B*M
   have e : cmat.apply n (cmat.adj (cmat.mul n T A)) (cmat.apply n H (cmat.apply n T x))=cmat.apply n (cmat.adj A) (cmat.apply n H x)
     funext r
     rw [←cmat.apply_mul_rect,←cmat.apply_mul_rect,←cmat.apply_mul_rect]

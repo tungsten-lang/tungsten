@@ -3,38 +3,38 @@
 import cm.graded_residual_cancel
 
 + cuwa.gauge_positive (N f : ℕ) (d h : ℝ) (pos : 1≤N) (nz : 0<d) :
-    0<max h ((N:ℝ)^(2*f)*d^2)
+    0<max h ((N:ℝ)^(2f)*d²)
   have p := (cast_le.real _ _).mpr pos; rw [cast_one.real] at p
-  have a := pow_pos.real (N:ℝ) (2*f) (by linarith)
+  have a := pow_pos.real (N:ℝ) (2f) (by linarith)
   have b := mul_pos.real _ _ a (pow_pos.real d 2 nz)
-  have c := le_max_right.real h ((N:ℝ)^(2*f)*d^2)
+  have c := le_max_right.real h ((N:ℝ)^(2f)*d²)
   linarith
 
 + cuwa.gauge_remove (h v w i z : ℝ) (pos : 0<h) (left : 1≤v) (right : 1≤w)
-    (bound : i^2*z*(v*w)^2≤h) : 0<sqrt h/(v*w) ∧ i^2*z≤(sqrt h/(v*w))^2
-  have p : 0<v*w := mul_pos.real v w (by linarith) (by linarith)
+    (bound : i²*z*(vw)²≤h) : 0<sqrt h/(vw) ∧ i²*z≤(sqrt h/(vw))²
+  have p : 0<vw := mul_pos.real v w (by linarith) (by linarith)
   refine ⟨div_pos.real _ _ (sqrt_pos _ pos) p,?_⟩
   rw [div_pow.real,sq_sqrt _ (by linarith)]
   exact (le_div_iff.real _ _ _ (pow_pos.real _ 2 p)).mpr bound
 
 + cuwa.gauge_pair (a b i j u v x y : ℝ) (pu : 0<u) (pv : 0<v)
     (nx : 0≤x) (ny : 0≤y) (nb : 0≤b)
-    (left : i^2*x≤u^2) (right : j^2*y≤v^2) (mixed : a^2≤b^2*(x*y)) :
-    a*(i*j)≤b*(u*v)
-  have hh := mul_le_mul.real _ _ _ _ left right (mul_nonneg.real (j^2) y (by nlinarith) ny) (by nlinarith)
-  have ll := mul_le_mul_of_nonneg_left.real _ _ (b^2) hh (by nlinarith)
-  have mm := mul_le_mul_of_nonneg_right.real _ _ ((i*j)^2) mixed (by nlinarith)
+    (left : i²*x≤u²) (right : j²*y≤v²) (mixed : a²≤b²*(x*y)) :
+    a*(ij)≤b*(u*v)
+  have hh := mul_le_mul.real _ _ _ _ left right (mul_nonneg.real (j²) y (by nlinarith) ny) (by nlinarith)
+  have ll := mul_le_mul_of_nonneg_left.real _ _ (b²) hh (by nlinarith)
+  have mm := mul_le_mul_of_nonneg_right.real _ _ ((i*j)²) mixed (by nlinarith)
   apply pow_le_pow_cancel.real _ _ 2 (by omega) (mul_nonneg.real b (u*v) nb (by nlinarith))
   simp only [pow_two.real] at ll mm ⊢
   linarith
 + cuwa.gauge_ratio (g : ℝ) (m f : ℕ) (i j u v x y : ℝ) (pg : 0<g) (pu : 0<u) (pv : 0<v)
-    (nx : 0≤x) (ny : 0≤y) (left : i^2*x≤u^2) (right : j^2*y≤v^2)
-    (mixed : ((g^m)^(2*f))^2≤(((2:ℝ)^m)^(2*f))^2*(x*y)) :
-    i*j≤(2/g)^(2*m*f)*(u*v)
-  have a := pow_pos.real (g^m) (2*f) (pow_pos.real g m pg)
-  have b := pow_nonneg.real ((2:ℝ)^m) (2*f) (pow_nonneg.real 2 m (by linarith))
+    (nx : 0≤x) (ny : 0≤y) (left : i²*x≤u²) (right : j²*y≤v²)
+    (mixed : ((g^m)^(2f))²≤(((2:ℝ)^m)^(2f))²*(x*y)) :
+    i*j≤(2/g)^(2m*f)*(u*v)
+  have a := pow_pos.real (g^m) (2f) (pow_pos.real g m pg)
+  have b := pow_nonneg.real ((2:ℝ)^m) (2f) (pow_nonneg.real 2 m (by linarith))
   have bound := cuwa.gauge_pair _ _ i j u v x y pu pv nx ny b left right mixed
-  have e : 2*m*f=m*(2*f) := by rw [mul_comm.nat 2 m,mul_assoc.nat]
-  rw [e,div_pow.real,pow_mul.real 2 m (2*f),pow_mul.real g m (2*f),mul_comm.real _ (u*v),←mul_div_assoc.real]
+  have e : 2m*f=m*(2f) := by rw [mul_comm.nat 2 m,mul_assoc.nat]
+  rw [e,div_pow.real,pow_mul.real 2 m (2f),pow_mul.real g m (2f),mul_comm.real _ (u*v),←mul_div_assoc.real]
   apply (le_div_iff.real _ _ _ a).mpr
   linarith

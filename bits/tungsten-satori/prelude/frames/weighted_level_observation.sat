@@ -2,7 +2,7 @@
 -- level zero. The degree can be any function of the rational element.
 import frames.restricted_pair_fixed_sum
 
-+ amp.coefficient.level (n m x y : ℕ) (hy : y<n*m) (O : ℕ → ℕ → ℕ → α → Prop)
++ amp.coefficient.level (n m x y : ℕ) (hy : y<nm) (O : ℕ → ℕ → ℕ → α → Prop)
     (H : α → Prop) (B : Prop) (s : ℕ) (pull : α → β → β) (W : β → ℕ → ℂ) (C : ℕ → β → Prop)
     (k : ℕ → ℕ) (Y : ℕ → ℕ → β) (q : ℕ → ℕ → ℂ) (ν : ℂ) (b : α → ℕ) (d : ℕ) (V : β → ℂ)
     (sum : ∀ u, cfam_sum (fun a => O (x/m) s (y/m) a ∧ C (y/m) (pull a u)) (fun a => W (pull a u) (y%m)) (V u))

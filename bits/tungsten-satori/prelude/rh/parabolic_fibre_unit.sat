@@ -26,7 +26,7 @@ structure UnitPencil α δ :=
     P.fibre (P.grad x)=P.U.scale P.N (P.read x) ∧ P.U.len (P.fibre (P.grad x))≤P.B.len (P.grad x) ∧
     ∀ w, P.X.finite w → P.B.inner (P.grad x) w≤P.U.inner (P.fibre (P.grad x)) (P.fibre w)
 
-+ tx.root (a b : ℝ) (na : 0≤a) (nb : 0≤b) (e : a^2=b^2) : a=b
++ tx.root (a b : ℝ) (na : 0≤a) (nb : 0≤b) (e : a²=b²) : a=b
   nlinarith
 
 + tx.dist (K : ResidueCone β) (h : tx.space K) (x y : β) (t : ℝ) (ht : 0≤t) :

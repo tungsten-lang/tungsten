@@ -7,7 +7,7 @@ import rh.parabolic_real_order
     (j : bz.base C P.U) (V : δ → α)
     (n : ℕ) (s : ℕ → ℕ) (v : nz.metric P s V) (small : n≤4) (a : pl.apart n s)
     (X : ℕ → α) (g : δ) (r : bz.grad P n s X g) (l : bz.weights C.U n X)
-    (c e : ℝ) (p : 0<c) (q : 0<e) (b : 1≤c*e) :
+    (c e : ℝ) (p : 0<c) (q : 0<e) (b : 1≤ce) :
     ∃ Z k, bz.rounded C n X Z c ∧ bz.grad P n s Z k ∧
       P.U.dist (V g) (V k)≤(n:ℝ)*(e*C.B)
   have f := bz.single P.U h.1.1 C.H C.a C.B C.S j.1 C.U j.2.1 c e p q b

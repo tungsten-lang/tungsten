@@ -18,7 +18,7 @@ import frames.fractional_matrix_translations
     · intro i hi j hj; rw [hT]; unfold cmat.pad_matrix; rw [if_pos ⟨hi,hj⟩]
       exact cuwa.mixed.mem E lat.nf.1 lat.cm.conj_mem (b+1) G (B a) (B d) mem (u a ha) (u d hd) i j hi hj
     intro i j no; rw [hT]; unfold cmat.pad_matrix; rw [if_neg no]
-  obtain ⟨m,pos,clear⟩ := cnf.matrix_table_denominator E (2*f) lat.nf h (b+1) (b+1) T good
+  obtain ⟨m,pos,clear⟩ := cnf.matrix_table_denominator E (2f) lat.nf h (b+1) (b+1) T good
   refine ⟨m,pos,?_⟩; intro a ha d hd i hi j hj
   have e := (clear a ha d hd).1 i hi j hj
   rw [hT] at e; unfold cmat.pad_matrix at e; rw [if_pos ⟨hi,hj⟩] at e; exact e

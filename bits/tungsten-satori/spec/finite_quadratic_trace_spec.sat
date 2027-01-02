@@ -3,6 +3,6 @@ import finite.quadratic_trace
 + svt.cost (n : ℕ) (l : (n:ℝ) = 1111) (w : ℕ → ℝ)
     (a : (∑ i < n, w i) = 5712) (b : (∑ i < n, w i*w i) = 29376)
     (Z : ℕ → ℕ → ℝ)
-    (h : ∀ i < n, finite_l2.dot n (Z i) (Z i) = 1632*(34*(7-w i)^2+w i*w i-34)) :
-    smq.inner n Z Z < 1632^2*76
+    (h : ∀ i < n, finite_l2.dot n (Z i) (Z i) = 1632*(34*(7-w i)²+w i*w i-34)) :
+    smq.inner n Z Z < 1632²*76
   rw [fsv.cost n l w a b Z h]; decide

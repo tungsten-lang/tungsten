@@ -6,7 +6,7 @@ import dyadic.graph_radix_solver
 -> db.graph_six_decide (f g : ℕ → ℕ → ℕ) : dnet.Result :=
   dar.run f g (7*db.graph_peak f g ≤ 22*db.graph_margin f g)
 
-+ cw6.graph_test (R B : ℕ) : dar.test 18 43 R B ↔ 7*R ≤ 22*B
++ cw6.graph_test (R B : ℕ) : dar.test 18 43 R B ↔ 7R ≤ 22B
   have a : dar.a 18 43 = 7 := by decide
   have b : dar.b 18 43 = 22 := by decide
   unfold dar.test; rw [a,b]; constructor <;> intro h <;> omega

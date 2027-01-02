@@ -85,7 +85,7 @@ import cm.cm_trace_minimum
   have v2 : 0≤w (ccm_box.den 2) := cpadic_place.nonneg 2 w pw _
   have vm : 0≤w (ccm_box.den m) := cpadic_place.nonneg 2 w pw _
   obtain ⟨b,nb⟩ := (dvd.iff_exists 4 N (by decide)).mp four
-  have ident : N=2*H := by rw [hH]; omega
+  have ident : N=2H := by rw [hH]; omega
   have nval : N*m=2*(m*H) := by rw [ident]; ring
   have factor : complex.mul (ccm_box.den (N*m)) (cm_weil_alpha_at d N w)=complex.mul (ccm_box.den 2) (complex.mul (ccm_box.den m) (complex.mul (ccm_box.den H) (cm_weil_alpha_at d N w)))
     rw [nval]; unfold ccm_box.den; simp only [cast_mul.real,complex.of_real_mul]; ring

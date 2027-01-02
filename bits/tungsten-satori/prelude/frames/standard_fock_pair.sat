@@ -28,7 +28,7 @@ prop_structure StandardFockPair.joint_highest (T : StandardFockPair) (target sou
 
 prop_structure hc.has_gap (n : ℕ) (sign l : ℕ → ℤ) (gap : ℤ) :=
   injective : ∀ i<n, ∀ j<n, l i=l j → i=j
-  parity : ∀ i<n, ∃ k : ℤ, l i+(n : ℤ)-1=2*k
+  parity : ∀ i<n, ∃ k : ℤ, l i+(n : ℤ)-1=2k
   separated : ∀ i<n, ∀ j<n, sign i≠sign j → 2*gap≤|l i-l j|
 
 + schur.hc_parameter_gap (n : ℕ) (k : ℕ → ℕ) (det gap : ℤ) :
@@ -45,7 +45,7 @@ prop_structure hc.has_gap (n : ℕ) (sign l : ℕ → ℤ) (gap : ℤ) :=
     |(T.rows : ℤ)-(T.columns : ℤ)|<schur.source_sign T.positive c*T.target_center target i
 
 prop_structure StandardFockPair.matches (T : StandardFockPair) (target source : ℕ → ℤ) :=
-  target_gap : hc.has_gap T.rows (fun _ => (1 : ℤ)) target (500*((T.rows : ℤ)+(T.columns : ℤ))^3)
-  source_gap : hc.has_gap T.columns (schur.source_sign T.positive) source (500*((T.columns : ℤ)+(T.rows : ℤ))^3)
+  target_gap : hc.has_gap T.rows (fun _ => (1 : ℤ)) target (500*((T.rows : ℤ)+(T.columns : ℤ))³)
+  source_gap : hc.has_gap T.columns (schur.source_sign T.positive) source (500*((T.columns : ℤ)+(T.rows : ℤ))³)
   target_rows : ∀ i<T.rows, (∃ c<T.columns, T.matched target source i c) ∨ |T.target_center target i|<(T.rows : ℤ)-(T.columns : ℤ)
   source_columns : ∀ c<T.columns, (∃ i<T.rows, T.matched target source i c) ∨ |T.source_center source c|<(T.columns : ℤ)-(T.rows : ℤ)

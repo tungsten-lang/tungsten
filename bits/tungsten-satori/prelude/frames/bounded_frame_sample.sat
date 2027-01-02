@@ -44,7 +44,7 @@ import cm.bessel_frame_inverse
 
 + bframe.ambient.sample (n d k : ℕ) (N C L : ℝ) (W : Mat n n) (K : (ℕ → ℕ → ℂ) → ℂ)
     (Q : LaplacePair (ℕ → ℕ → ℂ)) (Z A : Mat n n) (g : bframe.ambient n d k N W K Q)
-    (size : n=d+(2*k+2)) (pos : 1≤N) (hs : cmat.is_sign_vec n Q.sign)
+    (size : n=d+(2k+2)) (pos : 1≤N) (hs : cmat.is_sign_vec n Q.sign)
     (z : cmat.det n Z≠complex.zero) (un : cmat.is_unitary n (bframe.metric d k N) Z)
     (a : bframe.member d k N A) (cut : cmat.radius n (bframe.orbit n W Z A)≤C) (l : cmat.radius n A≤L) :
     cmat.radius n Z≤bframe.sample_radius n W (bframe.metric d k N) C L ∧

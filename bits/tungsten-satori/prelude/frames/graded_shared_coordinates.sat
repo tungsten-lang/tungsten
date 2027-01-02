@@ -25,7 +25,7 @@ import frames.graded_shared_frame_columns
   · intro i hi; rw [cmat.apply_id_col p Z j i hj]; rfl
   intro i hi; rw [cmat.apply_id_col p X j i hj]; rfl
 
-+ cuwa.common_flag.follows (n b k d : ℕ) (len : n=b+(2*k+1)) (pos : 1≤d) (le : d≤k+1)
++ cuwa.common_flag.follows (n b k d : ℕ) (len : n=b+(2k+1)) (pos : 1≤d) (le : d≤k+1)
     (H A Z : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H)
     (z : ℂ) (tail : ∀ r, b+d≤r → r≤b+k → cuwa.common_flag n b A z r)
     (same : cmat.eq_on (k+1) (cuwa.frame_product n b H A) Z) (nz : cmat.det d Z≠complex.zero) :

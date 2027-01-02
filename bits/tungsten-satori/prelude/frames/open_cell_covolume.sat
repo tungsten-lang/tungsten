@@ -3,15 +3,15 @@ import frames.weyl_density_bound
 import frames.open_cell_density
 
 -> bframe.log_covolume_sq (b k G n R : ℝ) : ℝ :=
-  (4*(k*(b+k))+2*k)*G+2*(k*(b+k))*(R-log 2)+k*R-2*b*n
+  (4*(k*(b+k))+2k)*G+2*(k*(b+k))*(R-log 2)+k*R-2b*n
 
 -> bframe.log_arch_factor (b k : ℝ) : ℝ :=
-  2*k*log 2+(2*(k*(b+k))+3*k+1)*log pi
+  2k*log 2+(2*(k*(b+k))+3k+1)*log pi
 
 + bframe.log_covolume_sq.margin (b m k L G n R w : ℝ)
-    (big : 1000≤L) (size : m=2*k+2) (kn : 0≤k) (room : m≤b)
+    (big : 1000≤L) (size : m=2k+2) (kn : 0≤k) (room : m≤b)
     (gp : 0≤G) (rd : log 2+log pi≤R) (small : R≤L/32) :
-    bframe.log_arch_factor b k+(b*L/16-b*m*w)+b*L/16-bframe.log_covolume_sq b k G n R+2*k*b*G≤
+    bframe.log_arch_factor b k+(b*L/16-b*m*w)+b*L/16-bframe.log_covolume_sq b k G n R+2k*b*G≤
       b*(n-(m-1)*(G+R-(log 2+log pi))+L/4-m*w)+b*G+b*n
   have t := log_le_sub_one 2 (by linarith)
   have p := log_le_sub_one pi pi_pos
@@ -34,8 +34,8 @@ import frames.open_cell_density
 
 + bframe.arch_factor.exp (d k b : ℕ) (bp : b=d+1) :
     bframe.arch_factor d k=exp (bframe.log_arch_factor (b:ℝ) (k:ℝ))
-  have t := exp_nat_mul (log 2) (2*k)
-  have p := exp_nat_mul (log pi) (2*(k*(d+1+k))+3*k+1)
+  have t := exp_nat_mul (log 2) (2k)
+  have p := exp_nat_mul (log pi) (2*(k*(d+1+k))+3k+1)
   rw [exp_log 2 (by linarith),cast_mul.real] at t
   rw [exp_log pi pi_pos] at p
   simp only [cast_mul.real,cast_add.real,cast_one.real] at p
@@ -44,10 +44,10 @@ import frames.open_cell_density
   rw [bp,cast_add.real,cast_one.real,exp_add,t,p]
 
 + bframe.log_covolume_sq.cost (b d k m : ℕ) (g N R L : ℝ) (w : ℕ → ℝ) (i : ℕ)
-    (big : 1000≤L) (bp : b=d+1) (size : m=2*k+2) (room : m≤b)
+    (big : 1000≤L) (bp : b=d+1) (size : m=2k+2) (room : m≤b)
     (gp : 1≤g) (np : 0<N) (rd : 2*pi≤R) (small : log R≤L/32) :
     bframe.arch_factor d k*exp ((b:ℝ)*L/16-(b:ℝ)*(m:ℝ)*w i)*exp ((b:ℝ)*L/16)*
-      exp (-bframe.log_covolume_sq (b:ℝ) (k:ℝ) (log g) (log N) (log R))*(g^(k*b))^2≤
+      exp (-bframe.log_covolume_sq (b:ℝ) (k:ℝ) (log g) (log N) (log R))*(g^(k*b))²≤
       cuwa.nominal_factor b m L (log (g*R/(2*pi))) (log N) w i*g^b*N^b
   have rp : 0<R := by linarith [pi_pos]
   have t := (log_le_log (2*pi) R (by linarith [pi_pos]) rp).mpr rd
@@ -76,19 +76,19 @@ import frames.open_cell_density
   (a:ℝ)^2*(1/C)*bframe.inverse_covolume_sq b k g N R W
 
 + bframe.open_factor.bound (b d k m : ℕ) (g N R L : ℝ) (w : ℕ → ℝ) (i : ℕ)
-    (big : 1000≤L) (bp : b=d+1) (size : m=2*k+2) (room : m≤b)
+    (big : 1000≤L) (bp : b=d+1) (size : m=2k+2) (room : m≤b)
     (gp : 1≤g) (np : 0<N) (rd : 2*pi≤R) (small : log R≤L/32)
     (F : ℕ → ℝ) (a : ℕ → ℕ) (W C : ℝ)
-    (frame : W^2≤((real_prod (m/2) F)^2)^(b+1)*exp ((b:ℝ)*L/16))
+    (frame : W²≤((real_prod (m/2) F)²)^(b+1)*exp ((b:ℝ)*L/16))
     (pos : 0<C) (density : 1/C≤bframe.arch_factor d k*exp ((b:ℝ)*L/16-(b:ℝ)*(m:ℝ)*w i)) :
     0≤bframe.open_factor b k g N R W C (a i) ∧
     bframe.open_factor b k g N R W C (a i)≤
       (a i:ℝ)^2*cuwa.nominal_factor b m L (log (g*R/(2*pi))) (log N) w i*g^b*N^b*
-      ((real_prod (m/2) F)^2)^(b+1)/(g^(k*b))^2
+      ((real_prod (m/2) F)²)^(b+1)/(g^(k*b))²
   have t := bframe.log_covolume_sq.cost b d k m g N R L w i big bp size room gp np rd small
-  have n : 0≤(a i:ℝ)^2 := by nlinarith
-  have f := pow_nonneg.real ((real_prod (m/2) F)^2) (b+1) (by nlinarith)
-  have s : 0≤W^2 := by nlinarith
+  have n : 0≤(a i:ℝ)² := by nlinarith
+  have f := pow_nonneg.real ((real_prod (m/2) F)²) (b+1) (by nlinarith)
+  have s : 0≤W² := by nlinarith
   have p := one_div_pos.real _ pos
   have v := exp_nonneg (-bframe.log_covolume_sq (b:ℝ) (k:ℝ) (log g) (log N) (log R))
   unfold bframe.open_factor bframe.inverse_covolume_sq

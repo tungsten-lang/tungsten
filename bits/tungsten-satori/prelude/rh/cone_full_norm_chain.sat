@@ -5,19 +5,19 @@
 import rh.cone_limit_absorption
 
 -> ux.full (H : ResidueCone θ) (M : ℝ) (t : θ) (d : ℝ) : Prop :=
-  M^2≤(H.len t)^2+d^2
+  M^2≤(H.len t)²+d²
 
 -> ux.independent (A : ι → DigitProbe α β γ) (H : ResidueCone θ) (M N : ℝ) (x y z : θ) : Prop :=
-  ∃ P Q s, nf.proj H P ∧ nf.short H Q ∧ (H.len (Q (H.join (P z) s)))^2=0 ∧
+  ∃ P Q s, nf.proj H P ∧ nf.short H Q ∧ (H.len (Q (H.join (P z) s)))²=0 ∧
     ux.undo A H M x (Q (H.join z s)) ∧ ux.undo A H N y (P z)
 
-+ ux.factor (m a d : ℝ) (l : m^2≤a^2+d^2) : m^2*(m^2-a^2)≤(d*m)^2
++ ux.factor (m a d : ℝ) (l : m²≤a²+d²) : m²*(m^2-a²)≤(d*m)²
   linarith [mul_le_mul_of_nonneg_left.real _ _ _ l (sq_nonneg.real m)]
 
 + ux.defect (A : ι → DigitProbe α β γ) (H : ResidueCone θ) (h : tx.space H)
     (M : ℝ) (x y : θ) (a : ux.undo A H M x y)
     (d : ℝ) (nm : 0≤M) (nd : 0≤d) (full : ux.full H M x d) :
-    M^2≤(H.len y)^2+2*d*M
+    M^2≤(H.len y)²+2d*M
   have u := ux.absorb A H h M x y a (d*M) (mul_nonneg.real _ _ nd nm) (ux.factor _ _ _ full)
   linarith [ux.short A H h M x y a,h.1.1.2.2.1 x y,sq_nonneg.real (H.dist x y)]
 
@@ -25,7 +25,7 @@ import rh.cone_limit_absorption
     (M N : ℝ) (x y z : θ) (a : ux.independent A H M N x y z)
     (d e : ℝ) (nm : 0≤M) (nn : 0≤N) (nd : 0≤d) (ne : 0≤e)
     (left : ux.full H M x d) (right : ux.full H N y e) :
-    M^2+N^2≤(H.len z)^2+2*d*M+2*e*N
+    M^2+N²≤(H.len z)²+2d*M+2e*N
   obtain ⟨P,Q,s,p,q,v,f,g⟩ := a
   have w := nf.loss H h.1 P Q p q z s (Q (H.join z s)) rfl v
   linarith [ux.defect A H h M x _ f d nm nd left,ux.defect A H h N y _ g e nn ne right]

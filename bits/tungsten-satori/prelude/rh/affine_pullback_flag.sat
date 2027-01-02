@@ -11,10 +11,10 @@ import rh.affine_pullback_degree
 -> jz.refine (P : JetGeometry σ η) (E : SectionFamily τ η) (q : ℕ)
     (A : ℕ → τ) (i : ℕ) : τ := hz.pull P E q (A (i/q))
 
-+ jz.index (q : ℕ) (a : 0<q) (j i : ℕ) (l : i<q) : (j*q+i)/q=j
-  have b : (j*q+i)/q<j+1
++ jz.index (q : ℕ) (a : 0<q) (j i : ℕ) (l : i<q) : (jq+i)/q=j
+  have b : (jq+i)/q<j+1
     apply (div_lt_iff_lt_mul.nat _ _ _ a).mpr
-    have e : (j+1)*q=j*q+q := by ring
+    have e : (j+1)*q=jq+q := by ring
     rw [e];omega
   by_contra bad
   have t := (div_lt_iff_lt_mul.nat (j*q+i) j q a).mp (by omega)

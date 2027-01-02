@@ -10,7 +10,7 @@ import frame_dimension_range
 -> sfm.realizes (k r : ℕ) (x y : ℝ) : Prop :=
   ∃ U V A B C D, sfm.simple x y k r U V A B C D
 
-+ sfm.equal_iff (k r : ℕ) (l : 2 < k) (y : 2*r = k*(k+1))
++ sfm.equal_iff (k r : ℕ) (l : 2 < k) (y : 2r = k*(k+1))
     (x : ℝ) (p : x ≠ 0) :
     sfm.realizes k r x x ↔ spn.exists_at k r
   constructor
@@ -21,7 +21,7 @@ import frame_dimension_range
     obtain ⟨U,V,f⟩ := spn.simple k r y x A B h
     exact ⟨U,V,spn.left k x A B,sdl.cols A,sdl.cols B,sdl.cols B,f⟩
 
-+ sfm.triangular_iff (k r : ℕ) (l : 4 ≤ k) (y : 2*r = k*(k+1))
++ sfm.triangular_iff (k r : ℕ) (l : 4 ≤ k) (y : 2r = k*(k+1))
     (x z : ℝ) (p : x ≠ 0) :
     sfm.realizes k r x z ↔ x = z ∧ spn.exists_at k r
   constructor
@@ -32,7 +32,7 @@ import frame_dimension_range
     exact ⟨U,V,A,B,C,D,h⟩
   · intro t; rw [←t.1]; exact (sfm.equal_iff k r (by omega) y x p).mpr t.2
 
-+ spn.uniform (k r : ℕ) (l : 2 < k) (y : 2*r = k*(k+1))
++ spn.uniform (k r : ℕ) (l : 2 < k) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B)
     (g : ∀ i < r, spn.gap k A B i = spn.gap k A B 0) :
     sqf.frame k r A B ((k:ℝ)+1) 1
@@ -43,7 +43,7 @@ import frame_dimension_range
   have t := sqf.any_ratio k r (by omega) y A B (spn.gap k A B 0) 1 q (by decide) h
   rw [t] at h; simp at h; exact h
 
-+ spn.vary (k r : ℕ) (a : 24 ≤ k) (b : k < 47) (y : 2*r = k*(k+1))
++ spn.vary (k r : ℕ) (a : 24 ≤ k) (b : k < 47) (y : 2r = k*(k+1))
     (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) :
     ∃ i < r, spn.gap k A B i ≠ spn.gap k A B 0
   by_contra bad

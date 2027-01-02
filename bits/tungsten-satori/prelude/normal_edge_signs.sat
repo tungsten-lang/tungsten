@@ -173,7 +173,7 @@ import normal_edge_factor
 + nef.signs (k d n : ℕ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (A : ℕ → ℕ → ℝ)
     (t : fxt.net k d n L A) (z : fxt.tetra d n L A)
     (eq : ∀ a < n, ∀ b < n, ∀ z, finite_l2.dot d z (L a (A a)) = finite_l2.dot d z (L b (A b))) :
-    ∃ y, (∀ s < n, (finite_l2.dot k (A s) y)^2 = 1) ∧
+    ∃ y, (∀ s < n, (finite_l2.dot k (A s) y)² = 1) ∧
       ∀ x, (∀ a < n, ∀ w, finite_l2.dot d w (L a x) = 0) → finite_l2.dot k x y = 0
   obtain ⟨i,hi,j,hj,m,hm,l,hl,p,q,r,u,v,w,P,Q,R,U,V,W⟩ := z
   obtain ⟨I,e⟩ := t.2.2.2 i hi

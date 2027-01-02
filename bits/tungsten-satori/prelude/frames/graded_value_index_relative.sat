@@ -4,11 +4,11 @@ import cm.graded_frame_value_index
 import frames.finite_frame_relative_index
 
 + fher.discriminant.ratio (g u x v t : ℝ) (pos : 0<g) (pu : 0<u) (pv : 0<v) (one : 1≤x)
-    (eq : (sqrt g*u*x)^2=g*v^2) (e : u*t=v) : t=x
+    (eq : (sqrt g*u*x)²=g*v²) (e : ut=v) : t=x
   rw [mul_assoc.real (sqrt g) u x,mul_pow.real,sq_sqrt _ (by linarith)] at eq
-  have sq : (u*x)^2=v^2
+  have sq : (u*x)²=v²
     by_contra ne
-    have a : (u*x)^2<v^2 ∨ v^2<(u*x)^2 := by by_cases lt : (u*x)^2<v^2; (left; exact lt); (right; by_contra no; apply ne; linarith)
+    have a : (u*x)²<v² ∨ v²<(u*x)² := by by_cases lt : (u*x)²<v²; (left; exact lt); (right; by_contra no; apply ne; linarith)
     obtain l | r := a
     · linarith [mul_lt_mul_of_pos_left.real _ _ _ l pos]
     linarith [mul_lt_mul_of_pos_left.real _ _ _ r pos]

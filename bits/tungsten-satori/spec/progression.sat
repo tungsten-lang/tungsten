@@ -14,13 +14,13 @@ import recurrence
 + real_shift_linear (a : ℝ) (n : ℕ) : shift_linear.real (-2) n a = (n : ℝ) * a + (-2) * (n : ℝ) * ((n : ℝ) - 1) / 2
   exact recurrence.arithmetic_shift.real (shift_linear.real (-2)) (-2) (by intro a; rfl) (by intro i a; rfl) n a
 
-+ real_direct_square (n : ℕ) : (∑ i < n, (3 + (-2) * (i : ℝ)) ^ 2) = (n : ℝ) * 3 ^ 2 + 3 * (-2) * (n : ℝ) * ((n : ℝ) - 1) + (-2) ^ 2 * (n : ℝ) * ((n : ℝ) - 1) * (2 * (n : ℝ) - 1) / 6
++ real_direct_square (n : ℕ) : (∑ i < n, (3 + (-2) * (i : ℝ))²) = (n : ℝ) * 3² + 3 * (-2) * (n : ℝ) * ((n : ℝ) - 1) + (-2)² * (n : ℝ) * ((n : ℝ) - 1) * (2 * (n : ℝ) - 1) / 6
   exact sum_below.arithmetic_squares.real 3 (-2) n
 
-+ real_shift_square (a : ℝ) (n : ℕ) : shift_square.real (-2) n a = (n : ℝ) * a ^ 2 + a * (-2) * (n : ℝ) * ((n : ℝ) - 1) + (-2) ^ 2 * (n : ℝ) * ((n : ℝ) - 1) * (2 * (n : ℝ) - 1) / 6
++ real_shift_square (a : ℝ) (n : ℕ) : shift_square.real (-2) n a = (n : ℝ) * a² + a * (-2) * (n : ℝ) * ((n : ℝ) - 1) + (-2)² * (n : ℝ) * ((n : ℝ) - 1) * (2 * (n : ℝ) - 1) / 6
   exact recurrence.square_shift.real (shift_square.real (-2)) (-2) (by intro a; rfl) (by intro i a; unfold shift_square.real; ring) n a
 
-+ real_constant (a : ℝ) (n : ℕ) : (∑ i < n, (a + 0 * (i : ℝ)) ^ 2) = (n : ℝ) * a ^ 2
++ real_constant (a : ℝ) (n : ℕ) : (∑ i < n, (a + 0 * (i : ℝ))²) = (n : ℝ) * a²
   rw [sum_below.arithmetic_squares.real a 0 n]
   ring
 + real_empty_shift (d a : ℝ) : shift_linear.real d 0 a = 0
@@ -42,13 +42,13 @@ import recurrence
 + rat_shift_linear (a : ℚ) (n : ℕ) : shift_linear.rat (-2) n a = (n : ℚ) * a + (-2) * (n : ℚ) * ((n : ℚ) - 1) / 2
   exact recurrence.arithmetic_shift.rat (shift_linear.rat (-2)) (-2) (by intro a; rfl) (by intro i a; rfl) n a
 
-+ rat_direct_square (n : ℕ) : (∑ i < n, (3 + (-2) * (i : ℚ)) ^ 2) = (n : ℚ) * 3 ^ 2 + 3 * (-2) * (n : ℚ) * ((n : ℚ) - 1) + (-2) ^ 2 * (n : ℚ) * ((n : ℚ) - 1) * (2 * (n : ℚ) - 1) / 6
++ rat_direct_square (n : ℕ) : (∑ i < n, (3 + (-2) * (i : ℚ))²) = (n : ℚ) * 3² + 3 * (-2) * (n : ℚ) * ((n : ℚ) - 1) + (-2)² * (n : ℚ) * ((n : ℚ) - 1) * (2 * (n : ℚ) - 1) / 6
   exact sum_below.arithmetic_squares.rat 3 (-2) n
 
-+ rat_shift_square (a : ℚ) (n : ℕ) : shift_square.rat (-2) n a = (n : ℚ) * a ^ 2 + a * (-2) * (n : ℚ) * ((n : ℚ) - 1) + (-2) ^ 2 * (n : ℚ) * ((n : ℚ) - 1) * (2 * (n : ℚ) - 1) / 6
++ rat_shift_square (a : ℚ) (n : ℕ) : shift_square.rat (-2) n a = (n : ℚ) * a² + a * (-2) * (n : ℚ) * ((n : ℚ) - 1) + (-2)² * (n : ℚ) * ((n : ℚ) - 1) * (2 * (n : ℚ) - 1) / 6
   exact recurrence.square_shift.rat (shift_square.rat (-2)) (-2) (by intro a; rfl) (by intro i a; unfold shift_square.rat; ring) n a
 
-+ rat_constant (a : ℚ) (n : ℕ) : (∑ i < n, (a + 0 * (i : ℚ)) ^ 2) = (n : ℚ) * a ^ 2
++ rat_constant (a : ℚ) (n : ℕ) : (∑ i < n, (a + 0 * (i : ℚ))²) = (n : ℚ) * a²
   rw [sum_below.arithmetic_squares.rat a 0 n]
   ring
 + rat_empty_shift (d a : ℚ) : shift_linear.rat d 0 a = 0
@@ -67,16 +67,16 @@ import recurrence
 + int_direct_linear (n : ℕ) : 2 * (∑ i < n, 3 + (-2) * (i : ℤ)) = (n : ℤ) * (2 * 3 + (-2) * ((n : ℤ) - 1))
   exact sum_below.arithmetic.int 3 (-2) n
 
-+ int_shift_linear (a : ℤ) (n : ℕ) : 2 * shift_linear.int (-2) n a = (n : ℤ) * (2 * a + (-2) * ((n : ℤ) - 1))
++ int_shift_linear (a : ℤ) (n : ℕ) : 2 * shift_linear.int (-2) n a = (n : ℤ) * (2a + (-2) * ((n : ℤ) - 1))
   exact recurrence.arithmetic_shift.int (shift_linear.int (-2)) (-2) (by intro a; rfl) (by intro i a; rfl) n a
 
-+ int_direct_square (n : ℕ) : 6 * (∑ i < n, (3 + (-2) * (i : ℤ)) ^ 2) = 6 * (n : ℤ) * 3 ^ 2 + 6 * 3 * (-2) * (n : ℤ) * ((n : ℤ) - 1) + (-2) ^ 2 * (n : ℤ) * ((n : ℤ) - 1) * (2 * (n : ℤ) - 1)
++ int_direct_square (n : ℕ) : 6 * (∑ i < n, (3 + (-2) * (i : ℤ))²) = 6 * (n : ℤ) * 3² + 6 * 3 * (-2) * (n : ℤ) * ((n : ℤ) - 1) + (-2)² * (n : ℤ) * ((n : ℤ) - 1) * (2 * (n : ℤ) - 1)
   exact sum_below.arithmetic_squares.int 3 (-2) n
 
-+ int_shift_square (a : ℤ) (n : ℕ) : 6 * shift_square.int (-2) n a = 6 * (n : ℤ) * a ^ 2 + 6 * a * (-2) * (n : ℤ) * ((n : ℤ) - 1) + (-2) ^ 2 * (n : ℤ) * ((n : ℤ) - 1) * (2 * (n : ℤ) - 1)
++ int_shift_square (a : ℤ) (n : ℕ) : 6 * shift_square.int (-2) n a = 6 * (n : ℤ) * a² + 6a * (-2) * (n : ℤ) * ((n : ℤ) - 1) + (-2)² * (n : ℤ) * ((n : ℤ) - 1) * (2 * (n : ℤ) - 1)
   exact recurrence.square_shift.int (shift_square.int (-2)) (-2) (by intro a; rfl) (by intro i a; unfold shift_square.int; ring) n a
 
-+ int_constant (a : ℤ) (n : ℕ) : 6 * (∑ i < n, (a + 0 * (i : ℤ)) ^ 2) = 6 * (n : ℤ) * a ^ 2
++ int_constant (a : ℤ) (n : ℕ) : 6 * (∑ i < n, (a + 0 * (i : ℤ))²) = 6 * (n : ℤ) * a²
   rw [sum_below.arithmetic_squares.int a 0 n]
   ring
 + int_empty_shift (d a : ℤ) : 2 * shift_linear.int d 0 a = 0
@@ -92,22 +92,22 @@ import recurrence
   | 0, a => 0
   | n + 1, a => a * a + shift_square.nat d n (a + d)
 
-+ nat_direct_linear (n : ℕ) : 2 * (∑ i < n, 3 + 2 * i) + 2 * n = n * (2 * 3 + 2 * n)
++ nat_direct_linear (n : ℕ) : 2 * (∑ i < n, 3 + 2i) + 2n = n * (2 * 3 + 2n)
   exact sum_below.arithmetic.nat 3 2 n
 
-+ nat_shift_linear (a : ℕ) (n : ℕ) : 2 * shift_linear.nat 2 n a + 2 * n = n * (2 * a + 2 * n)
++ nat_shift_linear (a : ℕ) (n : ℕ) : 2 * shift_linear.nat 2 n a + 2n = n * (2a + 2n)
   exact recurrence.arithmetic_shift.nat (shift_linear.nat 2) 2 (by intro a; rfl) (by intro i a; rfl) n a
 
-+ nat_direct_square (n : ℕ) : 6 * (∑ i < n, (3 + 2 * i) ^ 2) + 6 * 3 * 2 * n + 3 * 2 ^ 2 * n ^ 2 = 6 * n * 3 ^ 2 + 6 * 3 * 2 * n ^ 2 + 2 * 2 ^ 2 * n ^ 3 + 2 ^ 2 * n
++ nat_direct_square (n : ℕ) : 6 * (∑ i < n, (3 + 2i)²) + 6 * 3 * 2n + 3 * 2² * n² = 6n * 3² + 6 * 3 * 2n² + 2 * 2² * n³ + 2² * n
   exact sum_below.arithmetic_squares.nat 3 2 n
 
-+ nat_shift_square (a : ℕ) (n : ℕ) : 6 * shift_square.nat 2 n a + 6 * a * 2 * n + 3 * 2 ^ 2 * n ^ 2 = 6 * n * a ^ 2 + 6 * a * 2 * n ^ 2 + 2 * 2 ^ 2 * n ^ 3 + 2 ^ 2 * n
++ nat_shift_square (a : ℕ) (n : ℕ) : 6 * shift_square.nat 2 n a + 6a * 2n + 3 * 2² * n² = 6n * a² + 6a * 2n² + 2 * 2² * n³ + 2² * n
   exact recurrence.square_shift.nat (shift_square.nat 2) 2 (by intro a; rfl) (by intro i a; unfold shift_square.nat; ring) n a
 
-+ nat_constant (a : ℕ) (n : ℕ) : 6 * (∑ i < n, (a + 0 * i) ^ 2) = 6 * n * a ^ 2
++ nat_constant (a : ℕ) (n : ℕ) : 6 * (∑ i < n, (a + 0 * i)²) = 6n * a²
   calc
-    6 * (∑ i < n, (a + 0 * i) ^ 2) = 6 * (∑ i < n, (a + 0 * i) ^ 2) + 6 * a * 0 * n + 3 * 0 ^ 2 * n ^ 2 := by ring
-    _ = 6 * n * a ^ 2 := by rw [sum_below.arithmetic_squares.nat a 0 n]; ring
+    6 * (∑ i < n, (a + 0 * i)²) = 6 * (∑ i < n, (a + 0 * i)²) + 6a * 0 * n + 3 * 0² * n² := by ring
+    _ = 6n * a² := by rw [sum_below.arithmetic_squares.nat a 0 n]; ring
 + nat_empty_shift (d a : ℕ) : 2 * shift_linear.nat d 0 a + d * 0 = 0
   have h := recurrence.arithmetic_shift.nat (shift_linear.nat d) d (by intro a; rfl) (by intro i a; rfl) 0 a
   rw [h]; ring
@@ -143,7 +143,7 @@ import recurrence
 
 -> c2sum : ℕ → ℚ → ℚ
   | 0, c => 0
-  | k + 1, c => c ^ 2 + c2sum k (c + 1)
+  | k + 1, c => c² + c2sum k (c + 1)
 
 -> cnt : ℕ → ℚ
   | 0 => 0
@@ -158,7 +158,7 @@ import recurrence
   rw [cnt_eq, recurrence.arithmetic_shift.rat csum 1 (by intro a; rfl) (by intro i a; rfl) k c]
   ring
 
-+ c2sum_closed (k : ℕ) : ∀ c : ℚ, c2sum k c = cnt k * c ^ 2 + c * cnt k * (cnt k - 1) + cnt k * (cnt k - 1) * (2 * cnt k - 1) / 6
++ c2sum_closed (k : ℕ) : ∀ c : ℚ, c2sum k c = cnt k * c² + c * cnt k * (cnt k - 1) + cnt k * (cnt k - 1) * (2 * cnt k - 1) / 6
   intro c
   rw [cnt_eq, recurrence.square_shift.rat c2sum 1 (by intro a; rfl) (by intro i a; rfl) k c]
   ring

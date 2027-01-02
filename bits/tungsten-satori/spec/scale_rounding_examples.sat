@@ -9,11 +9,11 @@ import scale_rounding
   · linarith [e.2]
 
 + sr_two_way (h j : ℤ) :
-    (2*h < 3*j ∧ 4*j < 3*h) ↔
-      ∃ u, ∃ v, 0 < u ∧ 0 < v ∧ h=4*u+3*v ∧ j=3*u+2*v
+    (2h < 3j ∧ 4j < 3h) ↔
+      ∃ u, ∃ v, 0 < u ∧ 0 < v ∧ h=4u+3v ∧ j=3u+2v
   exact scale_rounding.crossing 2 3 3 4 h j (by decide)
 
-+ sr_left (t : ℝ) (ht : t^2 ≤ 6) : 3*(t-2)^2 ≤ 2*(t-3)^2
++ sr_left (t : ℝ) (ht : t² ≤ 6) : 3*(t-2)² ≤ 2*(t-3)²
   apply (scale_rounding.prefer_left 2 3 t (by linarith)).mpr
   linarith
 

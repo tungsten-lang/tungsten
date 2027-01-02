@@ -10,7 +10,7 @@ import rh.affine_fixed_projection
     (X : ℕ → α) (d : ℕ) (L : ℕ → ℕ) (n : ℕ) (w : jz.after P p d)
     (S : SectionRanks τ) (e : S=jz.coarse P E C X (jz.scale p d) L n) (h : cz.system S)
     (y : δ) (l : Z.rep (jz.seq P E S p d) y) :
-    (jz.scale p d)^2*(U.U.len (V y))^2=cz.read S S.span (cz.pair S S.span) ∧
+    (jz.scale p d)^2*(U.U.len (V y))²=cz.read S S.span (cz.pair S S.span) ∧
     ∀ t x, C.H (V y) t x ↔ jz.seen P E r S.span 3 (cz.mass S) (jz.scale p d) t x
   have a : jz.flag P E S.N S.span
     have t := (cz.optimal S h).1;rw [e] at t;rw [e];exact t

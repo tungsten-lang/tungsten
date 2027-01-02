@@ -27,7 +27,7 @@ import graph47.block_test
   rw [e,v.2]; ring
 
 + g47.recover (A : ℕ → ℕ → ℝ) (h : srg.regular 165 36 3 9 (g47.seed A))
-    (x : ℕ → ℝ) (b : g47.set x) (v : (∑ t < 320, (finite_l2.dot 165 x (A t))^2) = 234432) :
+    (x : ℕ → ℝ) (b : g47.set x) (v : (∑ t < 320, (finite_l2.dot 165 x (A t))²) = 234432) :
     g47.block (g47.seed A) x
   have u : ∀ i < 165, finite_l2.dot 165 (sqf.form 320 A i) x =
       72*x i+56*66-24*fp.apply 165 (g47.seed A) x i

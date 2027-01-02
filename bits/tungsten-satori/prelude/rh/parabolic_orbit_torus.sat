@@ -9,7 +9,7 @@ import rh.cone_split_inverse
   0≤K.inner x T.up+K.inner x T.down
 
 + yx.graded (K : ResidueCone α) (h : nf.space K) (T : OrbitTriple α) (x : α)
-    (opp : (K.len (K.join T.down T.up))^2≤0) (s : yx.split K T x) :
+    (opp : (K.len (K.join T.down T.up))²≤0) (s : yx.split K T x) :
     yx.split K T (K.join x T.up) ∧ K.join T.down (K.join x T.up)=x
   rw [nf.flip K h T.down T.up] at opp
   have e := ix.undo K h T.up T.down x opp s

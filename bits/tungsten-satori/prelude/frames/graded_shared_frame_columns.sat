@@ -3,7 +3,7 @@
 import cm.graded_isotropic_pair
 import frames.graded_partner_orthogonality
 
-+ cuwa.common_flag.leading (n b k d : ℕ) (len : n=b+(2*k+1)) (pos : 1≤d)
++ cuwa.common_flag.leading (n b k d : ℕ) (len : n=b+(2k+1)) (pos : 1≤d)
     (A : ℕ → ℕ → ℂ) (z : ℂ) (tail : ∀ r, b+d≤r → r≤b+k → cuwa.common_flag n b A z r)
     (j : ℕ) (hj : j<k+1) :
     ∃ v, cuwa.flag_span n b d v ∧ ∀ i<n, (i<b ∨ b+k<i) → cmat.apply n A v i=A i (b+j)
@@ -27,7 +27,7 @@ import frames.graded_partner_orthogonality
     rw [a i hi high]; unfold cmat.col cmat.id; rw [if_neg ne]
   intro i hi out; rw [both i hi (by omega),cmat.apply_id_col n A (b+j) i (by omega)]; unfold cmat.col; trivial
 
-+ cuwa.flag_span.product (n b k d : ℕ) (len : n=b+(2*k+1)) (le : d≤k+1)
++ cuwa.flag_span.product (n b k d : ℕ) (len : n=b+(2k+1)) (le : d≤k+1)
     (H A : ℕ → ℕ → ℂ) (pair : cuwa.paired_flag n b k H) (j : ℕ) (hj : j<k+1)
     (v : ℕ → ℂ) (supp : cuwa.flag_span n b d v)
     (eq : ∀ i<n, (i<b ∨ b+k<i) → cmat.apply n A v i=A i (b+j)) :

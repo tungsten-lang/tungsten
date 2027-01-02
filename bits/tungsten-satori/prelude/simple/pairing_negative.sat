@@ -8,22 +8,22 @@ import frame_pairing_rational
     (p : ∀ i < n, spn.gap k A B i < 0) (a : 1 < n) :
     ∃ z c, fwg.data k n A B z (-1) c ∧ 0 < c
   let z := fun i => sqrt (1/(-spn.gap k A B i))
-  have g : ∀ i < n, spn.gap k A B i*(z i)^2 = -1
+  have g : ∀ i < n, spn.gap k A B i*(z i)² = -1
     intro i hi
     have t := div_pos.real 1 (-spn.gap k A B i) (by decide) (by linarith [p i hi])
     rw [z_def,pow_two.real,(sqrt_spec _ (by linarith)).2]
     linarith [mul_div_cancel.real 1 (-spn.gap k A B i) (by linarith [p i hi])]
-  refine ⟨z,-1+(∑ i < n, (z i)^2),⟨h,g,by rfl⟩,?_⟩
-  have f : (∑ i < n, (1:ℝ)) ≤ ∑ i < n, (z i)^2
+  refine ⟨z,-1+(∑ i < n, (z i)²),⟨h,g,by rfl⟩,?_⟩
+  have f : (∑ i < n, (1:ℝ)) ≤ ∑ i < n, (z i)²
     apply sum_le.real; intro i hi; have v := g i hi
     unfold spn.gap at v
-    have b := mul_nonneg.real ((finite_l2.dot k (A i) (B i))^2) ((z i)^2) (by nlinarith) (by nlinarith)
+    have b := mul_nonneg.real ((finite_l2.dot k (A i) (B i))²) ((z i)²) (by nlinarith) (by nlinarith)
     linarith
   have u := (cast_lt.real _ _).mpr a
   rw [cast_one.real] at u
   rw [sum_const.real] at f; linarith
 
-+ spn.above (k n : ℕ) (s : 2 < k) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
++ spn.above (k n : ℕ) (s : 2 < k) (y : 2n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
     (h : spn.frame k n A B) : ∃ i < n, 0 < spn.gap k A B i
   by_contra bad
   have f : ∀ i < n, spn.gap k A B i < 0

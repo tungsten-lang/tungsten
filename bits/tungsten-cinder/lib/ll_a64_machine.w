@@ -50,19 +50,19 @@ use ./a64
         rm = @rhs.reg
         case op
           when :add
-            a.add_r(rd, rn, rm)
+            a.add_r(rd, rn, rm, @imm & 63, @imm >> 6)
           when :sub
-            a.sub_r(rd, rn, rm)
+            a.sub_r(rd, rn, rm, @imm & 63, @imm >> 6)
           when :mul
             a.mul_x(rd, rn, rm)
           when :umulh
             a.umulh_x(rd, rn, rm)
           when :and
-            a.and_r(rd, rn, rm)
+            a.and_r(rd, rn, rm, @imm & 63, @imm >> 6)
           when :orr
-            a.orr_r(rd, rn, rm)
+            a.orr_r(rd, rn, rm, @imm & 63, @imm >> 6)
           when :eor
-            a.eor_r(rd, rn, rm)
+            a.eor_r(rd, rn, rm, @imm & 63, @imm >> 6)
           else
             raise "unselected ARM64 machine instruction"
     nil
@@ -112,6 +112,21 @@ use ./a64
 
   -> select_integer(ins)
     op = ins.op
+    # Consume a single-use constant shift before allocating its output.
+    # Keep the shifted register on the right for noncommutative SUB.
+    if ins.k0 == LLOP_VAL && ins.k1 == LLOP_VAL && ins.v0 != ins.v1 && !@code.empty?() && op in (:add :sub :and :or :xor)
+      shift = @code.last()
+      if shift.remaining == 1 && shift.op in (:lsli :lsri :asri)
+        right = @values[ins.v1] == shift
+        if right || (op != :sub && @values[ins.v0] == shift)
+          @code.pop()
+          shift.remaining = 0
+          base = operand(LLOP_VAL, right ? ins.v0 : ins.v1)
+          return nil if base == nil
+          kind = shift.op == :lsli ? 0 : (shift.op == :lsri ? 1 : 2)
+          op = :orr if op == :or
+          op = :eor if op == :xor
+          return append(op, base, shift.lhs, (kind << 6) | shift.imm)
     lhs = operand(ins.k0, ins.v0)
     return nil if lhs == nil
     return append(:load, lhs, nil, ins.v2) if op == :load

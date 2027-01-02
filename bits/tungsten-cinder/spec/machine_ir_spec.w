@@ -42,6 +42,21 @@ use ../lib/cinder
   expected.lsl_xi(R_X1, R_X1, 3)
   expected.mov_r(R_X0, R_X20)
   check_machine_code(seq, expected)
+  shifted = LLInst.new(:lshr, 2, LLTY_I64)
+  shifted.k0 = LLOP_VAL
+  shifted.v0 = 0
+  shifted.k1 = LLOP_IMM
+  shifted.v1 = 32
+  sum = LLInst.new(:add, 3, LLTY_I64)
+  sum.k0 = LLOP_VAL
+  sum.v0 = 1
+  sum.k1 = LLOP_VAL
+  sum.v1 = 2
+  fused = lla64_machine_region(cc, [shifted, sum, call], 0, -1)
+  expected = CinderA64.new()
+  expected.add_r(R_X1, R_X20, R_X19, 32, 1)
+  expected.mov_r(R_X0, R_X20)
+  check_machine_code(fused, expected)
   # No speculative writes when a candidate is rejected.
   func.val_uses[2] = 2
   raise "escaping result" if lla64_machine_region(cc, ops, 0, -1) != nil

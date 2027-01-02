@@ -13,14 +13,16 @@ use ./ll_a64
     i += 1
   [LLOP_IMM, ll_parse_i64(token)]
 
-# Raw i64 leaves only. No captures, heap slots, calls or implicit ABI changes.
+# Raw i64 signatures only. Calls must resolve within the same checked batch.
 # Reserve the labels up front so a failed lookup never invents a new block.
--> cinder_wire_leaf(f, kinds)
+-> cinder_wire_leaf(f, kinds, signatures = nil, info = nil)
   return nil if f[:raw_i64_signature] != true || f[:raw_return_type] != :i64 || f[:embedded_ll] != nil
   return nil if f[:blocks].size() == 0 || (f[:extra_params] != nil && f[:extra_params].size() > 0)
   params = f[:params]
   types = f[:llvm_param_types]
   func = LLFunc.new(f[:name], false, false, LLTY_I64, Array.new(params.size(), LLTY_I64))
+  func.inline_hint = :always if f[:alwaysinline] == true
+  func.inline_hint = :never if f[:noinline] == true || f[:cold] == true
   values = {}
   i = 0
   while i < params.size()
@@ -55,7 +57,7 @@ use ./ll_a64
   while i < blocks.size()
     # Only parameters and initialized entry slots cross block boundaries.
     local = i == 0 && blocks.size() == 1 ? values : values.dup()
-    if !cinder_wire_block(func, i, blocks[i][:instructions], kinds, local, slots, initialized, ops)
+    if !cinder_wire_block(func, i, blocks[i][:instructions], kinds, local, slots, initialized, ops, signatures, info)
       return nil
     i += 1
   func
@@ -66,7 +68,7 @@ use ./ll_a64
   func.blocks[0].insts.push(ins)
   ins.dst
 
--> cinder_wire_block(func, bid, insts, kinds, values, slots, initialized, ops)
+-> cinder_wire_block(func, bid, insts, kinds, values, slots, initialized, ops, signatures, info)
   dst = func.blocks[bid].insts
   conditions = {}
   i = 0
@@ -102,6 +104,32 @@ use ./ll_a64
     if op == :alloca_i64
       return nil if bid != 0 || w[:ptr] == nil || func.val_map[w[:ptr]] != nil
       slots[w[:ptr]] = cinder_wire_alloca(func, w[:ptr])
+    elsif op == :call_direct_i64
+      return nil if signatures == nil
+      callee = w[:name]
+      argc = signatures[callee]
+      args = w[:args]
+      types = w[:arg_types]
+      name = w[:temp]
+      return nil if argc == nil || name == nil || func.val_map[name] != nil
+      return nil if (args == nil ? 0 : ccall_nobox("w_wire_sequence_size", args)) != argc
+      return nil if types != nil && ccall_nobox("w_wire_sequence_size", types) != argc
+      ins = LLInst.new(:call, func.get_val(name), LLTY_I64)
+      ins.k0 = LLOP_SYM
+      ins.v0 = info.sym_to_id[callee]
+      ins.ty2 = -1
+      ins.extra = []
+      ai = 0
+      while ai < argc
+        if types != nil
+          ty = types[ai]
+          return nil if ty != nil && ty != "i64"
+        v = cinder_wire_word(values, args[ai])
+        return nil if v == nil
+        ins.extra.push([LLTY_I64, v[0], v[1]])
+        ai += 1
+      dst.push(ins)
+      values[name] = [LLOP_VAL, ins.dst]
     elsif op == :store_i64
       v = cinder_wire_word(values, w[:value])
       return nil if slots[w[:ptr]] == nil || v == nil
@@ -146,10 +174,33 @@ use ./ll_a64
   nil
 
 -> cinder_compile_wire_leaf_a64(f, kinds, cfg)
-  func = cinder_wire_leaf(f, kinds)
-  return nil if func == nil
+  cinder_compile_wire_batch_a64([f], kinds, cfg)
+
+-> cinder_compile_wire_batch_a64(functions, kinds, cfg)
+  return nil if functions.empty?()
+  info = LLModuleInfo.new()
+  signatures = {}
+  functions.each ->(f)
+    return nil if signatures[f[:name]] != nil
+    signatures[f[:name]] = f[:params].size()
+    info.intern_sym(f[:name], LLSYM_DEF_FN)
+  bodies = []
+  functions.each ->(f)
+    func = cinder_wire_leaf(f, kinds, signatures, info)
+    return nil if func == nil
+    bodies.push(func)
   writer = MachO64Writer.new()
-  ll_opt_function(func, nil, cfg, true)
-  fc = LLA64FuncCompiler.new(func, LLModuleInfo.new(), true, cfg, writer.rodata)
-  lla64_emit_func_to_writer(writer, true, func, fc.compile(), {}, {})
+  offsets = {}
+  refs = {}
+  ctx = nil
+  if bodies.size() > 1
+    # The inliner must see original bodies regardless of emission order.
+    ctx = LLInlineContext.new("", 0, info, cfg)
+    bodies.each ->(func)
+      sid = info.sym_to_id[func.name]
+      ctx.callee_cache[sid] = func.inline_hint == :never ? :skip : func.clone_parsed()
+  bodies.each ->(func)
+    ll_opt_function(func, ctx, cfg, true)
+    fc = LLA64FuncCompiler.new(func, info, true, cfg, writer.rodata)
+    lla64_emit_func_to_writer(writer, true, func, fc.compile(), offsets, refs)
   writer

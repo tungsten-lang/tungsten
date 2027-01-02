@@ -27,10 +27,13 @@ cat >"$tmp/inputs here.w" <<'W'
     i += 1
   i
 
+-> cascade(x, y) (i64 i64) i64
+  linear(y, x) - 5
+
 -> divide(x, y) (i64 i64) i64
   x / y
 
-<< choose(7, 12) + linear(3, 7) + count_up(27) + divide(7, 3)
+<< choose(7, 12) + linear(3, 7) + count_up(27) + divide(7, 3) + cascade(4, 9)
 W
 emit() {
   if [[ -n ${CINDER_WIRE_DRIVER:-} ]]; then
@@ -66,6 +69,23 @@ done
 if [[ -z ${CINDER_WIRE_DRIVER:-} ]]; then
   if emit __w_linear__i64_i64 --full-lto >"$tmp/err" 2>&1; then exit 1; fi
   grep -q "no LTO" "$tmp/err"
+fi
+if [[ -n ${CINDER_WIRE_DRIVER:-} ]]; then
+  batch() {
+    "$CINDER_WIRE_DRIVER" compile --emit-wire --release --native "$tmp/inputs here.w" --out "$tmp/batch.o" -- "$@"
+  }
+  if batch __w_cascade__i64_i64 >"$tmp/err" 2>&1; then exit 1; fi
+  if batch __w_linear__i64_i64 __w_linear__i64_i64 >"$tmp/err" 2>&1; then exit 1; fi
+  test ! -e "$tmp/batch.o"
+  batch __w_cascade__i64_i64 __w_linear__i64_i64
+  cat >"$tmp/calls.c" <<'C'
+extern long __w_cascade__i64_i64(long, long);
+int main(void) {
+  return __w_cascade__i64_i64(-7, 13) != -79;
+}
+C
+  cc -O3 -flto=full "$tmp/calls.c" "$tmp/batch.o" -o "$tmp/check"
+  "$tmp/check"
 fi
 test ! -e "$TUNGSTEN_LL_PATH"
 test -z "$(find "$tmp" -name '*.wire.*' -print -quit)"

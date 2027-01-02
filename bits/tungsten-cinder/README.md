@@ -46,7 +46,9 @@ TUNGSTEN_ROOT="$PWD" /tmp/cinder-wire compile --emit-wire --release --native mat
 This opt-in mode lowers the source, transfers the selected packed function
 directly to Cinder and writes a native object with just that symbol. It
 does not include module initialization or a runtime. Unsupported signatures,
-captures, calls, debug information and LTO are rejected. Ordinary whole
+captures, debug information and LTO are rejected. The combined image also
+accepts several symbols in one invocation, including direct i64 calls
+whose targets and signatures can be checked within that batch. Ordinary whole
 program builds still go through LLVM IR.
 
 At `-O3`, the LTO merger reads LLVM `function_entry_count` metadata before

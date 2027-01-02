@@ -6,20 +6,25 @@ use ../lib/cinder
 + CinderCompilerImage < CompilerImage
   -> emit_wire_object(mod, kinds, names, path)
     return false if names.empty?()
-    if names.size() != 1 || path == nil || cinder_host_os() != "macos" || cinder_default_target().index("arm64") == nil
-      raise "expected one WIRE symbol and an output object on macOS arm64"
-    symbol = names[0]
-    selected = nil
+    if path == nil || cinder_host_os() != "macos" || cinder_default_target().index("arm64") == nil
+      raise "expected WIRE symbols and an output object on macOS arm64"
+    requested = {}
+    names.each ->(symbol)
+      raise "duplicate WIRE function [symbol]" if requested[symbol] != nil
+      requested[symbol] = false
     mod[:functions].each ->(f)
-      if f[:name] == symbol
-        raise "ambiguous WIRE function [symbol]" if selected != nil
-        selected = f
-    raise "unknown WIRE function [symbol]" if selected == nil
-    wire_prepare_object_function(selected)
+      symbol = f[:name]
+      next if requested[symbol] == nil
+      raise "ambiguous WIRE function [symbol]" if requested[symbol] != false
+      requested[symbol] = f
+    batch = []
+    names.each ->(symbol)
+      raise "unknown WIRE function [symbol]" if requested[symbol] == false
+      batch.push(wire_prepare_object_function(requested[symbol]))
     cfg = CinderOptConfig.new(3)
     cfg.debug = false
-    writer = cinder_compile_wire_leaf_a64(selected, kinds, cfg)
-    raise "unsupported WIRE function [symbol]" if writer == nil
+    writer = cinder_compile_wire_batch_a64(batch, kinds, cfg)
+    raise "unsupported WIRE function in [names]" if writer == nil
     raise "cannot write [path]" if !writer.build_bytes().write_file(path)
     true
 

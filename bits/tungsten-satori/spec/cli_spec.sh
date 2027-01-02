@@ -4,6 +4,8 @@ set -eu
 bin=${1:?usage: cli_spec.sh SATORI_BINARY}
 fixture=bits/tungsten-satori/examples/hello.sat
 
+sh bits/tungsten-satori/spec/prewarm_spec.sh "$bin"
+sh bits/tungsten-satori/spec/sparse_spec.sh "$bin"
 sh bits/tungsten-satori/spec/find_spec.sh "$bin"
 sh bits/tungsten-satori/spec/transfer_spec.sh "$bin"
 

@@ -1,7 +1,18 @@
 # frozen_string_literal: true
 
+def check_discharge(satori, dir)
+  imports, _, proof = check_inference(satori, dir, "discharge.sat", 4, direct: false)
+  square = proof.split("+ problem.transported_square").last
+  %w[wc.square wc.single wc.pieri lift].each do |rule|
+    abort "missing inferred application of #{rule}" unless square.include?("apply #{rule} ")
+  end
+  controls = File.read(File.join(__dir__, "discharge_failures.sat")).delete_prefix(imports).strip.split(/\n\n+/)
+  check_open(satori, dir, imports, controls, 3)
+end
+
 def run_inference(satori)
   Dir.mktmpdir("satori-inference") do |dir|
+    check_discharge(satori, dir)
     _, _, proof = check_inference(satori, dir, "polynomial_roots.sat", 11)
     roots = proof.scan(/^  use (.*)$/).flatten
     abort proof unless roots == %w[3 -7 -2/3 17/5 9 100001 -13 -3/2 -5/7 -2/3 13]

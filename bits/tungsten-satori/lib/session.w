@@ -708,7 +708,7 @@ SATC_NON_CHECKER_FILES = ["satori.w", "eval_ref.w", "packing_bounds.w"]
 
 + Session
   ro :k, :d, :elab, :theorems, :simp_rules, :simp_by_head, :simp_general, :messages, :stats, :root, :failures, :auto_rules, :auto_rule_version
-  ro :premise_retry, :split_premises
+  ro :premise_retry, :split_premises, :missing_imports
   ro :certificates, :thm_index
   ro :tactic_aliases, :tactic_stack
   rw :tactic_fuel
@@ -750,6 +750,7 @@ SATC_NON_CHECKER_FILES = ["satori.w", "eval_ref.w", "packing_bounds.w"]
     @loaded = {}
     @mod_sigs = {}
     @module_info = {}
+    @missing_imports = []
     # True until a declaration or a module other than the prelude is loaded.
     @alone = true
     # Digest of the sources a split worker has read so far.
@@ -1190,6 +1191,8 @@ SATC_NON_CHECKER_FILES = ["satori.w", "eval_ref.w", "packing_bounds.w"]
     name = canonical_module_name(name)
     found = module_file(name, cur_dir)
     if found == nil
+      if !@missing_imports.include?(name)
+        @missing_imports.push(name)
       return []
     inprel = prel || in_prelude?(found)
     q = quiet || inprel
@@ -1242,106 +1245,17 @@ SATC_NON_CHECKER_FILES = ["satori.w", "eval_ref.w", "packing_bounds.w"]
       i += 1
     nil
 
-  # A module that fails here is checked again by its importer, which reports
-  # the errors.
-  -> spawn_satc_builder(cur_dir, mod_name, mode_tag)
-    argv = satc_builder_argv(cur_dir, mod_name, mode_tag)
-    if argv != nil
-      Process.spawn(argv).wait
-
-  # Build uncached modules in topological dependency order, running up to
-  # `resolve_satc_jobs` independent modules concurrently via a ready queue.
-  # Returns [built_count, failed_count, worker_count].
   -> prewarm_dag(nodes, deps)
-    if nodes.size == 0
-      return [0, 0, 1]
-    remaining = {}
-    parents = {}
-    ready = []
-    nodes.keys.sort.each -> (key)
-      ds = deps[key] || []
-      remaining[key] = ds.size
-      if ds.size == 0
-        ready.push(key)
-      ds.each -> (d)
-        if parents[d] == nil
-          parents[d] = []
-        parents[d].push(key)
     jobs = resolve_satc_jobs
     if jobs > nodes.size
       jobs = nodes.size
-    if jobs < 1
-      jobs = 1
-    built = 0
-    failed = 0
-    qhead = 0
-    if jobs == 1
-      while qhead < ready.size
-        key = ready[qhead]
-        qhead += 1
-        item = nodes[key]
-        if !File.exist?(item[3])
-          spawn_satc_builder(item[0], item[1], item[2])
-        if File.exist?(item[3])
-          built += 1
-          ps = parents[key]
-          if ps != nil
-            ps.each -> (p)
-              remaining[p] = remaining[p] - 1
-              if remaining[p] == 0
-                ready.push(p)
-        else
-          failed += 1
-      return [built, failed, 1]
-    running = []
-    begin
-      while qhead < ready.size || !running.empty?()
-        while running.size < jobs && qhead < ready.size
-          key = ready[qhead]
-          qhead += 1
-          item = nodes[key]
-          if File.exist?(item[3])
-            ps = parents[key]
-            if ps != nil
-              ps.each -> (p)
-                remaining[p] = remaining[p] - 1
-                if remaining[p] == 0
-                  ready.push(p)
-            next
-          argv = satc_builder_argv(item[0], item[1], item[2])
-          if argv == nil
-            failed += 1
-            next
-          proc = Process.spawn(argv)
-          running.push([proc, key, item])
-        progressed = false
-        still = []
-        running.each -> (entry)
-          st = entry[0].poll
-          if st == nil
-            still.push(entry)
-          else
-            progressed = true
-            if File.exist?(entry[2][3])
-              built += 1
-              ps = parents[entry[1]]
-              if ps != nil
-                ps.each -> (p)
-                  remaining[p] = remaining[p] - 1
-                  if remaining[p] == 0
-                    ready.push(p)
-            else
-              failed += 1
-        running = still
-        if !progressed && !running.empty?()
-          sleep(~0.005)
-    ensure
-      running.each -> (entry)
-        entry[0].kill
-        entry[0].wait
-    [built, failed, jobs]
+    queue = SatcQueue.new(self, nodes, deps)
+    result = queue.run(jobs < 1 ? 1 : jobs)
+    result.push(queue.starts)
+    result
 
   -> prewarm_imports_list(entries)
+    @missing_imports = []
     nodes = {}
     deps = {}
     roots_below = {}
@@ -1349,7 +1263,9 @@ SATC_NON_CHECKER_FILES = ["satori.w", "eval_ref.w", "packing_bounds.w"]
     entries.each -> (e)
       if !@loaded.has_key?(e[0])
         collect_uncached_dag_node(e[0], e[1], e[2], e[3], nodes, deps, roots_below, in_stack)
-    prewarm_dag(nodes, deps)
+    result = prewarm_dag(nodes, deps)
+    result[1] += @missing_imports.size
+    result
 
   -> prewarm_uncached_imports(name, cur_dir, prel, quiet)
     res = prewarm_imports_list([[name, cur_dir, prel, quiet]])

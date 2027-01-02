@@ -504,7 +504,10 @@
           if count >= 3
             break
     rewrites = []
-    @session.selected_premises(goal, false, 16, true).each -> (name)
+    names = @session.selected_premises(goal, false, 16, true)
+    if head.tag == :const && head.op == OP_NONE && !is_const?(c, "⊥") && !goal.hyps.empty?()
+      steps = steps + DiscoveryBridges.new(goal, @probe, @objects).discharge(@session, names)
+    names.each -> (name)
       result = premise_conclusion(@session.theorems[name].concl)
       if tm_eq(spine_head(result), head)
         # Don't ask apply to unfold both sides of an unrelated equation

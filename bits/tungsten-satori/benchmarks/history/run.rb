@@ -2,7 +2,8 @@
 
 # A separate process for each theorem prevents earlier answers entering
 # a later search. Only a successful uncached audit earns credit.
-require "open3"
+require_relative "../release"
+require_relative "../replay"
 require "tmpdir"
 
 ENV["SATORI_ROOT"] = File.expand_path("../../../..", __dir__)
@@ -10,11 +11,11 @@ ENV["SATORI_GC"] = "1"
 ENV["TUNGSTEN_MEMORY_LIMIT"] ||= "1800M"
 extended = ARGV.delete("--with-descent")
 abort "usage: ruby run.rb [--with-descent] SATORI" unless ARGV.size == 1 && File.executable?(ARGV.first)
-binary = File.expand_path(ARGV.first)
+binary = SatoriRelease.new(ARGV.first)
 $stdout.sync = true
 
-def run(*args)
-  out, err, status = Open3.capture3(*args)
+def run(binary, *args)
+  out, err, status = Open3.capture3(binary.command(args.first), *args)
   abort "unexpected exit #{status}\n#{err}\n#{out}" unless [0, 1].include?(status.exitstatus)
   [status.success?, out]
 end
@@ -24,11 +25,7 @@ def audit(binary, path, name, text)
   ok, log = run(binary, "--audit", "--no-cache", path)
   if ok
     line = log.lines.find { |s| s.start_with?("✓ #{name} :") }
-    abort log unless line
-    tags = line.chomp.split("   [", 2).last if line.include?("   [")
-    if tags
-      abort log unless tags.end_with?("]") && (tags.chop.split(", ") - %w[oracle:arith oracle:ring oracle:sat]).empty?
-    end
+    abort log unless SatoriReplay.trusted?(line)
     return true
   end
   return false if log.include?("(theorem #{name}):") && log.include?("auto failed")
@@ -41,7 +38,7 @@ def solve(binary, path, name, src)
   File.write(path, src)
   ok, proof = run(binary, "prove", path)
   if ok
-    abort proof unless proof.start_with?(src) && audit(binary, path, name, proof)
+    abort proof unless SatoriReplay.preserves?(src, proof) && audit(binary, path, name, proof)
     return "discovery"
   end
   abort proof unless proof.strip == "-- prove: open goals: #{name}"

@@ -9,17 +9,30 @@ stronger Lean portfolio. All four use the same Lean verification policy.
 ## Running a private evaluation
 
 From the Tungsten root, set `LEAN` to a Lean 4.34.1 executable if needed.
-Build the two release executables in separate checkouts with the same compiler
-and flags, for example `bin/tungsten -o /tmp/new --release --no-lto bits/tungsten-satori/bin/satori.w`.
-Keep both binaries in place. Give the evaluation to a curator who has a
+Build each release in its own checkout with the same compiler and flags.
+Save each checker next to its matching discovery executable. For example,
+in the current checkout run
+
+```sh
+mkdir -p /tmp/new
+S=bits/tungsten-satori
+bin/tungsten -o /tmp/new/satori --release --no-lto "$S/bin/satori.w"
+bin/tungsten -o /tmp/new/satori-discover --release --no-lto "$S/bin/satori-discover.w"
+```
+
+Repeat in the baseline checkout with `/tmp/previous`. Older releases that
+implement `prove` directly require just the original `satori` executable.
+The runner rejects a missing companion or a shared discovery executable.
+It calls the selected engine directly, ignoring `SATORI_DISCOVER_BIN`.
+Keep the files in place. Give the evaluation to a curator who has a
 separate bank of problems and has kept it private from the solver developers.
 
 ```sh
 D=bits/tungsten-satori/benchmarks/blind
 work=$(mktemp -d)
-ruby "$D/holdout.rb" seal /tmp/new /tmp/previous "$work/run"
+ruby "$D/holdout.rb" seal /tmp/new/satori /tmp/previous/satori "$work/run"
 # Record the printed seal before bringing the problem bank into the run.
-ruby "$D/holdout.rb" score /tmp/new /tmp/previous "$work/run" /path/to/private.json
+ruby "$D/holdout.rb" score /tmp/new/satori /tmp/previous/satori "$work/run" /path/to/private.json
 ```
 
 The default is two instances per family and a 30-second limit per process.
@@ -32,7 +45,7 @@ include each retired JSON bank and any additional development files in
 JSON bank reserves its family names and templates. An excluded Satori
 file reserves its existential statement templates.
 
-* `seal` hashes both Satori executables, the core prelude, evaluator, Lean
+* `seal` hashes both pairs of Satori executables, the core prelude, evaluator, Lean
   tactics, translator and public development files. It also records the Ruby
   and Lean versions and the process budget. It never reads the new bank.
 * `score` checks the seal before reading the bank. Every supplied family is
@@ -123,7 +136,7 @@ For reproducibility, after sealing, run
 
 ```sh
 ruby "$D/holdout.rb" --seed 97fe7c0b07a070ab18d63c27eaf16f7e score \
-  /tmp/new /tmp/previous "$work/run" "$D/heldout-v1.json"
+  /tmp/new/satori /tmp/previous/satori "$work/run" "$D/heldout-v1.json"
 ```
 
 The original seal SHA-256 was
@@ -217,10 +230,10 @@ Run the evaluator from the checkout containing the second bank.
 D=bits/tungsten-satori/benchmarks/blind
 work=$(mktemp -d)
 ruby "$D/holdout.rb" --exclude "$D/heldout-v1.json" --exclude "$D/elimination.sat" \
-  seal /tmp/new /tmp/previous "$work/run"
+  seal /tmp/new/satori /tmp/previous/satori "$work/run"
 ruby "$D/holdout.rb" --exclude "$D/heldout-v1.json" --exclude "$D/elimination.sat" \
   --seed 25b0c85e663da3e1bb5e621e99fbdd8a score \
-  /tmp/new /tmp/previous "$work/run" "$D/heldout-v2.json"
+  /tmp/new/satori /tmp/previous/satori "$work/run" "$D/heldout-v2.json"
 ```
 
 The original seal SHA-256 was
@@ -313,11 +326,11 @@ D=bits/tungsten-satori/benchmarks/blind
 work=$(mktemp -d)
 ruby "$D/holdout.rb" --exclude "$D/heldout-v1.json" --exclude "$D/heldout-v2.json" \
   --exclude "$D/elimination.sat" --exclude "$D/relations.sat" \
-  seal /tmp/new /tmp/previous "$work/run"
+  seal /tmp/new/satori /tmp/previous/satori "$work/run"
 ruby "$D/holdout.rb" --exclude "$D/heldout-v1.json" --exclude "$D/heldout-v2.json" \
   --exclude "$D/elimination.sat" --exclude "$D/relations.sat" \
   --seed e634166fbc3be1cf666eabce5c3bb0e2 score \
-  /tmp/new /tmp/previous "$work/run" "$D/heldout-v3.json"
+  /tmp/new/satori /tmp/previous/satori "$work/run" "$D/heldout-v3.json"
 ```
 
 The original seal SHA-256 was
@@ -429,12 +442,12 @@ work=$(mktemp -d)
 ruby "$D/holdout.rb" --exclude "$D/heldout-v1.json" --exclude "$D/heldout-v2.json" \
   --exclude "$D/heldout-v3.json" --exclude "$D/elimination.sat" \
   --exclude "$D/relations.sat" --exclude "$D/quadratic.sat" \
-  seal /tmp/new /tmp/previous "$work/run"
+  seal /tmp/new/satori /tmp/previous/satori "$work/run"
 ruby "$D/holdout.rb" --exclude "$D/heldout-v1.json" --exclude "$D/heldout-v2.json" \
   --exclude "$D/heldout-v3.json" --exclude "$D/elimination.sat" \
   --exclude "$D/relations.sat" --exclude "$D/quadratic.sat" \
   --seed 275c74c93e75fa6ff015bd584342fad3 score \
-  /tmp/new /tmp/previous "$work/run" "$D/heldout-v4.json"
+  /tmp/new/satori /tmp/previous/satori "$work/run" "$D/heldout-v4.json"
 ```
 
 The original seal SHA-256 was

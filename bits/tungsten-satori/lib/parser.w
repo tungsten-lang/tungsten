@@ -412,6 +412,38 @@
         error("expected a binder")
     bs
 
+  # [index; 0=>value, 7=>value] expands to the ordinary zero-default
+  # conditional term. Canonical keys rule out duplicate or shadowed rows.
+  -> parse_sparse
+    index = next_tok
+    expect(";")
+    keys = []
+    values = []
+    previous = -1
+    while true
+      key = next_tok
+      if key == nil || key.kind != :num
+        error("expected a natural sparse index")
+      n = key.text.to_i
+      if n.to_s != key.text || n <= previous
+        error("sparse indices must be canonical and strictly increasing")
+      previous = n
+      expect("=>")
+      keys.push(key.text)
+      values.push(parse_expr)
+      if !accept(",")
+        break
+    expect("\]")
+    result = ast(:num, "0", [])
+    i = keys.size
+    while i > 0
+      i -= 1
+      x = ast(:id, index.text, [])
+      x.line = index.line
+      condition = ast(:binop, "=", [x, ast(:num, keys[i], [])])
+      result = ast(:ite, "", [condition, values[i], result])
+    result
+
   -> parse_atom
     t = next_tok
     if t == nil
@@ -474,6 +506,8 @@
       expect(")")
       return e
     if t.text == "\["
+      if peek != nil && peek.kind == :id && peek_at(1) != nil && peek_at(1).text == ";"
+        return parse_sparse
       items = []
       if !accept("\]")
         items.push(parse_expr)

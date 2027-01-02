@@ -4,19 +4,22 @@
       return q[0].to_s
     "("+q[0].to_s+"/"+q[1].to_s+")"
 
+  -> sparse(key,parts)
+    parts.empty?() ? "0" : "\[" + key + ";" + parts.join(",") + "\]"
+
   -> select(key,entries)
     parts = []
     entries.each_with_index -> (value,i)
       if value != "0"
-        parts.push("if "+key+" = "+i.to_s+" then ("+value+") else ")
-    parts.join("")+"0"
+        parts.push(i.to_s+"=>"+value)
+    sparse(key,parts)
 
   -> rows(table)
     entries = table.map -> (row)
       parts = []
       row.keys.sort.each -> (k)
-        parts.push("if k = "+k.to_s+" then "+number(row[k])+" else ")
-      parts.join("")+"0"
+        parts.push(k.to_s+"=>"+number(row[k]))
+      sparse("k",parts)
     select("b",entries)
 
   -> matrix(lines,name,table)

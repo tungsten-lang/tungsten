@@ -18,6 +18,7 @@ Use Ruby 3.1+, Lean 4.34.1 and a release build of Satori. From the checkout root
 ```sh
 S=bits/tungsten-satori
 bin/tungsten -o /tmp/satori --release --no-lto "$S/bin/satori.w"
+bin/tungsten -o /tmp/satori-discover --release --no-lto "$S/bin/satori-discover.w"
 work=$(mktemp -d)
 TUNGSTEN_MEMORY_LIMIT=1600M ruby "$S/benchmarks/blind/run.rb" /tmp/satori "$work/fresh"
 ```

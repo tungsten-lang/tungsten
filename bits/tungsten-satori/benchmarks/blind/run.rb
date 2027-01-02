@@ -3,13 +3,15 @@
 require "digest"
 require "securerandom"
 require_relative "../../lean/verify"
+require_relative "../release"
 require_relative "baseline"
 require_relative "problems"
 
 module Blind
   class Trial
     def initialize(lean, satori, dir, seconds)
-      @lean, @satori, @dir, @seconds = lean, satori, dir, seconds
+      @lean, @dir, @seconds = lean, dir, seconds
+      @release = satori.is_a?(SatoriRelease) ? satori : SatoriRelease.new(satori)
     end
 
     def write(path, text)
@@ -48,7 +50,7 @@ module Blind
     end
 
     def search_satori(id, statement, path)
-      result = SatoriLean.discover(@satori, path, seconds: @seconds)
+      result = SatoriLean.discover(@release.discovery, path, seconds: @seconds)
       row = { seconds: result.seconds }
       if result.exitcode == 1 && result.out.strip == "-- prove: open goals: #{id}"
         return row.merge(status: "open")
@@ -96,10 +98,10 @@ module Blind
     def fingerprint
       version = SatoriLean.run({}, @lean, "--version", seconds: 10)
       raise SatoriLean::Failed, "could not query Lean" unless version.exitcode == 0
-      sources = %w[run.rb problems.rb baseline.rb Isolation.lean Polynomial.lean ../../lean/polynomial.rb ../../lean/verify.rb]
+      sources = %w[../release.rb run.rb problems.rb baseline.rb Isolation.lean Polynomial.lean ../../lean/polynomial.rb ../../lean/verify.rb]
       {
         timeout: @seconds,
-        lean: version.out.strip, ruby: RUBY_VERSION, satori_sha256: Digest::SHA256.file(@satori).hexdigest,
+        lean: version.out.strip, ruby: RUBY_VERSION, satori_sha256: @release.fingerprint,
         code: sources.to_h { |p| [p, Digest::SHA256.file(File.expand_path(p, __dir__)).hexdigest] }
       }
     end
@@ -189,7 +191,7 @@ if $PROGRAM_NAME == __FILE__
     abort "expected a release Satori executable" unless File.file?(satori) && File.executable?(satori)
     Dir.mkdir(out, 0o700)
     exit Blind::Trial.new(lean, satori, out, seconds).run(seed, count, extended: extended)
-  rescue OptionParser::ParseError, SystemCallError, SatoriLean::Failed, SatoriLean::Unsupported => e
+  rescue OptionParser::ParseError, ArgumentError, SystemCallError, SatoriLean::Failed, SatoriLean::Unsupported => e
     abort e.message
   end
 end

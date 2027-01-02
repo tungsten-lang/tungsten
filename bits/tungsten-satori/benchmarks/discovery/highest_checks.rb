@@ -57,8 +57,9 @@ def check_character(type, head, proof, d)
     weights.sum { |_, count| count.to_i } == d && proof.scan(/^\+ highest\.weight\d+ /).size == weights.size
   weights.each do |label, count|
     v = Vector.elements(label.split(",").map(&:to_i))
-    entries = v.each_with_index.filter_map { |x, i| "if i = #{i} then (#{x}) else " unless x.zero? }
-    goal = "hw.multiplicity #{head.size} #{d} highest.v (fun i => #{entries.join}0) = #{count}"
+    entries = v.each_with_index.filter_map { |x, i| "#{i}=>#{x}" unless x.zero? }
+    body = entries.empty? ? "0" : "[i;#{entries.join(",")}]"
+    goal = "hw.multiplicity #{head.size} #{d} highest.v (fun i => #{body}) = #{count}"
     abort "missing multiplicity proof for #{label}" unless proof.include?(" : #{goal}\n")
     denominator.each { |w, sign| result[v + w] += sign * count.to_i }
   end
@@ -184,8 +185,8 @@ def run_highest(satori)
     bad = damage.map { |name, goal| "+ #{name} : #{goal}\n  decide" }
     # Replay a split with the successor changed from one to two.
     step = src[/^\+ gap0\.box3 .*?\n  exact weyl\.split .*$/]
-    abort "missing first F4 split" unless step&.include?("then (1)")
-    bad << step.sub("gap0.box3", "broken.step").sub("then (1)", "then (2)")
+    abort "missing first F4 split" unless step&.include?("=>1]")
+    bad << step.sub("gap0.box3", "broken.step").sub("=>1]", "=>2]")
     damage["broken.step"] = true
     small = src[/^\+ gap0\.box1 .*?(?=^\+ gap0\.box3 )/m]
     File.write(path, (lines.grep(/^import /) + src.lines.grep(/^-> gap[05]\./) + [small] + bad).join("\n"))

@@ -25,25 +25,58 @@
     @index = {}
     @count = 0
     @expanded = false
-    @goal.hyps.each -> (h)
-      body = h[1]
-      vars = []
-      while vars.size < 3
-        binder = dest_unop_op(body, OP_ALL)
-        if binder == nil || binder.tag != :lam
-          break
-        opened = dest_lam_fresh(binder, @goal.all_terms + vars)
-        vars.push(opened[0])
-        body = opened[1]
-      if vars.empty?()
-        remember(body)
+    @goal.hyps.each -> (h) add_rule(h[0], h[1], 3)
+
+  -> add_rule(name, body, limit)
+    vars = []
+    while vars.size < limit
+      binder = dest_unop_op(body, OP_ALL)
+      if binder == nil || binder.tag != :lam
+        break
+      opened = dest_lam_fresh(binder, @goal.all_terms + vars)
+      vars.push(opened[0])
+      body = opened[1]
+    if vars.empty?()
+      remember(body)
+    guards = []
+    while binop_opcode(body) == OP_IMP && guards.size < 8
+      guards.push(body.a.b)
+      body = body.b
+    if !guards.empty?() && @rules.size < 32 && dest_unop_op(body, OP_ALL) == nil && binop_opcode(body) != OP_IMP
+      rule = BridgeRule.new(name, vars, guards, body)
+      @rules.push(rule)
+      return rule
+    nil
+
+  # Work backwards from a named predicate, including checked library
+  # rules whose parameters occur only in hypotheses. Use a private
+  # index so a proposal cannot leak across goals or local binders.
+  -> discharge(session, names)
+    pending = [[@goal.concl, names]]
+    seen = {}
+    cursor = 0
+    while cursor < pending.size && cursor < 8 && @rules.size < 32
+      target, choices = pending[cursor]
+      cursor += 1
+      head = spine_head(target)
+      if head.tag != :const || head.op != OP_NONE || seen.has_key?(head.name)
         next
-      guards = []
-      while binop_opcode(body) == OP_IMP && guards.size < 6
-        guards.push(body.a.b)
-        body = body.b
-      if !guards.empty?() && @rules.size < 24
-        @rules.push(BridgeRule.new(h[0], vars, guards, body))
+      seen[head.name] = true
+      if choices == nil
+        choices = session.selected_premises(@goal.with_concl(target), false, 12, true)
+      choices.each -> (name)
+        th = session.theorems[name]
+        if th == nil || auto_registration_error(th.tags) != nil || !tm_eq(spine_head(premise_conclusion(th.concl)), head)
+          next
+        rule = add_rule(name, th.concl, 8)
+        if rule == nil
+          next
+        # Only harvest constructors for premises that could bind a
+        # missing variable. Ordinary premises become search children.
+        rule.guards.each -> (guard)
+          if pending.size < 32 && rule.vars.any?(-> (v) !tm_free_in?(v, rule.sides[0]) && tm_free_in?(v, guard))
+            pending.push([guard, nil])
+    routes(@goal.concl)
 
   -> remember(term)
     if @count >= 64 || !@probe.auto_small_term?(term, [256])

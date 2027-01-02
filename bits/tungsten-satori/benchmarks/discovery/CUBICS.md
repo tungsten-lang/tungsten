@@ -12,6 +12,7 @@ suite includes these same cases.
 
 ```sh
 bin/tungsten --release --no-lto -o /tmp/satori bits/tungsten-satori/bin/satori.w
+bin/tungsten --release --no-lto -o /tmp/satori-discover bits/tungsten-satori/bin/satori-discover.w
 D=bits/tungsten-satori/benchmarks/discovery
 SATORI_IN_SUBBUILD=1 ruby "$D/run.rb" --cubic /tmp/satori
 SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&

@@ -12,7 +12,8 @@ module Blind
       unless @examples.all? { |path| File.extname(path) == ".sat" }
         raise ArgumentError, "expected .json banks or .sat examples"
       end
-      @previous = previous
+      @previous = SatoriRelease.new(previous)
+      SatoriRelease.compare!(@release, @previous)
       @size = size
     end
 
@@ -20,7 +21,7 @@ module Blind
       core = File.expand_path("../../prelude/core.sat", __dir__)
       fingerprint.merge(suite: "family-holdout", per_family: @size,
                         excluded_banks_sha256: @banks.map { |file| Digest::SHA256.file(file).hexdigest },
-                        previous_sha256: Digest::SHA256.file(@previous).hexdigest,
+                        previous_sha256: @previous.fingerprint,
                         prelude_sha256: Digest::SHA256.file(core).hexdigest,
                         development_sha256: Digest::SHA256.hexdigest(development_files.map { |f| Digest::SHA256.file(f).hexdigest }.join),
                         evaluator_sha256: Digest::SHA256.file(__FILE__).hexdigest)
@@ -119,6 +120,7 @@ module Blind
                             seal_sha256: Digest::SHA256.hexdigest(seal))
       path = File.join(@dir, "previous")
       Dir.mkdir(path, 0o700)
+      # Use the exact paths that were sealed before the private bank was read.
       prior = Trial.new(@lean, @previous, path, @seconds)
       valid = evaluate(cases, seed, protocol, previous: prior)
       raise SatoriLean::Failed, "solver or protocol changed during run" unless data == seal_data

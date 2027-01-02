@@ -2,12 +2,13 @@
 
 # Run the same statements with bare auto, then search, then audit the
 # printed script in a new process. Only the audit bypasses module caches.
-require "open3"
+require_relative "../release"
+require_relative "../replay"
 require "tmpdir"
 
 ENV["SATORI_ROOT"] = File.expand_path("../../../..", __dir__)
 ENV["SATORI_GC"] = "1"
-focus = ARGV.shift if %w[--cubic --inference --pivots --tensor --complements --simple --total --input --sl2 --carriers --minima --highest --weyl --cartan --basis --topology --exceptional --compare-tensor --compare-open].include?(ARGV.first)
+focus = ARGV.shift if %w[--cubic --statements --discharge --inference --pivots --tensor --complements --simple --total --input --sl2 --carriers --minima --highest --weyl --cartan --basis --topology --exceptional --compare-tensor --compare-open].include?(ARGV.first)
 if %w[--compare-tensor --compare-open].include?(focus)
   group = ARGV.shift if focus == "--compare-tensor" && %w[--higher --moments --complements --simple].include?(ARGV.first)
   group = ARGV.shift if focus == "--compare-open" && %w[--cyclic --contractions].include?(ARGV.first)
@@ -18,12 +19,17 @@ if %w[--compare-tensor --compare-open].include?(focus)
   end
 else
   satori = File.expand_path(ARGV.first || File.join(__dir__, "../../bin/satori"))
-  abort "usage: ruby run.rb [--cubic | --inference | --pivots | --tensor | --complements | --simple | --total | --input | --sl2 | --carriers | --minima | --highest | --weyl | --cartan | --basis | --topology | --exceptional] [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
+  abort "usage: ruby run.rb [--cubic | --statements | --discharge | --inference | --pivots | --tensor | --complements | --simple | --total | --input | --sl2 | --carriers | --minima | --highest | --weyl | --cartan | --basis | --topology | --exceptional] [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
 end
 
-def run(*args)
+RELEASES = (binaries || [satori]).to_h { |path| [path, SatoriRelease.new(path)] }
+
+SatoriRelease.compare!(*binaries.map { |path| RELEASES.fetch(path) }) if binaries
+
+def run(binary, *args)
+  exe = RELEASES.fetch(binary).command(args.first)
   start = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-  out, err, status = Open3.capture3(*args)
+  out, err, status = Open3.capture3(exe, *args)
   elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - start
   abort "#{args.last} failed\n#{err}\n#{out}" unless [0, 1].include?(status.exitstatus)
   [out, status.success?, elapsed]
@@ -91,8 +97,9 @@ require_relative "carrier_checks"
 require_relative "input_checks"
 require_relative "total_checks"
 require_relative "weyl_checks"
-if focus
+if focus && focus != "--statements"
   case focus
+  when "--discharge" then Dir.mktmpdir("satori-discharge") { |dir| check_discharge(satori, dir) }
   when "--inference" then run_inference(satori)
   when "--complements" then run_complements(satori)
   when "--simple" then run_simple(satori)
@@ -143,6 +150,7 @@ Dir.mktmpdir("satori-discovery") do |dir|
   File.write(path, src)
   proof, ok, elapsed = run(satori, "prove", path)
   abort proof unless ok && proof.scan(/^\+ (problem\.\w+)/).flatten == names
+  abort "discovery changed a statement or import" unless SatoriReplay.preserves?(src, proof)
   choices = proof.scan(/^  use (.+)$/).flatten
   # In these fixtures no individual witness contains a comma.
   terms = choices.flat_map { |line| line.split(", ") }
@@ -475,8 +483,11 @@ Dir.mktmpdir("satori-discovery") do |dir|
   checks = %w[psi8 series8 cusp8 psi24 series24 cusp24] + relations.keys + coordinates.keys + extra
   abort out unless ok && out.scan(/^✓ (problem\.\w+) /).flatten == names &&
                    out.scan(/^✓ check\.(\w+) /).flatten == checks
+  abort out unless out.lines.grep(/^✓ problem\./).all? { |line| SatoriReplay.trusted?(line) }
   puts "Replayed #{names.size} proofs and checked #{checks.size} reference identities in #{elapsed.round(3)} s"
 end
+
+exit if focus == "--statements"
 
 # This lane receives only polynomial definitions. Keep it entirely separate
 # from the statement fixtures and their imported exchange library.

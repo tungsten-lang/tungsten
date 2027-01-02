@@ -608,7 +608,8 @@ end
 
 def check_inference(satori, dir, filename, size, direct: true)
   raw = File.join(__dir__, filename)
-  cases = File.read(raw).strip.split(/\n\n+/)
+  source = File.read(raw)
+  cases = source.strip.split(/\n\n+/)
   imports = cases.first.start_with?("import ") ? "#{cases.shift}\n\n" : ""
   names = cases.map { |stmt| stmt[/^\+ (problem\.\w+)/, 1] }
   abort "unexpected statements in #{filename}" unless names.size == size && names.compact.uniq == names
@@ -620,9 +621,11 @@ def check_inference(satori, dir, filename, size, direct: true)
   end
   proof, ok, = run(satori, "prove", raw)
   abort proof unless ok && proof.scan(/^\+ (problem\.\w+)/).flatten == names
+  abort "changed inputs in #{filename}" unless SatoriReplay.preserves?(source, proof)
   File.write(path, proof)
   out, ok, = run(satori, "--audit", "--no-cache", path)
   abort out unless ok && out.scan(/^✓ (problem\.\w+) /).flatten == names
+  abort out unless out.lines.grep(/^✓ problem\./).all? { |line| SatoriReplay.trusted?(line) }
   puts "Inferred and replayed #{size} statements from #{filename}"
   [imports, cases, proof]
 end

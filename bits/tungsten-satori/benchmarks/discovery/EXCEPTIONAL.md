@@ -15,6 +15,7 @@ replays it with additional [reference checks](exceptional_checks.rb).
 
 ```sh
 bin/tungsten --release --no-lto -o /tmp/satori bits/tungsten-satori/bin/satori.w
+bin/tungsten --release --no-lto -o /tmp/satori-discover bits/tungsten-satori/bin/satori-discover.w
 D=bits/tungsten-satori/benchmarks/discovery
 export SATORI_GC=1 SATORI_IN_SUBBUILD=1
 /tmp/satori discover-exceptional "$D/roots_split.sat" > /tmp/graded.sat &&

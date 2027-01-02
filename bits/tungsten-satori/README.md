@@ -122,6 +122,14 @@ bits/tungsten-satori/bin/satori check --incremental file.sat
 bits/tungsten-satori/bin/satori-discover prove file.sat # discovery binary (also invoked via `satori prove` / `satori discover-*`)
 ```
 
+`warm` follows the import graph and reports missing modules, failed
+builds and blocked dependants. The standalone checker keeps a pool of
+processes for the duration of one warmup. Each worker checks at most 16
+modules. Every request starts with a fresh session so an unrelated
+theorem cannot leak into a proof. Only the process and checker signature
+are reused. `SATORI_SATC_JOBS` controls concurrency. Source runs and
+explicit `SATORI_BIN` overrides use a separate process for each build.
+
 For repeated edits, `--incremental` re-elaborates each top-level statement
 and reuses a checked proof when its source and preceding environment match.
 Changing a proof while preserving its statement and trust tags lets later
@@ -243,6 +251,7 @@ convergence theorems. To run both dimensions from the checkout root, use
 
 ```sh
 bin/tungsten -o /tmp/satori --release --no-lto bits/tungsten-satori/bin/satori.w
+bin/tungsten -o /tmp/satori-discover --release --no-lto bits/tungsten-satori/bin/satori-discover.w
 /tmp/satori prove bits/tungsten-satori/benchmarks/discovery/eisenstein.sat > /tmp/found.sat &&
   /tmp/satori check --audit --no-cache /tmp/found.sat
 ```
@@ -714,6 +723,13 @@ The [exclusion proof](prelude/algebra/highest_gap.sat) checks coroot
 reflections and covers the entire unbounded label space. It also excludes
 every principal character satisfying the specialized Weyl identity in
 that interval. It cannot exclude a pairing at an attained dimension.
+
+Generated matrices use sparse lookups. For example,
+`[i;0=>[j;2=>-1,7=>(1/2)],9=>[j;1=>4]]` gives −1 at (0,2),
+½ at (0,7), 4 at (9,1) and zero elsewhere. Use an index name
+and strictly increasing natural keys. The parser expands each lookup
+into ordinary conditionals before elaboration. The kernel, proof
+language for equality and cache payload format are unchanged.
 
 The `--weyl` option generates two complementary proofs.
 [The multivariate character proof](prelude/algebra/weyl_character.sat)
@@ -3097,7 +3113,9 @@ order. For each of 16 input patterns, the audit requires a proof of all
 104 outputs and checks counterexamples to two false claims.
 Run `sh bits/tungsten-satori/spec/cli_spec.sh /path/to/satori` from the
 Tungsten root to run this audit and the focused CLI and automation regressions against
-a freshly built binary.
+a freshly built binary. Run `ruby bits/tungsten-satori/spec/release_spec.rb`
+to check that holdout scoring detects changes to either executable in
+either release. This test uses local fixtures and needs no private bank.
 
 Run an interpreted proof spec with `python3 scripts/run-satori-spec.py SPEC.w`
 from the Tungsten root. The runner serializes Satori interpreters across test

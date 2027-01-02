@@ -12,6 +12,7 @@ From the Tungsten root, run
 
 ```sh
 bin/tungsten -o /tmp/satori --release --no-lto bits/tungsten-satori/bin/satori.w
+bin/tungsten -o /tmp/satori-discover --release --no-lto bits/tungsten-satori/bin/satori-discover.w
 D=bits/tungsten-satori/benchmarks/discovery
 TUNGSTEN_MEMORY_LIMIT=2400M ruby "$D/run.rb" /tmp/satori
 /tmp/satori prove "$D/numerators.sat"
@@ -36,6 +37,7 @@ SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
   SATORI_GC=1 /tmp/satori --audit --no-cache /tmp/cubic.sat
 ruby "$D/run.rb" --cubic /tmp/satori
 ruby "$D/run.rb" --pivots /tmp/satori
+ruby "$D/run.rb" --statements /tmp/satori
 ruby "$D/run.rb" --inference /tmp/satori
 ruby "$D/run.rb" --complements /tmp/satori
 ruby "$D/run.rb" --simple /tmp/satori
@@ -43,8 +45,14 @@ ruby "$D/run.rb" --tensor /tmp/satori
 ruby "$D/run.rb" --exceptional /tmp/satori
 ```
 
-The suite contains 227 statement-only problems, 82 controls and seven
-additional tests with a single missing premise. The release at
+Use `--statements` to run the 227 statement-only problems, 82 controls
+and seven additional tests with a single missing premise. The statement
+and inference suites check that discovery preserves the declarations and
+imports and adds only indented proof steps. A replay with an admission
+or a named axiom receives no credit. The permitted arithmetic, ring and
+SAT checker tags are the same ones allowed by proof automation.
+
+The release at
 `1c2446cb8` left all three [paired-coordinate statements](hyperbolic.sat)
 open. This pass solved all three and the old checker replayed the proofs.
 These are development examples. The [historical survey](../history/README.md)
@@ -615,6 +623,22 @@ excludes solutions to the Weyl dimension equation and hence principal
 characters satisfying the specialized Weyl identity.
 The command rejects pairing constraints and reports a witness if a
 requested dimension is attained.
+
+Run `ruby "$D/run.rb" --discharge /tmp/satori` to test automatic
+hypothesis discharge. The [four statements](discharge.sat) supply
+stability, leading weight and support facts. The solver retrieves
+checked rules by conclusion, matches missing parameters against
+hypotheses and possible intermediate facts, and sends each premise
+to DETOUR. The final square requires transporting stability through
+a local implication before applying the character and Pieri formulas.
+An independent serial audit checks the generated steps. The
+[controls](discharge_failures.sat) omit a premise, offer an unrelated
+spectrum or provide circular evidence.
+
+The search is bounded. It visits up to eight predicate heads, follows
+up to eight leading arguments and eight premises per imported rule,
+and keeps at most 32 rules. Candidate facts guide instantiation only.
+Each application has to prove its actual premises in the current scope.
 
 Use `ruby "$D/run.rb" --weyl /tmp/satori` to audit the following cases.
 

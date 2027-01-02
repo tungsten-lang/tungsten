@@ -22,6 +22,7 @@ From the repository root, run
 
 ```sh
 bin/tungsten -o /tmp/satori --release --no-lto bits/tungsten-satori/bin/satori.w
+bin/tungsten -o /tmp/satori-discover --release --no-lto bits/tungsten-satori/bin/satori-discover.w
 H=bits/tungsten-satori/benchmarks/history
 ruby "$H/run.rb" /tmp/satori > /tmp/history.tsv
 diff -u "$H/results.tsv" /tmp/history.tsv

@@ -1,0 +1,12 @@
+import algebra.weyl_pieri
+
++ reject.missing_leader (l d : ℕ) (a v : ℕ → ℕ → ℝ) (p : ℕ → ℕ → ℕ)
+    (u keep : ℕ → ℕ) (stable : wc.stable l d a v p)
+    (small : wc.short l d v) (parts : wc.parts l d v u keep) : wc.Square l d a v keep
+
++ reject.wrong_spectrum (l d : ℕ) (a v w : ℕ → ℕ → ℝ) (p : ℕ → ℕ → ℕ)
+    (stable : wc.stable l d a w p) : wc.Tensor l d a v
+
++ reject.cycle (l d : ℕ) (a v : ℕ → ℕ → ℝ) (p : ℕ → ℕ → ℕ)
+    (spin : ∀ t : ℕ → ℕ → ℕ, wc.stable l d a v t → wc.stable l d a v p) :
+    wc.Tensor l d a v

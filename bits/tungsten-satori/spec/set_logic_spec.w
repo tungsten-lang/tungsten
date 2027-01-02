@@ -1,14 +1,8 @@
 use ../lib/satori
 use proof_source
 
-# Every imported solver must participate in the cache key.
+# cache_trust_spec covers the checker dependency graph.
 root = "bits/tungsten-satori/"
-files = ["satori.w"]
-File.read(root + "lib/satori.w").split("\n").each -> (line)
-  if line.starts_with?("use ")
-    files.push(line.split(" ")[1] + ".w")
-if SATC_LIB_FILES.size != files.size || !files.all?(-> (f) SATC_LIB_FILES.include?(f))
-  raise "Satori module cache does not match the solver sources"
 
 s = Session.new(".")
 s.quiet = true

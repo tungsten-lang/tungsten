@@ -63,6 +63,7 @@ use tactics
 use pattern
 use incremental
 use session
+use satc_workers
 use find
 
 SATORI_VERSION = "0.1.0"
@@ -184,22 +185,15 @@ SATORI_DISCOVER_COMMANDS = [
     return 0
   if args[0] == "check-transfer" || args[0] == "emit-transfer"
     return satori_transfer_main(args)
+  if args[0] == "--satc-worker" && args.size == 3
+    return satc_worker(args[1], args[2])
   if args[0] == "--build-satc"
     if args.size != 4
       return 1
-    root = satori_root
-    s = Session.new(root)
-    s.suppress_stdout = true
-    s.load_prelude
-    s.prelude_mode = args[3].slice(0, 1) == "P"
-    s.quiet = args[3].slice(1, 1) == "Q"
-    s.current_dir = args[1]
-    s.in_subbuild = true
     begin
-      s.run_import(args[2])
+      return satc_build_one(satori_root, args[1], args[2], args[3]) ? 0 : 1
     rescue _e
       return 1
-    return s.failures == 0 ? 0 : 1
   if SATORI_DISCOVER_COMMANDS.include?(args[0])
     return satori_exec_discover(args)
   if args[0] == "find"
@@ -297,8 +291,8 @@ SATORI_DISCOVER_COMMANDS = [
   if jobs > 0
     s.satc_jobs = jobs
   s.load_prelude
-  if s.no_cache || satc_toolchain_sig(root) == nil
-    return [0, 0, 1]
+  if s.failures > 0 || s.no_cache || satc_toolchain_sig(root) == nil
+    return [0, 1, 1, 0]
   entries = []
   prel_real = File.expand_path(s.prelude_dir)
   prel_prefix = prel_real + "/"
@@ -314,7 +308,9 @@ SATORI_DISCOVER_COMMANDS = [
           entries.push([imp, dir, false, false])
     else
       entries.push([f, Dir.pwd, false, false])
-  s.prewarm_imports_list(entries)
+  result = s.prewarm_imports_list(entries)
+  s.missing_imports.each -> (missing) << "✗ cannot resolve import " + missing
+  result
 
 -> satori_warm(root, args)
   jobs = 0
@@ -340,7 +336,7 @@ SATORI_DISCOVER_COMMANDS = [
   t0 = ccall("__w_clock")
   res = satori_prewarm_files(root, files, jobs)
   dt = ccall("__w_clock") - t0
-  << "── warm: " + res[0].to_s + " built, " + res[1].to_s + " failed, " + ((dt * ~1000.0).round / ~1000.0).to_s + " s wall, " + res[2].to_s + " workers"
+  << "── warm: " + res[0].to_s + " built, " + res[1].to_s + " failed, " + ((dt * ~1000.0).round / ~1000.0).to_s + " s wall, " + res[2].to_s + " workers, " + res[3].to_s + " processes"
   res[1] > 0 ? 1 : 0
 
 # ---- split mode ------------------------------------------------------------------------

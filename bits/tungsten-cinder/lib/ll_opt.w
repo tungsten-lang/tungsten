@@ -3363,6 +3363,59 @@ LL_IPA_SC = i64[4]
     ll_pass_dce(fn_ir)
   nil
 
+# A short-circuit signed interval [lo, hi] is one unsigned comparison
+# on x - lo, even if that subtraction wraps. The second comparison
+# must be private to this edge, and both failures must be equivalent.
+-> ll_fold_signed_intervals(fn_ir)
+  blocks = fn_ir.blocks
+  return nil if blocks.size() < 4
+  incoming = nil
+  uses = nil
+  changed = false
+  blocks.each ->(head)
+    ops = head.insts
+    n = ops.size()
+    next if n < 2 || ops[n - 1].op != :cond_br
+    lower = ops[n - 2]
+    next if lower.op != :icmp || lower.ty != LLTY_I64 || lower.k0 != LLOP_VAL || lower.k1 != LLOP_IMM
+    next if lower.pred != :slt && lower.pred != :sge
+    br = ops[n - 1]
+    next if br.k0 != LLOP_VAL || br.v0 != lower.dst || br.v1 == br.v2
+    check = blocks[lower.pred == :slt ? br.v2 : br.v1]
+    miss = lower.pred == :slt ? br.v1 : br.v2
+    next if check.id == 0 || check.id == head.id || !check.phis.empty?() || check.insts.size() != 2
+    upper = check.insts[0]
+    next if upper.op != :icmp || upper.ty != LLTY_I64 || upper.k0 != LLOP_VAL || upper.v0 != lower.v0 || upper.k1 != LLOP_IMM
+    next if upper.pred != :sgt && upper.pred != :sle
+    test = check.insts[1]
+    next if test.op != :cond_br || test.k0 != LLOP_VAL || test.v0 != upper.dst || test.v1 == test.v2
+    next if (upper.pred == :sgt ? test.v1 : test.v2) != miss || !blocks[miss].phis.empty?()
+    lo = ll_wrap_i64(lower.v1)
+    hi = ll_wrap_i64(upper.v1)
+    next if hi < lo
+    incoming = ll_incoming_counts(blocks) if incoming == nil
+    next if incoming[check.id] != 1
+    uses = ll_count_uses(fn_ir) if uses == nil
+    next if uses[lower.dst] != 1 || uses[upper.dst] != 1
+
+    if lo != 0
+      offset = LLInst.new(:sub, fn_ir.alloc_anon_val(LLTY_I64), LLTY_I64)
+      offset.k0 = LLOP_VAL; offset.v0 = lower.v0
+      offset.k1 = LLOP_IMM; offset.v1 = lo
+      ops[n - 2] = offset
+      ops[n - 1] = lower
+      ops.push(br)
+      lower.v0 = offset.dst
+    lower.pred = lower.pred == :slt ? :ugt : :ule
+    lower.v1 = ll_wrap_i64(hi - lo)
+    # Leave the successful edge through the same block. Jump threading
+    # will forward its PHI inputs and remove the trampoline.
+    jump = LLInst.new(:br, -1, LLTY_VOID)
+    jump.v0 = upper.pred == :sgt ? test.v2 : test.v1
+    check.insts = [jump]
+    changed = true
+  ll_pass_jump_threading(fn_ir, true) if changed
+
 -> ll_thread_range_guards(fn_ir)
   blocks = fn_ir.blocks
   return nil if blocks.size() < 5
@@ -6675,6 +6728,7 @@ LL_IPA_SC = i64[4]
         if cfg.pass_enabled?("jump-threading")
           ll_fold_narrow_guards(fn_ir, inl_ctx != nil && cfg.pass_enabled?("ipa-sccp") ? inl_ctx.return_max : nil)
           ll_thread_range_guards(fn_ir)
+          ll_fold_signed_intervals(fn_ir)
         ll_reduce_case_chains(fn_ir, cfg.pass_enabled?("if-conversion")) if cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("strength-reduce")
         if cfg.pass_enabled?("unswitch-loops") && cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("gvn")
           ll_run_pass_timed(fn_ir, cfg, "unswitch-loops", ->() ll_unswitch_entry_guard(fn_ir))

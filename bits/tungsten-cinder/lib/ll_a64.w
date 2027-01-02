@@ -4992,14 +4992,15 @@ use ./par
               ii += consumed + 1
               next
           # If-conversion can put the negate ahead of the sign test.
-          # Match both arms and both uses before eliding the negate.
+          # The sign can come from a separate flag. Match both arms
+          # and both uses before eliding the negate.
           if ii + 1 < n && ins.k1 == LLOP_VAL && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1
             cmp = insts[ii]
             sel = insts[ii + 1]
-            if cmp.op == :icmp && cmp.ty == LLTY_I64 && cmp.k0 == LLOP_VAL && cmp.v0 == ins.v1 && cmp.k1 == LLOP_IMM && cmp.v1 == 0 && @fn_ir.val_uses[cmp.dst] == 1
+            if cmp.op == :icmp && cmp.ty == LLTY_I64 && cmp.k0 == LLOP_VAL && cmp.k1 == LLOP_IMM && cmp.v1 == 0 && @fn_ir.val_uses[cmp.dst] == 1
               if sel.op == :select && sel.ty == LLTY_I64 && sel.k0 == LLOP_VAL && sel.v0 == cmp.dst && sel.k1 == LLOP_VAL && sel.k2 == LLOP_VAL
                 if (sel.v1 == ins.dst && sel.v2 == ins.v1) || (sel.v2 == ins.dst && sel.v1 == ins.v1)
-                  a.cmp_i(reg_op64(R_X9, ins.k1, ins.v1), 0)
+                  a.cmp_i(reg_op64(R_X9, cmp.k0, cmp.v0), 0)
                   ii += 1 + emit_flag_users(bid, cmp.dst, insts, ii + 1, lla64_icmp_cc(cmp.pred), ins)
                   next
           r1 = reg_op64(R_X9, ins.k1, ins.v1)

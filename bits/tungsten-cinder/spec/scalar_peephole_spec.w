@@ -491,3 +491,26 @@ if cinder_host_arch() == "arm64"
       if addr == 0 || cinder_raw_call2(addr, 0, 0) != a || cinder_raw_call2(addr, 1, 0) != b
         raise "consecutive alternatives"
 << "ARM64 adjacent select passed"
+
+# The condition can be unrelated to the magnitude.
+choose_sign = <<~LLVM
+  define i64 @signed(i64 %x, i64 %flag) {
+    %negative = sub i64 0, %x
+    %sign = icmp ne i64 %flag, 0
+    %r = select i1 %sign, i64 %negative, i64 %x
+    ret i64 %r
+  }
+LLVM
+[false, true].each ->(rev)
+  ir = rev ? choose_sign.gsub("%negative, i64 %x", "%x, i64 %negative") : choose_sign
+  code = compile_edges(ir)
+  i = 0
+  while i < code.len && (code.read_u32_le(i) & 0xFFE00C00) != 0xDA800400
+    i += 4
+  raise "expected cneg" if i == code.len
+  if cinder_host_arch() == "arm64"
+    addr = cinder_jit_emit_buf(code)
+    want = rev ? -33 : 33
+    if addr == 0 || cinder_raw_call2(addr, 33, 0) != want || cinder_raw_call2(addr, 33, 1) != -want
+      raise "independent sign"
+<< "ARM64 conditional negate passed"

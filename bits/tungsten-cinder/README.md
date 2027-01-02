@@ -51,6 +51,13 @@ accepts several symbols in one invocation, including direct i64 calls
 whose targets and signatures can be checked within that batch. Ordinary whole
 program builds still go through LLVM IR.
 
+In the combined image, pass `-- @module` to request a whole native object.
+If the module needs initialization, strings, other ABIs or unsupported
+instructions, Cinder reports the fallback and compiles the entire module
+through the existing LLVM IR emitter in memory. Link that object with
+the matching runtime. Extraction by symbol never silently changes to
+whole-module output.
+
 At `-O3`, the LTO merger reads LLVM `function_entry_count` metadata before
 merging module-local IDs. An unexecuted function gets a smaller inline
 budget. In a module with at least 1,000 visits to its busiest function,

@@ -875,7 +875,10 @@ program_ast_hook = {fn: nil}
     pi_report = perf_inspect_ast(ast, display_source_path(file_path))
     perf_inspect_instrument_ast(ast, pi_report)
 
-  if emit_wire
+  object_backend = nil
+  if emit_wire && cross_target == "" && !tags_mode && !optimizations_mode
+    object_backend = compiler_image.wire_module_backend(script_args, out_path)
+  if emit_wire && object_backend == nil
     wire_started_at = clock
     mod = compile_to_wire(ast, display_source_path(file_path), verbose, fast_mode, math_mode, loader.manifest_files(), optimizations_mode)
 
@@ -929,7 +932,10 @@ program_ast_hook = {fn: nil}
     << fmt_elapsed(t_load) + " load+parse"
 
   strip_runtime_metadata = release_mode && !debug_enabled
-  ir = compile(ast, display_source_path(file_path), verbose, frame_pointers, sidemap_path, strip_runtime_metadata, fast_mode, build_defines, math_mode, no_static_slab, loader.manifest_files())
+  ir = compile(ast, display_source_path(file_path), verbose, frame_pointers, sidemap_path, strip_runtime_metadata, fast_mode, build_defines, math_mode, no_static_slab, loader.manifest_files(), object_backend)
+  if object_backend != nil
+    raise "cannot write module object" if ir == nil || !ir.write_file(out_path)
+    return nil
   g_incremental[:deprecations] = ast_get(ast, :deprecation_warnings)
   if affected_state[:empty] == true
     return nil

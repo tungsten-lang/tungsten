@@ -8,6 +8,9 @@ use compiler_gpu_emitter
 
 + CompilerImage
   # An optional backend image can consume packed WIRE before serialization.
+  -> wire_module_backend(names, path)
+    nil
+
   -> emit_wire_object(mod, kinds, names, path)
     false
 

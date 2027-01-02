@@ -77,6 +77,9 @@ if [[ -n ${CINDER_WIRE_DRIVER:-} ]]; then
   if batch __w_cascade__i64_i64 >"$tmp/err" 2>&1; then exit 1; fi
   if batch __w_linear__i64_i64 __w_linear__i64_i64 >"$tmp/err" 2>&1; then exit 1; fi
   test ! -e "$tmp/batch.o"
+  batch @module 2>"$tmp/counts"
+  grep -q 'module fallback: entry=1' "$tmp/counts"
+  nm "$tmp/batch.o" | grep ' T _main$' >/dev/null
   batch __w_cascade__i64_i64 __w_linear__i64_i64
   cat >"$tmp/calls.c" <<'C'
 extern long __w_cascade__i64_i64(long, long);

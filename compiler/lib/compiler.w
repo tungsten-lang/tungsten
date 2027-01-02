@@ -747,7 +747,7 @@ use native_session
     fi += 1
   total
 
--> compile(ast, source_path, verbose = false, frame_pointers = false, sidemap_path = nil, release_mode = false, fast_mode = false, build_defines = nil, math_mode = :precise, no_static_slab = false, source_manifest = nil)
+-> compile(ast, source_path, verbose = false, frame_pointers = false, sidemap_path = nil, release_mode = false, fast_mode = false, build_defines = nil, math_mode = :precise, no_static_slab = false, source_manifest = nil, object_backend = nil)
   compile_started_at = clock()
 
   lower_started_at = clock()
@@ -906,7 +906,10 @@ use native_session
   emit_functions = core_reachability_emission_functions(mod)
   if emit_functions != nil
     mod[:functions] = emit_functions
-  ir = emit_artifact(mod, frame_pointers)
+  if object_backend == nil
+    ir = emit_artifact(mod, frame_pointers)
+  else
+    ir = object_backend.wire_module_bytes(mod, frame_pointers)
   mod[:functions] = all_functions
   core_reachability_restore_full_graph(mod)
   if full_pipeline_functions != nil

@@ -550,10 +550,36 @@ use ./ll_first_round
     cost -= 15 if all_imm
   cost < 0 ? 0 : cost
 
--> ll_inline_body_cost(callee)
+# Estimate only the paths left after folding comparisons against constant
+# arguments. Do this on near misses, without modifying the shared callee.
+-> ll_specialized_inline_cost(callee, args, estimate)
+  edges = nil
+  callee.blocks.each ->(blk)
+    n = blk.insts.size()
+    next if n < 2
+    br = blk.insts[n - 1]
+    next if br.op != :cond_br || br.k0 != LLOP_VAL
+    cmp = blk.insts[n - 2]
+    next if cmp.op != :icmp || cmp.dst != br.v0 || !(cmp.pred in (:eq :ne))
+    next if cmp.ty != LLTY_I64 && cmp.ty != LLTY_PTR
+    next if cmp.k0 != LLOP_VAL || cmp.v0 >= args.size() || cmp.k1 != LLOP_IMM
+    arg = args[cmp.v0]
+    next if arg[1] != LLOP_IMM
+    edges = {} if edges == nil
+    take = (arg[2] == cmp.v1) == (cmp.pred == :eq)
+    edges[blk.id] = take ? br.v1 : br.v2
+  return estimate if edges == nil
+  live = ll_reachable_blocks(callee.blocks, edges)
+  return estimate if live[1] == callee.blocks.size()
+  estimate - callee.inline_base_cost + ll_inline_body_cost(callee, live[0])
+
+-> ll_inline_body_cost(callee, reach = nil)
   cost = 0
   bi = 0
   while bi < callee.blocks.size()
+    if reach != nil && !reach[bi]
+      bi += 1
+      next
     blk = callee.blocks[bi]
     cost += 2 if bi > 0
     cost += blk.phis.size()
@@ -1292,6 +1318,8 @@ LL_IPA_SC = i64[4]
                     eff_t = 6 if eff_t > 6
                   elsif callee.inline_hint == :hot && caller_insts <= 100
                     eff_t = (eff_t * 3) / 2
+                  if est > eff_t && est <= eff_t * 2 && callee.is_internal && cargs != nil && !cargs.empty?() && callee.blocks.size() >= 3 && eff_t > 6
+                    est = ll_specialized_inline_cost(callee, cargs, est)
                 do_inl = (est <= eff_t)
 
             if do_inl
@@ -1451,7 +1479,7 @@ LL_IPA_SC = i64[4]
 
 # Return a membership bitmap and the number of live blocks. An outgoing
 # edge can point to an earlier block after inlining.
--> ll_reachable_blocks(blocks)
+-> ll_reachable_blocks(blocks, edges = nil)
   reach = Array.new(blocks.size(), false)
   reach[0] = true
   wl = [0]
@@ -1465,6 +1493,12 @@ LL_IPA_SC = i64[4]
         if !reach[t.v0]
           reach[t.v0] = true; wl.push(t.v0)
       elsif t.op == :cond_br
+        if edges != nil && edges[b.id] != nil
+          to = edges[b.id]
+          if !reach[to]
+            reach[to] = true
+            wl.push(to)
+          next
         if !reach[t.v1]
           reach[t.v1] = true; wl.push(t.v1)
         if !reach[t.v2]
